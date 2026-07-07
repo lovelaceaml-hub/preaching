@@ -7,6 +7,7 @@ import { formatDate, formatDateLong, nextPreachingDay, preachingDays, todayLV } 
 import { getDeviceToken, getProfile, saveProfile } from "@/lib/client";
 import { useLang } from "@/lib/i18n";
 import { GroupChip } from "@/components/GroupChip";
+import { TrafficBadge } from "@/components/TrafficBadge";
 import type { ClusterRow, LocationRow, SignupRow } from "@/lib/db/types";
 
 type Step = "date" | "place" | "time" | "you" | "done";
@@ -55,7 +56,7 @@ export default function SignupPage() {
     (c) => c.region === region && c.locations.some((l) => l.active)
   );
   const slotSignups = (slot: string) =>
-    daySignups.filter((s) => s.locationId === location?.id && s.slot === slot);
+    daySignups.filter((s) => s.locationId === (location ? location.id : null) && s.slot === slot);
   const signupsAtLocation = (locId: number) => daySignups.filter((s) => s.locationId === locId).length;
 
   async function submit() {
@@ -72,7 +73,7 @@ export default function SignupPage() {
         body: JSON.stringify({
           date,
           slots,
-          locationId: location!.id,
+          locationId: location ? location.id : null,
           name: name.trim(),
           group,
           token: getDeviceToken(),
@@ -174,6 +175,18 @@ export default function SignupPage() {
 
       {step === "place" && !region && (
         <div className="grid gap-2">
+          <button
+            onClick={() => {
+              setLocation(null);
+              setLocationCluster(null);
+              setSlots([]);
+              setStep("time");
+            }}
+            className="flex items-center gap-3 rounded-xl border-2 border-dashed border-indigo-300 bg-indigo-50 px-4 py-3 text-left font-semibold text-indigo-900 shadow-sm hover:bg-indigo-100"
+          >
+            <span className="text-xl">🚐</span>
+            {t("anywhere")}
+          </button>
           {regions.map((r) => {
             const count = clusters
               .filter((c) => c.region === r)
@@ -212,14 +225,17 @@ export default function SignupPage() {
                           setSlots([]);
                           setStep("time");
                         }}
-                        className="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-left text-sm hover:border-indigo-300 hover:bg-indigo-50"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-left text-sm hover:border-indigo-300 hover:bg-indigo-50"
                       >
                         <span className="font-medium">{l.name}</span>
-                        {n > 0 && (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
-                            {n} ✓
-                          </span>
-                        )}
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {n > 0 && (
+                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                              {n} ✓
+                            </span>
+                          )}
+                          <TrafficBadge level={l.traffic} />
+                        </span>
                       </button>
                     );
                   })}
@@ -229,10 +245,17 @@ export default function SignupPage() {
         </div>
       )}
 
-      {step === "time" && location && (
+      {step === "time" && (
         <div className="space-y-3">
-          <p className="text-sm text-gray-600">
-            {location.name} · {locationCluster?.crossStreets}
+          <p className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+            {location ? (
+              <>
+                {location.name} · {locationCluster?.crossStreets}
+                <TrafficBadge level={location.traffic} showTeams />
+              </>
+            ) : (
+              <>🚐 {t("anywhere")}</>
+            )}
           </p>
           <div className="grid gap-2">
             {SLOTS.map((s) => {
@@ -321,12 +344,12 @@ export default function SignupPage() {
         </div>
       )}
 
-      {step === "done" && location && (
+      {step === "done" && (
         <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
           <div className="text-4xl">🎉</div>
           <h2 className="text-lg font-bold text-emerald-900">{t("signedUp")}</h2>
           <p className="text-sm text-emerald-800">
-            {formatDateLong(date, lang)} · {location.name}
+            {formatDateLong(date, lang)} · {location ? location.name : `🚐 ${t("awaiting")}`}
             <br />
             {slots
               .slice()

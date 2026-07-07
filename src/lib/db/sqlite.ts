@@ -37,25 +37,59 @@ function connect(): Database.Database {
       chain TEXT NOT NULL DEFAULT '',
       type TEXT NOT NULL DEFAULT 'grocery',
       address TEXT NOT NULL DEFAULT '',
-      active INTEGER NOT NULL DEFAULT 1
+      active INTEGER NOT NULL DEFAULT 1,
+      traffic INTEGER NOT NULL DEFAULT 2
     );
     CREATE TABLE IF NOT EXISTS signups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       date TEXT NOT NULL,
       slot TEXT NOT NULL,
-      location_id INTEGER NOT NULL REFERENCES locations(id),
+      location_id INTEGER REFERENCES locations(id),
       member_name TEXT NOT NULL,
       grp TEXT NOT NULL,
       owner_token TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup
-      ON signups(date, slot, location_id, member_name);
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member
+      ON signups(date, slot, member_name);
     CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date);
     CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token);
   `);
+  migrate(db);
   seedIfEmpty(db);
   return db;
+}
+
+// Upgrades databases created before traffic grades / the availability pool.
+function migrate(d: Database.Database) {
+  const locCols = (d.pragma("table_info(locations)") as { name: string }[]).map((c) => c.name);
+  if (!locCols.includes("traffic")) {
+    d.exec("ALTER TABLE locations ADD COLUMN traffic INTEGER NOT NULL DEFAULT 2");
+  }
+  const signupCols = d.pragma("table_info(signups)") as { name: string; notnull: number }[];
+  const locationCol = signupCols.find((c) => c.name === "location_id");
+  if (locationCol?.notnull) {
+    d.exec(`
+      BEGIN;
+      CREATE TABLE signups_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        slot TEXT NOT NULL,
+        location_id INTEGER REFERENCES locations(id),
+        member_name TEXT NOT NULL,
+        grp TEXT NOT NULL,
+        owner_token TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO signups_new SELECT * FROM signups;
+      DROP TABLE signups;
+      ALTER TABLE signups_new RENAME TO signups;
+      CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member ON signups(date, slot, member_name);
+      CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date);
+      CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token);
+      COMMIT;
+    `);
+  }
 }
 
 function seedIfEmpty(d: Database.Database) {
@@ -65,14 +99,15 @@ function seedIfEmpty(d: Database.Database) {
     "INSERT INTO clusters (region, name, cross_streets, notes, sort) VALUES (?, ?, ?, ?, ?)"
   );
   const insertLocation = d.prepare(
-    "INSERT INTO locations (cluster_id, name, chain, type, address) VALUES (?, ?, ?, ?, ?)"
+    "INSERT INTO locations (cluster_id, name, chain, type, address, traffic) VALUES (?, ?, ?, ?, ?, ?)"
   );
   const tx = d.transaction(() => {
     seedData.clusters.forEach((c, i) => {
       const res = insertCluster.run(c.region, c.name, c.crossStreets ?? "", ("notes" in c && c.notes) || "", i);
       const clusterId = Number(res.lastInsertRowid);
       for (const loc of c.locations) {
-        insertLocation.run(clusterId, loc.name, loc.chain, loc.type, loc.address);
+        const traffic = "traffic" in loc && typeof loc.traffic === "number" ? loc.traffic : 2;
+        insertLocation.run(clusterId, loc.name, loc.chain, loc.type, loc.address, traffic);
       }
     });
   });
@@ -88,6 +123,7 @@ function mapLocation(r: Record<string, unknown>): LocationRow {
     type: r.type as string,
     address: r.address as string,
     active: (r.active as number) === 1,
+    traffic: (r.traffic as number) ?? 2,
   };
 }
 
@@ -96,7 +132,7 @@ function mapSignup(r: Record<string, unknown>): SignupRow {
     id: r.id as number,
     date: r.date as string,
     slot: r.slot as string,
-    locationId: r.location_id as number,
+    locationId: (r.location_id as number | null) ?? null,
     name: r.member_name as string,
     group: r.grp as string,
   };
@@ -143,18 +179,18 @@ export const sqliteDb: PreachingDb = {
       .prepare(
         `SELECT s.*, l.name AS location_name, l.address, c.region, c.name AS cluster_name
          FROM signups s
-         JOIN locations l ON l.id = s.location_id
-         JOIN clusters c ON c.id = l.cluster_id
+         LEFT JOIN locations l ON l.id = s.location_id
+         LEFT JOIN clusters c ON c.id = l.cluster_id
          WHERE s.owner_token = ? AND s.date >= ?
          ORDER BY s.date, s.slot`
       )
       .all(token, fromDate) as Record<string, unknown>[];
     return rows.map((r) => ({
       ...mapSignup(r),
-      locationName: r.location_name as string,
-      address: r.address as string,
-      region: r.region as string,
-      clusterName: r.cluster_name as string,
+      locationName: (r.location_name as string | null) ?? null,
+      address: (r.address as string | null) ?? null,
+      region: (r.region as string | null) ?? null,
+      clusterName: (r.cluster_name as string | null) ?? null,
     })) as MySignupRow[];
   },
 
@@ -167,7 +203,7 @@ export const sqliteDb: PreachingDb = {
     let created = 0;
     const tx = d.transaction(() => {
       for (const slot of input.slots) {
-        const res = stmt.run(input.date, slot, input.locationId, input.name, input.group, input.ownerToken);
+        const res = stmt.run(input.date, slot, input.locationId ?? null, input.name, input.group, input.ownerToken);
         created += res.changes;
       }
     });
@@ -195,14 +231,26 @@ export const sqliteDb: PreachingDb = {
   async addLocation(input) {
     const d = connect();
     const res = d
-      .prepare("INSERT INTO locations (cluster_id, name, chain, type, address) VALUES (?, ?, ?, ?, ?)")
-      .run(input.clusterId, input.name, input.chain, input.type, input.address);
+      .prepare("INSERT INTO locations (cluster_id, name, chain, type, address, traffic) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(input.clusterId, input.name, input.chain, input.type, input.address, input.traffic ?? 2);
     return Number(res.lastInsertRowid);
   },
 
   async setLocationActive(id, active) {
     const d = connect();
     const res = d.prepare("UPDATE locations SET active = ? WHERE id = ?").run(active ? 1 : 0, id);
+    return res.changes > 0;
+  },
+
+  async setLocationTraffic(id, traffic) {
+    const d = connect();
+    const res = d.prepare("UPDATE locations SET traffic = ? WHERE id = ?").run(traffic, id);
+    return res.changes > 0;
+  },
+
+  async assignSignup(id, locationId) {
+    const d = connect();
+    const res = d.prepare("UPDATE signups SET location_id = ? WHERE id = ?").run(locationId ?? null, id);
     return res.changes > 0;
   },
 };

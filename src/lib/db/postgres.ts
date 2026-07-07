@@ -46,20 +46,25 @@ async function init() {
       chain TEXT NOT NULL DEFAULT '',
       type TEXT NOT NULL DEFAULT 'grocery',
       address TEXT NOT NULL DEFAULT '',
-      active BOOLEAN NOT NULL DEFAULT TRUE
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      traffic INTEGER NOT NULL DEFAULT 2
     )`;
   await s`
     CREATE TABLE IF NOT EXISTS signups (
       id SERIAL PRIMARY KEY,
       date TEXT NOT NULL,
       slot TEXT NOT NULL,
-      location_id INTEGER NOT NULL REFERENCES locations(id),
+      location_id INTEGER REFERENCES locations(id),
       member_name TEXT NOT NULL,
       grp TEXT NOT NULL,
       owner_token TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (date, slot, location_id, member_name)
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`;
+  // Upgrades for databases created before traffic grades / the availability pool.
+  await s`ALTER TABLE locations ADD COLUMN IF NOT EXISTS traffic INTEGER NOT NULL DEFAULT 2`;
+  await s`ALTER TABLE signups ALTER COLUMN location_id DROP NOT NULL`;
+  await s`ALTER TABLE signups DROP CONSTRAINT IF EXISTS signups_date_slot_location_id_member_name_key`;
+  await s`CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member ON signups(date, slot, member_name)`;
   await s`CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date)`;
   await s`CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token)`;
 
@@ -72,9 +77,10 @@ async function init() {
         VALUES (${c.region}, ${c.name}, ${c.crossStreets ?? ""}, ${("notes" in c && c.notes) || ""}, ${i++})
         RETURNING id`;
       for (const loc of c.locations) {
+        const traffic = "traffic" in loc && typeof loc.traffic === "number" ? loc.traffic : 2;
         await s`
-          INSERT INTO locations (cluster_id, name, chain, type, address)
-          VALUES (${row.id}, ${loc.name}, ${loc.chain}, ${loc.type}, ${loc.address})`;
+          INSERT INTO locations (cluster_id, name, chain, type, address, traffic)
+          VALUES (${row.id}, ${loc.name}, ${loc.chain}, ${loc.type}, ${loc.address}, ${traffic})`;
       }
     }
   }
@@ -89,6 +95,7 @@ function mapLocation(r: Record<string, unknown>): LocationRow {
     type: r.type as string,
     address: r.address as string,
     active: Boolean(r.active),
+    traffic: (r.traffic as number) ?? 2,
   };
 }
 
@@ -97,7 +104,7 @@ function mapSignup(r: Record<string, unknown>): SignupRow {
     id: r.id as number,
     date: r.date as string,
     slot: r.slot as string,
-    locationId: r.location_id as number,
+    locationId: (r.location_id as number | null) ?? null,
     name: r.member_name as string,
     group: r.grp as string,
   };
@@ -138,16 +145,16 @@ export const postgresDb: PreachingDb = {
     const rows = await client()`
       SELECT s.*, l.name AS location_name, l.address, c.region, c.name AS cluster_name
       FROM signups s
-      JOIN locations l ON l.id = s.location_id
-      JOIN clusters c ON c.id = l.cluster_id
+      LEFT JOIN locations l ON l.id = s.location_id
+      LEFT JOIN clusters c ON c.id = l.cluster_id
       WHERE s.owner_token = ${token} AND s.date >= ${fromDate}
       ORDER BY s.date, s.slot`;
     return rows.map((r) => ({
       ...mapSignup(r),
-      locationName: r.location_name as string,
-      address: r.address as string,
-      region: r.region as string,
-      clusterName: r.cluster_name as string,
+      locationName: (r.location_name as string | null) ?? null,
+      address: (r.address as string | null) ?? null,
+      region: (r.region as string | null) ?? null,
+      clusterName: (r.cluster_name as string | null) ?? null,
     })) as MySignupRow[];
   },
 
@@ -158,8 +165,8 @@ export const postgresDb: PreachingDb = {
     for (const slot of input.slots) {
       const res = await s`
         INSERT INTO signups (date, slot, location_id, member_name, grp, owner_token)
-        VALUES (${input.date}, ${slot}, ${input.locationId}, ${input.name}, ${input.group}, ${input.ownerToken})
-        ON CONFLICT (date, slot, location_id, member_name) DO NOTHING`;
+        VALUES (${input.date}, ${slot}, ${input.locationId ?? null}, ${input.name}, ${input.group}, ${input.ownerToken})
+        ON CONFLICT (date, slot, member_name) DO NOTHING`;
       created += res.count;
     }
     return { created, duplicates: input.slots.length - created };
@@ -188,8 +195,8 @@ export const postgresDb: PreachingDb = {
   async addLocation(input) {
     await ensureReady();
     const [row] = await client()`
-      INSERT INTO locations (cluster_id, name, chain, type, address)
-      VALUES (${input.clusterId}, ${input.name}, ${input.chain}, ${input.type}, ${input.address})
+      INSERT INTO locations (cluster_id, name, chain, type, address, traffic)
+      VALUES (${input.clusterId}, ${input.name}, ${input.chain}, ${input.type}, ${input.address}, ${input.traffic ?? 2})
       RETURNING id`;
     return row.id as number;
   },
@@ -197,6 +204,18 @@ export const postgresDb: PreachingDb = {
   async setLocationActive(id, active) {
     await ensureReady();
     const res = await client()`UPDATE locations SET active = ${active} WHERE id = ${id}`;
+    return res.count > 0;
+  },
+
+  async setLocationTraffic(id, traffic) {
+    await ensureReady();
+    const res = await client()`UPDATE locations SET traffic = ${traffic} WHERE id = ${id}`;
+    return res.count > 0;
+  },
+
+  async assignSignup(id, locationId) {
+    await ensureReady();
+    const res = await client()`UPDATE signups SET location_id = ${locationId ?? null} WHERE id = ${id}`;
     return res.count > 0;
   },
 };

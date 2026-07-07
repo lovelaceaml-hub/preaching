@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   let body: {
     date?: string;
     slots?: string[];
-    locationId?: number;
+    locationId?: number | null;
     name?: string;
     group?: string;
     token?: string;
@@ -68,16 +68,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing device token" }, { status: 400 });
   }
   const db = getDb();
-  const { clusters } = await db.getDirectory();
-  const location = clusters.flatMap((c) => c.locations).find((l) => l.id === locationId);
-  if (!location || !location.active) {
-    return NextResponse.json({ error: "Unknown location" }, { status: 400 });
+  // locationId is optional: null/undefined means "available — coordinators
+  // will assign me somewhere" (the availability pool).
+  let resolvedLocationId: number | null = null;
+  if (locationId !== undefined && locationId !== null) {
+    const { clusters } = await db.getDirectory();
+    const location = clusters.flatMap((c) => c.locations).find((l) => l.id === locationId);
+    if (!location || !location.active) {
+      return NextResponse.json({ error: "Unknown location" }, { status: 400 });
+    }
+    resolvedLocationId = location.id;
   }
 
   const result = await db.createSignups({
     date,
     slots: [...new Set(slots)],
-    locationId: location.id,
+    locationId: resolvedLocationId,
     name,
     group,
     ownerToken: token,

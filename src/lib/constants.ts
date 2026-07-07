@@ -86,4 +86,68 @@ export const LOCATION_TYPES = [
   "big-box",
   "shopping-center",
   "mall",
+  "home-improvement",
+  "discount",
+  "library",
+  "international-market",
 ] as const;
+
+// Foot-traffic grade: how many preaching targets pass through.
+// Grades start as estimates by store type/size; coordinators adjust in Admin.
+export interface TrafficDef {
+  level: 1 | 2 | 3 | 4;
+  en: string;
+  es: string;
+  teamsEn: string;
+  teamsEs: string;
+  badge: string; // tailwind classes for the pill
+  dot: string; // tailwind classes for the legend dot
+  bar: string; // accent classes for dispatch rows
+}
+
+export const TRAFFIC: TrafficDef[] = [
+  {
+    level: 1,
+    en: "Light",
+    es: "Ligero",
+    teamsEn: "1 team",
+    teamsEs: "1 equipo",
+    badge: "bg-green-100 text-green-900 border-green-300",
+    dot: "bg-green-500",
+    bar: "border-l-green-500",
+  },
+  {
+    level: 2,
+    en: "Moderate",
+    es: "Moderado",
+    teamsEn: "1 team",
+    teamsEs: "1 equipo",
+    badge: "bg-yellow-100 text-yellow-900 border-yellow-300",
+    dot: "bg-yellow-400",
+    bar: "border-l-yellow-400",
+  },
+  {
+    level: 3,
+    en: "Busy",
+    es: "Concurrido",
+    teamsEn: "2 teams",
+    teamsEs: "2 equipos",
+    badge: "bg-orange-100 text-orange-900 border-orange-300",
+    dot: "bg-orange-500",
+    bar: "border-l-orange-500",
+  },
+  {
+    level: 4,
+    en: "Very busy",
+    es: "Muy concurrido",
+    teamsEn: "2–3 teams",
+    teamsEs: "2–3 equipos",
+    badge: "bg-red-100 text-red-900 border-red-300",
+    dot: "bg-red-500",
+    bar: "border-l-red-500",
+  },
+];
+
+export function trafficDef(level: number): TrafficDef {
+  return TRAFFIC.find((t) => t.level === level) ?? TRAFFIC[1];
+}

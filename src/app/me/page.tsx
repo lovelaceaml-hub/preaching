@@ -69,10 +69,13 @@ export default function MePage() {
                   >
                     <div>
                       <div className="text-sm font-semibold">
-                        {SLOTS.find((x) => x.key === s.slot)?.label} · {s.locationName}
+                        {SLOTS.find((x) => x.key === s.slot)?.label} ·{" "}
+                        {s.locationName ?? (
+                          <span className="font-medium text-orange-700">⏳ {t("awaiting")}</span>
+                        )}
                       </div>
                       <div className="text-xs text-gray-500">
-                        {s.clusterName} · {s.region}
+                        {s.locationName ? `${s.clusterName} · ${s.region}` : t("availDoneNote")}
                       </div>
                     </div>
                     <button

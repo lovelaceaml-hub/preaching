@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useLang } from "@/lib/i18n";
+import { TrafficBadge, TrafficLegend } from "@/components/TrafficBadge";
 import type { ClusterRow } from "@/lib/db/types";
 
 const TYPE_ICON: Record<string, string> = {
@@ -9,6 +10,10 @@ const TYPE_ICON: Record<string, string> = {
   "big-box": "🏬",
   "shopping-center": "🏪",
   mall: "🏢",
+  "home-improvement": "🔨",
+  discount: "🏷️",
+  library: "📚",
+  "international-market": "🌏",
 };
 
 export default function LocationsPage() {
@@ -70,6 +75,10 @@ export default function LocationsPage() {
         className="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-base shadow-sm focus:border-indigo-500 focus:outline-none"
       />
 
+      <div className="rounded-xl border border-gray-200 bg-white p-3">
+        <TrafficLegend />
+      </div>
+
       <div className="space-y-3">
         {regions.map((r) => {
           const rc = filtered.filter((c) => c.region === r);
@@ -103,7 +112,8 @@ export default function LocationsPage() {
                             <li key={l.id} className="flex items-start justify-between gap-2 text-sm">
                               <span>
                                 <span className="mr-1">{TYPE_ICON[l.type] ?? "📍"}</span>
-                                <span className="font-medium">{l.name}</span>
+                                <span className="font-medium">{l.name}</span>{" "}
+                                <TrafficBadge level={l.traffic} />
                                 <span className="block pl-6 text-xs text-gray-500">{l.address}</span>
                               </span>
                               <a

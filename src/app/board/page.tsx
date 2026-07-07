@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { GROUPS, SLOTS, groupDef } from "@/lib/constants";
 import { formatDateLong, isPreachingDay, nextPreachingDay, stepPreachingDay, todayLV } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
+import Link from "next/link";
 import { GroupChip, GroupLegend } from "@/components/GroupChip";
+import { TrafficBadge, TrafficLegend } from "@/components/TrafficBadge";
 import type { ClusterRow, SignupRow } from "@/lib/db/types";
 
 export default function BoardPage() {
@@ -46,9 +48,16 @@ export default function BoardPage() {
     return groupFilter ? signups.filter((s) => s.group === groupFilter) : signups;
   }, [signups, groupFilter]);
 
+  const pool = useMemo(() => filtered.filter((s) => s.locationId === null), [filtered]);
+  const [isCoordinator, setIsCoordinator] = useState(false);
+  useEffect(() => {
+    setIsCoordinator(Boolean(sessionStorage.getItem("preach.admin")));
+  }, []);
+
   const byLocation = useMemo(() => {
     const map = new Map<number, SignupRow[]>();
     for (const s of filtered) {
+      if (s.locationId === null) continue; // pool entries render in their own section
       const list = map.get(s.locationId) ?? [];
       list.push(s);
       map.set(s.locationId, list);
@@ -148,6 +157,41 @@ export default function BoardPage() {
         </label>
       </div>
 
+      {/* availability pool — members not yet assigned to a location */}
+      {pool.length > 0 && (
+        <section className="rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/60 p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-orange-900">
+              ⏳ {t("availablePool")} ({pool.length})
+            </h2>
+            {isCoordinator && (
+              <Link
+                href="/dispatch"
+                className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-bold text-white"
+              >
+                {t("dispatch")} →
+              </Link>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-8">
+            {SLOTS.map((s) => {
+              const inSlot = pool.filter((x) => x.slot === s.key);
+              if (inSlot.length === 0) return null;
+              return (
+                <div key={s.key} className="rounded-md border border-orange-200 bg-white p-1">
+                  <div className="text-[10px] font-semibold text-gray-500">{s.label}</div>
+                  <div className="flex flex-wrap gap-0.5">
+                    {inSlot.map((x) => (
+                      <GroupChip key={x.id} name={x.name} group={x.group} small />
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {signups === null ? (
         <p className="py-10 text-center text-gray-500">{t("loading")}</p>
       ) : signups.length === 0 && !showEmpty ? (
@@ -178,8 +222,9 @@ export default function BoardPage() {
                           const locSignups = byLocation.get(l.id) ?? [];
                           return (
                             <div key={l.id} className="px-3 py-2">
-                              <div className="mb-1.5 flex items-center gap-2 text-sm font-medium text-gray-800">
+                              <div className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-medium text-gray-800">
                                 {l.name}
+                                <TrafficBadge level={l.traffic} />
                                 {!l.active && (
                                   <span className="text-xs text-gray-400">({t("inactive")})</span>
                                 )}
@@ -225,9 +270,10 @@ export default function BoardPage() {
         </div>
       )}
 
-      <div className="rounded-xl border border-gray-200 bg-white p-3">
+      <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
         <GroupLegend />
-        <p className="mt-2 text-xs text-gray-500">⚠ = {t("needsPartner")}</p>
+        <TrafficLegend />
+        <p className="text-xs text-gray-500">⚠ = {t("needsPartner")}</p>
       </div>
     </div>
   );

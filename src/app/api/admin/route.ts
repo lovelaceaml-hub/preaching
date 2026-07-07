@@ -8,7 +8,7 @@ interface AdminBody {
   passcode?: string;
   action?: string;
   clusterId?: number;
-  locationId?: number;
+  locationId?: number | null;
   active?: boolean;
   region?: string;
   clusterName?: string;
@@ -17,6 +17,8 @@ interface AdminBody {
   chain?: string;
   type?: string;
   address?: string;
+  traffic?: number;
+  signupId?: number;
 }
 
 export async function POST(req: NextRequest) {
@@ -36,6 +38,27 @@ export async function POST(req: NextRequest) {
 
   if (body.action === "check") {
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "set-traffic") {
+    if (!body.locationId || ![1, 2, 3, 4].includes(body.traffic as number)) {
+      return NextResponse.json({ error: "Need locationId and traffic 1-4" }, { status: 400 });
+    }
+    const ok = await db.setLocationTraffic(body.locationId, body.traffic as number);
+    return NextResponse.json(ok ? { ok: true } : { error: "Not found" }, { status: ok ? 200 : 404 });
+  }
+
+  if (body.action === "assign-signup") {
+    if (!body.signupId) {
+      return NextResponse.json({ error: "Need signupId" }, { status: 400 });
+    }
+    if (body.locationId !== null && body.locationId !== undefined) {
+      const { clusters } = await db.getDirectory();
+      const loc = clusters.flatMap((c) => c.locations).find((l) => l.id === body.locationId);
+      if (!loc) return NextResponse.json({ error: "Unknown location" }, { status: 400 });
+    }
+    const ok = await db.assignSignup(body.signupId, body.locationId ?? null);
+    return NextResponse.json(ok ? { ok: true } : { error: "Not found" }, { status: ok ? 200 : 404 });
   }
 
   if (body.action === "toggle-location") {
@@ -75,6 +98,7 @@ export async function POST(req: NextRequest) {
       chain: (body.chain ?? "").trim() || "Other",
       type,
       address,
+      traffic: [1, 2, 3, 4].includes(body.traffic as number) ? body.traffic : 2,
     });
     return NextResponse.json({ ok: true, id, clusterId });
   }
