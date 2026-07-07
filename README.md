@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LV Preaching — Prime Time Sign-ups
 
-## Getting Started
+A mobile-friendly web app for our Las Vegas church's preaching work:
 
-First, run the development server:
+- **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (~145 locations), organized into 9 regions and ~104 "clusters" of stores that sit in the same plaza or across the street from each other.
+- **Prime Time sign-ups** — Monday–Thursday, members pick a day, a location, and one or more 30-minute slots between 4–8 PM, then enter their name and group (Young Adult Male/Female, Adult Male/Female — Spanish-speaking members are part of the adult groups). Their name and group are remembered on their phone. No accounts or passwords.
+- **Preaching Board** — coordinators see who is where and when for any date, color-coded by group, with a ⚠ "needs a partner" badge on slots that have only one person.
+- **English/Español toggle** in the top-right corner.
+- **Admin page** (`/admin`) — protected by a passcode; delete any sign-up, add new locations/plazas, or disable locations we stop using.
+
+## Running it on this computer
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000. Data is stored in `data/preaching.db` (created and filled automatically on first run).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The admin passcode lives in `.env.local` (`ADMIN_PASSCODE`). Current local value: `zion-702` — change it before going live.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Putting it online (one-time setup, ~15 minutes)
 
-## Learn More
+The app is ready to deploy to **Vercel** (hosting, free) + **Supabase** (database, free). Ask Claude to walk through this with you, or:
 
-To learn more about Next.js, take a look at the following resources:
+1. **Supabase** (supabase.com) → create a free account and a new project. In *Project Settings → Database*, copy the **Transaction pooler** connection string (port 6543). Replace `[YOUR-PASSWORD]` in it with your database password.
+2. **Vercel** (vercel.com) → create a free account, import this folder as a project (via GitHub, or `npx vercel` from this directory).
+3. In the Vercel project's *Settings → Environment Variables* add:
+   - `DATABASE_URL` = the Supabase pooler connection string
+   - `ADMIN_PASSCODE` = a passcode of your choosing (only share with coordinators)
+4. Deploy. On the first visit the app creates its tables and loads all ~145 locations automatically.
+5. Share the Vercel link (e.g. `https://lv-preaching.vercel.app`) with the members — it works straight from any phone browser, no app store needed.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## How the data works
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- The master location list is in [src/data/locations-seed.json](src/data/locations-seed.json) — regions → clusters → locations. It only seeds an **empty** database; after that, use the Admin page to add/disable locations.
+- Locally the app uses SQLite (`data/preaching.db`); in production it uses Postgres automatically when `DATABASE_URL` is set. Same code everywhere else.
+- Members can only cancel their own sign-ups (each phone gets a hidden token). Admins can delete anything.
+- Preaching days are Monday–Thursday; the sign-up form, board, and server all enforce this.
 
-## Deploy on Vercel
+## Things worth checking with the members
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The location list was compiled from each chain's public store directories (July 2026). A few cross-street labels are best-effort — if one looks off, it's a one-line fix in the seed file or an edit in the Admin page.

@@ -1,0 +1,1991 @@
+{
+  "regions": [
+    "Summerlin & The Lakes",
+    "Centennial Hills & Northwest",
+    "North Las Vegas & Aliante",
+    "Spring Valley & West",
+    "Southwest & Enterprise",
+    "South Las Vegas & Silverado Ranch",
+    "Henderson & Green Valley",
+    "East Las Vegas & Sunrise",
+    "Central & Downtown"
+  ],
+  "clusters": [
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Boca Park & Tivoli Village",
+      "crossStreets": "S Rampart Blvd & W Charleston Blvd",
+      "locations": [
+        {
+          "name": "Target (Boca Park)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "8750 W Charleston Blvd, Las Vegas, NV 89117"
+        },
+        {
+          "name": "Boca Park Fashion Village",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "750 S Rampart Blvd, Las Vegas, NV 89145"
+        },
+        {
+          "name": "Tivoli Village",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "400 S Rampart Blvd, Las Vegas, NV 89145"
+        },
+        {
+          "name": "Whole Foods (Boca Park)",
+          "chain": "Whole Foods",
+          "type": "grocery",
+          "address": "8855 W Charleston Blvd, Las Vegas, NV 89117"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Downtown Summerlin",
+      "crossStreets": "W Sahara Ave & S Pavilion Center Dr",
+      "locations": [
+        {
+          "name": "Downtown Summerlin",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "1980 Festival Plaza Dr, Las Vegas, NV 89135"
+        },
+        {
+          "name": "Costco (Summerlin)",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "801 S Pavilion Center Dr, Las Vegas, NV 89144"
+        },
+        {
+          "name": "Trader Joe's (Downtown Summerlin)",
+          "chain": "Trader Joe's",
+          "type": "grocery",
+          "address": "2315 Summa Dr Ste 100, Las Vegas, NV 89135"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "West Charleston Corridor",
+      "crossStreets": "W Charleston Blvd: Hualapai Way to the 215",
+      "notes": "Two stores about a half mile apart along Charleston",
+      "locations": [
+        {
+          "name": "Smith's (Charleston & Hualapai)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "9851 W Charleston Blvd, Las Vegas, NV 89117"
+        },
+        {
+          "name": "Albertsons (Charleston & the 215)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "10250 W Charleston Blvd, Las Vegas, NV 89135"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Far West Charleston",
+      "crossStreets": "W Charleston Blvd & Desert Foothills Dr",
+      "locations": [
+        {
+          "name": "Albertsons (Far West Charleston)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "11720 W Charleston Blvd, Las Vegas, NV 89135"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Rampart & Lake Mead",
+      "crossStreets": "N Rampart Blvd & W Lake Mead Blvd",
+      "locations": [
+        {
+          "name": "Smith's (Rampart)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "2211 N Rampart Blvd, Las Vegas, NV 89128"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Village Center & Trails",
+      "crossStreets": "Village Center Cir & Trails Village Center",
+      "locations": [
+        {
+          "name": "Albertsons (Village Center)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "1940 Village Center Cir, Las Vegas, NV 89134"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "West Sahara Corridor",
+      "crossStreets": "W Sahara Ave: Durango Dr to Hualapai Way",
+      "notes": "Two stores about a half mile apart along Sahara",
+      "locations": [
+        {
+          "name": "Smith's (Sahara & Durango)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "8555 W Sahara Ave, Las Vegas, NV 89117"
+        },
+        {
+          "name": "Albertsons (Sahara & Fort Apache)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "2550 S Fort Apache Rd, Las Vegas, NV 89117"
+        },
+        {
+          "name": "Sprouts (Sahara & Hualapai)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "10000 W Sahara Ave, Las Vegas, NV 89117"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Rainbow & Charleston",
+      "crossStreets": "S Rainbow Blvd & W Charleston Blvd",
+      "locations": [
+        {
+          "name": "Albertsons (Rainbow & Charleston)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "1001 S Rainbow Blvd, Las Vegas, NV 89145"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Buffalo & Vegas Drive",
+      "crossStreets": "N Buffalo Dr & Vegas Dr",
+      "locations": [
+        {
+          "name": "Albertsons (Buffalo & Vegas Dr)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "1650 N Buffalo Dr, Las Vegas, NV 89128"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Washington & Buffalo",
+      "crossStreets": "W Washington Ave & N Buffalo Dr",
+      "notes": "WinCo and Trader Joe's share the same retail center",
+      "locations": [
+        {
+          "name": "WinCo Foods (Washington & Buffalo)",
+          "chain": "WinCo",
+          "type": "grocery",
+          "address": "7501 W Washington Ave, Las Vegas, NV 89128"
+        },
+        {
+          "name": "Trader Joe's (Washington & Buffalo)",
+          "chain": "Trader Joe's",
+          "type": "grocery",
+          "address": "7575 W Washington Ave, Las Vegas, NV 89128"
+        }
+      ]
+    },
+    {
+      "region": "Summerlin & The Lakes",
+      "name": "Lake Mead & Tenaya",
+      "crossStreets": "W Lake Mead Blvd: Tenaya Way to Buffalo Dr",
+      "locations": [
+        {
+          "name": "Whole Foods (W Lake Mead)",
+          "chain": "Whole Foods",
+          "type": "grocery",
+          "address": "7250 W Lake Mead Blvd, Las Vegas, NV 89128"
+        },
+        {
+          "name": "Sprouts (Summerlin Gateway)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "7530 W Lake Mead Blvd, Las Vegas, NV 89128"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Centennial Center",
+      "crossStreets": "W Tropical Pkwy & US-95",
+      "notes": "Walmart and Sam's Club share the same center",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (Centennial)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "8060 W Tropical Pkwy, Las Vegas, NV 89149"
+        },
+        {
+          "name": "Sam's Club (Centennial)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "8080 W Tropical Pkwy, Las Vegas, NV 89149"
+        },
+        {
+          "name": "Centennial Center (plaza)",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "5990 Centennial Center Blvd, Las Vegas, NV 89149"
+        },
+        {
+          "name": "Trader Joe's (Centennial Center)",
+          "chain": "Trader Joe's",
+          "type": "grocery",
+          "address": "5639 Centennial Center Blvd, Las Vegas, NV 89149"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Sky Pointe & Centennial Hills",
+      "crossStreets": "Sky Pointe Dr near US-95 & Ann Rd",
+      "notes": "Target and Vons are next to each other",
+      "locations": [
+        {
+          "name": "Target (Centennial Hills)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "6480 Sky Pointe Dr, Las Vegas, NV 89131"
+        },
+        {
+          "name": "Vons (Sky Pointe)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "6450 Sky Pointe Dr, Las Vegas, NV 89131"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "North Decatur Corridor",
+      "crossStreets": "N Decatur Blvd between the 215 & Centennial Pkwy",
+      "notes": "Costco, Walmart, and Target all within a half mile on Decatur",
+      "locations": [
+        {
+          "name": "Costco (Centennial)",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "6555 N Decatur Blvd, Las Vegas, NV 89131"
+        },
+        {
+          "name": "Walmart Supercenter (N Decatur)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "6464 N Decatur Blvd, North Las Vegas, NV 89131"
+        },
+        {
+          "name": "Target (N Decatur)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "6371 N Decatur Blvd, Las Vegas, NV 89130"
+        },
+        {
+          "name": "WinCo Foods (N Decatur)",
+          "chain": "WinCo",
+          "type": "grocery",
+          "address": "6101 N Decatur Blvd, Las Vegas, NV 89130"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Montecito Marketplace",
+      "crossStreets": "N Durango Dr & the 215",
+      "locations": [
+        {
+          "name": "Smith's (Durango & the 215)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "7130 N Durango Dr, Las Vegas, NV 89149"
+        },
+        {
+          "name": "Montecito Marketplace (plaza)",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "7150 N Durango Dr, Las Vegas, NV 89149"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Skye Canyon",
+      "crossStreets": "W Skye Canyon Park Dr & US-95",
+      "locations": [
+        {
+          "name": "Smith's Marketplace (Skye Canyon)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "9710 W Skye Canyon Park Dr, Las Vegas, NV 89166"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Providence",
+      "crossStreets": "N Hualapai Way & W Elkhorn Rd",
+      "locations": [
+        {
+          "name": "Albertsons (Providence)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "6730 N Hualapai Way, Las Vegas, NV 89149"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Farm & Cimarron",
+      "crossStreets": "Farm Rd & Cimarron Rd",
+      "locations": [
+        {
+          "name": "Albertsons (Farm Rd)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "8410 Farm Rd, Las Vegas, NV 89131"
+        },
+        {
+          "name": "Sprouts (Farm Rd)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "8441 Farm Rd, Las Vegas, NV 89131"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Ann & Tenaya",
+      "crossStreets": "W Ann Rd & Tenaya Way",
+      "locations": [
+        {
+          "name": "Albertsons (Ann & Tenaya)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "7075 W Ann Rd, Las Vegas, NV 89130"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Craig & Tenaya",
+      "crossStreets": "W Craig Rd & Tenaya Way",
+      "locations": [
+        {
+          "name": "Albertsons (Craig & Tenaya)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "7151 W Craig Rd, Las Vegas, NV 89129"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Craig & Decatur",
+      "crossStreets": "W Craig Rd & N Decatur Blvd",
+      "locations": [
+        {
+          "name": "Albertsons (Craig & Decatur)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "4850 W Craig Rd, Las Vegas, NV 89130"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Craig & Jones",
+      "crossStreets": "W Craig Rd & N Jones Blvd",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Craig & Jones)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "5850 W Craig Rd, Las Vegas, NV 89130"
+        },
+        {
+          "name": "Marketon (Craig & Jones)",
+          "chain": "Marketon",
+          "type": "grocery",
+          "address": "5831 W Craig Rd, Las Vegas, NV 89130"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Rainbow & Cheyenne",
+      "crossStreets": "N Rainbow Blvd & W Cheyenne Ave",
+      "notes": "Smith's and Walmart at the same intersection",
+      "locations": [
+        {
+          "name": "Smith's (Rainbow & Cheyenne)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "3160 N Rainbow Blvd, Las Vegas, NV 89108"
+        },
+        {
+          "name": "Walmart (Rainbow & Cheyenne)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "3041 N Rainbow Blvd, Las Vegas, NV 89108"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Best in the West & Rainbow Promenade",
+      "crossStreets": "N Rainbow Blvd: Lake Mead Blvd to US-95",
+      "notes": "Two large adjacent shopping centers",
+      "locations": [
+        {
+          "name": "Best in the West (plaza)",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "2101 N Rainbow Blvd, Las Vegas, NV 89108"
+        },
+        {
+          "name": "Rainbow Promenade (plaza)",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "2001 N Rainbow Blvd, Las Vegas, NV 89108"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Cheyenne & Cimarron",
+      "crossStreets": "W Cheyenne Ave & Cimarron Rd",
+      "locations": [
+        {
+          "name": "Albertsons (Cheyenne & Cimarron)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "8350 W Cheyenne Ave, Las Vegas, NV 89129"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Cheyenne & Hualapai",
+      "crossStreets": "W Cheyenne Ave & N Hualapai Way",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Cheyenne & Hualapai)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "10440 W Cheyenne Ave, Las Vegas, NV 89129"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Tenaya & Cheyenne",
+      "crossStreets": "N Tenaya Way & W Cheyenne Ave",
+      "locations": [
+        {
+          "name": "Target (Las Vegas NW)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "3210 N Tenaya Way, Las Vegas, NV 89129"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Jones & Lake Mead",
+      "crossStreets": "N Jones Blvd & W Lake Mead Blvd",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Jones & Lake Mead)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "6151 W Lake Mead Blvd, Las Vegas, NV 89108"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Jones & Vegas Drive",
+      "crossStreets": "N Jones Blvd & Vegas Dr",
+      "locations": [
+        {
+          "name": "Smith's (Jones & Vegas Dr)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "1421 N Jones Blvd, Las Vegas, NV 89108"
+        }
+      ]
+    },
+    {
+      "region": "Centennial Hills & Northwest",
+      "name": "Cheyenne & Jones",
+      "crossStreets": "W Cheyenne Ave & N Jones Blvd",
+      "locations": [
+        {
+          "name": "La Bonita (Cheyenne)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "6000 W Cheyenne Ave, Las Vegas, NV 89108"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Aliante",
+      "crossStreets": "Aliante Pkwy & the 215",
+      "locations": [
+        {
+          "name": "Smith's (Aliante)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "6855 Aliante Pkwy, North Las Vegas, NV 89084"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Deer Springs Town Center",
+      "crossStreets": "N 5th St & the 215",
+      "locations": [
+        {
+          "name": "Target (Deer Springs)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "7090 N 5th St, North Las Vegas, NV 89084"
+        },
+        {
+          "name": "Deer Springs Town Center (plaza)",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "340 E Deer Springs Way, North Las Vegas, NV 89084"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Ann & Camino Al Norte",
+      "crossStreets": "W Ann Rd & Camino Al Norte",
+      "notes": "Smith's and Albertsons near the same intersection",
+      "locations": [
+        {
+          "name": "Smith's (Camino Al Norte)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "5564 Camino Al Norte, North Las Vegas, NV 89031"
+        },
+        {
+          "name": "Albertsons (Ann Rd)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "3010 W Ann Rd, North Las Vegas, NV 89031"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "West Ann Road",
+      "crossStreets": "W Ann Rd (89031)",
+      "locations": [
+        {
+          "name": "Smith's (W Ann Rd)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "4700 W Ann Rd, North Las Vegas, NV 89031"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "East Centennial Parkway",
+      "crossStreets": "E Centennial Pkwy (89081)",
+      "locations": [
+        {
+          "name": "Smith's (E Centennial)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "2255 E Centennial Pkwy, North Las Vegas, NV 89081"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Craig & Martin Luther King",
+      "crossStreets": "W Craig Rd & Martin Luther King Blvd",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (W Craig)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "1807 W Craig Rd, North Las Vegas, NV 89032"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Craig & Simmons",
+      "crossStreets": "W Craig Rd & Simmons St",
+      "locations": [
+        {
+          "name": "Smith's (Craig & Simmons)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "3013 W Craig Rd, North Las Vegas, NV 89032"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Simmons Street",
+      "crossStreets": "Simmons St (89031)",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Simmons)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "5545 Simmons St, North Las Vegas, NV 89031"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Craig & Losee",
+      "crossStreets": "E Craig Rd & Losee Rd",
+      "notes": "About a half mile apart",
+      "locations": [
+        {
+          "name": "Sam's Club (E Craig)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "2650 E Craig Rd, North Las Vegas, NV 89030"
+        },
+        {
+          "name": "Walmart Neighborhood Market (Losee)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "5940 Losee Rd, North Las Vegas, NV 89081"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "West Lake Mead (NLV)",
+      "crossStreets": "W Lake Mead Blvd (89032)",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (W Lake Mead)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "3950 W Lake Mead Blvd, North Las Vegas, NV 89032"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Downtown North Las Vegas",
+      "crossStreets": "Las Vegas Blvd N & E Lake Mead Blvd",
+      "locations": [
+        {
+          "name": "Smith's (Las Vegas Blvd N)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "2255 Las Vegas Blvd N, North Las Vegas, NV 89030"
+        },
+        {
+          "name": "La Bonita (Las Vegas Blvd N)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "2672 Las Vegas Blvd N, North Las Vegas, NV 89030"
+        },
+        {
+          "name": "La Bonita (Civic Center)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "2203 Civic Center Dr, North Las Vegas, NV 89030"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "Losee & the 215",
+      "crossStreets": "N Losee Rd near the 215",
+      "locations": [
+        {
+          "name": "Sprouts (Losee Rd)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "6506 N Losee Rd, North Las Vegas, NV 89086"
+        }
+      ]
+    },
+    {
+      "region": "North Las Vegas & Aliante",
+      "name": "East Lake Mead (NLV)",
+      "crossStreets": "E Lake Mead Blvd (89030)",
+      "locations": [
+        {
+          "name": "El Super (E Lake Mead)",
+          "chain": "El Super",
+          "type": "grocery",
+          "address": "2021 E Lake Mead Blvd, North Las Vegas, NV 89030"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Rainbow & Spring Mountain",
+      "crossStreets": "S Rainbow Blvd & Spring Mountain Rd",
+      "notes": "Walmart, Target, and Sam's Club all close together",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (S Rainbow)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "3615 S Rainbow Blvd, Las Vegas, NV 89103"
+        },
+        {
+          "name": "Target (West Las Vegas)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "3550 S Rainbow Blvd, Las Vegas, NV 89103"
+        },
+        {
+          "name": "Sam's Club (Spring Mountain)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "7175 Spring Mountain Rd, Las Vegas, NV 89117"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Flamingo & Grand Canyon",
+      "crossStreets": "W Flamingo Rd & S Grand Canyon Dr",
+      "locations": [
+        {
+          "name": "Target (Summerlin South)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "4155 S Grand Canyon Dr, Las Vegas, NV 89147"
+        },
+        {
+          "name": "Albertsons (Flamingo & Hualapai)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "10140 W Flamingo Rd, Las Vegas, NV 89147"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Flamingo & Fort Apache",
+      "crossStreets": "W Flamingo Rd & S Fort Apache Rd",
+      "locations": [
+        {
+          "name": "Smith's (Flamingo & Fort Apache)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "9350 W Flamingo Rd, Las Vegas, NV 89147"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Durango & Flamingo",
+      "crossStreets": "S Durango Dr & W Flamingo Rd",
+      "locations": [
+        {
+          "name": "Albertsons (Durango & Flamingo)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "4055 S Durango Dr, Las Vegas, NV 89147"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Tropicana & Jones",
+      "crossStreets": "W Tropicana Ave & S Jones Blvd",
+      "notes": "Smith's and Albertsons at the same intersection",
+      "locations": [
+        {
+          "name": "Smith's (Tropicana & Jones)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "6130 W Tropicana Ave, Las Vegas, NV 89103"
+        },
+        {
+          "name": "Albertsons (Tropicana & Jones)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "5975 W Tropicana Ave, Las Vegas, NV 89103"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Tropicana & Hualapai",
+      "crossStreets": "W Tropicana Ave & S Hualapai Way",
+      "locations": [
+        {
+          "name": "Smith's (Tropicana & Hualapai)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "10100 W Tropicana Ave, Las Vegas, NV 89147"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Desert Inn & Decatur",
+      "crossStreets": "W Desert Inn Rd & S Decatur Blvd",
+      "locations": [
+        {
+          "name": "Smith's (Desert Inn & Decatur)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "4840 W Desert Inn Rd, Las Vegas, NV 89102"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Decatur & Flamingo",
+      "crossStreets": "S Decatur Blvd & W Flamingo Rd",
+      "locations": [
+        {
+          "name": "Smith's (Decatur & Flamingo)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "4001 S Decatur Blvd, Las Vegas, NV 89103"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Charleston & Torrey Pines",
+      "crossStreets": "W Charleston Blvd & Torrey Pines Dr",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (W Charleston)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "6310 W Charleston Blvd, Las Vegas, NV 89146"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Rainbow & Flamingo",
+      "crossStreets": "S Rainbow Blvd & W Flamingo Rd",
+      "notes": "Sprouts and La Bonita on the same block",
+      "locations": [
+        {
+          "name": "Sprouts (Rainbow & Flamingo)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "4020 S Rainbow Blvd, Las Vegas, NV 89103"
+        },
+        {
+          "name": "La Bonita (Rainbow & Flamingo)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "4120 S Rainbow Blvd, Las Vegas, NV 89103"
+        }
+      ]
+    },
+    {
+      "region": "Spring Valley & West",
+      "name": "Buffalo & Flamingo",
+      "crossStreets": "S Buffalo Dr & W Flamingo Rd",
+      "locations": [
+        {
+          "name": "Cardenas Markets (Buffalo)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "4015 S Buffalo Dr, Las Vegas, NV 89147"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Arroyo Crossing",
+      "crossStreets": "S Rainbow Blvd & the 215",
+      "notes": "Walmart and Sam's Club share the same center",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (Arroyo Crossing)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "7200 Arroyo Crossing Pkwy, Las Vegas, NV 89113"
+        },
+        {
+          "name": "Sam's Club (Arroyo Crossing)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "7100 Arroyo Crossing Pkwy, Las Vegas, NV 89113"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Rainbow & Warm Springs",
+      "crossStreets": "S Rainbow Blvd & W Warm Springs Rd",
+      "locations": [
+        {
+          "name": "Albertsons (Rainbow & Warm Springs)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "7350 S Rainbow Blvd, Las Vegas, NV 89139"
+        },
+        {
+          "name": "Sprouts (Rainbow & Warm Springs)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "7375 S Rainbow Blvd, Las Vegas, NV 89139"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Rainbow & Windmill",
+      "crossStreets": "S Rainbow Blvd & W Windmill Ln",
+      "locations": [
+        {
+          "name": "Smith's (Rainbow & Windmill)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "8050 S Rainbow Blvd, Las Vegas, NV 89139"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Warm Springs & Durango",
+      "crossStreets": "W Warm Springs Rd & S Durango Dr",
+      "notes": "Smith's and Vons near the same intersection",
+      "locations": [
+        {
+          "name": "Smith's (Warm Springs & Durango)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "8525 W Warm Springs Rd, Las Vegas, NV 89113"
+        },
+        {
+          "name": "Vons (Durango & Warm Springs)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "7405 S Durango Dr, Las Vegas, NV 89113"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Buffalo & the 215",
+      "crossStreets": "S Buffalo Dr just south of the 215",
+      "locations": [
+        {
+          "name": "Costco (Spring Valley)",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "6880 S Buffalo Dr, Las Vegas, NV 89113"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Blue Diamond Crossing",
+      "crossStreets": "Blue Diamond Rd: Valley View Blvd to Decatur Blvd",
+      "notes": "Target and Albertsons along the same stretch of Blue Diamond",
+      "locations": [
+        {
+          "name": "Target (Blue Diamond)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "4100 Blue Diamond Rd, Las Vegas, NV 89139"
+        },
+        {
+          "name": "Albertsons (Blue Diamond & Decatur)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "4800 Blue Diamond Rd, Las Vegas, NV 89139"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Blue Diamond & Buffalo",
+      "crossStreets": "Blue Diamond Rd & S Buffalo Dr",
+      "locations": [
+        {
+          "name": "Albertsons (Blue Diamond & Buffalo)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "7975 Blue Diamond Rd, Las Vegas, NV 89178"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Fort Apache & Russell",
+      "crossStreets": "S Fort Apache Rd & W Russell Rd",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (Fort Apache)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "5200 S Fort Apache Rd, Las Vegas, NV 89148"
+        }
+      ]
+    },
+    {
+      "region": "Southwest & Enterprise",
+      "name": "Southern Highlands",
+      "crossStreets": "Southern Highlands Pkwy & the 15",
+      "locations": [
+        {
+          "name": "Smith's (Southern Highlands)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "10600 Southern Highlands Pkwy, Las Vegas, NV 89141"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Silverado Ranch Crossing",
+      "crossStreets": "Silverado Ranch Blvd at Eastern Ave & Maryland Pkwy",
+      "notes": "Target, Smith's, and Albertsons on neighboring corners",
+      "locations": [
+        {
+          "name": "Target (Silverado Ranch)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "9725 S Eastern Ave, Las Vegas, NV 89183"
+        },
+        {
+          "name": "Smith's (Maryland & Silverado Ranch)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "9750 S Maryland Pkwy, Las Vegas, NV 89183"
+        },
+        {
+          "name": "Albertsons (Maryland & Silverado Ranch)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "9725 S Maryland Pkwy, Las Vegas, NV 89183"
+        },
+        {
+          "name": "Sprouts (Silverado Ranch)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "1140 E Silverado Ranch Blvd, Las Vegas, NV 89183"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Silverado Ranch & Bermuda",
+      "crossStreets": "E Silverado Ranch Blvd & Bermuda Rd",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Silverado Ranch)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "490 E Silverado Ranch Blvd, Las Vegas, NV 89183"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Windmill & Bermuda",
+      "crossStreets": "E Windmill Ln & Bermuda Rd",
+      "locations": [
+        {
+          "name": "Vons (Windmill)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "475 E Windmill Ln, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Windmill & Eastern",
+      "crossStreets": "E Windmill Ln & S Eastern Ave",
+      "locations": [
+        {
+          "name": "Smith's (Windmill & Eastern)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "2385 E Windmill Ln, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Serene & Eastern",
+      "crossStreets": "E Serene Ave & S Eastern Ave",
+      "notes": "Walmart and Sam's Club next to each other",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (Serene)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "2310 E Serene Ave, Las Vegas, NV 89123"
+        },
+        {
+          "name": "Sam's Club (Serene)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "1910 E Serene Ave, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Eastern & Warm Springs",
+      "crossStreets": "S Eastern Ave & E Warm Springs Rd",
+      "notes": "Albertsons and Walmart Neighborhood Market close together",
+      "locations": [
+        {
+          "name": "Albertsons (Eastern & Warm Springs)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "7271 S Eastern Ave, Las Vegas, NV 89119"
+        },
+        {
+          "name": "Walmart Neighborhood Market (S Eastern)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "7445 S Eastern Ave, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Eastern & Russell",
+      "crossStreets": "S Eastern Ave near Russell Rd",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (S Eastern)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "6005 S Eastern Ave, Las Vegas, NV 89119"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Town Square",
+      "crossStreets": "Las Vegas Blvd S & the 215",
+      "locations": [
+        {
+          "name": "Town Square Las Vegas",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "6605 Las Vegas Blvd S, Las Vegas, NV 89119"
+        },
+        {
+          "name": "Whole Foods (Town Square)",
+          "chain": "Whole Foods",
+          "type": "grocery",
+          "address": "6689 Las Vegas Blvd S, Las Vegas, NV 89119"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "South Premium Outlets",
+      "crossStreets": "Las Vegas Blvd S & E Warm Springs Rd",
+      "locations": [
+        {
+          "name": "Las Vegas South Premium Outlets",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "7400 Las Vegas Blvd S, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "South Las Vegas & Silverado Ranch",
+      "name": "Las Vegas Blvd & Windmill",
+      "crossStreets": "Las Vegas Blvd S & E Windmill Ln",
+      "locations": [
+        {
+          "name": "Smith's (Las Vegas Blvd S)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "8180 Las Vegas Blvd S, Las Vegas, NV 89123"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Galleria at Sunset District",
+      "crossStreets": "W Sunset Rd between Stephanie St & Marks St",
+      "notes": "The mall plus Walmart, Costco, Target, and Albertsons all in the same retail hub",
+      "locations": [
+        {
+          "name": "Galleria at Sunset",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "1300 W Sunset Rd, Henderson, NV 89014"
+        },
+        {
+          "name": "Walmart Supercenter (Marks St)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "540 Marks St, Henderson, NV 89014"
+        },
+        {
+          "name": "Costco (Henderson)",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "791 Marks St, Henderson, NV 89014"
+        },
+        {
+          "name": "Target (Stephanie St)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "605 N Stephanie St, Henderson, NV 89014"
+        },
+        {
+          "name": "Albertsons (Stephanie St)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "201 S Stephanie St, Henderson, NV 89012"
+        },
+        {
+          "name": "Sprouts (Stephanie St)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "515 N Stephanie St, Henderson, NV 89014"
+        },
+        {
+          "name": "WinCo Foods (Stephanie St)",
+          "chain": "WinCo",
+          "type": "grocery",
+          "address": "80 N Stephanie St, Henderson, NV 89074"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Sunset & Mountain Vista",
+      "crossStreets": "E Sunset Rd & Mountain Vista St",
+      "locations": [
+        {
+          "name": "Smith's (Sunset & Mountain Vista)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "4600 E Sunset Rd, Henderson, NV 89014"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Green Valley Parkway & Sunset",
+      "crossStreets": "N Green Valley Pkwy & W Sunset Rd",
+      "locations": [
+        {
+          "name": "Smith's (Green Valley Pkwy)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "1000 N Green Valley Pkwy, Henderson, NV 89074"
+        },
+        {
+          "name": "La Bonita (Green Valley Pkwy)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "2851 N Green Valley Pkwy, Henderson, NV 89014"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "The District at Green Valley Ranch",
+      "crossStreets": "S Green Valley Pkwy & the 215",
+      "locations": [
+        {
+          "name": "Target (Green Valley Ranch)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "695 S Green Valley Pkwy, Henderson, NV 89052"
+        },
+        {
+          "name": "The District at Green Valley Ranch",
+          "chain": "Shopping Center",
+          "type": "shopping-center",
+          "address": "2225 Village Walk Dr, Henderson, NV 89052"
+        },
+        {
+          "name": "Whole Foods (The District)",
+          "chain": "Whole Foods",
+          "type": "grocery",
+          "address": "100 S Green Valley Pkwy, Henderson, NV 89012"
+        },
+        {
+          "name": "Sprouts (Green Valley Pkwy)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "635 S Green Valley Pkwy, Henderson, NV 89052"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Windmill Parkway & Pecos",
+      "crossStreets": "E Windmill Pkwy & S Pecos Rd",
+      "locations": [
+        {
+          "name": "Vons (Windmill Pkwy)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "2667 E Windmill Pkwy, Henderson, NV 89074"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Lake Mead Parkway Corridor",
+      "crossStreets": "W Lake Mead Pkwy through downtown Henderson",
+      "notes": "Three stores spread along about a mile of Lake Mead Pkwy",
+      "locations": [
+        {
+          "name": "Target (Lake Mead Pkwy)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "350 W Lake Mead Pkwy, Henderson, NV 89015"
+        },
+        {
+          "name": "Walmart Supercenter (Lake Mead Pkwy)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "300 E Lake Mead Pkwy, Henderson, NV 89015"
+        },
+        {
+          "name": "Smith's Marketplace (Lake Mead Pkwy)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "845 E Lake Mead Pkwy, Henderson, NV 89015"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Boulder Highway (Henderson)",
+      "crossStreets": "Boulder Hwy near downtown Henderson",
+      "notes": "About a mile apart along Boulder Hwy",
+      "locations": [
+        {
+          "name": "Albertsons (N Boulder Hwy)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "190 N Boulder Hwy, Henderson, NV 89015"
+        },
+        {
+          "name": "Smith's (S Boulder Hwy)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "830 S Boulder Hwy, Henderson, NV 89015"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Valle Verde & Warm Springs",
+      "crossStreets": "S Valle Verde Dr & E Warm Springs Rd",
+      "locations": [
+        {
+          "name": "Smith's (Valle Verde)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "55 S Valle Verde Dr, Henderson, NV 89012"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Horizon Ridge",
+      "crossStreets": "E Horizon Ridge Pkwy (old Henderson)",
+      "locations": [
+        {
+          "name": "Vons (Horizon Ridge)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "45 E Horizon Ridge Pkwy, Henderson, NV 89002"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Anthem Village",
+      "crossStreets": "Anthem Village Dr & Eastern Ave",
+      "locations": [
+        {
+          "name": "Vons (Anthem)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "2511 Anthem Village Dr, Henderson, NV 89052"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Inspirada",
+      "crossStreets": "Bicentennial Pkwy & Via Firenze",
+      "locations": [
+        {
+          "name": "Albertsons (Inspirada)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "2910 Bicentennial Pkwy, Henderson, NV 89044"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "College & Wigwam",
+      "crossStreets": "College Dr & Wigwam Pkwy",
+      "locations": [
+        {
+          "name": "Albertsons (College Dr)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "575 College Dr, Henderson, NV 89015"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "Eastern & Ione",
+      "crossStreets": "S Eastern Ave & Ione Rd",
+      "locations": [
+        {
+          "name": "Smith's (S Eastern)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "10616 S Eastern Ave, Henderson, NV 89052"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "St. Rose Parkway",
+      "crossStreets": "St Rose Pkwy near Executive Airport",
+      "locations": [
+        {
+          "name": "Costco (SW Henderson)",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "3411 St Rose Pkwy, Henderson, NV 89052"
+        }
+      ]
+    },
+    {
+      "region": "Henderson & Green Valley",
+      "name": "American Pacific & Gibson",
+      "crossStreets": "American Pacific Dr near Gibson Rd",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (American Pacific)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "1401 American Pacific Dr, Henderson, NV 89074"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Nellis & Stewart",
+      "crossStreets": "N Nellis Blvd & E Stewart Ave",
+      "notes": "Smith's and Walmart on neighboring blocks",
+      "locations": [
+        {
+          "name": "Smith's (N Nellis)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "450 N Nellis Blvd, Las Vegas, NV 89110"
+        },
+        {
+          "name": "Walmart (N Nellis)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "201 N Nellis Blvd, Las Vegas, NV 89110"
+        },
+        {
+          "name": "Marketon (N Nellis)",
+          "chain": "Marketon",
+          "type": "grocery",
+          "address": "755 N Nellis Blvd, Las Vegas, NV 89110"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Nellis & Charleston",
+      "crossStreets": "S Nellis Blvd & E Charleston Blvd",
+      "locations": [
+        {
+          "name": "Target (Las Vegas East)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "1200 S Nellis Blvd, Las Vegas, NV 89104"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Nellis & Vegas Valley",
+      "crossStreets": "S Nellis Blvd & Vegas Valley Dr",
+      "locations": [
+        {
+          "name": "Albertsons (S Nellis)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "2835 S Nellis Blvd, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Lamb & Charleston",
+      "crossStreets": "S Lamb Blvd & E Charleston Blvd",
+      "locations": [
+        {
+          "name": "Walmart Neighborhood Market (Lamb)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "1400 S Lamb Blvd, Las Vegas, NV 89104"
+        },
+        {
+          "name": "El Super (Lamb & Charleston)",
+          "chain": "El Super",
+          "type": "grocery",
+          "address": "1255 S Lamb Blvd, Las Vegas, NV 89104"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Bonanza & Pecos",
+      "crossStreets": "E Bonanza Rd & N Pecos Rd",
+      "locations": [
+        {
+          "name": "Smith's (Bonanza & Pecos)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "3602 E Bonanza Rd, Las Vegas, NV 89101"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Sahara & Nellis",
+      "crossStreets": "E Sahara Ave & S Nellis Blvd",
+      "locations": [
+        {
+          "name": "Smith's (E Sahara)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "4965 E Sahara Ave, Las Vegas, NV 89104"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Desert Inn & Eastern",
+      "crossStreets": "E Desert Inn Rd & S Eastern Ave",
+      "locations": [
+        {
+          "name": "Albertsons (Desert Inn & Eastern)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "2885 E Desert Inn Rd, Las Vegas, NV 89121"
+        },
+        {
+          "name": "La Bonita (Desert Inn)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "2500 E Desert Inn Rd, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Flamingo & Sandhill",
+      "crossStreets": "E Flamingo Rd & S Sandhill Rd",
+      "locations": [
+        {
+          "name": "Smith's (E Flamingo)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "3850 E Flamingo Rd, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "East Lake Mead & Hollywood",
+      "crossStreets": "E Lake Mead Blvd: Hollywood Blvd to Nellis Blvd",
+      "locations": [
+        {
+          "name": "Albertsons (E Lake Mead)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "6885 E Lake Mead Blvd, Las Vegas, NV 89156"
+        },
+        {
+          "name": "Walmart Neighborhood Market (E Lake Mead)",
+          "chain": "Walmart",
+          "type": "grocery",
+          "address": "6570 E Lake Mead Blvd, Las Vegas, NV 89156"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "East Charleston",
+      "crossStreets": "E Charleston Blvd (89142)",
+      "locations": [
+        {
+          "name": "Albertsons (E Charleston)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "5881 E Charleston Blvd, Las Vegas, NV 89142"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Boulder Highway & Flamingo",
+      "crossStreets": "Boulder Hwy near E Flamingo Rd / Tropicana",
+      "notes": "Walmart and Albertsons on neighboring blocks",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (Boulder Hwy)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "5198 Boulder Hwy, Las Vegas, NV 89122"
+        },
+        {
+          "name": "Albertsons (Boulder Hwy)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "5500 Boulder Hwy, Las Vegas, NV 89122"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Tropicana & Pecos",
+      "crossStreets": "E Tropicana Ave & S Pecos Rd",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (E Tropicana)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "3075 E Tropicana Ave, Las Vegas, NV 89121"
+        },
+        {
+          "name": "Sprouts (E Tropicana)",
+          "chain": "Sprouts",
+          "type": "grocery",
+          "address": "3365 E Tropicana Ave, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Pecos & Russell",
+      "crossStreets": "S Pecos Rd near Russell Rd",
+      "locations": [
+        {
+          "name": "Sam's Club (S Pecos)",
+          "chain": "Sam's Club",
+          "type": "big-box",
+          "address": "5101 S Pecos Rd, Las Vegas, NV 89120"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Bonanza & Lamb",
+      "crossStreets": "E Bonanza Rd near Lamb Blvd",
+      "locations": [
+        {
+          "name": "Cardenas Markets (E Bonanza)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "4421 E Bonanza Rd, Las Vegas, NV 89110"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Tropicana & Eastern",
+      "crossStreets": "E Tropicana Ave & S Eastern Ave",
+      "locations": [
+        {
+          "name": "El Super (E Tropicana)",
+          "chain": "El Super",
+          "type": "grocery",
+          "address": "2475 E Tropicana Ave, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "East Tropicana & Lamb",
+      "crossStreets": "E Tropicana Ave near Lamb Blvd",
+      "locations": [
+        {
+          "name": "Cardenas Markets (E Tropicana)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "4500 E Tropicana Ave, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "East Las Vegas & Sunrise",
+      "name": "Desert Inn & Sandhill",
+      "crossStreets": "E Desert Inn Rd & S Sandhill Rd",
+      "locations": [
+        {
+          "name": "Marketon (Desert Inn)",
+          "chain": "Marketon",
+          "type": "grocery",
+          "address": "3736 E Desert Inn Rd, Las Vegas, NV 89121"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Rancho & Charleston",
+      "crossStreets": "S Rancho Dr & W Charleston Blvd",
+      "locations": [
+        {
+          "name": "Smith's (Rancho)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "850 S Rancho Dr, Las Vegas, NV 89106"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Maryland & Sahara",
+      "crossStreets": "S Maryland Pkwy & E Sahara Ave",
+      "locations": [
+        {
+          "name": "Smith's (Maryland & Sahara)",
+          "chain": "Smith's",
+          "type": "grocery",
+          "address": "2540 S Maryland Pkwy, Las Vegas, NV 89109"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Boulevard Mall & UNLV",
+      "crossStreets": "S Maryland Pkwy: Desert Inn Rd to Flamingo Rd",
+      "notes": "The mall, Vons, and Target along the Maryland Pkwy corridor",
+      "locations": [
+        {
+          "name": "Boulevard Mall",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3528 S Maryland Pkwy, Las Vegas, NV 89169"
+        },
+        {
+          "name": "Vons (Twain & Maryland)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "1155 E Twain Ave, Las Vegas, NV 89169"
+        },
+        {
+          "name": "Target (Flamingo & Maryland)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "4001 S Maryland Pkwy, Las Vegas, NV 89119"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Tropicana & Maryland",
+      "crossStreets": "E Tropicana Ave & S Maryland Pkwy",
+      "locations": [
+        {
+          "name": "Vons (Tropicana & Maryland)",
+          "chain": "Vons",
+          "type": "grocery",
+          "address": "1131 E Tropicana Ave, Las Vegas, NV 89119"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Charleston & Bruce",
+      "crossStreets": "E Charleston Blvd & N Bruce St",
+      "locations": [
+        {
+          "name": "Albertsons (E Charleston & Bruce)",
+          "chain": "Albertsons",
+          "type": "grocery",
+          "address": "1760 E Charleston Blvd, Las Vegas, NV 89104"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Charleston & Decatur",
+      "crossStreets": "W Charleston Blvd & S Decatur Blvd",
+      "locations": [
+        {
+          "name": "Walmart Supercenter (W Charleston)",
+          "chain": "Walmart",
+          "type": "big-box",
+          "address": "4505 W Charleston Blvd, Las Vegas, NV 89102"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Meadows Mall",
+      "crossStreets": "Valley View Blvd & US-95",
+      "locations": [
+        {
+          "name": "Meadows Mall",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "4300 Meadows Ln, Las Vegas, NV 89107"
+        },
+        {
+          "name": "Cardenas Markets (Meadows)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "4700 Meadows Ln, Las Vegas, NV 89107"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "North Premium Outlets",
+      "crossStreets": "S Grand Central Pkwy & Charleston Blvd",
+      "locations": [
+        {
+          "name": "Las Vegas North Premium Outlets",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "875 S Grand Central Pkwy, Las Vegas, NV 89106"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "MLK & Alta",
+      "crossStreets": "S Martin Luther King Blvd & Alta Dr",
+      "locations": [
+        {
+          "name": "Costco Business Center",
+          "chain": "Costco",
+          "type": "big-box",
+          "address": "222 S Martin Luther King Blvd, Las Vegas, NV 89106"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "The Strip — Fashion Show & Showcase",
+      "crossStreets": "Las Vegas Blvd S near Spring Mountain Rd",
+      "notes": "About a half mile apart on the Strip",
+      "locations": [
+        {
+          "name": "Fashion Show Mall",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3200 Las Vegas Blvd S, Las Vegas, NV 89109"
+        },
+        {
+          "name": "Target (Showcase)",
+          "chain": "Target",
+          "type": "big-box",
+          "address": "3767 Las Vegas Blvd S, Las Vegas, NV 89109"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Sahara & Decatur",
+      "crossStreets": "W Sahara Ave & S Decatur Blvd",
+      "locations": [
+        {
+          "name": "El Super (Sahara & Decatur)",
+          "chain": "El Super",
+          "type": "grocery",
+          "address": "4610 W Sahara Ave, Las Vegas, NV 89102"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Decatur & Washington",
+      "crossStreets": "N Decatur Blvd & W Washington Ave",
+      "locations": [
+        {
+          "name": "Marketon (Decatur)",
+          "chain": "Marketon",
+          "type": "grocery",
+          "address": "840 N Decatur Blvd, Las Vegas, NV 89107"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Eastern & Sahara",
+      "crossStreets": "S Eastern Ave & E Sahara Ave",
+      "locations": [
+        {
+          "name": "Cardenas Markets (Eastern)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "2545 S Eastern Ave, Las Vegas, NV 89169"
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "Bonanza & Eastern",
+      "crossStreets": "E Bonanza Rd / E Ogden Ave & N Eastern Ave",
+      "notes": "Cardenas and La Bonita a block apart",
+      "locations": [
+        {
+          "name": "Cardenas Markets (Bonanza)",
+          "chain": "Cardenas",
+          "type": "grocery",
+          "address": "2400 E Bonanza Rd, Las Vegas, NV 89101"
+        },
+        {
+          "name": "La Bonita (Ogden)",
+          "chain": "La Bonita",
+          "type": "grocery",
+          "address": "2405 E Ogden Ave, Las Vegas, NV 89101"
+        }
+      ]
+    }
+  ]
+}

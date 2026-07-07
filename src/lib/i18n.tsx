@@ -1,0 +1,138 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState } from "react";
+import { getStoredLang, storeLang } from "./client";
+
+export type Lang = "en" | "es";
+
+const STRINGS = {
+  en: {
+    appName: "LV Preaching",
+    navHome: "Home",
+    navSignup: "Sign Up",
+    navBoard: "Board",
+    navLocations: "Locations",
+    navMe: "My Sign-ups",
+    homeTagline: "Prime Time Preaching · Mon–Thu · 4–8 PM",
+    homeSignupsToday: "sign-ups today",
+    homeLocationsToday: "locations covered today",
+    homeSignupBtn: "Sign Up for Prime Time",
+    homeBoardBtn: "View Today's Board",
+    homeLocationsBtn: "Browse Preaching Locations",
+    homeMeBtn: "My Sign-ups",
+    stepDate: "Pick a day",
+    stepPlace: "Pick a place",
+    stepTime: "Pick your time",
+    stepYou: "Who's preaching?",
+    searchPlaceholder: "Search stores, plazas, streets…",
+    yourName: "Your name",
+    yourGroup: "Your group",
+    slotTaken: "already here",
+    needsPartner: "needs a partner",
+    withYou: "joining",
+    confirmBtn: "Confirm Sign-up",
+    signedUp: "You're signed up!",
+    signupAnother: "Sign up for another",
+    viewBoard: "View the board",
+    board: "Preaching Board",
+    allRegions: "All regions",
+    allGroups: "All groups",
+    showEmpty: "Show locations with no sign-ups",
+    hideEmpty: "Only locations with sign-ups",
+    noSignups: "No sign-ups for this day yet.",
+    beFirst: "Be the first — sign up!",
+    total: "total",
+    directory: "Preaching Locations",
+    openMaps: "Map",
+    mySignups: "My Sign-ups",
+    upcoming: "Upcoming",
+    cancel: "Cancel",
+    cancelConfirm: "Cancel this sign-up?",
+    noMine: "No upcoming sign-ups on this phone yet.",
+    admin: "Admin",
+    back: "Back",
+    next: "Next",
+    loading: "Loading…",
+    slots: "slots",
+    people: "people",
+    inactive: "inactive",
+    today: "Today",
+    tomorrow: "Tomorrow",
+  },
+  es: {
+    appName: "Predicación LV",
+    navHome: "Inicio",
+    navSignup: "Inscribirse",
+    navBoard: "Tablero",
+    navLocations: "Lugares",
+    navMe: "Mis Turnos",
+    homeTagline: "Predicación Prime Time · lun–jue · 4–8 PM",
+    homeSignupsToday: "inscripciones hoy",
+    homeLocationsToday: "lugares cubiertos hoy",
+    homeSignupBtn: "Inscribirse para Prime Time",
+    homeBoardBtn: "Ver el Tablero de Hoy",
+    homeLocationsBtn: "Ver Lugares de Predicación",
+    homeMeBtn: "Mis Turnos",
+    stepDate: "Elige un día",
+    stepPlace: "Elige un lugar",
+    stepTime: "Elige tu horario",
+    stepYou: "¿Quién predica?",
+    searchPlaceholder: "Buscar tiendas, plazas, calles…",
+    yourName: "Tu nombre",
+    yourGroup: "Tu grupo",
+    slotTaken: "ya inscritos",
+    needsPartner: "necesita pareja",
+    withYou: "contigo",
+    confirmBtn: "Confirmar Inscripción",
+    signedUp: "¡Estás inscrito!",
+    signupAnother: "Inscribirse en otro",
+    viewBoard: "Ver el tablero",
+    board: "Tablero de Predicación",
+    allRegions: "Todas las zonas",
+    allGroups: "Todos los grupos",
+    showEmpty: "Mostrar lugares sin inscripciones",
+    hideEmpty: "Solo lugares con inscripciones",
+    noSignups: "Aún no hay inscripciones para este día.",
+    beFirst: "¡Sé el primero — inscríbete!",
+    total: "total",
+    directory: "Lugares de Predicación",
+    openMaps: "Mapa",
+    mySignups: "Mis Turnos",
+    upcoming: "Próximos",
+    cancel: "Cancelar",
+    cancelConfirm: "¿Cancelar esta inscripción?",
+    noMine: "Aún no hay turnos próximos en este teléfono.",
+    admin: "Administrador",
+    back: "Atrás",
+    next: "Siguiente",
+    loading: "Cargando…",
+    slots: "turnos",
+    people: "personas",
+    inactive: "inactivo",
+    today: "Hoy",
+    tomorrow: "Mañana",
+  },
+} as const;
+
+export type StringKey = keyof (typeof STRINGS)["en"];
+
+const LangContext = createContext<{
+  lang: Lang;
+  setLang: (l: Lang) => void;
+  t: (k: StringKey) => string;
+}>({ lang: "en", setLang: () => {}, t: (k) => STRINGS.en[k] });
+
+export function LangProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Lang>("en");
+  useEffect(() => setLangState(getStoredLang()), []);
+  const setLang = (l: Lang) => {
+    setLangState(l);
+    storeLang(l);
+  };
+  const t = (k: StringKey) => STRINGS[lang][k];
+  return <LangContext.Provider value={{ lang, setLang, t }}>{children}</LangContext.Provider>;
+}
+
+export function useLang() {
+  return useContext(LangContext);
+}
