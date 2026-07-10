@@ -37,6 +37,16 @@ A database is just a place the app stores its information permanently, so it's s
 
 The code that talks to "the database" is written once and shared — the app doesn't know or care which of the two it's actually talking to at any given moment.
 
+## How the live setup fits together
+
+Three free services work together to keep the app online, each doing one job:
+
+1. **GitHub** — this is where the app's code is backed up and stored (`github.com/lovelaceaml-hub/preaching`, a private repository). Think of it as the master copy.
+2. **Vercel** — this is the hosting service that actually runs the website at `https://lv-preaching.vercel.app`. It watches the GitHub repository, and every time new code is pushed to the `main` branch, Vercel automatically builds it and puts the new version live — usually within about a minute. Nobody has to click "deploy."
+3. **Supabase** — this is where the real data lives: every sign-up, every location, every traffic grade. It's a separate service from Vercel on purpose, so the sign-up data survives even when the website code is updated or redeployed.
+
+So the flow for any change is always: **edit the code → push to GitHub → Vercel rebuilds and republishes automatically → Supabase keeps holding the data the whole time, untouched.**
+
 ## How the location list was seeded
 
 The starting list of Las Vegas preaching locations — grocery stores, big-box stores, malls, shopping centers, and so on — lives in a file called `src/data/locations-seed.json`. It's organized as:
@@ -67,7 +77,7 @@ This keeps things simple for members (nothing to remember, nothing to log into) 
 
 ## How the coordinator passcode works
 
-The Dispatch and Admin pages are protected by a single shared passcode, not individual logins. The real passcode is kept in a private setting called `ADMIN_PASSCODE` — it's never stored in the app's code itself, only in a settings file that isn't shared publicly (locally it's `.env.local`; online it's configured directly in the hosting service).
+The Dispatch and Admin pages are protected by a single shared passcode, not individual logins. The real passcode is kept in a private setting called `ADMIN_PASSCODE` — it's never stored in the app's code itself, only in a settings file that isn't shared publicly (locally it's `.env.local`; on the live site it's set in Vercel's project settings, under Environment Variables).
 
 When a coordinator types the passcode into Dispatch or Admin, the app sends it to the server and checks it against `ADMIN_PASSCODE`. If it matches, the browser remembers it for that visit (until the tab is closed) so the coordinator doesn't have to retype it on every action. If it doesn't match, access is refused.
 

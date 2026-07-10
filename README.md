@@ -6,7 +6,7 @@ A mobile-friendly web app for our Las Vegas church's preaching work.
 
 Features:
 
-- **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (~145 locations), organized into 9 regions and ~104 "clusters" of stores that sit in the same plaza or across the street from each other.
+- **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (285 locations), organized into 9 regions and 130 "clusters" of stores that sit in the same plaza or across the street from each other.
 - **Prime Time sign-ups** — Monday–Thursday, members pick a day, a location, and one or more 30-minute slots between 4–8 PM, then enter their name and group (Young Adult Male/Female, Adult Male/Female — Spanish-speaking members are part of the adult groups). Their name and group are remembered on their phone. No accounts or passwords.
 - **Preaching Board** — coordinators see who is where and when for any date, color-coded by group, with a ⚠ "needs a partner" badge on slots that have only one person.
 - **English/Español toggle** in the top-right corner.
@@ -22,17 +22,15 @@ Then open http://localhost:3000. Data is stored in `data/preaching.db` (created 
 
 The admin passcode lives in `.env.local` (`ADMIN_PASSCODE`), e.g. `ADMIN_PASSCODE=your-passcode-here`. Pick your own secret value — anyone who knows it can delete sign-ups and edit locations — and never commit the real one.
 
-## Putting it online (one-time setup, ~15 minutes)
+## How it's hosted (already live)
 
-The app is ready to deploy to **Vercel** (hosting, free) + **Supabase** (database, free). Ask Claude to walk through this with you, or:
+The app runs on **Vercel** (hosting, free Hobby plan) with its data in **Supabase** (database, free tier). Both are already set up — this section is here for reference, not as a setup step.
 
-1. **Supabase** (supabase.com) → create a free account and a new project. In *Project Settings → Database*, copy the **Transaction pooler** connection string (port 6543). Replace `[YOUR-PASSWORD]` in it with your database password.
-2. **Vercel** (vercel.com) → create a free account, import this folder as a project (via GitHub, or `npx vercel` from this directory).
-3. In the Vercel project's *Settings → Environment Variables* add:
-   - `DATABASE_URL` = the Supabase pooler connection string
-   - `ADMIN_PASSCODE` = a passcode of your choosing (only share with coordinators)
-4. Deploy. On the first visit the app creates its tables and loads all ~145 locations automatically.
-5. Share the Vercel link (e.g. `https://lv-preaching.vercel.app`) with the members — it works straight from any phone browser, no app store needed.
+- The code lives on GitHub at `github.com/lovelaceaml-hub/preaching` (private repo). Every push to the `main` branch automatically deploys to the live site within about a minute — there is no manual "deploy" button to press.
+- The live site reads two environment variables, set in the Vercel project's *Settings → Environment Variables* (values are not stored in this repo — only placeholders below):
+  - `DATABASE_URL` = the Supabase database connection string
+  - `ADMIN_PASSCODE` = the coordinator passcode (protects `/admin` and `/dispatch`)
+- Locations were seeded into the live database once, the first time it started up; new locations are now added through the Admin page, not by redeploying.
 
 ## How the data works
 

@@ -1,5 +1,7 @@
 # LV Preaching App — Troubleshooting
 
+For the live app, go to **https://lv-preaching.vercel.app**.
+
 Quick answers to the most common questions. If your problem isn't listed here, see **"How to get help"** at the bottom.
 
 ---
@@ -43,6 +45,26 @@ The Board and Dispatch pages refresh themselves automatically every 30 seconds, 
 This isn't really an error — it's a built-in safety net. The app won't let the same name get signed up twice for the same day and time slot. If you accidentally tap "sign up" twice for the same slot, nothing bad happens: the second tap is simply ignored, and you're not double-booked or shown an error.
 
 If you meant to sign up for a **different** time slot or location and it's not showing up as expected, check the **My Sign-ups** page to see exactly what you're currently signed up for, and cancel anything that's wrong before signing up again.
+
+---
+
+## "The live site shows an error about DATABASE_URL"
+
+This means the live site can't find its database connection setting. It almost always means the `DATABASE_URL` environment variable was accidentally removed or changed in Vercel's project settings.
+
+**What to do:** Ask Claude to check the `DATABASE_URL` environment variable in Vercel (Settings → Environment Variables for the `lv-preaching` project) and re-add it if it's missing. The real value isn't written down anywhere except Vercel's settings and the `.env.local` file on Anthony's Mac, so this has to be fixed there — it can't be fixed by editing code.
+
+---
+
+## The three dashboards
+
+If something needs checking or fixing behind the scenes, it happens in one of three places:
+
+- **vercel.com** — where the website itself lives and runs. Check here if the site is down, slow, or showing a build error.
+- **supabase.com** — where all the sign-up and location data is stored. Check here if data looks wrong or missing.
+- **github.com** — where the app's code is backed up. Every change ever made is saved here, so nothing is ever truly lost.
+
+You don't need to log into any of these yourself — just ask Claude, and it can look into all three.
 
 ---
 
