@@ -11,6 +11,14 @@ export function getDb(): PreachingDb {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     cached = (require("./postgres") as typeof import("./postgres")).postgresDb;
   } else {
+    // On a serverless host (Vercel) SQLite writes to an ephemeral disk that is
+    // wiped between invocations, so every sign-up would be silently lost. Refuse
+    // to start instead of pretending to work. Local dev keeps using SQLite.
+    if (process.env.VERCEL) {
+      throw new Error(
+        "DATABASE_URL is not set — refusing to start with SQLite on a serverless host, data would not persist.",
+      );
+    }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     cached = (require("./sqlite") as typeof import("./sqlite")).sqliteDb;
   }

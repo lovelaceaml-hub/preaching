@@ -16,7 +16,7 @@ npm run dev
 
 Then open http://localhost:3000. Data is stored in `data/preaching.db` (created and filled automatically on first run).
 
-The admin passcode lives in `.env.local` (`ADMIN_PASSCODE`). Current local value: `zion-702` — change it before going live.
+The admin passcode lives in `.env.local` (`ADMIN_PASSCODE`), e.g. `ADMIN_PASSCODE=your-passcode-here`. Pick your own secret value — anyone who knows it can delete sign-ups and edit locations — and never commit the real one.
 
 ## Putting it online (one-time setup, ~15 minutes)
 

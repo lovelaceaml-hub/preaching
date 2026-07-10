@@ -10,15 +10,27 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "LV Preaching — Prime Time Sign-ups",
+  title: "LV Preaching",
   description:
     "Las Vegas preaching locations and Prime Time (4–8 PM) sign-ups for church members.",
+  openGraph: {
+    title: "LV Preaching",
+    description:
+      "Las Vegas preaching locations and Prime Time (4–8 PM) sign-ups for church members.",
+    siteName: "LV Preaching",
+    locale: "en_US",
+    type: "website",
+  },
+  appleWebApp: {
+    title: "LV Preaching",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  themeColor: "#4f46e5",
 };
 
 export default function RootLayout({

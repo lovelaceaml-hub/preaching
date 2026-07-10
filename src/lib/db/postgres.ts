@@ -15,6 +15,10 @@ import type {
 let sql: ReturnType<typeof postgres> | null = null;
 let ready: Promise<void> | null = null;
 
+// Arbitrary constant key for the advisory lock that serializes initial seeding
+// across concurrent serverless cold starts. Any fixed bigint works.
+const SEED_LOCK_KEY = 728014520190;
+
 function client() {
   if (!sql) {
     sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
@@ -68,22 +72,29 @@ async function init() {
   await s`CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date)`;
   await s`CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token)`;
 
-  const [{ n }] = await s`SELECT COUNT(*)::int AS n FROM clusters`;
-  if (n === 0) {
+  // Seed inside a transaction guarded by an advisory lock so that two serverless
+  // instances cold-starting at once cannot both see an empty table and
+  // double-insert every location. The first instance to grab the lock seeds; any
+  // other instance blocks until the transaction commits, then re-reads the count
+  // as nonzero and skips seeding. The lock is released automatically on commit.
+  await s.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(${SEED_LOCK_KEY})`;
+    const [{ n }] = await tx`SELECT COUNT(*)::int AS n FROM clusters`;
+    if (n !== 0) return;
     let i = 0;
     for (const c of seedData.clusters) {
-      const [row] = await s`
+      const [row] = await tx`
         INSERT INTO clusters (region, name, cross_streets, notes, sort)
         VALUES (${c.region}, ${c.name}, ${c.crossStreets ?? ""}, ${("notes" in c && c.notes) || ""}, ${i++})
         RETURNING id`;
       for (const loc of c.locations) {
         const traffic = "traffic" in loc && typeof loc.traffic === "number" ? loc.traffic : 2;
-        await s`
+        await tx`
           INSERT INTO locations (cluster_id, name, chain, type, address, traffic)
           VALUES (${row.id}, ${loc.name}, ${loc.chain}, ${loc.type}, ${loc.address}, ${traffic})`;
       }
     }
-  }
+  });
 }
 
 function mapLocation(r: Record<string, unknown>): LocationRow {
