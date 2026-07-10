@@ -97,7 +97,7 @@ Tap **My Sign-ups** at the bottom to see everything you've signed up for on this
 
 ## Browsing the Locations directory
 
-Tap **Locations** to see every store and shopping center in the directory — about 285 locations across 9 regions of the Las Vegas valley.
+Tap **Locations** to see every store and shopping center in the directory — about 290 locations across 9 regions of the Las Vegas valley.
 
 - Type in the search box to find a store by name, chain, or street.
 - Tap a region name to expand or collapse it.

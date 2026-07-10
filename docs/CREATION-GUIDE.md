@@ -54,8 +54,8 @@ The starting list of Las Vegas preaching locations — grocery stores, big-box s
 **Region → Cluster → Location**
 
 - A **region** is a broad area of the valley, like "Summerlin & The Lakes" or "Henderson & Green Valley" (there are 9 regions).
-- A **cluster** is a specific plaza or intersection where several stores sit close together (there are about 130 clusters).
-- A **location** is one specific store inside that cluster (there are about 285 locations in total).
+- A **cluster** is a specific plaza or intersection where several stores sit close together (there are about 134 clusters).
+- A **location** is one specific store inside that cluster (there are about 290 locations in total).
 
 This file only fills the database the very first time it's empty — for example, the first time the live app starts up. After that, any changes (adding a new store, disabling one that closed, adjusting a traffic grade) happen through the Admin page and are saved straight to the database, not to this file. So the seed file is really just the starting point, not something that needs to be kept in sync afterward.
 

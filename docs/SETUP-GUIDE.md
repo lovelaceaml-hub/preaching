@@ -115,6 +115,6 @@ To stop the app, click back into the Terminal window and press **Control + C**. 
 
 ### Notes
 
-- The first time you run the app, it automatically fills its own database with the full list of ~285 Las Vegas preaching locations. You don't need to do anything for this.
+- The first time you run the app, it automatically fills its own database with the full list of ~290 Las Vegas preaching locations. You don't need to do anything for this.
 - This local copy stores its data in a file on your Mac (`data/preaching.db`), completely separate from the live app online. Sign-ups made here won't show up on the real site, and vice versa — this is intentional, so you can test safely.
 - This local copy is just for testing. To actually change the live site, changes need to be saved to GitHub — see `docs/HANDOFF.md` for how that works (in short: ask Claude, and it's automatic).

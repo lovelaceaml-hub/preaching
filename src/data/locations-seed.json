@@ -2826,6 +2826,73 @@
     },
     {
       "region": "Central & Downtown",
+      "name": "The Strip — Venetian & Palazzo",
+      "crossStreets": "Las Vegas Blvd S & Sands Ave",
+      "notes": "Indoor hotel mall connecting both towers",
+      "locations": [
+        {
+          "name": "Grand Canal Shoppes (Venetian & Palazzo)",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3377 Las Vegas Blvd S, Las Vegas, NV 89109",
+          "traffic": 4
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "The Strip — Caesars Palace",
+      "crossStreets": "Las Vegas Blvd S & Flamingo Rd",
+      "notes": "Indoor hotel mall",
+      "locations": [
+        {
+          "name": "The Forum Shops at Caesars Palace",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3500 Las Vegas Blvd S, Las Vegas, NV 89109",
+          "traffic": 4
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "The Strip — Wynn & Encore",
+      "crossStreets": "Las Vegas Blvd S & Spring Mountain Rd",
+      "notes": "Upscale hotel shopping esplanade",
+      "locations": [
+        {
+          "name": "Wynn Plaza Shops & Esplanade",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3131 Las Vegas Blvd S, Las Vegas, NV 89109",
+          "traffic": 3
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
+      "name": "The Strip — Planet Hollywood & CityCenter",
+      "crossStreets": "Las Vegas Blvd S & Harmon Ave",
+      "notes": "Two hotel malls a short walk apart",
+      "locations": [
+        {
+          "name": "Miracle Mile Shops (Planet Hollywood)",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3663 Las Vegas Blvd S, Las Vegas, NV 89109",
+          "traffic": 4
+        },
+        {
+          "name": "The Shops at Crystals (CityCenter)",
+          "chain": "Mall",
+          "type": "mall",
+          "address": "3720 Las Vegas Blvd S, Las Vegas, NV 89158",
+          "traffic": 3
+        }
+      ]
+    },
+    {
+      "region": "Central & Downtown",
       "name": "Sahara & Decatur",
       "crossStreets": "W Sahara Ave & S Decatur Blvd",
       "locations": [
