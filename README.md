@@ -1,6 +1,10 @@
 # LV Preaching — Prime Time Sign-ups
 
-A mobile-friendly web app for our Las Vegas church's preaching work:
+A mobile-friendly web app for our Las Vegas church's preaching work.
+
+**Live at: https://lv-preaching.vercel.app** (hosted on Vercel, data in Supabase; every push to `main` on GitHub deploys automatically.)
+
+Features:
 
 - **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (~145 locations), organized into 9 regions and ~104 "clusters" of stores that sit in the same plaza or across the street from each other.
 - **Prime Time sign-ups** — Monday–Thursday, members pick a day, a location, and one or more 30-minute slots between 4–8 PM, then enter their name and group (Young Adult Male/Female, Adult Male/Female — Spanish-speaking members are part of the adult groups). Their name and group are remembered on their phone. No accounts or passwords.

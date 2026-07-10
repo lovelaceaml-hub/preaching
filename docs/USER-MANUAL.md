@@ -1,5 +1,7 @@
 # LV Preaching App — User Manual
 
+**The app is live at: https://lv-preaching.vercel.app** — open it on your phone and add it to your home screen (see the Setup Guide).
+
 This app helps our Las Vegas church organize "Prime Time" preaching — going out to stores and shopping centers to preach.
 
 **Prime Time is Monday through Thursday, 4 PM to 8 PM, in 30-minute time slots.** The app will not let you sign up for Friday, Saturday, or Sunday — that's on purpose, not a bug.

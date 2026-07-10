@@ -12,14 +12,14 @@ There are two very different audiences for this guide:
 The app lives at this web address:
 
 ```
-LIVE_URL_HERE
+https://lv-preaching.vercel.app
 ```
 
 You do not need to download anything from an app store. It works right in your phone's web browser. For the best experience, add it to your home screen so it opens like a regular app with one tap.
 
 ### On iPhone (Safari)
 
-1. Open **LIVE_URL_HERE** in the **Safari** app (this only works in Safari, not Chrome, on iPhone).
+1. Open **https://lv-preaching.vercel.app** in the **Safari** app (this only works in Safari, not Chrome, on iPhone).
 2. Tap the **Share** button — the square with an arrow pointing up, at the bottom of the screen.
 3. Scroll down the menu that pops up and tap **"Add to Home Screen."**
 4. You can rename it if you want (it will suggest "LV Preaching"). Tap **Add** in the top-right corner.
@@ -27,7 +27,7 @@ You do not need to download anything from an app store. It works right in your p
 
 ### On Android (Chrome)
 
-1. Open **LIVE_URL_HERE** in the **Chrome** app.
+1. Open **https://lv-preaching.vercel.app** in the **Chrome** app.
 2. Tap the **three dots** (⋮) in the top-right corner.
 3. Tap **"Add to Home screen"** (on some phones it says **"Install app"**).
 4. Confirm the name and tap **Add**, then **Add to Home screen** again if asked.
