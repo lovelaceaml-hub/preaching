@@ -2,6 +2,18 @@
 
 A mobile-friendly web app for our Las Vegas church's preaching work.
 
+## Quick links
+
+- **Website:** https://lv-preaching.vercel.app — share this link with members
+- **Status:** Live
+- **Docs:**
+  - [User Manual](docs/USER-MANUAL.md) — how to sign up for Prime Time preaching
+  - [Setup Guide](docs/SETUP-GUIDE.md) — how to open or set up the app
+  - [Creation Guide](docs/CREATION-GUIDE.md) — how the app was built, explained simply
+  - [Troubleshooting](docs/TROUBLESHOOTING.md) — answers to common problems and questions
+  - [Handoff](docs/HANDOFF.md) — what the app is and where it lives
+  - [All documents →](docs/)
+
 **Live at: https://lv-preaching.vercel.app** (hosted on Vercel, data in Supabase; every push to `main` on GitHub deploys automatically.)
 
 Features:
