@@ -10,7 +10,7 @@ A mobile-friendly web app for our Las Vegas church's preaching work.
   - [User Manual](docs/USER-MANUAL.md) — how to sign up for Prime Time preaching
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to open or set up the app
   - [Creation Guide](docs/CREATION-GUIDE.md) — how the app was built, explained simply
-  - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — researched plan for roster-based pairing, weekly confirmations, and role privacy
+  - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — age groups, groups, units, invitations, Saturday pairing, and weekday confirmations
     - [Product Brief](docs/PRODUCT-BRIEF.md) · [User Journeys](docs/USER-JOURNEYS.md) · [Design Direction](docs/DESIGN.md) · [Wireframes](docs/WIREFRAMES.md) · [UI Quality Gate](docs/UI-QUALITY-REPORT.md)
   - [Troubleshooting](docs/TROUBLESHOOTING.md) — answers to common problems and questions
   - [Handoff](docs/HANDOFF.md) — what the app is and where it lives

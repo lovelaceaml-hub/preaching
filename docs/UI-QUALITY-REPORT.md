@@ -13,16 +13,23 @@ This is the release gate for the future implementation. Planning work alone does
 
 | Check | Result | Evidence / issue | Owner / follow-up |
 | --- | --- | --- | --- |
-| Leader pairs and publishes a day on desktop | Not run | | |
-| Leader pairs and publishes a day on phone | Not run | | |
-| Brother confirms and later changes a response | Not run | | |
-| Overseer changes cohort scope without leakage | Not run | | |
-| Direct API tests reject every cross-cohort role × endpoint case | Not run | | |
+| Admin adds/archives/restores age groups, groups, and units | Not run | | |
+| Admin appoints/replaces a group leader through a scoped invite | Not run | | |
+| Group leader invites a unit leader/member into inherited scope | Not run | | |
+| Unit leader can invite only into the assigned unit | Not run | | |
+| Invite acceptance applies exact placement without self-selection | Not run | | |
+| Leader plans and publishes the coming week on desktop | Not run | | |
+| Leader plans and publishes the coming week on phone | Not run | | |
+| Same-group partners rank first; cross-group same-age pairing works | Not run | | |
+| Member confirms and later changes a weekday response | Not run | | |
+| Member sees assigned partner's simple response, not private notes | Not run | | |
+| Admin changes age-group scope without leakage | Not run | | |
+| Direct API tests reject every cross-age-group role × endpoint case | Not run | | |
 | Member cannot confirm/decline another person's seat | Not run | | |
-| Member cannot see drafts, private availability, or decline notes | Not run | | |
-| Leader cannot edit outside approved cohort/group scope | Not run | | |
-| Guessed cohort/member/assignment IDs reveal no useful distinction | Not run | | |
-| Searches, counts, exports, notifications, and errors leak no hidden cohort data | Not run | | |
+| Member/unit leader cannot see draft assignments or private notes | Not run | | |
+| Group/unit leaders cannot manage membership outside assigned scope | Not run | | |
+| Guessed age-group/group/unit/member/assignment IDs reveal no distinction | Not run | | |
+| Searches, counts, invites, exports, notifications, and errors leak no hidden age-group data | Not run | | |
 | Sign-out clears protected caches/history; responses use `private, no-store` | Not run | | |
 | Empty, loading, error, conflict, stale, and success states | Not run | | |
 | Concurrent leaders cannot double-book a member | Not run | | |
@@ -38,34 +45,41 @@ This is the release gate for the future implementation. Planning work alone does
 
 ## No-instructions usability test
 
-Use 5–8 representative first-time users across brothers, group leaders, and overseer roles.
+Use 5–8 representative first-time users across members, unit leaders, group leaders, and app-admin roles.
 
 | Participant type | Goal | Completed? | Time | Wrong turns / hesitation / errors | Confidence | Finding and fix |
 | --- | --- | --- | --- | --- | --- | --- |
-| | Pair and publish two brothers for Wednesday | | | | | |
-| | Find Thursday's assignment and confirm it | | | | | |
-| | Find and replace a declined partner | | | | | |
+| | Create Group 3 and appoint its leader | | | | | |
+| | Accept a unit-scoped member invitation | | | | | |
+| | Plan and publish a cross-group Tuesday pair | | | | | |
+| | Find tonight's assignment and confirm still going | | | | | |
+| | Find and replace a partner whose plans changed | | | | | |
 
 ## Authorization test matrix
 
-For every row, test the normal interface and a direct request with an allowed ID, another cohort's valid ID, a guessed ID, an inactive membership, and an expired/revoked session.
+For every row, test the interface and a direct request with an allowed ID, another age group's valid ID, another group/unit in the same age group, a guessed ID, inactive membership, and an expired/revoked session.
 
-| Resource / action | Brother/member expected result | Group leader expected result | Overseer expected result |
-| --- | --- | --- | --- |
-| Cohort list and exception counts | Own cohort only; no hidden counts | Own authorized cohort only | All cohorts |
-| Display-safe roster read/search | Both groups in own cohort | Both groups in authorized cohort | All cohorts |
-| Contact/private-note read | Own fields only | Need-to-know policy only | Authorized admin read, audited |
-| Availability read/write | Own only | Read authorized cohort; write override only if approved/audited | Global audited override |
-| Published schedule read | Own cohort | Authorized cohort | All cohorts |
-| Draft schedule read | Hidden except own invitation if approved | Authorized cohort | All cohorts |
-| Pair/create/change/unpair | Denied | Authorized write scope only | All cohorts, audited |
-| Publish/retry notification | Denied | Authorized cohort/day only | All cohorts, audited |
-| Confirm/decline seat | Own active seat only | Own seat; verbal override only with reason | Audited override |
-| Role/membership/export/audit administration | Denied | Denied unless separately approved | Overseer only, re-authenticated |
+| Resource / action | Member | Unit leader | Group leader | App admin |
+| --- | --- | --- | --- | --- |
+| Age-group list/counts | Own age group only | Own age group only | Own age group only | All |
+| Display-safe roster/schedule | All groups in own age group | All groups in own age group | All groups in own age group | All |
+| Invite member | Denied | Assigned unit only | Assigned group/optional unit | Any valid scope |
+| Invite/replace unit leader | Denied | Denied | Assigned group's units | Any unit |
+| Appoint/replace group leader | Denied | Denied | Denied | Any group, re-authenticated |
+| Manage age group/group/unit | Denied | Denied | Units in assigned group only | All organization records |
+| Availability read/write | Own only | Read assigned unit; own write | Read own age group; scoped verbal override | Global audited override |
+| Pair/create/change | Denied | Denied | Own age group | All age groups |
+| Publish/retry notification | Denied | Denied | Own age group/week | All age groups |
+| Move/deactivate/restore member | Denied | Unit placement/removal only if explicitly allowed | Assigned group/unit only | Any scope, impact preview |
+| End/replace leader appointment | Denied | Denied | Unit leaders in assigned group only | Any group/unit leader |
+| Revoke/resend invitation | Denied | Own unit invitations | Own group/unit invitations | Any invitation |
+| Archive/restore organization | Denied | Denied | Assigned units only | Any age group/group/unit |
+| Confirm/change response | Own seat only | Own seat; scoped verbal note if enabled | Own seat; scoped verbal note | Audited override |
+| Contact/private notes/audit/export | Own fields only | Need-to-know unit | Need-to-know age group/scoped history | Full authorized administration |
 
 Also inspect response payloads, status-code consistency, cache headers, browser history after sign-out, search suggestions, aggregate counts, export files, notification recipients/content, and logs.
 
 ## Decision
 
 - **Release decision:** Not ready — implementation and evidence pending
-- **Known limitations and next action:** Complete the church terminology decision and phased build in `PARTNER-SCHEDULING-PLAN.md`.
+- **Known limitations and next action:** Implement the confirmed hierarchy and invite–Saturday plan–weekday confirm journey in `PARTNER-SCHEDULING-PLAN.md`.

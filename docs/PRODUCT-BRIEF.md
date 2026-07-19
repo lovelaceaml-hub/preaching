@@ -3,29 +3,35 @@
 ## Product
 
 - **Name:** LV Preaching — Preaching Partner Scheduling
-- **Audience:** Brothers who confirm their own preaching schedule; group leaders who maintain a roster and pair brothers; the overseer who supervises every age cohort.
-- **Problem it solves:** The current app collects availability and locations, but it cannot show a complete roster, persist intentional pairs, collect each brother's response, or keep age cohorts private.
-- **First successful moment:** A leader has succeeded when they can open this week, see every member in their allowed cohort, pair two compatible brothers for a day/time/place, publish the assignment, and see each response without a spreadsheet or group chat.
+- **Audience:** Members, unit leaders, group leaders, and the app admin across church age groups such as Male Adult, Female Adult, and Female Young Adult.
+- **Problem it solves:** The current app collects free-text sign-ups but cannot maintain the church's age-group → group → unit structure, place invitees automatically, persist intentional preaching pairs, or collect weekday confirmations.
+- **First successful moment:** The Saturday meeting has succeeded when a leader can see everyone in the age group, pair two available members—normally inside the same group but across groups when needed—choose the day/time/location, publish the coming week, and later see whether both partners are still going.
 
 ## Main tasks
 
-1. Leaders view both operational groups inside their age cohort and create or change preaching pairs.
-2. Brothers review Monday–Thursday assignments, confirm or decline their own schedule, and see the published schedule for both groups in their cohort.
-3. The overseer switches between cohorts or uses an all-cohort exception summary to resolve missing partners, declines, and conflicts.
+1. App admin manages any number of age groups, groups, and units, and appoints or replaces group leaders without code changes.
+2. Group and unit leaders send scoped invitations; accepting an invite automatically joins the correct age group, group, optional unit, and role.
+3. Leaders plan the next Monday–Thursday week on Saturday, including time, partner, and location.
+4. Members see all groups inside their own age group, post availability, and confirm during the week that they are still available and going with their partner.
 
 ## Constraints
 
-- **Devices / context of use:** Mobile-first for brothers and day-of leader use; a detailed desktop workspace for weekly planning. Prime Time remains Monday–Thursday, 4–8 PM, in 30-minute increments unless church leadership changes it.
+- **Devices / context of use:** Mobile-first for invitation acceptance, member availability, and weekday confirmation; detailed phone/tablet/desktop planning workspace for Saturday. Prime Time remains Monday–Thursday, 4–8 PM, in 30-minute increments unless leadership changes it.
 - **Accessibility needs:** WCAG 2.2 AA, keyboard completion, visible focus, text status labels, 44px preferred phone targets, and a non-drag pairing method.
 - **Brand or content constraints:** Professional and minimal; no cross/church imagery, no emoji, and one Lucide icon family. Preserve English/Spanish support and the calm visual intent in the archived July 11 redesign.
-- **Privacy / permissions considerations:** Provisional decision: age cohort is the privacy boundary. Leaders and brothers see both teams in their own cohort only; the overseer sees all cohorts. Church leadership must approve that model before migration. The server must enforce every roster, schedule, search, total, and export query. Contact details, private notes, and decline reasons are never part of the ordinary roster view.
+- **Privacy / permissions considerations:** Age group is the visibility boundary. Members see all groups in their own age group but never another age group. Group leaders manage roster placement only inside their assigned group while scheduling across their age group. Unit leaders manage invitations/membership only inside their unit. The app admin sees all.
+
+## Confirmed organization rules
+
+- Each age group may contain any number of groups; Female Young Adults currently has three, but no fixed count is encoded.
+- Each group may contain any number of smaller units.
+- The app admin is the only role that manually appoints group leaders.
+- All other placement flows through invitations that carry age group, group, unit, and role.
+- Same-group preaching pairs are preferred, not required. Cross-group pairing is allowed inside the same age group.
+- A member sees the assigned partner's simple weekday response state, but not private notes or every member's response history.
 
 ## Risks and exclusions
 
-- **Likely confusion or failure points:** “Two groups” does not map cleanly to today's four age/gender labels; unknown availability may be mistaken for available; a leader may pair overlapping time ranges; two leaders may edit the same person; and a declined response may be overlooked.
-- **Out of scope for the first release:** Preaching counter, casting lots, automatic matching, SMS, analytics, and new location discovery. These can follow after the roster–pair–confirm journey is proven.
-- **What must not change:** The live location directory, existing sign-up history, Monday–Thursday date rules, 4–8 PM schedule, private GitHub/Supabase/Vercel ownership, or production data until a reviewed migration and rollback plan exists.
-
-## Required church decision before migration
-
-Confirm the canonical structure and names: each **age cohort** is a private boundary containing exactly two **operational groups/teams**. Also confirm whether leaders may edit both teams or may only edit their own while viewing both. No legacy member or role will be auto-mapped from a typed name, old group label, device token, or shared passcode.
+- **Likely confusion or failure points:** Using “group” for both an age group and its subdivision; an invite carrying the wrong scope; archived groups with active members; two leaders scheduling the same member; unknown availability mistaken for available; or a changed confirmation being overlooked.
+- **Out of scope for the first release:** Preaching counter, casting lots, automatic matching, SMS, analytics, and new location discovery. These can follow after the invite–plan–publish–confirm journey is proven.
+- **What must not change:** Existing sign-up/location history, Monday–Thursday date rules, 4–8 PM schedule, private GitHub/Supabase/Vercel ownership, or production data until a reviewed migration and rollback plan exists.
