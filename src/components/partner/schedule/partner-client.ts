@@ -38,7 +38,8 @@ export const partnerSchedulingClient = {
     const me = await api<{ user: { id: string; displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; scopes: { isAppAdmin: boolean } }>("/api/partner/me");
     const organization = await api<{ ageGroups: Row[] }>("/api/partner/organization");
     const membership = me.memberships.find((item) => item.ageGroupId);
-    const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups[0];
+    const savedAgeGroupId = typeof window !== "undefined" ? window.sessionStorage.getItem("partner.ageGroupId") : null;
+    const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups.find((item) => item.id === savedAgeGroupId) ?? organization.ageGroups[0];
     if (!ageGroup) throw new Error("Create an age group and its first group in Organization before planning a week.");
     activeAgeGroupId = String(ageGroup.id);
     const monday = weekStart();
@@ -80,7 +81,7 @@ export const partnerSchedulingClient = {
     const preferredLocations = preferredNames.flatMap((name) => allLocations.filter((location) => location.name === name));
     const snapshot: PartnerSnapshot = {
       currentUser: { ...current, role: (membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
-      ageGroupName: String(ageGroup.name), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday,
+      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
       days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availabilityByDay?.[date] === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
       members, assignments,

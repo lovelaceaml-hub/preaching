@@ -46,6 +46,7 @@ export function TodayDashboard() {
       action={<Link href="/partner/availability" className={secondaryButton}><Icon name="calendar" />Update availability</Link>}
     >
       <PartnerSubnav active="today" />
+      {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">View age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,.85fr)]">
         <div>

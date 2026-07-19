@@ -68,6 +68,8 @@ export interface AvailabilityDay {
 export interface PartnerSnapshot {
   currentUser: MemberSummary & { role: PartnerRole };
   ageGroupName: string;
+  ageGroupId: string;
+  availableAgeGroups: GroupSummary[];
   weekLabel: string;
   weekStart: string;
   groups: GroupSummary[];

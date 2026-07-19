@@ -102,6 +102,7 @@ export function PlanningWorkspace() {
   return (
     <PartnerPageShell eyebrow={`${data.ageGroupName} · Saturday planning`} title="Plan next week" description={`Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.`} action={<button type="button" disabled={!draftCount || busy} onClick={() => void publish()} className={primaryButton}><Icon name="check" />{busy ? "Working…" : `Review & publish (${draftCount})`}</button>}>
       <PartnerSubnav active="schedule" />
+      {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">Planning age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
       <div className="grid gap-5 xl:grid-cols-[12rem_minmax(0,1fr)_17rem]">
         <aside aria-label="Week and group filters" className="space-y-4">

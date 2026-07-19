@@ -13,6 +13,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     availableRange: "5:00–7:00 PM",
   },
   ageGroupName: "Female Young Adults",
+  ageGroupId: "age-fya",
+  availableAgeGroups: [{ id: "age-fya", name: "Female Young Adults" }],
   weekLabel: "July 20–23",
   weekStart: "2026-07-20",
   groups: [
