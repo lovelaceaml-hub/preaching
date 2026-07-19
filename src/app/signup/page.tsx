@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { GROUPS, SLOTS, groupDef } from "@/lib/constants";
+import { GROUPS, SLOTS } from "@/lib/constants";
 import { formatDate, formatDateLong, nextPreachingDay, preachingDays, todayLV } from "@/lib/dates";
 import { getDeviceToken, getProfile, saveProfile } from "@/lib/client";
 import { useLang } from "@/lib/i18n";
@@ -117,7 +117,10 @@ export default function SignupPage() {
         {step !== "date" && step !== "done" && (
           <button
             onClick={() => {
-              if (step === "place") (region ? setRegion(null) : setStep("date"));
+              if (step === "place") {
+                if (region) setRegion(null);
+                else setStep("date");
+              }
               else if (step === "time") setStep("place");
               else if (step === "you") setStep("time");
             }}

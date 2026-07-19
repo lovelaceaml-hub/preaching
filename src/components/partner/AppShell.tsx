@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type SessionSummary = {
@@ -28,16 +29,28 @@ const mainItems = [
 
 export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const [session, setSession] = useState<SessionSummary | null>(null);
+  const router = useRouter();
+  const [session, setSession] = useState<SessionSummary | null | undefined>(undefined);
+  const publicRoute = pathname === "/partner/access" || pathname.startsWith("/partner/join/");
 
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/partner/me", { signal: controller.signal, cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => setSession(data))
-      .catch(() => undefined);
+      .then((data) => {
+        setSession(data);
+        if (!data && !publicRoute) router.replace("/partner/access");
+      })
+      .catch(() => {
+        setSession(null);
+        if (!publicRoute) router.replace("/partner/access");
+      });
     return () => controller.abort();
-  }, [pathname]);
+  }, [pathname, publicRoute, router]);
+
+  if (!publicRoute && !session) {
+    return <div className="grid min-h-dvh place-items-center bg-[#f6f3ef]"><p className="text-sm font-semibold text-[#716b63]">Opening your private schedule…</p></div>;
+  }
 
   const canManage = Boolean(
     session?.scopes.isAppAdmin ||

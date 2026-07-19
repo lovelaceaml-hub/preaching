@@ -106,7 +106,7 @@ export function PlanningWorkspace() {
           </Surface>
         </aside>
 
-        <main className="min-w-0">
+        <section aria-label="Day planning workspace" className="min-w-0">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div><p className="text-sm font-medium text-[#a04e37]">{selectedDay.dateLabel}</p><h2 className="text-2xl font-semibold tracking-[-0.03em]">{selectedDay.fullDateLabel}</h2></div>
             <button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Pair people</button>
@@ -121,7 +121,7 @@ export function PlanningWorkspace() {
             <div className="mb-3 flex items-center justify-between"><h3 id="day-pairs" className="font-semibold">Pairs for this day</h3><span className="text-sm text-[#77736d]">{selectedAssignments.length} shown</span></div>
             {selectedAssignments.length ? <div className="space-y-3">{selectedAssignments.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment} compact actions={assignment.status === "changed" ? <button type="button" onClick={() => openPairBuilder(assignment.members[0]?.id)} className={primaryButton}>Find replacement</button> : assignment.status === "draft" ? <><button type="button" className={secondaryButton}>Change</button><button type="button" className={secondaryButton}>Unpair</button></> : undefined} />)}</div> : <StatePanel state="empty" title="No pairs on this day yet" description="Choose Pair people to create the first draft. Members will not see it until the week is published." action={<button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Create a pair</button>} />}
           </section>
-        </main>
+        </section>
 
         <aside aria-label="Needs attention" className="space-y-4">
           <Surface className="p-4">

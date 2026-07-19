@@ -12,6 +12,7 @@ type InvitePreview = {
     groupName: string;
     unitName?: string | null;
     expiresAt?: string;
+    recipientVerificationRequired?: boolean;
   };
 };
 
@@ -20,6 +21,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const router = useRouter();
   const [preview, setPreview] = useState<InvitePreview["invitation"] | null>(null);
   const [displayName, setDisplayName] = useState("");
+  const [intendedRecipient, setIntendedRecipient] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +49,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       const response = await fetch(`/api/partner/invitations/${encodeURIComponent(token)}/accept`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName }),
+        body: JSON.stringify({ displayName, ...(preview?.recipientVerificationRequired ? { intendedRecipient } : {}) }),
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error?.message ?? "We could not accept this invitation.");
@@ -81,6 +83,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
 
             <form onSubmit={accept} className="mt-7 space-y-4">
               <label className="block text-sm font-semibold">Your name<input required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20" placeholder="First and last name" /></label>
+              {preview.recipientVerificationRequired && <label className="block text-sm font-semibold">Email used for this invitation<input required type="email" autoComplete="email" value={intendedRecipient} onChange={(event) => setIntendedRecipient(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20" placeholder="person@example.org" /><span className="mt-2 block text-xs font-normal leading-5 text-[#817a70]">This verifies that the link was meant for you.</span></label>}
               {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
               <button disabled={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">
                 {submitting ? "Joining…" : "Accept and join"}

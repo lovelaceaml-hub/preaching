@@ -55,6 +55,7 @@ export interface InviteRecord {
   status: InviteStatus;
   sentAt: string;
   expiresAt: string;
+  acceptPath?: string;
 }
 
 export interface ManagementSnapshot {

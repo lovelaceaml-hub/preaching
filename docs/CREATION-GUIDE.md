@@ -10,6 +10,8 @@ The whole thing is one project, written in a language called **TypeScript** (a s
 
 ## The pages
 
+The redesigned Partner Scheduling area lives under `/partner` and adds Today, Schedule, Availability, People/Organization, invitation acceptance, and profile/sign-out pages. It coexists with the original sign-up pages until Anthony approves the final cutover.
+
 Every page in the app is its own file, and each one is a screen you can visit:
 
 | Page | Address | What it's for |
@@ -27,6 +29,8 @@ Behind these pages sit three small "API routes" — think of these as the app's 
 - `/api/signups` — creating, listing, and canceling sign-ups
 - `/api/directory` — reading the list of regions, plazas, and stores
 - `/api/admin` — the passcode-protected actions (deleting sign-ups, adding locations, changing traffic grades, assigning people)
+
+The new `/api/partner/*` kitchen adds individual secure cookie sessions, one-use invitation links, role and age-group checks, organization management, roster access, weekly availability, atomic pair assignments, publishing, confirmations, and audit history. It returns private, non-cached responses and generic not-found errors for out-of-scope records.
 
 ## The two databases
 

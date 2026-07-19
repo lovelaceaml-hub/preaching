@@ -750,28 +750,28 @@ export async function acceptInvitation(token: string, input: Row) {
       }
     }
     const acceptedAt = now();
-    const userId = newId("usr");
-    const membershipId = newId("mem");
-    await tx.run(
-      `INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at)
-       VALUES (?, ?, 'en', 1, ?, ?)`,
-      [userId, displayName, acceptedAt, acceptedAt]
-    );
-    await tx.run(
-      `INSERT INTO partner_memberships
-        (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-      [
-        membershipId,
-        userId,
-        invite.role,
-        invite.age_group_id,
-        invite.group_id,
-        invite.unit_id,
-        acceptedAt,
-        invite.inviter_user_id,
-      ]
-    );
+    const identityHash = typeof input.intendedRecipient === "string" ? recipientHash(input.intendedRecipient) : null;
+    const identity = identityHash ? await tx.get<Row>("SELECT user_id FROM partner_identities WHERE recipient_hash = ?", [identityHash]) : undefined;
+    const userId = identity ? String(identity.user_id) : newId("usr");
+    const existingMembership = identity ? await tx.get<Row>("SELECT * FROM partner_memberships WHERE user_id = ? AND active = 1", [userId]) : undefined;
+    const membershipId = existingMembership ? String(existingMembership.id) : newId("mem");
+    if (existingMembership && (existingMembership.age_group_id !== invite.age_group_id || existingMembership.group_id !== invite.group_id)) {
+      throw new PartnerError("placement_conflict", "This person already belongs to another group. An app admin must move them first.", 409);
+    }
+    if (!identity) {
+      await tx.run(`INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at) VALUES (?, ?, 'en', 1, ?, ?)`, [userId, displayName, acceptedAt, acceptedAt]);
+      if (identityHash) await tx.run("INSERT INTO partner_identities(recipient_hash, user_id, created_at) VALUES (?, ?, ?)", [identityHash, userId, acceptedAt]);
+    }
+    if (existingMembership) {
+      await tx.run("UPDATE partner_memberships SET role = ?, unit_id = ? WHERE id = ? AND active = 1", [invite.role, invite.unit_id ?? existingMembership.unit_id, membershipId]);
+    } else {
+      await tx.run(
+        `INSERT INTO partner_memberships
+          (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [membershipId, userId, invite.role, invite.age_group_id, invite.group_id, invite.unit_id, acceptedAt, invite.inviter_user_id]
+      );
+    }
     let appointmentId: string | null = null;
     if (invite.role === "group_leader" || invite.role === "unit_leader") {
       if (invite.replacement_appointment_id) {
@@ -847,11 +847,13 @@ export async function acceptInvitation(token: string, input: Row) {
 async function invitationForManagement(actor: PartnerActor, invitationId: string): Promise<Row> {
   const row = await getPartnerDb().get<Row>("SELECT * FROM partner_invitations WHERE id = ?", [invitationId]);
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
-  const allowed =
-    actor.isAppAdmin ||
-    row.inviter_user_id === actor.user.id ||
-    actor.managedGroupIds.includes(String(row.group_id)) ||
-    (row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
+  const allowed = actor.isAppAdmin ||
+    (row.role === "unit_leader" && actor.managedGroupIds.includes(String(row.group_id))) ||
+    (row.role === "member" && (
+      row.inviter_user_id === actor.user.id ||
+      actor.managedGroupIds.includes(String(row.group_id)) ||
+      (row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)))
+    ));
   if (!allowed) throw new PartnerError("not_found", "Resource not found.", 404);
   return row;
 }
@@ -932,6 +934,48 @@ export async function replaceLeader(actor: PartnerActor, input: Row) {
   );
 }
 
+export async function appointGroupLeader(actor: PartnerActor, input: Row) {
+  requireAdmin(actor);
+  const groupId = requiredId(input.groupId, "group");
+  const userId = requiredId(input.memberId, "member");
+  const replaceCurrent = input.replaceCurrent === true;
+  const db = getPartnerDb();
+  const group = await getGroup(db, groupId);
+  const membership = await db.get<Row>(
+    `SELECT * FROM partner_memberships
+      WHERE user_id = ? AND group_id = ? AND age_group_id = ? AND active = 1`,
+    [userId, groupId, group.age_group_id]
+  );
+  if (!membership || membership.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
+
+  return db.transaction(async (tx) => {
+    const current = await tx.get<Row>(
+      `SELECT * FROM partner_leader_appointments
+        WHERE group_id = ? AND role = 'group_leader' AND ended_at IS NULL`,
+      [groupId]
+    );
+    if (current?.user_id === userId) return { id: current.id, userId, groupId, unchanged: true };
+    if (current && !replaceCurrent) throw new PartnerError("leader_exists", "Confirm that you want to replace the current group leader.", 409);
+
+    const startedAt = now();
+    if (current) {
+      await tx.run("UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL", [startedAt, actor.user.id, current.id]);
+      await tx.run("UPDATE partner_memberships SET role = 'member' WHERE id = ? AND active = 1", [current.membership_id]);
+    }
+    await tx.run("UPDATE partner_memberships SET role = 'group_leader' WHERE id = ? AND active = 1", [membership.id]);
+    const appointmentId = newId("apt");
+    await tx.run(
+      `INSERT INTO partner_leader_appointments
+        (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
+       VALUES (?, ?, ?, 'group_leader', ?, ?, NULL, ?)`,
+      [appointmentId, membership.id, userId, group.age_group_id, groupId, startedAt]
+    );
+    if (current) await tx.run("UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?", [appointmentId, current.id]);
+    await audit(tx, actor.user.id, String(group.age_group_id), current ? "leader.replace_direct" : "leader.appoint", "leader_appointment", appointmentId, current ? { appointmentId: current.id, userId: current.user_id } : null, { userId, groupId });
+    return { id: appointmentId, userId, groupId, replacedAppointmentId: current?.id ?? null };
+  });
+}
+
 export async function endLeaderAppointment(actor: PartnerActor, appointmentIdValue: unknown) {
   const appointmentId = requiredId(appointmentIdValue, "appointment");
   const db = getPartnerDb();
@@ -964,10 +1008,9 @@ async function membershipForManagement(actor: PartnerActor, membershipId: string
     [membershipId]
   );
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
-  const allowed =
-    actor.isAppAdmin ||
-    actor.managedGroupIds.includes(String(row.group_id)) ||
-    (row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
+  const allowed = actor.isAppAdmin ||
+    (actor.managedGroupIds.includes(String(row.group_id)) && (row.role === "member" || row.role === "unit_leader")) ||
+    (row.role === "member" && row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
   if (!allowed || row.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
   return row;
 }
@@ -1105,7 +1148,7 @@ export async function setAvailability(actor: PartnerActor, input: Row) {
     if (!target) throw new PartnerError("not_found", "Resource not found.", 404);
     const allowed =
       actor.isAppAdmin ||
-      (actor.managedGroupIds.includes(String(target.group_id)) && Boolean(input.recordedReason)) ||
+      (canSchedule(actor, String(target.age_group_id)) && Boolean(input.recordedReason)) ||
       (target.unit_id && actor.managedUnitIds.includes(String(target.unit_id)) && Boolean(input.recordedReason));
     if (!allowed) throw new PartnerError("not_found", "Resource not found.", 404);
     membership = mapMembership(target);
@@ -1420,10 +1463,10 @@ export async function publishPlanningWeek(actor: PartnerActor, planningWeekIdVal
     }
     if (Number(week.revision) !== revision) throw new PartnerError("stale_revision", "The week changed. Review it before publishing.", 409);
     const assignments = await tx.all<Row>(
-      "SELECT * FROM partner_assignments WHERE planning_week_id = ? AND status <> 'cancelled'",
+      "SELECT * FROM partner_assignments WHERE planning_week_id = ? AND status IN ('draft','changed')",
       [planningWeekId]
     );
-    if (assignments.length === 0) throw new PartnerError("nothing_to_publish", "This week has no assignments.", 409);
+    if (assignments.length === 0) throw new PartnerError("nothing_to_publish", "This week has no new or changed assignments to publish.", 409);
     for (const assignment of assignments) {
       const seats = await tx.get<Row>(
         "SELECT COUNT(*) AS count FROM partner_assignment_members WHERE assignment_id = ? AND active = 1",
@@ -1437,17 +1480,10 @@ export async function publishPlanningWeek(actor: PartnerActor, planningWeekIdVal
       }
     }
     const publishedAt = now();
-    await tx.run(
-      `UPDATE partner_assignments SET status = 'published', published_at = ?, updated_at = ?
-       WHERE planning_week_id = ? AND status <> 'cancelled'`,
-      [publishedAt, publishedAt, planningWeekId]
-    );
-    await tx.run(
-      `UPDATE partner_assignment_members SET confirmation_status = 'awaiting', confirmation_version = confirmation_version + 1
-       WHERE active = 1 AND assignment_id IN
-         (SELECT id FROM partner_assignments WHERE planning_week_id = ? AND status = 'published')`,
-      [planningWeekId]
-    );
+    const affectedIds = assignments.map((assignment) => String(assignment.id));
+    const placeholders = affectedIds.map(() => "?").join(",");
+    await tx.run(`UPDATE partner_assignments SET status = 'published', published_at = ?, updated_at = ? WHERE id IN (${placeholders})`, [publishedAt, publishedAt, ...affectedIds]);
+    await tx.run(`UPDATE partner_assignment_members SET confirmation_status = 'awaiting', confirmation_version = confirmation_version + 1 WHERE active = 1 AND assignment_id IN (${placeholders})`, affectedIds);
     await tx.run(
       `UPDATE partner_planning_weeks SET state = 'published', published_revision = ?, published_at = ?,
        published_by_user_id = ?, updated_at = ? WHERE id = ? AND revision = ?`,

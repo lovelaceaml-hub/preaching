@@ -6,6 +6,36 @@ This app helps our Las Vegas church organize "Prime Time" preaching — going ou
 
 **Prime Time is Monday through Thursday, 4 PM to 8 PM, in 30-minute time slots.** The app will not let you sign up for Friday, Saturday, or Sunday — that's on purpose, not a bug.
 
+> **New Partner Scheduling:** A redesigned invited-member experience is complete on the local development branch but is not on the live website yet. When approved for deployment, it will open at `/partner` and use the workflow below.
+
+## New Partner Scheduling workflow
+
+### App admin
+
+1. Open `/partner/access` and enter the administrator name and passcode.
+2. Open **People → Structure** to add any number of age groups, groups, and optional units.
+3. Appoint or replace a group leader from the group's card, or create a scoped group-leader invitation.
+4. Create invitations for unit leaders and members. The app shows a secure one-use link once; copy and send it to that person.
+
+### Group and unit leaders
+
+- A group leader manages people and units in the assigned group, while seeing and scheduling all groups inside the same age group.
+- A unit leader invites and manages members only in the assigned unit.
+- Invitations already contain the age group, group, unit, and role. The recipient never chooses a different placement.
+
+### Saturday planning
+
+1. Members enter Monday–Thursday availability under **Availability**.
+2. The group leader opens **Schedule**, chooses a day, and pairs available people.
+3. Same-group partners appear first. **Other groups in this age group** are also available when needed; another age group is never available.
+4. Set the shared time and final location, save the draft, review the week, and publish it.
+
+### During the week
+
+- **Today** shows the member's next assignment, partner, time, location, and simple confirmation state.
+- Tap **Still available — we're going** or **Plans changed**. The assigned partner sees only the simple response state, not private notes.
+- **Schedule** shows published pairs across all groups in the member's own age group.
+
 There are four groups:
 - Young Adult Male
 - Young Adult Female

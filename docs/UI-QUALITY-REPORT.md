@@ -1,30 +1,30 @@
 # UI Quality Report — Preaching Partner Scheduling
 
-This is the release gate for the future implementation. Planning work alone does not satisfy it.
+This is the release gate for the new implementation. Local engineering checks are recorded below; device and representative-user testing still gate deployment.
 
 ## Release and evidence
 
-- **App / version / date:**
-- **Tester:**
-- **Browser and device / viewport:**
-- **Primary journey evidence (links, screenshots, or test run):**
+- **App / version / date:** Local `codex/partner-scheduling-app`, July 18, 2026
+- **Tester:** Codex implementation plus an independent delegated reviewer
+- **Browser and device / viewport:** Production Next.js build and local API server; physical device walkthrough remains required
+- **Primary journey evidence:** Clean production build, ESLint, TypeScript, and local API walkthrough covering organization creation, targeted invitation acceptance, existing-person leader promotion, cross-age-group denial, cross-group pairing, publishing, and weekday confirmation
 
 ## Quality gate
 
 | Check | Result | Evidence / issue | Owner / follow-up |
 | --- | --- | --- | --- |
-| Admin adds/archives/restores age groups, groups, and units | Not run | | |
+| Admin adds/archives/restores age groups, groups, and units | Partial | Add age group, group, and unit passed locally; archive/restore UI exists but was not manually exercised | Before deployment |
 | Admin appoints/replaces a group leader through a scoped invite | Not run | | |
 | Group leader invites a unit leader/member into inherited scope | Not run | | |
 | Unit leader can invite only into the assigned unit | Not run | | |
-| Invite acceptance applies exact placement without self-selection | Not run | | |
+| Invite acceptance applies exact placement without self-selection | Pass | Targeted invite placed the test member directly into Unit A | Codex |
 | Leader plans and publishes the coming week on desktop | Not run | | |
 | Leader plans and publishes the coming week on phone | Not run | | |
-| Same-group partners rank first; cross-group same-age pairing works | Not run | | |
-| Member confirms and later changes a weekday response | Not run | | |
-| Member sees assigned partner's simple response, not private notes | Not run | | |
-| Admin changes age-group scope without leakage | Not run | | |
-| Direct API tests reject every cross-age-group role × endpoint case | Not run | | |
+| Same-group partners rank first; cross-group same-age pairing works | Pass | UI ranks same group first; API created and published a cross-group pair inside one age group | Codex |
+| Member confirms and later changes a weekday response | Partial | Confirmation persisted; changing the same response remains to be manually exercised | Before deployment |
+| Member sees assigned partner's simple response, not private notes | Pass | Partner calendar returned the simple `confirmed` state and no private note | Codex |
+| Admin changes age-group scope without leakage | Partial | Admin organization returned all scopes; leader direct request for another age group returned generic 404 | Add visual selector walkthrough |
+| Direct API tests reject every cross-age-group role × endpoint case | Partial | Representative group-leader denial passed; full automated role × endpoint matrix remains required | Before deployment |
 | Member cannot confirm/decline another person's seat | Not run | | |
 | Member/unit leader cannot see draft assignments or private notes | Not run | | |
 | Group/unit leaders cannot manage membership outside assigned scope | Not run | | |
@@ -81,5 +81,5 @@ Also inspect response payloads, status-code consistency, cache headers, browser 
 
 ## Decision
 
-- **Release decision:** Not ready — implementation and evidence pending
-- **Known limitations and next action:** Implement the confirmed hierarchy and invite–Saturday plan–weekday confirm journey in `PARTNER-SCHEDULING-PLAN.md`.
+- **Release decision:** Local implementation ready for device/usability review; not approved for deployment
+- **Known limitations and next action:** Add automated authorization-matrix tests, complete phone/desktop visual and keyboard testing, configure a dedicated recipient-hash secret, replace the reusable admin bootstrap passcode with individual admin recovery/sign-in, and obtain Anthony's deployment approval.

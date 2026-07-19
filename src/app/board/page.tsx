@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { GROUPS, SLOTS, groupDef } from "@/lib/constants";
-import { formatDateLong, isPreachingDay, nextPreachingDay, stepPreachingDay, todayLV } from "@/lib/dates";
+import { GROUPS, SLOTS } from "@/lib/constants";
+import { formatDateLong, nextPreachingDay, stepPreachingDay, todayLV } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
 import Link from "next/link";
 import { GroupChip, GroupLegend } from "@/components/GroupChip";

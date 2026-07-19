@@ -15,7 +15,7 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 1;
+const MIGRATION_VERSION = 2;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -29,6 +29,11 @@ const SCHEMA_STATEMENTS = [
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_identities (
+    recipient_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    created_at TEXT NOT NULL
   )`,
   `CREATE TABLE IF NOT EXISTS partner_age_groups (
     id TEXT PRIMARY KEY,

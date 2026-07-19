@@ -1,10 +1,10 @@
 # Preaching Partner Scheduling — Research and Implementation Plan
 
-**Status:** Planned, not implemented
+**Status:** Implemented and verified locally on `codex/partner-scheduling-app`; not deployed
 
 **Prepared:** July 18, 2026
 
-**Live app remains unchanged:** https://lv-preaching.vercel.app
+**Live app remains unchanged:** https://lv-preaching.vercel.app — deployment requires Anthony's approval
 
 ## Outcome
 

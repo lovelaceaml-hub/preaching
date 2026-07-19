@@ -1,111 +1,72 @@
-import { MOCK_MANAGEMENT_SNAPSHOT } from "./mock-data";
-import type {
-  InviteRecord,
-  ManagementSnapshot,
-  NewInvitation,
-  PartnerManagementClient,
-} from "./types";
+import type { AgeGroupRecord, InviteRecord, ManagementSnapshot, MemberRecord, NewInvitation, PartnerManagementClient } from "./types";
 
-const delay = (ms = 180) => new Promise((resolve) => setTimeout(resolve, ms));
+type Row = Record<string, unknown>;
 
-function cloneSnapshot(): ManagementSnapshot {
-  return structuredClone(MOCK_MANAGEMENT_SNAPSHOT);
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json", ...init.headers } : init?.headers });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message ?? "The change could not be completed.");
+  return data as T;
 }
 
-const memorySnapshot = cloneSnapshot();
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+const dateLabel = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(value));
 
-/**
- * Replace this adapter with an authenticated server client when the partner
- * scheduling API is ready. Components depend only on PartnerManagementClient.
- */
-export const mockPartnerManagementClient: PartnerManagementClient = {
+export const partnerManagementClient: PartnerManagementClient = {
   async load() {
-    await delay(260);
-    return structuredClone(memorySnapshot);
+    const [me, organization] = await Promise.all([
+      api<{ user: { displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null }>; scopes: { isAppAdmin: boolean } }>("/api/partner/me"),
+      api<{ ageGroups: Row[] }>("/api/partner/organization?includeArchived=1"),
+    ]);
+    const ageGroups: AgeGroupRecord[] = organization.ageGroups.map((age) => ({
+      id: String(age.id), name: String(age.name), memberCount: 0, archived: Boolean(age.archived),
+      groups: ((age.groups as Row[]) ?? []).map((group) => ({
+        id: String(group.id), name: String(group.name), memberCount: 0, archived: Boolean(group.archived),
+        leaderName: ((group.leader as Row | null)?.displayName as string | undefined),
+        units: ((group.units as Row[]) ?? []).map((unit) => ({ id: String(unit.id), name: String(unit.name), memberCount: 0, archived: Boolean(unit.archived) })),
+      })),
+    }));
+    const visible = me.scopes.isAppAdmin ? ageGroups : ageGroups.filter((age) => me.memberships.some((membership) => membership.ageGroupId === age.id));
+    const memberResponses = await Promise.all(visible.map((age) => api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(age.id)}`)));
+    const members: MemberRecord[] = memberResponses.flatMap((response, index) => response.members.map((member) => {
+      const age = visible[index];
+      const group = member.group as Row;
+      const unit = member.unit as Row | null;
+      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), ageGroupId: age.id, ageGroupName: age.name, groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, role: member.role as MemberRecord["role"], status: "active" as const };
+    }));
+    for (const age of ageGroups) {
+      const scoped = members.filter((member) => member.ageGroupId === age.id);
+      age.memberCount = scoped.length;
+      for (const group of age.groups) {
+        const inGroup = scoped.filter((member) => member.groupId === group.id);
+        group.memberCount = inGroup.length;
+        for (const unit of group.units) unit.memberCount = inGroup.filter((member) => member.unitId === unit.id).length;
+      }
+    }
+    const inviteResponses = await Promise.all(visible.map((age) => api<{ invitations: Row[] }>(`/api/partner/invitations?ageGroupId=${encodeURIComponent(age.id)}`)));
+    const invitations: InviteRecord[] = inviteResponses.flatMap((response) => response.invitations.map((invite) => {
+      const placement = invite.placement as Row;
+      const age = placement.ageGroup as Row;
+      const group = placement.group as Row;
+      const unit = placement.unit as Row | null;
+      return { id: String(invite.id), recipient: invite.recipientVerificationRequired ? "Verified recipient" : "Shareable invite link", role: invite.role as InviteRecord["role"], ageGroupId: String(age.id), ageGroupName: String(age.name), groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, status: invite.status as InviteRecord["status"], sentAt: dateLabel(String(invite.createdAt)), expiresAt: dateLabel(String(invite.expiresAt)) };
+    }));
+    const role = me.scopes.isAppAdmin ? "app_admin" : (me.memberships[0]?.role ?? "unit_leader");
+    return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope" }, ageGroups, members, invitations };
   },
   async createInvitation(input: NewInvitation) {
-    await delay();
-    const ageGroup = memorySnapshot.ageGroups.find((item) => item.id === input.ageGroupId);
-    const group = ageGroup?.groups.find((item) => item.id === input.groupId);
-    const unit = group?.units.find((item) => item.id === input.unitId);
-    if (!ageGroup || !group) throw new Error("The selected placement is no longer available.");
-    const invitation: InviteRecord = {
-      id: `invite-${Date.now()}`,
-      recipient: input.recipient,
-      role: input.role,
-      ageGroupId: ageGroup.id,
-      ageGroupName: ageGroup.name,
-      groupId: group.id,
-      groupName: group.name,
-      unitId: unit?.id,
-      unitName: unit?.name,
-      status: "pending",
-      sentAt: "Today",
-      expiresAt: "In 7 days",
-    };
-    memorySnapshot.invitations = [invitation, ...memorySnapshot.invitations];
-    return structuredClone(invitation);
+    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ intendedRecipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, expiresInHours: 168 }) });
+    return { id: String(result.invitation.id), recipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, ageGroupName: "", groupId: input.groupId, groupName: "", unitId: input.unitId, status: "pending", sentAt: "Today", expiresAt: "In 7 days", acceptPath: result.acceptPath };
   },
   async resendInvitation(id) {
-    await delay();
-    const invite = memorySnapshot.invitations.find((item) => item.id === id);
-    if (!invite || invite.status === "accepted" || invite.status === "revoked") {
-      throw new Error("This invitation can no longer be resent.");
-    }
-    invite.status = "pending";
-    invite.sentAt = "Today";
-    invite.expiresAt = "In 7 days";
-    return structuredClone(invite);
+    const result = await api<{ invitation: Row; acceptPath: string }>(`/api/partner/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" });
+    return { id: String(result.invitation.id), recipient: "Verified recipient", role: result.invitation.role as InviteRecord["role"], ageGroupId: String(result.invitation.ageGroupId), ageGroupName: "", groupId: String(result.invitation.groupId), groupName: "", unitId: result.invitation.unitId ? String(result.invitation.unitId) : undefined, status: "pending", sentAt: "Today", expiresAt: dateLabel(String(result.invitation.expiresAt)), acceptPath: result.acceptPath };
   },
   async revokeInvitation(id) {
-    await delay();
-    const invite = memorySnapshot.invitations.find((item) => item.id === id);
-    if (!invite || invite.status !== "pending") throw new Error("Only pending invitations can be revoked.");
-    invite.status = "revoked";
-    return structuredClone(invite);
+    await api(`/api/partner/invitations/${encodeURIComponent(id)}/revoke`, { method: "POST" });
+    return { id, recipient: "Verified recipient", role: "member", ageGroupId: "", ageGroupName: "", groupId: "", groupName: "", status: "revoked", sentAt: "", expiresAt: "" };
   },
-  async archiveNode({ kind, id }) {
-    await delay();
-    for (const ageGroup of memorySnapshot.ageGroups) {
-      if (kind === "age-group" && ageGroup.id === id) ageGroup.archived = true;
-      for (const group of ageGroup.groups) {
-        if (kind === "group" && group.id === id) group.archived = true;
-        for (const unit of group.units) {
-          if (kind === "unit" && unit.id === id) unit.archived = true;
-        }
-      }
-    }
-  },
-  async createNode({ kind, name, ageGroupId, groupId }) {
-    await delay();
-    const id = `${kind}-${Date.now()}`;
-    if (kind === "age-group") {
-      memorySnapshot.ageGroups.push({ id, name, memberCount: 0, groups: [] });
-      return;
-    }
-    const ageGroup = memorySnapshot.ageGroups.find((item) => item.id === ageGroupId);
-    if (!ageGroup) throw new Error("Select an age group first.");
-    if (kind === "group") {
-      ageGroup.groups.push({ id, name, memberCount: 0, units: [] });
-      return;
-    }
-    const group = ageGroup.groups.find((item) => item.id === groupId);
-    if (!group) throw new Error("Select a group first.");
-    group.units.push({ id, name, memberCount: 0 });
-  },
-  async appointLeader({ groupId, memberId }) {
-    await delay();
-    const member = memorySnapshot.members.find((item) => item.id === memberId);
-    if (!member) throw new Error("That member is no longer available.");
-    for (const ageGroup of memorySnapshot.ageGroups) {
-      const group = ageGroup.groups.find((item) => item.id === groupId);
-      if (group) {
-        group.leaderName = member.name;
-        return { leaderName: member.name };
-      }
-    }
-    throw new Error("That group is no longer available.");
-  },
+  async archiveNode({ kind, id }) { await api("/api/partner/organization/archive", { method: "POST", body: JSON.stringify({ type: kind.replace("-", "_"), id }) }); },
+  async createNode({ kind, name, ageGroupId, groupId }) { await api("/api/partner/organization", { method: "POST", body: JSON.stringify({ type: kind.replace("-", "_"), name, ageGroupId, groupId }) }); },
+  async appointLeader({ groupId, memberId, replaceCurrent }) { await api("/api/partner/leaders/appoint", { method: "POST", body: JSON.stringify({ groupId, memberId, replaceCurrent }) }); return { leaderName: "Assigned leader" }; },
 };
-
-export const partnerManagementClient = mockPartnerManagementClient;
