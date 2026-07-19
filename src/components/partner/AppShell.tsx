@@ -3,6 +3,7 @@
 import {
   CalendarDays,
   ChevronDown,
+  CircleUserRound,
   ClipboardCheck,
   MapPin,
   Settings2,
@@ -22,6 +23,7 @@ const mainItems = [
   { href: "/partner/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/partner/manage", label: "People", icon: UsersRound },
   { href: "/locations", label: "Places", icon: MapPin },
+  { href: "/partner/me", label: "Me", icon: CircleUserRound },
 ] as const;
 
 export function PartnerAppShell({ children }: { children: React.ReactNode }) {
@@ -58,13 +60,13 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
 
           <div className="flex items-center gap-2">
             {session ? (
-              <button type="button" className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#ddd7cf] bg-white px-3 text-sm font-semibold sm:flex">
+              <Link href="/partner/me" className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#ddd7cf] bg-white px-3 text-sm font-semibold sm:flex">
                 <span className="grid size-7 place-items-center rounded-full bg-[#ece3db] text-xs text-[#7b3e2c]">
                   {session.user.displayName.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="max-w-40 truncate">{session.user.displayName}</span>
                 <ChevronDown className="size-4 text-[#777066]" aria-hidden="true" />
-              </button>
+              </Link>
             ) : (
               <Link href="/partner/access" className="inline-flex min-h-11 items-center rounded-xl border border-[#cfc7bd] bg-white px-4 text-sm font-semibold hover:border-[#a84f35]">
                 Sign in
@@ -95,7 +97,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#d8d1c9] bg-[#fbfbfa]/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <div className={`mx-auto grid max-w-xl ${displayItems.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+        <div className={`mx-auto grid max-w-xl ${displayItems.length === 4 ? "grid-cols-4" : "grid-cols-5"}`}>
           {displayItems.map((item) => {
             const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;
