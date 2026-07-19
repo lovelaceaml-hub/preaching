@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
-import { BottomNav, TopBar } from "@/components/Nav";
+import { AppFrame } from "@/components/AppFrame";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -40,11 +40,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
-      <body className="min-h-full bg-gray-50 text-gray-900">
+      <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">
         <LangProvider>
-          <TopBar />
-          <main className="mx-auto max-w-5xl px-4 pb-24 pt-4 sm:pb-10">{children}</main>
-          <BottomNav />
+          <AppFrame>{children}</AppFrame>
         </LangProvider>
       </body>
     </html>
