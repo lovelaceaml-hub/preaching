@@ -1,0 +1,190 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import { partnerSchedulingClient } from "./partner-client";
+import type { MemberSummary, NewPairInput, PartnerAssignment } from "./types";
+import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton } from "./ui";
+import { usePartnerSnapshot } from "./use-partner-snapshot";
+
+const locations = ["Target · Boca Park", "Smith's · Rampart & Lake Mead", "Albertsons · Charleston & Hualapai", "Vons · Desert Inn & Durango"];
+const times = ["5:00–6:00 PM", "5:30–7:00 PM", "6:00–7:00 PM", "6:00–7:30 PM"];
+
+export function PlanningWorkspace() {
+  const { data, error, loading, reload, setData } = usePartnerSnapshot();
+  const [selectedDayId, setSelectedDayId] = useState("tue");
+  const [groupId, setGroupId] = useState("all");
+  const [pairing, setPairing] = useState(false);
+  const [firstId, setFirstId] = useState("nadia");
+  const [partnerId, setPartnerId] = useState("");
+  const [time, setTime] = useState(times[1]);
+  const [location, setLocation] = useState(locations[0]);
+  const [step, setStep] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const dialogHeading = useRef<HTMLHeadingElement>(null);
+
+  const selectedDay = data?.days.find((day) => day.id === selectedDayId);
+  const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDayId && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDayId, groupId]);
+  const firstMember = data?.members.find((member) => member.id === firstId);
+  const selectedPartner = data?.members.find((member) => member.id === partnerId);
+  const candidates = useMemo(() => {
+    if (!data || !firstMember) return { same: [], other: [], unavailable: [] };
+    const eligible = data.members.filter((member) => member.id !== firstMember.id);
+    return {
+      same: eligible.filter((member) => member.groupId === firstMember.groupId && member.availability === "available"),
+      other: eligible.filter((member) => member.groupId !== firstMember.groupId && member.availability === "available"),
+      unavailable: eligible.filter((member) => member.availability !== "available"),
+    };
+  }, [data, firstMember]);
+
+  function openPairBuilder(memberId = "nadia") {
+    setFirstId(memberId);
+    setPartnerId("");
+    setStep(1);
+    setPairing(true);
+    window.setTimeout(() => dialogHeading.current?.focus(), 0);
+  }
+
+  function closePairBuilder() {
+    setPairing(false);
+    setStep(1);
+  }
+
+  async function savePair() {
+    if (!data || !selectedDay || !firstMember || !selectedPartner) return;
+    setBusy(true);
+    const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location };
+    const result = await partnerSchedulingClient.saveDraftPair(input);
+    const [locationName, locationDetail] = location.split(" · ");
+    const assignment: PartnerAssignment = {
+      id: `draft-${Date.now()}`,
+      dayId: selectedDay.id,
+      dateLabel: selectedDay.fullDateLabel,
+      time,
+      location: locationName,
+      locationDetail,
+      status: "draft",
+      members: [firstMember, selectedPartner].map((member) => ({ ...member, confirmation: "awaiting" })),
+    };
+    setData({ ...data, assignments: [...data.assignments, assignment] });
+    setMessage(result.message);
+    setBusy(false);
+    closePairBuilder();
+  }
+
+  async function publish() {
+    if (!data) return;
+    setBusy(true);
+    const result = await partnerSchedulingClient.publishWeek(data.weekStart);
+    setData({ ...data, assignments: data.assignments.map((assignment) => assignment.status === "draft" ? { ...assignment, status: "published" } : assignment) });
+    setMessage(result.message);
+    setBusy(false);
+  }
+
+  if (loading) return <PartnerPageShell eyebrow="Saturday planning" title="Loading next week" description="Preparing the age-group schedule and availability."><StatePanel state="loading" title="Opening the planning board" description="Checking all groups and the latest changes." /></PartnerPageShell>;
+  if (error || !data || !selectedDay) return <PartnerPageShell eyebrow="Saturday planning" title="Plan next week" description="Build and publish the coming Monday–Thursday schedule."><StatePanel state="error" title="The planning board didn’t load" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
+
+  const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
+
+  return (
+    <PartnerPageShell eyebrow={`${data.ageGroupName} · Saturday planning`} title="Plan next week" description={`Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.`} action={<button type="button" disabled={!draftCount || busy} onClick={() => void publish()} className={primaryButton}><Icon name="check" />{busy ? "Working…" : `Review & publish (${draftCount})`}</button>}>
+      <PartnerSubnav active="schedule" />
+      {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
+      <div className="grid gap-5 xl:grid-cols-[12rem_minmax(0,1fr)_17rem]">
+        <aside aria-label="Week and group filters" className="space-y-4">
+          <Surface className="p-3 xl:p-4">
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-[#8a857f]">Next week</p>
+            <div className="xl:hidden"><WeekStrip days={data.days} selectedId={selectedDayId} onSelect={setSelectedDayId} /></div>
+            <div className="hidden space-y-2 xl:block">{data.days.map((day) => {
+              const attention = day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts;
+              return <button key={day.id} type="button" onClick={() => setSelectedDayId(day.id)} aria-current={day.id === selectedDayId ? "date" : undefined} className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${day.id === selectedDayId ? "bg-[#9f4f39] text-white" : "hover:bg-[#f4eee8]"}`}><span>{day.shortLabel}</span><span className={`text-xs ${day.id === selectedDayId ? "text-white/80" : "text-[#8b8882]"}`}>{attention || "Ready"}</span></button>;
+            })}</div>
+          </Surface>
+          <Surface className="p-4">
+            <label className="block text-xs font-bold uppercase tracking-[0.12em] text-[#817e78]">Show group<select value={groupId} onChange={(event) => setGroupId(event.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3 text-sm font-semibold normal-case tracking-normal focus:outline-none focus:ring-2 focus:ring-[#9e4f39]"><option value="all">All groups</option>{data.groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
+            <p className="mt-3 text-xs leading-5 text-[#77736d]">Filtering changes the view only. Pairing can still use the whole age group.</p>
+          </Surface>
+        </aside>
+
+        <main className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-sm font-medium text-[#a04e37]">{selectedDay.dateLabel}</p><h2 className="text-2xl font-semibold tracking-[-0.03em]">{selectedDay.fullDateLabel}</h2></div>
+            <button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Pair people</button>
+          </div>
+          <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Metric label="Missing availability" value={selectedDay.missingAvailability} />
+            <Metric label="Partner needed" value={selectedDay.needsPartner} />
+            <Metric label="Location needed" value={selectedDay.needsLocation} />
+            <Metric label="Conflicts" value={selectedDay.conflicts} danger={Boolean(selectedDay.conflicts)} />
+          </div>
+          <section aria-labelledby="day-pairs">
+            <div className="mb-3 flex items-center justify-between"><h3 id="day-pairs" className="font-semibold">Pairs for this day</h3><span className="text-sm text-[#77736d]">{selectedAssignments.length} shown</span></div>
+            {selectedAssignments.length ? <div className="space-y-3">{selectedAssignments.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment} compact actions={assignment.status === "changed" ? <button type="button" onClick={() => openPairBuilder(assignment.members[0]?.id)} className={primaryButton}>Find replacement</button> : assignment.status === "draft" ? <><button type="button" className={secondaryButton}>Change</button><button type="button" className={secondaryButton}>Unpair</button></> : undefined} />)}</div> : <StatePanel state="empty" title="No pairs on this day yet" description="Choose Pair people to create the first draft. Members will not see it until the week is published." action={<button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Create a pair</button>} />}
+          </section>
+        </main>
+
+        <aside aria-label="Needs attention" className="space-y-4">
+          <Surface className="p-4">
+            <div className="flex items-center justify-between"><h2 className="font-semibold">Needs attention</h2><span className="rounded-full bg-[#f1dfd8] px-2.5 py-1 text-xs font-bold text-[#914731]">4 items</span></div>
+            <div className="mt-4 space-y-3">
+              <AttentionRow member={data.members.find((m) => m.id === "nadia")!} label="Partner needed" action={() => openPairBuilder("nadia")} />
+              <AttentionRow member={data.members.find((m) => m.id === "maya")!} label="Availability unknown" />
+            </div>
+          </Surface>
+          <Surface className="p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#8a857f]">Planning rule</p>
+            <p className="mt-2 text-sm leading-6 text-[#62635f]">Keep members in the same group when it works. Cross-group pairs are allowed anywhere inside {data.ageGroupName}.</p>
+          </Surface>
+        </aside>
+      </div>
+
+      {pairing && <PairBuilderDialog step={step} setStep={setStep} headingRef={dialogHeading} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={data.members} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} location={location} setLocation={setLocation} save={savePair} busy={busy} />}
+    </PartnerPageShell>
+  );
+}
+
+function Metric({ label, value, danger = false }: { label: string; value: number; danger?: boolean }) {
+  return <Surface className="p-3"><p className={`text-2xl font-semibold ${danger ? "text-[#a44731]" : "text-[#343735]"}`}>{value}</p><p className="mt-1 text-xs leading-4 text-[#77746e]">{label}</p></Surface>;
+}
+
+function AttentionRow({ member, label, action }: { member: MemberSummary; label: string; action?: () => void }) {
+  return <div className="flex items-center gap-3 border-t border-[#ece5dc] pt-3 first:border-0 first:pt-0"><Initials value={member.initials} tone="stone" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.name}</p><p className="text-xs text-[#7b7771]">{member.groupName} · {label}</p></div>{action && <button type="button" onClick={action} className="min-h-10 rounded-xl border border-[#d3c9be] px-3 text-xs font-bold text-[#914831] hover:bg-[#faf1ed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">Pair</button>}</div>;
+}
+
+interface PairDialogProps {
+  step: number; setStep: (value: number) => void; headingRef: React.RefObject<HTMLHeadingElement | null>; close: () => void;
+  firstMember?: MemberSummary; setFirstId: (id: string) => void; members: MemberSummary[];
+  candidates: { same: MemberSummary[]; other: MemberSummary[]; unavailable: MemberSummary[] };
+  partnerId: string; setPartnerId: (id: string) => void; selectedPartner?: MemberSummary;
+  time: string; setTime: (value: string) => void; location: string; setLocation: (value: string) => void;
+  save: () => Promise<void>; busy: boolean;
+}
+
+function PairBuilderDialog(props: PairDialogProps) {
+  const { step, setStep, headingRef, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, location, setLocation, save, busy } = props;
+  const canContinue = step === 1 ? Boolean(firstMember) : step === 2 ? Boolean(partnerId) : true;
+  return <div className="fixed inset-0 z-50 grid place-items-end bg-[#2f2924]/45 p-0 sm:place-items-center sm:p-6" onMouseDown={(event) => { if (event.currentTarget === event.target) close(); }}>
+    <section role="dialog" aria-modal="true" aria-labelledby="pair-dialog-title" className="max-h-[92vh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[#fffdf9] p-5 shadow-2xl sm:max-w-xl sm:rounded-[1.75rem] sm:p-6">
+      <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#a04d36]">Step {step} of 4</p><h2 ref={headingRef} tabIndex={-1} id="pair-dialog-title" className="mt-1 text-2xl font-semibold tracking-[-0.03em] outline-none">{["Choose first member", "Choose a partner", "Set time and place", "Review draft"][step - 1]}</h2></div><button type="button" onClick={close} aria-label="Close pair builder" className="grid h-11 w-11 place-items-center rounded-full border border-[#d8d0c6] text-xl text-[#655f58] hover:bg-[#f5eee7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">×</button></div>
+      <div className="mt-6">
+        {step === 1 && <div className="space-y-2">{members.filter((m) => m.availability === "available").map((member) => <MemberChoice key={member.id} member={member} selected={firstMember?.id === member.id} onSelect={() => setFirstId(member.id)} />)}</div>}
+        {step === 2 && <div className="space-y-5"><CandidateGroup title="Same group · preferred" members={candidates.same} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Other groups in this age group" members={candidates.other} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Not available" members={candidates.unavailable} selectedId={partnerId} onSelect={setPartnerId} disabled /></div>}
+        {step === 3 && <div className="space-y-5"><fieldset><legend className="text-sm font-bold">Common time</legend><div className="mt-2 grid grid-cols-2 gap-2">{times.map((value) => <ChoiceButton key={value} value={value} selected={time === value} onSelect={setTime} />)}</div></fieldset><fieldset><legend className="text-sm font-bold">Final location</legend><div className="mt-2 space-y-2">{locations.map((value) => <ChoiceButton key={value} value={value} selected={location === value} onSelect={setLocation} />)}</div></fieldset></div>}
+        {step === 4 && firstMember && selectedPartner && <Surface className="p-5"><div className="flex items-center gap-3"><Initials value={firstMember.initials} /><div className="text-center text-[#9f4f39]">+</div><Initials value={selectedPartner.initials} tone="sage" /><div><p className="font-semibold">{firstMember.name} + {selectedPartner.name}</p><p className="text-sm text-[#706e69]">{firstMember.groupName} + {selectedPartner.groupName}</p></div></div><dl className="mt-5 grid gap-3 border-t border-[#e6dfd6] pt-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Time</dt><dd className="font-semibold">{time}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Location</dt><dd className="text-right font-semibold">{location}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Visibility</dt><dd className="font-semibold"><StatusBadge status="draft" /></dd></div></dl></Surface>}
+      </div>
+      <div className="mt-6 flex gap-2 border-t border-[#e7e0d7] pt-4"><button type="button" onClick={step === 1 ? close : () => setStep(step - 1)} className={`${secondaryButton} flex-1`}>{step === 1 ? "Cancel" : "Back"}</button>{step < 4 ? <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className={`${primaryButton} flex-1`}>Continue</button> : <button type="button" disabled={busy} onClick={() => void save()} className={`${primaryButton} flex-1`}>{busy ? "Saving…" : "Save draft"}</button>}</div>
+    </section>
+  </div>;
+}
+
+function CandidateGroup({ title, members, selectedId, onSelect, disabled = false }: { title: string; members: MemberSummary[]; selectedId: string; onSelect: (id: string) => void; disabled?: boolean }) {
+  return <fieldset><legend className="mb-2 text-sm font-bold">{title}</legend><div className="space-y-2">{members.length ? members.map((member) => <MemberChoice key={member.id} member={member} selected={selectedId === member.id} onSelect={() => onSelect(member.id)} disabled={disabled} />) : <p className="rounded-xl bg-[#f5f1eb] p-3 text-sm text-[#77736d]">No members in this section.</p>}</div></fieldset>;
+}
+
+function MemberChoice({ member, selected, onSelect, disabled = false }: { member: MemberSummary; selected: boolean; onSelect: () => void; disabled?: boolean }) {
+  return <label className={`flex min-h-16 items-center gap-3 rounded-2xl border p-3 ${disabled ? "cursor-not-allowed border-[#e3ddd5] bg-[#f5f2ed] opacity-65" : selected ? "cursor-pointer border-[#a7533d] bg-[#fcf0ec]" : "cursor-pointer border-[#dbd4ca] hover:border-[#b98372]"}`}><input type="radio" name={disabled ? "unavailable" : "member-choice"} checked={selected} onChange={onSelect} disabled={disabled} className="h-4 w-4 accent-[#9f4f39]" /><Initials value={member.initials} tone={disabled ? "stone" : "clay"} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{member.name}</span><span className="block truncate text-xs text-[#75726d]">{member.groupName}{member.unitName ? ` · ${member.unitName}` : ""} · {member.availableRange ?? member.conflict ?? "Availability unknown"}</span></span></label>;
+}
+
+function ChoiceButton({ value, selected, onSelect }: { value: string; selected: boolean; onSelect: (value: string) => void }) {
+  return <button type="button" onClick={() => onSelect(value)} aria-pressed={selected} className={`min-h-12 rounded-xl border px-3 py-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${selected ? "border-[#9f4f39] bg-[#fcf0ec] text-[#803e2d]" : "border-[#d8d0c6] hover:border-[#b98372]"}`}>{value}</button>;
+}

@@ -1,0 +1,84 @@
+export type PartnerRole = "member" | "unit_leader" | "group_leader" | "app_admin";
+
+export type AvailabilityStatus = "available" | "unavailable" | "unsure" | "unknown";
+export type AssignmentStatus = "draft" | "published" | "changed" | "cancelled";
+export type ConfirmationStatus = "awaiting" | "confirmed" | "changed";
+
+export interface GroupSummary {
+  id: string;
+  name: string;
+}
+
+export interface MemberSummary {
+  id: string;
+  name: string;
+  initials: string;
+  groupId: string;
+  groupName: string;
+  unitName?: string;
+  availability: AvailabilityStatus;
+  availableRange?: string;
+  conflict?: string;
+}
+
+export interface AssignmentMember extends MemberSummary {
+  confirmation: ConfirmationStatus;
+}
+
+export interface PartnerAssignment {
+  id: string;
+  dayId: string;
+  dateLabel: string;
+  time: string;
+  location: string;
+  locationDetail?: string;
+  status: AssignmentStatus;
+  members: AssignmentMember[];
+  conflict?: string;
+}
+
+export interface PlanningDay {
+  id: string;
+  shortLabel: string;
+  dateLabel: string;
+  fullDateLabel: string;
+  missingAvailability: number;
+  needsPartner: number;
+  needsLocation: number;
+  conflicts: number;
+}
+
+export interface AvailabilityDay {
+  id: string;
+  dayLabel: string;
+  dateLabel: string;
+  status: AvailabilityStatus;
+  start: string;
+  end: string;
+}
+
+export interface PartnerSnapshot {
+  currentUser: MemberSummary & { role: PartnerRole };
+  ageGroupName: string;
+  weekLabel: string;
+  weekStart: string;
+  groups: GroupSummary[];
+  days: PlanningDay[];
+  members: MemberSummary[];
+  assignments: PartnerAssignment[];
+  availability: AvailabilityDay[];
+  lastUpdatedLabel: string;
+}
+
+export interface NewPairInput {
+  dayId: string;
+  firstMemberId: string;
+  partnerId: string;
+  time: string;
+  location: string;
+}
+
+export interface SaveResult {
+  ok: true;
+  message: string;
+}
