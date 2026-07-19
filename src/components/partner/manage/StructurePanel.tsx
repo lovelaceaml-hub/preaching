@@ -1,0 +1,67 @@
+import { ArchiveIcon, LayersIcon, PlusIcon, UserCogIcon, UsersIcon } from "./icons";
+import { buttonPrimary, buttonSecondary, EmptyState, ScopeCue } from "./ui";
+import type { AgeGroupRecord, MemberRecord } from "./types";
+
+export type ArchiveTarget = {
+  kind: "age-group" | "group" | "unit";
+  id: string;
+  name: string;
+  context: string;
+  memberCount: number;
+  leaderCount: number;
+};
+
+export function StructurePanel({ ageGroups, selectedAgeGroupId, members, onSelectAgeGroup, onAdd, onAppoint, onArchive }: {
+  ageGroups: AgeGroupRecord[];
+  selectedAgeGroupId: string;
+  members: MemberRecord[];
+  onSelectAgeGroup: (id: string) => void;
+  onAdd: (kind: "age-group" | "group" | "unit", context?: { ageGroupId?: string; groupId?: string; contextLabel?: string }) => void;
+  onAppoint: (groupId: string) => void;
+  onArchive: (target: ArchiveTarget) => void;
+}) {
+  const activeAgeGroups = ageGroups.filter((item) => !item.archived);
+  const selected = activeAgeGroups.find((item) => item.id === selectedAgeGroupId) ?? activeAgeGroups[0];
+
+  if (!selected) return <EmptyState title="No age groups yet" body="Add the first age group, then create its groups and units. Members will only see the age group where they are placed." action={<button type="button" onClick={() => onAdd("age-group")} className={buttonPrimary}><PlusIcon className="h-4 w-4" />Add age group</button>} />;
+
+  return (
+    <div className="space-y-5">
+      <section className="rounded-[22px] border border-[#e9e4e0] bg-[#fff8f4] p-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div><ScopeCue>App admin · all age groups</ScopeCue><h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">Organization structure</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d747e]">Age groups are privacy boundaries. Groups and units can change without changing code, while archived records keep their history.</p></div>
+          <button type="button" onClick={() => onAdd("age-group")} className={buttonPrimary}><PlusIcon className="h-4 w-4" />Add age group</button>
+        </div>
+      </section>
+
+      <div className="flex gap-2 overflow-x-auto pb-1" role="list" aria-label="Choose age group">
+        {activeAgeGroups.map((ageGroup) => <button key={ageGroup.id} type="button" onClick={() => onSelectAgeGroup(ageGroup.id)} aria-pressed={selected.id === ageGroup.id} className={`min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] ${selected.id === ageGroup.id ? "border-[#c9856b] bg-[#c9856b] text-white" : "border-[#dedfdc] bg-white text-[#5f6671]"}`}>{ageGroup.name}</button>)}
+      </div>
+
+      <section className="rounded-[22px] border border-[#e6e7e4] bg-white p-4 sm:p-5">
+        <div className="flex flex-col justify-between gap-3 border-b border-[#eeeeeb] pb-4 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f5e6df] text-[#8e5a47]"><LayersIcon className="h-5 w-5" /></span><div><h2 className="text-lg font-bold">{selected.name}</h2><p className="text-sm text-[#737a84]">{selected.memberCount} members · {selected.groups.filter((item) => !item.archived).length} active groups</p></div></div>
+          <div className="flex flex-wrap gap-2"><button type="button" onClick={() => onAdd("group", { ageGroupId: selected.id, contextLabel: selected.name })} className={buttonSecondary}><PlusIcon className="h-4 w-4" />Add group</button><button type="button" onClick={() => onArchive({ kind: "age-group", id: selected.id, name: selected.name, context: "Age group", memberCount: selected.memberCount, leaderCount: selected.groups.filter((group) => group.leaderName).length })} className="inline-flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" />Archive</button></div>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {selected.groups.filter((group) => !group.archived).length === 0 ? <EmptyState title="This age group has no groups" body="Add the first group to begin placing members and assigning leaders." action={<button type="button" onClick={() => onAdd("group", { ageGroupId: selected.id, contextLabel: selected.name })} className={buttonPrimary}><PlusIcon className="h-4 w-4" />Add first group</button>} /> : selected.groups.filter((group) => !group.archived).map((group) => {
+            const eligibleLeaders = members.filter((member) => member.groupId === group.id && member.status === "active").length;
+            return (
+              <article key={group.id} className="rounded-[20px] border border-[#e6e7e4] bg-[#fbfbfa] p-4">
+                <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
+                  <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-[#2c3440]">{group.name}</h3>{!group.leaderName && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">Leader needed</span>}</div><p className="mt-1 text-sm text-[#727984]">{group.memberCount} members · {group.units.filter((unit) => !unit.archived).length} units</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#4e5661]"><UserCogIcon className="h-4 w-4 text-[#9a654f]" />{group.leaderName ?? "No group leader appointed"}</p></div>
+                  <div className="flex flex-wrap gap-2"><button type="button" onClick={() => onAppoint(group.id)} disabled={eligibleLeaders === 0} className={buttonSecondary}><UserCogIcon className="h-4 w-4" />{group.leaderName ? "Replace leader" : "Appoint leader"}</button><button type="button" onClick={() => onAdd("unit", { ageGroupId: selected.id, groupId: group.id, contextLabel: `${selected.name} · ${group.name}` })} className={buttonSecondary}><PlusIcon className="h-4 w-4" />Add unit</button><button type="button" aria-label={`Archive ${group.name}`} onClick={() => onArchive({ kind: "group", id: group.id, name: group.name, context: selected.name, memberCount: group.memberCount, leaderCount: group.leaderName ? 1 : 0 })} className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" /></button></div>
+                </div>
+                <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                  {group.units.filter((unit) => !unit.archived).map((unit) => <div key={unit.id} className="flex min-h-[82px] items-center gap-3 rounded-2xl border border-[#e4e5e2] bg-white p-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f2f3f1] text-[#68717c]"><UsersIcon className="h-4 w-4" /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{unit.name}</p><p className="mt-0.5 truncate text-xs text-[#7a818a]">{unit.memberCount} members · {unit.leaderName ?? "Leader not assigned"}</p></div><button type="button" aria-label={`Archive ${unit.name}`} onClick={() => onArchive({ kind: "unit", id: unit.id, name: unit.name, context: `${selected.name} · ${group.name}`, memberCount: unit.memberCount, leaderCount: unit.leaderName ? 1 : 0 })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" /></button></div>)}
+                  {group.units.filter((unit) => !unit.archived).length === 0 && <button type="button" onClick={() => onAdd("unit", { ageGroupId: selected.id, groupId: group.id, contextLabel: `${selected.name} · ${group.name}` })} className="min-h-[82px] rounded-2xl border border-dashed border-[#d6d7d4] bg-white px-4 text-left text-sm font-semibold text-[#6d747e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">No units yet. Add the first unit.</button>}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
