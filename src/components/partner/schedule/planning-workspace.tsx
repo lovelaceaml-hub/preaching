@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { partnerSchedulingClient } from "./partner-client";
 import type { MemberSummary, NewPairInput, PartnerAssignment } from "./types";
 import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton } from "./ui";
@@ -11,10 +11,10 @@ const times = ["5:00–6:00 PM", "5:30–7:00 PM", "6:00–7:00 PM", "6:00–7:3
 
 export function PlanningWorkspace() {
   const { data, error, loading, reload, setData } = usePartnerSnapshot();
-  const [selectedDayId, setSelectedDayId] = useState("tue");
+  const [selectedDayId, setSelectedDayId] = useState("");
   const [groupId, setGroupId] = useState("all");
   const [pairing, setPairing] = useState(false);
-  const [firstId, setFirstId] = useState("nadia");
+  const [firstId, setFirstId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [time, setTime] = useState(times[1]);
   const [location, setLocation] = useState(locations[0]);
@@ -23,8 +23,12 @@ export function PlanningWorkspace() {
   const [message, setMessage] = useState("");
   const dialogHeading = useRef<HTMLHeadingElement>(null);
 
-  const selectedDay = data?.days.find((day) => day.id === selectedDayId);
-  const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDayId && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDayId, groupId]);
+  useEffect(() => {
+    if (pairing) dialogHeading.current?.focus();
+  }, [pairing]);
+
+  const selectedDay = data?.days.find((day) => day.id === selectedDayId) ?? data?.days[0];
+  const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDay?.id, groupId]);
   const firstMember = data?.members.find((member) => member.id === firstId);
   const selectedPartner = data?.members.find((member) => member.id === partnerId);
   const candidates = useMemo(() => {
@@ -37,12 +41,11 @@ export function PlanningWorkspace() {
     };
   }, [data, firstMember]);
 
-  function openPairBuilder(memberId = "nadia") {
-    setFirstId(memberId);
+  function openPairBuilder(memberId?: string) {
+    setFirstId(memberId ?? data?.members.find((member) => member.availability === "available")?.id ?? "");
     setPartnerId("");
     setStep(1);
     setPairing(true);
-    window.setTimeout(() => dialogHeading.current?.focus(), 0);
   }
 
   function closePairBuilder() {
@@ -53,38 +56,46 @@ export function PlanningWorkspace() {
   async function savePair() {
     if (!data || !selectedDay || !firstMember || !selectedPartner) return;
     setBusy(true);
-    const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location };
-    const result = await partnerSchedulingClient.saveDraftPair(input);
-    const [locationName, locationDetail] = location.split(" · ");
-    const assignment: PartnerAssignment = {
-      id: `draft-${Date.now()}`,
-      dayId: selectedDay.id,
-      dateLabel: selectedDay.fullDateLabel,
-      time,
-      location: locationName,
-      locationDetail,
-      status: "draft",
-      members: [firstMember, selectedPartner].map((member) => ({ ...member, confirmation: "awaiting" })),
-    };
-    setData({ ...data, assignments: [...data.assignments, assignment] });
-    setMessage(result.message);
-    setBusy(false);
-    closePairBuilder();
+    setMessage("");
+    try {
+      const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location };
+      const result = await partnerSchedulingClient.saveDraftPair(input);
+      const [locationName, locationDetail] = location.split(" · ");
+      const assignment: PartnerAssignment = { id: `draft-${Date.now()}`, dayId: selectedDay.id, dateLabel: selectedDay.fullDateLabel, time, location: locationName, locationDetail, status: "draft", members: [firstMember, selectedPartner].map((member) => ({ ...member, confirmation: "awaiting" })) };
+      setData({ ...data, assignments: [...data.assignments, assignment] });
+      setMessage(result.message);
+      closePairBuilder();
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "The pair could not be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function publish() {
     if (!data) return;
     setBusy(true);
-    const result = await partnerSchedulingClient.publishWeek(data.weekStart);
-    setData({ ...data, assignments: data.assignments.map((assignment) => assignment.status === "draft" ? { ...assignment, status: "published" } : assignment) });
-    setMessage(result.message);
-    setBusy(false);
+    setMessage("");
+    try {
+      const result = await partnerSchedulingClient.publishWeek(data.weekStart);
+      setData({ ...data, assignments: data.assignments.map((assignment) => assignment.status === "draft" ? { ...assignment, status: "published" } : assignment) });
+      setMessage(result.message);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "The week could not be published. Try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (loading) return <PartnerPageShell eyebrow="Saturday planning" title="Loading next week" description="Preparing the age-group schedule and availability."><StatePanel state="loading" title="Opening the planning board" description="Checking all groups and the latest changes." /></PartnerPageShell>;
   if (error || !data || !selectedDay) return <PartnerPageShell eyebrow="Saturday planning" title="Plan next week" description="Build and publish the coming Monday–Thursday schedule."><StatePanel state="error" title="The planning board didn’t load" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
 
+  const activeDayId = selectedDay.id;
   const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
+  const scheduledMemberIds = new Set(selectedAssignments.flatMap((assignment) => assignment.members.map((member) => member.id)));
+  const needsPartner = data.members.filter((member) => member.availability === "available" && !scheduledMemberIds.has(member.id));
+  const missingAvailability = data.members.filter((member) => member.availability === "unknown");
+  const attentionMembers = [...needsPartner.map((member) => ({ member, label: "Partner needed", pair: true })), ...missingAvailability.map((member) => ({ member, label: "Availability unknown", pair: false }))].slice(0, 4);
 
   return (
     <PartnerPageShell eyebrow={`${data.ageGroupName} · Saturday planning`} title="Plan next week" description={`Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.`} action={<button type="button" disabled={!draftCount || busy} onClick={() => void publish()} className={primaryButton}><Icon name="check" />{busy ? "Working…" : `Review & publish (${draftCount})`}</button>}>
@@ -94,10 +105,10 @@ export function PlanningWorkspace() {
         <aside aria-label="Week and group filters" className="space-y-4">
           <Surface className="p-3 xl:p-4">
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-[#8a857f]">Next week</p>
-            <div className="xl:hidden"><WeekStrip days={data.days} selectedId={selectedDayId} onSelect={setSelectedDayId} /></div>
+            <div className="xl:hidden"><WeekStrip days={data.days} selectedId={activeDayId} onSelect={setSelectedDayId} /></div>
             <div className="hidden space-y-2 xl:block">{data.days.map((day) => {
               const attention = day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts;
-              return <button key={day.id} type="button" onClick={() => setSelectedDayId(day.id)} aria-current={day.id === selectedDayId ? "date" : undefined} className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${day.id === selectedDayId ? "bg-[#9f4f39] text-white" : "hover:bg-[#f4eee8]"}`}><span>{day.shortLabel}</span><span className={`text-xs ${day.id === selectedDayId ? "text-white/80" : "text-[#8b8882]"}`}>{attention || "Ready"}</span></button>;
+              return <button key={day.id} type="button" onClick={() => setSelectedDayId(day.id)} aria-current={day.id === activeDayId ? "date" : undefined} className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${day.id === activeDayId ? "bg-[#9f4f39] text-white" : "hover:bg-[#f4eee8]"}`}><span>{day.shortLabel}</span><span className={`text-xs ${day.id === activeDayId ? "text-white/80" : "text-[#8b8882]"}`}>{attention || "Ready"}</span></button>;
             })}</div>
           </Surface>
           <Surface className="p-4">
@@ -125,11 +136,8 @@ export function PlanningWorkspace() {
 
         <aside aria-label="Needs attention" className="space-y-4">
           <Surface className="p-4">
-            <div className="flex items-center justify-between"><h2 className="font-semibold">Needs attention</h2><span className="rounded-full bg-[#f1dfd8] px-2.5 py-1 text-xs font-bold text-[#914731]">4 items</span></div>
-            <div className="mt-4 space-y-3">
-              <AttentionRow member={data.members.find((m) => m.id === "nadia")!} label="Partner needed" action={() => openPairBuilder("nadia")} />
-              <AttentionRow member={data.members.find((m) => m.id === "maya")!} label="Availability unknown" />
-            </div>
+            <div className="flex items-center justify-between"><h2 className="font-semibold">Needs attention</h2><span className="rounded-full bg-[#f1dfd8] px-2.5 py-1 text-xs font-bold text-[#914731]">{attentionMembers.length} items</span></div>
+            <div className="mt-4 space-y-3">{attentionMembers.length ? attentionMembers.map(({ member, label, pair }) => <AttentionRow key={`${member.id}-${label}`} member={member} label={label} action={pair ? () => openPairBuilder(member.id) : undefined} />) : <p className="text-sm text-[#77736d]">No unresolved member exceptions for this day.</p>}</div>
           </Surface>
           <Surface className="p-4">
             <p className="text-xs font-bold uppercase tracking-[0.1em] text-[#8a857f]">Planning rule</p>

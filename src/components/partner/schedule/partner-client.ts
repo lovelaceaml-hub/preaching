@@ -27,6 +27,11 @@ const to24Hour = (value: string) => {
   if (match[3].toUpperCase() === "PM") hour += 12;
   return `${pad(hour)}:${match[2]}`;
 };
+const addHalfHour = (value: string) => {
+  const [hour, minute] = value.split(":").map(Number);
+  const total = hour * 60 + minute + 30;
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+};
 
 export const partnerSchedulingClient = {
   async loadSnapshot(): Promise<PartnerSnapshot> {
@@ -55,7 +60,7 @@ export const partnerSchedulingClient = {
       const rows = availabilityRows.filter((item) => item.memberId === member.id);
       const available = rows.filter((item) => item.status === "available");
       const status = available.length ? "available" : rows.some((item) => item.status === "unavailable") ? "unavailable" : rows.some((item) => item.status === "unsure") ? "unsure" : "unknown";
-      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(String(available.at(-1)?.slot ?? available[0].slot))}` : undefined };
+      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
     });
     const dates = [0, 1, 2, 3].map((offset) => addDays(monday, offset));
     const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: me.user.displayName, initials: initials(me.user.displayName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
@@ -70,7 +75,7 @@ export const partnerSchedulingClient = {
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
       days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availability === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
       members, assignments,
-      availability: dates.map((date) => { const rows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date); const available = rows.filter((item) => item.status === "available"); const status = available.length ? "available" : rows[0]?.status ?? "unknown"; return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(String(available.at(-1)?.slot ?? available[0].slot)) : "8:00 PM" }; }),
+      availability: dates.map((date) => { const rows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date); const available = rows.filter((item) => item.status === "available"); const status = available.length ? "available" : rows[0]?.status ?? "unknown"; return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot))) : "8:00 PM" }; }),
       lastUpdatedLabel: "Updated just now",
     };
     activeSnapshot = snapshot;
@@ -94,10 +99,13 @@ export const partnerSchedulingClient = {
   async saveDraftPair(input: NewPairInput): Promise<SaveResult> {
     if (!activePlanningWeekId) throw new Error("Only a group leader or app admin can create pairs.");
     const [startLabel, endLabel] = input.time.split("–");
+    const meridiem = endLabel.match(/(AM|PM)/i)?.[1] ?? "PM";
     const directory = await api<{ clusters: Array<{ locations: Array<{ id: number; name: string }> }> }>("/api/directory");
-    const locationName = input.location.split(" · ")[0];
-    const location = directory.clusters.flatMap((cluster) => cluster.locations).find((item) => item.name === locationName);
-    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(startLabel), endTime: to24Hour(endLabel), locationId: location?.id ?? null, memberIds: [input.firstMemberId, input.partnerId] }) });
+    const [locationName, locationDetail = ""] = input.location.split(" · ");
+    const detailKey = locationDetail.split(/[ &]/)[0].toLowerCase();
+    const location = directory.clusters.flatMap((cluster) => cluster.locations).find((item) => item.name.toLowerCase().includes(locationName.toLowerCase()) && (!detailKey || item.name.toLowerCase().includes(detailKey)));
+    if (!location) throw new Error("That location is no longer available. Refresh the schedule and choose another place.");
+    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(`${startLabel.trim()} ${meridiem}`), endTime: to24Hour(endLabel), locationId: location.id, memberIds: [input.firstMemberId, input.partnerId] }) });
     activePlanningRevision = result.planningWeekRevision;
     return { ok: true, message: "Draft pair saved. It will stay private until the week is published." };
   },

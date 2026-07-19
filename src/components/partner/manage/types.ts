@@ -63,6 +63,8 @@ export interface ManagementSnapshot {
     name: string;
     role: "app_admin" | "group_leader" | "unit_leader";
     scopeLabel: string;
+    groupId?: string;
+    unitId?: string;
   };
   ageGroups: AgeGroupRecord[];
   members: MemberRecord[];

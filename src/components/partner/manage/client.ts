@@ -15,7 +15,7 @@ const dateLabel = (value: string) => new Intl.DateTimeFormat("en", { month: "sho
 export const partnerManagementClient: PartnerManagementClient = {
   async load() {
     const [me, organization] = await Promise.all([
-      api<{ user: { displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null }>; scopes: { isAppAdmin: boolean } }>("/api/partner/me"),
+      api<{ user: { displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; scopes: { isAppAdmin: boolean } }>("/api/partner/me"),
       api<{ ageGroups: Row[] }>("/api/partner/organization?includeArchived=1"),
     ]);
     const ageGroups: AgeGroupRecord[] = organization.ageGroups.map((age) => ({
@@ -52,7 +52,8 @@ export const partnerManagementClient: PartnerManagementClient = {
       return { id: String(invite.id), recipient: invite.recipientVerificationRequired ? "Verified recipient" : "Shareable invite link", role: invite.role as InviteRecord["role"], ageGroupId: String(age.id), ageGroupName: String(age.name), groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, status: invite.status as InviteRecord["status"], sentAt: dateLabel(String(invite.createdAt)), expiresAt: dateLabel(String(invite.expiresAt)) };
     }));
     const role = me.scopes.isAppAdmin ? "app_admin" : (me.memberships[0]?.role ?? "unit_leader");
-    return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope" }, ageGroups, members, invitations };
+    const primaryMembership = me.memberships[0] as (typeof me.memberships)[number] & { groupId?: string | null; unitId?: string | null };
+    return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope", groupId: primaryMembership?.groupId ?? undefined, unitId: primaryMembership?.unitId ?? undefined }, ageGroups, members, invitations };
   },
   async createInvitation(input: NewInvitation) {
     const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ intendedRecipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, expiresInHours: 168 }) });

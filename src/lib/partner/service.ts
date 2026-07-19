@@ -758,6 +758,16 @@ export async function acceptInvitation(token: string, input: Row) {
     if (existingMembership && (existingMembership.age_group_id !== invite.age_group_id || existingMembership.group_id !== invite.group_id)) {
       throw new PartnerError("placement_conflict", "This person already belongs to another group. An app admin must move them first.", 409);
     }
+    const activeAppointment = existingMembership ? await tx.get<Row>("SELECT * FROM partner_leader_appointments WHERE membership_id = ? AND ended_at IS NULL", [membershipId]) : undefined;
+    if (existingMembership?.role === "member" && invite.role === "member" && existingMembership.unit_id !== invite.unit_id) {
+      throw new PartnerError("placement_conflict", "This person is already placed in another unit. Use the member move workflow.", 409);
+    }
+    if (activeAppointment && activeAppointment.id !== invite.replacement_appointment_id) {
+      throw new PartnerError("leadership_conflict", "This person already has an active leadership assignment. Use the leader replacement workflow.", 409);
+    }
+    if (existingMembership && existingMembership.role !== "member" && invite.role === "member") {
+      throw new PartnerError("leadership_conflict", "A leader cannot be changed by a member invitation.", 409);
+    }
     if (!identity) {
       await tx.run(`INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at) VALUES (?, ?, 'en', 1, ?, ?)`, [userId, displayName, acceptedAt, acceptedAt]);
       if (identityHash) await tx.run("INSERT INTO partner_identities(recipient_hash, user_id, created_at) VALUES (?, ?, ?)", [identityHash, userId, acceptedAt]);
@@ -1600,22 +1610,14 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       ...(leader ? { exceptionReason: assignment.exception_reason ?? null } : {}),
     });
   }
-  let availability: unknown[] | undefined;
-  if (leader) {
-    const rows = await db.all<Row>(
-      `SELECT user_id, date, slot, status, updated_at FROM partner_availability
-       WHERE age_group_id = ? AND date >= ? AND date <= ? ORDER BY date, slot, user_id`,
-      [filters.ageGroupId, filters.from, filters.to]
-    );
-    availability = rows.map((row) => ({
-      memberId: row.user_id,
-      date: row.date,
-      slot: row.slot,
-      status: row.status,
-      updatedAt: row.updated_at,
-    }));
-  }
-  return { assignments: result, ...(leader ? { availability } : {}) };
+  const rows = await db.all<Row>(
+    `SELECT user_id, date, slot, status, updated_at FROM partner_availability
+     WHERE age_group_id = ? AND date >= ? AND date <= ?${leader ? "" : " AND user_id = ?"}
+     ORDER BY date, slot, user_id`,
+    leader ? [filters.ageGroupId, filters.from, filters.to] : [filters.ageGroupId, filters.from, filters.to, actor.user.id]
+  );
+  const availability = rows.map((row) => ({ memberId: row.user_id, date: row.date, slot: row.slot, status: row.status, updatedAt: row.updated_at }));
+  return { assignments: result, availability };
 }
 
 export async function getAudit(actor: PartnerActor, ageGroupId: string | undefined, limitValue: number) {

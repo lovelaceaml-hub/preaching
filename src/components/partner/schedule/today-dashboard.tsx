@@ -12,24 +12,27 @@ export function TodayDashboard() {
   const [groupId, setGroupId] = useState("all");
   const [saving, setSaving] = useState<ConfirmationStatus | "">("");
   const [message, setMessage] = useState("");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   const assignments = useMemo(() => {
     if (!data) return [];
-    return data.assignments.filter((assignment) => assignment.dayId === "tue" && assignment.status !== "draft" && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId)));
-  }, [data, groupId]);
-  const myAssignment = data?.assignments.find((assignment) => assignment.status === "published" && assignment.members.some((member) => member.id === data.currentUser.id));
+    return data.assignments.filter((assignment) => assignment.dayId === today && assignment.status !== "draft" && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId)));
+  }, [data, groupId, today]);
+  const myAssignment = data?.assignments.filter((assignment) => assignment.status !== "draft" && assignment.status !== "cancelled" && assignment.members.some((member) => member.id === data.currentUser.id)).sort((a, b) => a.dayId.localeCompare(b.dayId))[0];
 
   async function confirm(status: ConfirmationStatus) {
     if (!data || !myAssignment) return;
     setSaving(status);
     setMessage("");
-    const result = await partnerSchedulingClient.confirmAssignment(myAssignment.id, status);
-    setData({
-      ...data,
-      assignments: data.assignments.map((assignment) => assignment.id === myAssignment.id ? { ...assignment, members: assignment.members.map((member) => member.id === data.currentUser.id ? { ...member, confirmation: status } : member) } : assignment),
-    });
-    setMessage(result.message);
-    setSaving("");
+    try {
+      const result = await partnerSchedulingClient.confirmAssignment(myAssignment.id, status);
+      setData({ ...data, assignments: data.assignments.map((assignment) => assignment.id === myAssignment.id ? { ...assignment, members: assignment.members.map((member) => member.id === data.currentUser.id ? { ...member, confirmation: status } : member) } : assignment) });
+      setMessage(result.message);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Your response could not be saved. Try again.");
+    } finally {
+      setSaving("");
+    }
   }
 
   if (loading) return <PartnerPageShell eyebrow="Prime Time" title="Loading today’s schedule" description="Checking assignments and partner responses."><StatePanel state="loading" title="Loading your schedule" description="This should only take a moment." /></PartnerPageShell>;
@@ -49,9 +52,9 @@ export function TodayDashboard() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold tracking-[-0.02em]">Your next assignment</h2>
-              <p className="mt-1 text-sm text-[#73736e]">Tuesday, July 21</p>
+              <p className="mt-1 text-sm text-[#73736e]">{myAssignment?.dateLabel ?? "No upcoming date"}</p>
             </div>
-            <span className="rounded-full bg-[#f0ded7] px-3 py-1 text-xs font-bold text-[#874634]">Today</span>
+            <span className="rounded-full bg-[#f0ded7] px-3 py-1 text-xs font-bold text-[#874634]">Next</span>
           </div>
           {myAssignment ? (
             <AssignmentCard assignment={myAssignment} currentUserId={data.currentUser.id} actions={

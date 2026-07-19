@@ -33,9 +33,15 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
 
   async function save() {
     setSaving(true);
-    const result = await partnerSchedulingClient.saveAvailability(days);
-    setMessage(result.message);
-    setSaving(false);
+    setMessage("");
+    try {
+      const result = await partnerSchedulingClient.saveAvailability(days);
+      setMessage(result.message);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Your availability could not be saved. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const availableCount = days.filter((day) => day.status === "available").length;
