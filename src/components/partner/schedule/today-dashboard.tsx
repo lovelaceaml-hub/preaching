@@ -18,7 +18,7 @@ export function TodayDashboard() {
     if (!data) return [];
     return data.assignments.filter((assignment) => assignment.dayId === today && assignment.status !== "draft" && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId)));
   }, [data, groupId, today]);
-  const myAssignment = data?.assignments.filter((assignment) => assignment.status !== "draft" && assignment.status !== "cancelled" && assignment.members.some((member) => member.id === data.currentUser.id)).sort((a, b) => a.dayId.localeCompare(b.dayId))[0];
+  const myAssignment = data?.assignments.filter((assignment) => assignment.dayId >= today && assignment.status !== "draft" && assignment.status !== "cancelled" && assignment.members.some((member) => member.id === data.currentUser.id)).sort((a, b) => a.dayId.localeCompare(b.dayId))[0];
 
   async function confirm(status: ConfirmationStatus) {
     if (!data || !myAssignment) return;

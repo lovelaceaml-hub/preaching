@@ -99,4 +99,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     { id: "thu", dayLabel: "Thursday", dateLabel: "Jul 23", status: "unavailable", start: "4:00 PM", end: "8:00 PM" },
   ],
   lastUpdatedLabel: "Updated a few moments ago",
+  locations: [
+    { id: 1, name: "Target (Boca Park)", label: "Target (Boca Park) · 8750 W Charleston Blvd", detail: "8750 W Charleston Blvd" },
+  ],
 };

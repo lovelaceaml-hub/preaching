@@ -19,6 +19,14 @@ export interface MemberSummary {
   availability: AvailabilityStatus;
   availableRange?: string;
   conflict?: string;
+  availabilityByDay?: Record<string, AvailabilityStatus>;
+}
+
+export interface LocationSummary {
+  id: number;
+  label: string;
+  name: string;
+  detail?: string;
 }
 
 export interface AssignmentMember extends MemberSummary {
@@ -67,6 +75,7 @@ export interface PartnerSnapshot {
   members: MemberSummary[];
   assignments: PartnerAssignment[];
   availability: AvailabilityDay[];
+  locations: LocationSummary[];
   lastUpdatedLabel: string;
 }
 
@@ -76,6 +85,7 @@ export interface NewPairInput {
   partnerId: string;
   time: string;
   location: string;
+  locationId: number;
 }
 
 export interface SaveResult {

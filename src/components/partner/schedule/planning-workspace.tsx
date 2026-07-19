@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { partnerSchedulingClient } from "./partner-client";
-import type { MemberSummary, NewPairInput, PartnerAssignment } from "./types";
+import type { LocationSummary, MemberSummary, NewPairInput, PartnerAssignment } from "./types";
 import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 
-const locations = ["Target · Boca Park", "Smith's · Rampart & Lake Mead", "Albertsons · Charleston & Hualapai", "Vons · Desert Inn & Durango"];
 const times = ["5:00–6:00 PM", "5:30–7:00 PM", "6:00–7:00 PM", "6:00–7:30 PM"];
 
 export function PlanningWorkspace() {
@@ -17,7 +16,7 @@ export function PlanningWorkspace() {
   const [firstId, setFirstId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [time, setTime] = useState(times[1]);
-  const [location, setLocation] = useState(locations[0]);
+  const [locationId, setLocationId] = useState("");
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -28,21 +27,23 @@ export function PlanningWorkspace() {
   }, [pairing]);
 
   const selectedDay = data?.days.find((day) => day.id === selectedDayId) ?? data?.days[0];
+  const planningMembers = useMemo(() => data?.members.map((member) => ({ ...member, availability: selectedDay ? member.availabilityByDay?.[selectedDay.id] ?? member.availability : member.availability })) ?? [], [data, selectedDay]);
   const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDay?.id, groupId]);
-  const firstMember = data?.members.find((member) => member.id === firstId);
-  const selectedPartner = data?.members.find((member) => member.id === partnerId);
+  const firstMember = planningMembers.find((member) => member.id === firstId);
+  const selectedPartner = planningMembers.find((member) => member.id === partnerId);
+  const selectedLocation = data?.locations.find((location) => String(location.id) === locationId) ?? data?.locations[0];
   const candidates = useMemo(() => {
     if (!data || !firstMember) return { same: [], other: [], unavailable: [] };
-    const eligible = data.members.filter((member) => member.id !== firstMember.id);
+    const eligible = planningMembers.filter((member) => member.id !== firstMember.id);
     return {
       same: eligible.filter((member) => member.groupId === firstMember.groupId && member.availability === "available"),
       other: eligible.filter((member) => member.groupId !== firstMember.groupId && member.availability === "available"),
       unavailable: eligible.filter((member) => member.availability !== "available"),
     };
-  }, [data, firstMember]);
+  }, [data, firstMember, planningMembers]);
 
   function openPairBuilder(memberId?: string) {
-    setFirstId(memberId ?? data?.members.find((member) => member.availability === "available")?.id ?? "");
+    setFirstId(memberId ?? planningMembers.find((member) => member.availability === "available")?.id ?? "");
     setPartnerId("");
     setStep(1);
     setPairing(true);
@@ -54,13 +55,14 @@ export function PlanningWorkspace() {
   }
 
   async function savePair() {
-    if (!data || !selectedDay || !firstMember || !selectedPartner) return;
+    if (!data || !selectedDay || !firstMember || !selectedPartner || !selectedLocation) return;
     setBusy(true);
     setMessage("");
     try {
-      const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location };
+      const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location: selectedLocation.label, locationId: selectedLocation.id };
       const result = await partnerSchedulingClient.saveDraftPair(input);
-      const [locationName, locationDetail] = location.split(" · ");
+      const locationName = selectedLocation.name;
+      const locationDetail = selectedLocation.detail;
       const assignment: PartnerAssignment = { id: `draft-${Date.now()}`, dayId: selectedDay.id, dateLabel: selectedDay.fullDateLabel, time, location: locationName, locationDetail, status: "draft", members: [firstMember, selectedPartner].map((member) => ({ ...member, confirmation: "awaiting" })) };
       setData({ ...data, assignments: [...data.assignments, assignment] });
       setMessage(result.message);
@@ -93,8 +95,8 @@ export function PlanningWorkspace() {
   const activeDayId = selectedDay.id;
   const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
   const scheduledMemberIds = new Set(selectedAssignments.flatMap((assignment) => assignment.members.map((member) => member.id)));
-  const needsPartner = data.members.filter((member) => member.availability === "available" && !scheduledMemberIds.has(member.id));
-  const missingAvailability = data.members.filter((member) => member.availability === "unknown");
+  const needsPartner = planningMembers.filter((member) => member.availability === "available" && !scheduledMemberIds.has(member.id));
+  const missingAvailability = planningMembers.filter((member) => member.availability === "unknown");
   const attentionMembers = [...needsPartner.map((member) => ({ member, label: "Partner needed", pair: true })), ...missingAvailability.map((member) => ({ member, label: "Availability unknown", pair: false }))].slice(0, 4);
 
   return (
@@ -146,7 +148,7 @@ export function PlanningWorkspace() {
         </aside>
       </div>
 
-      {pairing && <PairBuilderDialog step={step} setStep={setStep} headingRef={dialogHeading} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={data.members} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} location={location} setLocation={setLocation} save={savePair} busy={busy} />}
+      {pairing && <PairBuilderDialog step={step} setStep={setStep} headingRef={dialogHeading} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} />}
     </PartnerPageShell>
   );
 }
@@ -164,21 +166,22 @@ interface PairDialogProps {
   firstMember?: MemberSummary; setFirstId: (id: string) => void; members: MemberSummary[];
   candidates: { same: MemberSummary[]; other: MemberSummary[]; unavailable: MemberSummary[] };
   partnerId: string; setPartnerId: (id: string) => void; selectedPartner?: MemberSummary;
-  time: string; setTime: (value: string) => void; location: string; setLocation: (value: string) => void;
+  time: string; setTime: (value: string) => void; locations: LocationSummary[]; locationId: string; setLocationId: (value: string) => void;
   save: () => Promise<void>; busy: boolean;
 }
 
 function PairBuilderDialog(props: PairDialogProps) {
-  const { step, setStep, headingRef, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, location, setLocation, save, busy } = props;
-  const canContinue = step === 1 ? Boolean(firstMember) : step === 2 ? Boolean(partnerId) : true;
+  const { step, setStep, headingRef, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, locations, locationId, setLocationId, save, busy } = props;
+  const selectedLocation = locations.find((location) => String(location.id) === locationId) ?? locations[0];
+  const canContinue = step === 1 ? Boolean(firstMember) : step === 2 ? Boolean(partnerId) : step === 3 ? Boolean(selectedLocation) : true;
   return <div className="fixed inset-0 z-50 grid place-items-end bg-[#2f2924]/45 p-0 sm:place-items-center sm:p-6" onMouseDown={(event) => { if (event.currentTarget === event.target) close(); }}>
     <section role="dialog" aria-modal="true" aria-labelledby="pair-dialog-title" className="max-h-[92vh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[#fffdf9] p-5 shadow-2xl sm:max-w-xl sm:rounded-[1.75rem] sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#a04d36]">Step {step} of 4</p><h2 ref={headingRef} tabIndex={-1} id="pair-dialog-title" className="mt-1 text-2xl font-semibold tracking-[-0.03em] outline-none">{["Choose first member", "Choose a partner", "Set time and place", "Review draft"][step - 1]}</h2></div><button type="button" onClick={close} aria-label="Close pair builder" className="grid h-11 w-11 place-items-center rounded-full border border-[#d8d0c6] text-xl text-[#655f58] hover:bg-[#f5eee7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">×</button></div>
       <div className="mt-6">
         {step === 1 && <div className="space-y-2">{members.filter((m) => m.availability === "available").map((member) => <MemberChoice key={member.id} member={member} selected={firstMember?.id === member.id} onSelect={() => setFirstId(member.id)} />)}</div>}
         {step === 2 && <div className="space-y-5"><CandidateGroup title="Same group · preferred" members={candidates.same} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Other groups in this age group" members={candidates.other} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Not available" members={candidates.unavailable} selectedId={partnerId} onSelect={setPartnerId} disabled /></div>}
-        {step === 3 && <div className="space-y-5"><fieldset><legend className="text-sm font-bold">Common time</legend><div className="mt-2 grid grid-cols-2 gap-2">{times.map((value) => <ChoiceButton key={value} value={value} selected={time === value} onSelect={setTime} />)}</div></fieldset><fieldset><legend className="text-sm font-bold">Final location</legend><div className="mt-2 space-y-2">{locations.map((value) => <ChoiceButton key={value} value={value} selected={location === value} onSelect={setLocation} />)}</div></fieldset></div>}
-        {step === 4 && firstMember && selectedPartner && <Surface className="p-5"><div className="flex items-center gap-3"><Initials value={firstMember.initials} /><div className="text-center text-[#9f4f39]">+</div><Initials value={selectedPartner.initials} tone="sage" /><div><p className="font-semibold">{firstMember.name} + {selectedPartner.name}</p><p className="text-sm text-[#706e69]">{firstMember.groupName} + {selectedPartner.groupName}</p></div></div><dl className="mt-5 grid gap-3 border-t border-[#e6dfd6] pt-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Time</dt><dd className="font-semibold">{time}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Location</dt><dd className="text-right font-semibold">{location}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Visibility</dt><dd className="font-semibold"><StatusBadge status="draft" /></dd></div></dl></Surface>}
+        {step === 3 && <div className="space-y-5"><fieldset><legend className="text-sm font-bold">Common time</legend><div className="mt-2 grid grid-cols-2 gap-2">{times.map((value) => <ChoiceButton key={value} value={value} selected={time === value} onSelect={setTime} />)}</div></fieldset><fieldset><legend className="text-sm font-bold">Final location</legend><div className="mt-2 space-y-2">{locations.map((location) => <ChoiceButton key={location.id} value={String(location.id)} label={location.label} selected={String(selectedLocation?.id) === String(location.id)} onSelect={setLocationId} />)}</div></fieldset></div>}
+        {step === 4 && firstMember && selectedPartner && <Surface className="p-5"><div className="flex items-center gap-3"><Initials value={firstMember.initials} /><div className="text-center text-[#9f4f39]">+</div><Initials value={selectedPartner.initials} tone="sage" /><div><p className="font-semibold">{firstMember.name} + {selectedPartner.name}</p><p className="text-sm text-[#706e69]">{firstMember.groupName} + {selectedPartner.groupName}</p></div></div><dl className="mt-5 grid gap-3 border-t border-[#e6dfd6] pt-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Time</dt><dd className="font-semibold">{time}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Location</dt><dd className="text-right font-semibold">{selectedLocation?.label ?? "Choose a location"}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Visibility</dt><dd className="font-semibold"><StatusBadge status="draft" /></dd></div></dl></Surface>}
       </div>
       <div className="mt-6 flex gap-2 border-t border-[#e7e0d7] pt-4"><button type="button" onClick={step === 1 ? close : () => setStep(step - 1)} className={`${secondaryButton} flex-1`}>{step === 1 ? "Cancel" : "Back"}</button>{step < 4 ? <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className={`${primaryButton} flex-1`}>Continue</button> : <button type="button" disabled={busy} onClick={() => void save()} className={`${primaryButton} flex-1`}>{busy ? "Saving…" : "Save draft"}</button>}</div>
     </section>
@@ -193,6 +196,6 @@ function MemberChoice({ member, selected, onSelect, disabled = false }: { member
   return <label className={`flex min-h-16 items-center gap-3 rounded-2xl border p-3 ${disabled ? "cursor-not-allowed border-[#e3ddd5] bg-[#f5f2ed] opacity-65" : selected ? "cursor-pointer border-[#a7533d] bg-[#fcf0ec]" : "cursor-pointer border-[#dbd4ca] hover:border-[#b98372]"}`}><input type="radio" name={disabled ? "unavailable" : "member-choice"} checked={selected} onChange={onSelect} disabled={disabled} className="h-4 w-4 accent-[#9f4f39]" /><Initials value={member.initials} tone={disabled ? "stone" : "clay"} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{member.name}</span><span className="block truncate text-xs text-[#75726d]">{member.groupName}{member.unitName ? ` · ${member.unitName}` : ""} · {member.availableRange ?? member.conflict ?? "Availability unknown"}</span></span></label>;
 }
 
-function ChoiceButton({ value, selected, onSelect }: { value: string; selected: boolean; onSelect: (value: string) => void }) {
-  return <button type="button" onClick={() => onSelect(value)} aria-pressed={selected} className={`min-h-12 rounded-xl border px-3 py-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${selected ? "border-[#9f4f39] bg-[#fcf0ec] text-[#803e2d]" : "border-[#d8d0c6] hover:border-[#b98372]"}`}>{value}</button>;
+function ChoiceButton({ value, label, selected, onSelect }: { value: string; label?: string; selected: boolean; onSelect: (value: string) => void }) {
+  return <button type="button" onClick={() => onSelect(value)} aria-pressed={selected} className={`min-h-12 rounded-xl border px-3 py-2 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${selected ? "border-[#9f4f39] bg-[#fcf0ec] text-[#803e2d]" : "border-[#d8d0c6] hover:border-[#b98372]"}`}>{label ?? value}</button>;
 }

@@ -1,4 +1,4 @@
-import type { AvailabilityDay, ConfirmationStatus, NewPairInput, PartnerSnapshot, SaveResult } from "./types";
+import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerSnapshot, SaveResult } from "./types";
 
 type Row = Record<string, unknown>;
 let activeSnapshot: PartnerSnapshot | null = null;
@@ -43,9 +43,10 @@ export const partnerSchedulingClient = {
     activeAgeGroupId = String(ageGroup.id);
     const monday = weekStart();
     const thursday = addDays(monday, 3);
-    const [memberData, calendar] = await Promise.all([
+    const [memberData, calendar, directory] = await Promise.all([
       api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(activeAgeGroupId)}`),
       api<{ assignments: Row[]; availability?: Row[] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${thursday}`),
+      api<{ clusters: Array<{ name: string; locations: Array<{ id: number; name: string; address: string; active: boolean }> }> }>("/api/directory"),
     ]);
     const leader = me.scopes.isAppAdmin || membership?.role === "group_leader";
     if (leader) {
@@ -54,28 +55,37 @@ export const partnerSchedulingClient = {
       activePlanningRevision = planning.planningWeek.revision;
     }
     const availabilityRows = calendar.availability ?? [];
+    const dates = [0, 1, 2, 3].map((offset) => addDays(monday, offset));
     const members = memberData.members.map((member) => {
       const group = member.group as Row;
       const unit = member.unit as Row | null;
       const rows = availabilityRows.filter((item) => item.memberId === member.id);
       const available = rows.filter((item) => item.status === "available");
       const status = available.length ? "available" : rows.some((item) => item.status === "unavailable") ? "unavailable" : rows.some((item) => item.status === "unsure") ? "unsure" : "unknown";
-      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
+      const availabilityByDay = Object.fromEntries(dates.map((date) => {
+        const daily = rows.filter((item) => item.date === date);
+        const dailyStatus: AvailabilityStatus = daily.some((item) => item.status === "available") ? "available" : daily.some((item) => item.status === "unavailable") ? "unavailable" : daily.some((item) => item.status === "unsure") ? "unsure" : "unknown";
+        return [date, dailyStatus];
+      })) as Record<string, AvailabilityStatus>;
+      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availabilityByDay, availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
     });
-    const dates = [0, 1, 2, 3].map((offset) => addDays(monday, offset));
     const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: me.user.displayName, initials: initials(me.user.displayName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
     const assignments = calendar.assignments.map((assignment) => ({
       id: String(assignment.id), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled",
       members: ((assignment.members as Row[]) ?? []).map((member) => { const group = member.group as Row; const unit = member.unit as Row | null; return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: member.confirmationStatus === "plans_changed" ? "changed" as const : member.confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const }; }),
       conflict: assignment.status === "changed" ? "A member reported a change. This pair needs attention." : undefined,
     }));
+    const allLocations = directory.clusters.flatMap((cluster) => cluster.locations.filter((location) => location.active).map((location) => ({ id: location.id, name: location.name, detail: location.address, label: `${location.name} · ${location.address}` })));
+    const preferredNames = ["Target (Boca Park)", "Smith's (Rampart)", "Albertsons (Charleston & Hualapai)", "Vons (Desert Inn)"];
+    const preferredLocations = preferredNames.flatMap((name) => allLocations.filter((location) => location.name === name));
     const snapshot: PartnerSnapshot = {
       currentUser: { ...current, role: (membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
       ageGroupName: String(ageGroup.name), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
-      days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availability === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
+      days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availabilityByDay?.[date] === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
       members, assignments,
       availability: dates.map((date) => { const rows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date); const available = rows.filter((item) => item.status === "available"); const status = available.length ? "available" : rows[0]?.status ?? "unknown"; return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot))) : "8:00 PM" }; }),
+      locations: preferredLocations.length >= 4 ? preferredLocations : allLocations.slice(0, 12),
       lastUpdatedLabel: "Updated just now",
     };
     activeSnapshot = snapshot;
@@ -100,12 +110,7 @@ export const partnerSchedulingClient = {
     if (!activePlanningWeekId) throw new Error("Only a group leader or app admin can create pairs.");
     const [startLabel, endLabel] = input.time.split("–");
     const meridiem = endLabel.match(/(AM|PM)/i)?.[1] ?? "PM";
-    const directory = await api<{ clusters: Array<{ locations: Array<{ id: number; name: string }> }> }>("/api/directory");
-    const [locationName, locationDetail = ""] = input.location.split(" · ");
-    const detailKey = locationDetail.split(/[ &]/)[0].toLowerCase();
-    const location = directory.clusters.flatMap((cluster) => cluster.locations).find((item) => item.name.toLowerCase().includes(locationName.toLowerCase()) && (!detailKey || item.name.toLowerCase().includes(detailKey)));
-    if (!location) throw new Error("That location is no longer available. Refresh the schedule and choose another place.");
-    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(`${startLabel.trim()} ${meridiem}`), endTime: to24Hour(endLabel), locationId: location.id, memberIds: [input.firstMemberId, input.partnerId] }) });
+    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(`${startLabel.trim()} ${meridiem}`), endTime: to24Hour(endLabel), locationId: input.locationId, memberIds: [input.firstMemberId, input.partnerId] }) });
     activePlanningRevision = result.planningWeekRevision;
     return { ok: true, message: "Draft pair saved. It will stay private until the week is published." };
   },
