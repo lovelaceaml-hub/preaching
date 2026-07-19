@@ -1,12 +1,14 @@
 # LV Preaching App — User Manual
 
-**The app is live at: https://lv-preaching.vercel.app** — open it on your phone and add it to your home screen (see the Setup Guide).
+**The current sign-up app is live at: https://lv-preaching.vercel.app** — open it on your phone and add it to your home screen (see the Setup Guide).
+
+**The new Partner Scheduling phone preview is at: https://lv-preaching-partner-preview.vercel.app**. Everything in that preview is fictional. It cannot contact members, alter the real schedule, or access the production database. Use **View as** to try each role and **Reset sample organization** whenever you want a fresh start.
 
 This app helps our Las Vegas church organize "Prime Time" preaching — going out to stores and shopping centers to preach.
 
 **Prime Time is Monday through Thursday, 4 PM to 8 PM, in 30-minute time slots.** The app will not let you sign up for Friday, Saturday, or Sunday — that's on purpose, not a bug.
 
-> **New Partner Scheduling:** A redesigned invited-member experience is complete on the local development branch but is not on the live website yet. When approved for deployment, it will open at `/partner` and use the workflow below.
+> **Release status:** The design preview is public and safe to explore. The secured invited-member pilot is still being built and will later use the stable official `/partner` address. Do not enter real names or phone numbers in the sample preview.
 
 ## New Partner Scheduling workflow
 
@@ -20,15 +22,16 @@ This app helps our Las Vegas church organize "Prime Time" preaching — going ou
 ### Group and unit leaders
 
 - A group leader manages people and units in the assigned group, while seeing and scheduling all groups inside the same age group.
-- A unit leader invites and manages members only in the assigned unit.
+- A unit leader invites members into the assigned unit and can record availability and prepare private team drafts throughout the age group. Unit leaders cannot publish.
 - Invitations already contain the age group, group, unit, and role. The recipient never chooses a different placement.
 
-### Saturday planning
+### Weekly Preparation on the Sabbath
 
-1. Members enter Monday–Thursday availability under **Availability**.
-2. The group leader opens **Schedule**, chooses a day, and pairs available people.
-3. Same-group partners appear first. **Other groups in this age group** are also available when needed; another age group is never available.
-4. Set the shared time and final location, save the draft, review the week, and publish it.
+1. Everyone enters Monday–Thursday availability in exact 30-minute blocks from 4–8 PM. A blank response remains **Not answered**; it is never treated as unavailable.
+2. Weekly Preparation moves through **Availability**, **Coverage**, **Team suggestions**, and **Review week**.
+3. An authorized leader generates private suggestions. The app prefers the same unit, then the same group. **Include other groups** must be switched on for cross-group suggestions, and another age group is never included.
+4. Leaders review two-person teams, three-person exception teams, and linked bridge handoffs. They can apply, change, reject, lock, or regenerate suggestions; generation never publishes automatically.
+5. Group leaders publish their age group. Overseers and assistant overseers may publish globally. Unit leaders can prepare drafts but cannot publish. App admins manage the organization and identities but need a separate scheduling appointment to schedule.
 
 ### During the week
 

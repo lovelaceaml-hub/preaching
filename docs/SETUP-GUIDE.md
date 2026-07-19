@@ -35,6 +35,12 @@ You do not need to download anything from an app store. It works right in your p
 
 That's it — no account, no password. Just open the app and sign up.
 
+### Exploring the new phone design safely
+
+Open **https://lv-preaching-partner-preview.vercel.app**. This is a separate sample-only website with fictional people, groups, availability, teams, and confirmations. It has no production database, contacts, passkeys, or secrets. Change **View as** to try Member, Unit Leader, Group Leader, Overseer, Assistant Overseer, and App Admin. Use **Reset sample organization** to erase only your browser's sample changes.
+
+Do not invite real members or enter real phone numbers there. The official `/partner` pilot will be opened separately after its security and migration gates pass.
+
 ---
 
 ## Part B: Running it on a Mac from scratch
@@ -118,5 +124,6 @@ To stop the app, click back into the Terminal window and press **Control + C**. 
 - The first time you run the app, it automatically fills its own database with the full list of ~290 Las Vegas preaching locations. You don't need to do anything for this.
 - This local copy stores its data in a file on your Mac (`data/preaching.db`), completely separate from the live app online. Sign-ups made here won't show up on the real site, and vice versa — this is intentional, so you can test safely.
 - This local copy is just for testing. To actually change the live site, changes need to be saved to GitHub — see `docs/HANDOFF.md` for how that works (in short: ask Claude, and it's automatic).
-- The new Partner Scheduling preview starts at `http://localhost:3000/partner/access`. The administrator passcode comes from `ADMIN_PASSCODE`; production should also set a separate `PARTNER_RECIPIENT_HASH_KEY` secret before deployment.
-- Partner Scheduling uses the same local SQLite file and production Postgres connection, but keeps its organization, invitation, session, availability, assignment, confirmation, and audit records in separate `partner_*` tables.
+- The local sample design starts at `http://localhost:3000/partner-preview`. It is intentionally browser-only and does not use the local or production database.
+- Validate the four ordered pilot migrations with `npm run migrate:partner:check`. Applying them with `npm run migrate:partner` requires an explicitly supplied pilot Postgres connection and must happen only after backup and rehearsal.
+- `node scripts/prepare-preview-deploy.mjs` creates a new temporary isolated preview folder and prints its path. That artifact contains only the static preview route and its fictional data; never deploy the full production repository to the sample preview project.

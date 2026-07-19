@@ -10,7 +10,7 @@ The whole thing is one project, written in a language called **TypeScript** (a s
 
 ## The pages
 
-The redesigned Partner Scheduling area lives under `/partner` and adds Today, Schedule, Availability, People/Organization, invitation acceptance, and profile/sign-out pages. It coexists with the original sign-up pages until Anthony approves the final cutover.
+The redesigned Partner Scheduling product is being released in stages. Its phone-safe design preview lives in a completely separate Vercel project. The secured pilot will later live under `/partner` beside the original sign-up pages until Anthony approves the final cutover.
 
 Every page in the app is its own file, and each one is a screen you can visit:
 
@@ -30,7 +30,19 @@ Behind these pages sit three small "API routes" — think of these as the app's 
 - `/api/directory` — reading the list of regions, plazas, and stores
 - `/api/admin` — the passcode-protected actions (deleting sign-ups, adding locations, changing traffic grades, assigning people)
 
-The new `/api/partner/*` kitchen adds individual secure cookie sessions, one-use invitation links, role and age-group checks, organization management, roster access, weekly availability, atomic pair assignments, publishing, confirmations, and audit history. It returns private, non-cached responses and generic not-found errors for out-of-scope records.
+The existing `/api/partner/*` routes are legacy prototype code and are not yet the secured pilot. The new foundation uses central derived capabilities, encrypted phone storage, WebAuthn/passkey policy, versioned availability and suggestion records, and checked-in ordered migrations. Those foundations must be connected to new authoritative endpoints before the pilot opens.
+
+## The isolated sample preview
+
+The preview is deliberately smaller than the production repository. A preparation script copies only the preview page, its fictional sample data, and the minimum Next.js styling files into a clean temporary folder. The separate Vercel project has no environment variables and exposes no production API routes. Browser changes are stored only in local storage and can be reset from every screen.
+
+## Scheduling engine foundation
+
+The deterministic TypeScript optimizer divides availability into 30-minute blocks. It prioritizes same-unit teams, then same-group teams, then optional cross-group teams inside the same age group. It can form a three-person team to cover an otherwise unmatched member and can create a linked two-block bridge handoff only when normal coverage is not as good. Locked assignments remain untouched, repeated inputs produce the same result, and every run has a material input hash and algorithm version for later audit.
+
+## Identity and database foundation
+
+Four ordered Postgres migrations define roster placements separately from scoped and global appointments, including multiple assistant overseers supervised by an active overseer. Phone numbers use a keyed lookup hash plus authenticated encryption; only an app admin capability may reveal them. Sessions, invitations, recovery, passkeys, weekly availability, suggestion runs, assignment revisions, and audit history have explicit tables and expiry/version rules. The migration runner validates ordering and checksums before any database is changed.
 
 ## The two databases
 

@@ -1,0 +1,117 @@
+import type {
+  GlobalPartnerRole,
+  ScopedPartnerRole,
+} from "./capabilities";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+export const AUTH_POLICY = Object.freeze({
+  webauthnChallengeTtlMs: 5 * MINUTE,
+  restrictedEnrollmentSessionTtlMs: 15 * MINUTE,
+  recoveryTokenTtlMs: 15 * MINUTE,
+  bootstrapTokenTtlMs: 15 * MINUTE,
+  invitationDefaultTtlMs: 72 * HOUR,
+  recentStepUpTtlMs: 15 * MINUTE,
+  minimumOpaqueTokenBytes: 32,
+  minimumLookupKeyBytes: 32,
+  contactEncryptionKeyBytes: 32,
+  contactEncryptionIvBytes: 12,
+  contactEncryptionTagBytes: 16,
+});
+
+export const PARTNER_SESSION_COOKIE_POLICY = Object.freeze({
+  name: "__Host-preaching_partner_session",
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax" as const,
+  path: "/",
+});
+
+export interface SessionLifetimePolicy {
+  idleTtlMs: number;
+  absoluteTtlMs: number;
+  recentStepUpTtlMs: number;
+}
+
+export const SESSION_LIFETIMES = Object.freeze({
+  member: Object.freeze({ idleTtlMs: 30 * DAY, absoluteTtlMs: 90 * DAY }),
+  scopedLeader: Object.freeze({ idleTtlMs: 14 * DAY, absoluteTtlMs: 30 * DAY }),
+  globalScheduler: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 14 * DAY }),
+  appAdmin: Object.freeze({ idleTtlMs: 8 * HOUR, absoluteTtlMs: 7 * DAY }),
+});
+
+export function sessionLifetimeFor(
+  globalRoles: readonly GlobalPartnerRole[],
+  scopedRoles: readonly ScopedPartnerRole[],
+): SessionLifetimePolicy {
+  const lifetime = globalRoles.includes("app_admin")
+    ? SESSION_LIFETIMES.appAdmin
+    : globalRoles.some((role) => role === "overseer" || role === "assistant_overseer")
+      ? SESSION_LIFETIMES.globalScheduler
+      : scopedRoles.length > 0
+        ? SESSION_LIFETIMES.scopedLeader
+        : SESSION_LIFETIMES.member;
+  return { ...lifetime, recentStepUpTtlMs: AUTH_POLICY.recentStepUpTtlMs };
+}
+
+export type RateLimitDimension = "ip" | "credential" | "subject" | "issuer";
+
+export interface RateLimitRule {
+  operation:
+    | "passkey_options"
+    | "passkey_verify"
+    | "invite_accept"
+    | "recovery_issue"
+    | "recovery_accept"
+    | "bootstrap";
+  dimension: RateLimitDimension;
+  maxAttempts: number;
+  windowMs: number;
+}
+
+export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
+  { operation: "passkey_options", dimension: "ip", maxAttempts: 20, windowMs: 10 * MINUTE },
+  { operation: "passkey_verify", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "passkey_verify", dimension: "credential", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "invite_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "recovery_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "recovery_issue", dimension: "subject", maxAttempts: 3, windowMs: HOUR },
+  { operation: "recovery_issue", dimension: "issuer", maxAttempts: 10, windowMs: DAY },
+  { operation: "bootstrap", dimension: "ip", maxAttempts: 3, windowMs: 15 * MINUTE },
+]);
+
+export const RECOVERY_ISSUER_POLICY = Object.freeze({
+  unitLeader: "not permitted",
+  groupLeader: "active members and unit leaders in the leader's group only; group leaders and global roles are protected",
+  appAdmin: "any active account; protected global-role recovery requires another app admin and recent step-up",
+  overseer: "not permitted",
+  assistantOverseer: "not permitted",
+});
+
+export const PROTECTED_RECOVERY_ROLES = Object.freeze([
+  "app_admin",
+  "overseer",
+  "assistant_overseer",
+  "group_leader",
+] as const);
+
+export const REQUIRED_REAUTHENTICATION_ACTIONS = Object.freeze([
+  "global_role_appointment_create",
+  "global_role_appointment_end",
+  "global_role_appointment_reassign",
+  "phone_reveal",
+  "phone_replace",
+  "recovery_issue_for_global_role",
+  "session_revoke_other_device",
+  "passkey_remove_last",
+] as const);
+
+export const AUTH_RESPONSE_POLICY = Object.freeze({
+  genericCredentialError: "We could not verify that sign-in. Try again or ask your leader for recovery.",
+  genericInvitationError: "This invitation is unavailable. Ask the leader who shared it for a new link.",
+  genericRecoveryError: "This recovery link is unavailable. Ask an authorized leader for a new link.",
+  cacheControl: "private, no-store, max-age=0",
+  referrerPolicy: "no-referrer",
+});

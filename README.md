@@ -4,8 +4,9 @@ A mobile-friendly web app for our Las Vegas church's preaching work.
 
 ## Quick links
 
-- **Website:** https://lv-preaching.vercel.app — share this link with members
-- **Status:** Existing sign-up app is live; the new Partner Scheduling experience is built and verified locally at `/partner`, but is not deployed yet.
+- **Current member website:** https://lv-preaching.vercel.app — the existing sign-up app remains unchanged
+- **Phone design preview:** https://lv-preaching-partner-preview.vercel.app — fictional sample data only; safe to explore and reset
+- **Status:** The separate design preview and scheduling/security foundations are built and verified. The secured pilot is not yet connected to the production database or open to members.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to sign up for Prime Time preaching
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to open or set up the app
@@ -20,7 +21,7 @@ A mobile-friendly web app for our Las Vegas church's preaching work.
 
 Features:
 
-- **New Partner Scheduling (local branch):** flexible age groups, groups, and units; scoped member/leader invitations; app-admin group-leader appointment and replacement; Saturday availability and partner planning; same-group-first suggestions with cross-group pairing inside the same age group; publishing; daily views; and individual weekday confirmations. Protected data is scoped by role and age group on the server.
+- **New Partner Scheduling (sample preview):** Today-first command board, Sabbath Weekly Preparation, dynamic age groups/groups/units, every role including assistant overseer, 30-minute availability, two-person/three-person/bridge suggestions, review actions, publication confirmation, daily schedule, people, and places. The preview is a separate static site with fictional browser-only data and no production APIs or secrets.
 
 - **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (290 locations, including the big Strip hotel malls like the Grand Canal Shoppes and the Forum Shops), organized into 9 regions and 134 "clusters" of stores that sit in the same plaza or across the street from each other.
 - **Prime Time sign-ups** — Monday–Thursday, members pick a day, a location, and one or more 30-minute slots between 4–8 PM, then enter their name and group (Young Adult Male/Female, Adult Male/Female — Spanish-speaking members are part of the adult groups). Their name and group are remembered on their phone. No accounts or passwords.
