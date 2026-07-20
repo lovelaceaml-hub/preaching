@@ -10,7 +10,7 @@ The whole thing is one project, written in a language called **TypeScript** (a s
 
 ## The pages
 
-The redesigned Partner Scheduling product is being released in stages. Its phone-safe design preview lives in a completely separate Vercel project. The secured pilot will later live under `/partner` beside the original sign-up pages until Anthony approves the final cutover.
+The redesigned Partner Scheduling product is being released in stages. Its phone-safe design preview lives in a completely separate Vercel project. The private production build is now deployed under `/partner` beside the original sign-up pages for administrator setup and pilot testing; the original pages remain primary until Anthony approves the final cutover.
 
 Every page in the app is its own file, and each one is a screen you can visit:
 
@@ -30,7 +30,7 @@ Behind these pages sit three small "API routes" — think of these as the app's 
 - `/api/directory` — reading the list of regions, plazas, and stores
 - `/api/admin` — the passcode-protected actions (deleting sign-ups, adding locations, changing traffic grades, assigning people)
 
-The existing `/api/partner/*` routes are legacy prototype code and are not yet the secured pilot. The new foundation uses central derived capabilities, encrypted phone storage, WebAuthn/passkey policy, versioned availability and suggestion records, and checked-in ordered migrations. Those foundations must be connected to new authoritative endpoints before the pilot opens.
+The deployed `/api/partner/*` surface includes earlier prototype endpoints and remains private-pilot code, not a broad-launch release. The new foundation uses central derived capabilities, encrypted phone storage, WebAuthn/passkey policy, versioned availability and suggestion records, and checked-in ordered migrations. The remaining authoritative endpoint and security work must be completed before real member invitations or the final cutover.
 
 ## The isolated sample preview
 

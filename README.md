@@ -4,9 +4,10 @@ A mobile-friendly web app for our Las Vegas church's preaching work.
 
 ## Quick links
 
-- **Current member website:** https://lv-preaching.vercel.app — the existing sign-up app remains unchanged
+- **Current member website:** https://lv-preaching.vercel.app — the existing sign-up app remains available at the root
+- **Private Partner Scheduling pilot:** https://lv-preaching.vercel.app/partner — official administrator and invitation access surface
 - **Phone design preview:** https://lv-preaching-partner-preview.vercel.app — fictional sample data only; safe to explore and reset
-- **Status:** The separate design preview and scheduling/security foundations are built and verified. The secured pilot is not yet connected to the production database or open to members.
+- **Status:** The verified Partner Scheduling build is deployed and connected to the production database for private setup and pilot testing. No members have been invited and the broad public cutover has not happened.
 - **Docs:**
   - [User Manual](docs/USER-MANUAL.md) — how to sign up for Prime Time preaching
   - [Setup Guide](docs/SETUP-GUIDE.md) — how to open or set up the app

@@ -8,7 +8,7 @@ This app helps our Las Vegas church organize "Prime Time" preaching — going ou
 
 **Prime Time is Monday through Thursday, 4 PM to 8 PM, in 30-minute time slots.** The app will not let you sign up for Friday, Saturday, or Sunday — that's on purpose, not a bug.
 
-> **Release status:** The design preview is public and safe to explore. The secured invited-member pilot is still being built and will later use the stable official `/partner` address. Do not enter real names or phone numbers in the sample preview.
+> **Release status:** The design preview is public and safe to explore. The private production build is now deployed at the stable official `/partner` address for administrator setup and invited pilot testing. No members have been invited yet. Do not enter real names or phone numbers in the sample preview.
 
 ## New Partner Scheduling workflow
 

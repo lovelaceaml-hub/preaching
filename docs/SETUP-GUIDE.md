@@ -39,7 +39,7 @@ That's it — no account, no password. Just open the app and sign up.
 
 Open **https://lv-preaching-partner-preview.vercel.app**. This is a separate sample-only website with fictional people, groups, availability, teams, and confirmations. It has no production database, contacts, passkeys, or secrets. Change **View as** to try Member, Unit Leader, Group Leader, Overseer, Assistant Overseer, and App Admin. Use **Reset sample organization** to erase only your browser's sample changes.
 
-Do not invite real members or enter real phone numbers there. The official `/partner` pilot will be opened separately after its security and migration gates pass.
+Do not invite real members or enter real phone numbers there. The official private pilot is at **https://lv-preaching.vercel.app/partner** and is reserved for administrator setup and invited pilot users. It is not yet a broad member launch.
 
 ---
 
