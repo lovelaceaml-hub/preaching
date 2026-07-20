@@ -29,7 +29,24 @@ export type PreviewState = {
   rejectedSuggestionIds: string[];
   lockedSuggestionIds: string[];
   changedSuggestionIds: string[];
+  publishedSuggestionIds: string[];
   publishedAt: string | null;
+};
+
+export type SampleScheduleTeam = {
+  id: string;
+  sourceSuggestionId: "two-person" | "three-person" | "bridge" | null;
+  day: "Monday" | "Tuesday" | "Wednesday" | "Thursday";
+  time: string;
+  startMinutes: number;
+  endMinutes: number;
+  kind: "2-person team" | "3-person team" | "Bridge handoff";
+  people: string[];
+  groupLabel: string;
+  place: string;
+  confirmation: string;
+  segments?: { time: string; people: string[] }[];
+  handoffThrough?: string;
 };
 
 export const roles: { value: PreviewRole; label: string; scope: string }[] = [
@@ -80,10 +97,10 @@ export const suggestions = [
     id: "two-person",
     type: "2-person team",
     day: "Monday",
-    time: "5:30–7:00 PM",
+    time: "5:30–6:30 PM",
     place: "Boca Park",
-    people: ["Br. Samuel Brooks", "Br. Daniel Cho"],
-    reason: "Same unit · 90-minute shared window · no schedule conflict",
+    people: ["Br. Samuel Brooks", "Br. Mateo Rivera"],
+    reason: "Same group · different units · 60-minute shared window · no schedule conflict",
     otherGroup: false,
   },
   {
@@ -103,12 +120,160 @@ export const suggestions = [
     time: "5:00–7:00 PM",
     place: "Centennial Center",
     people: ["Br. Mateo Rivera + Br. Nathan Kim", "Br. Nathan Kim + Br. Gabriel Flores"],
-    reason: "Other group included · Nathan bridges two consecutive one-hour blocks",
+    reason: "Another group in this age group included · Nathan bridges two consecutive one-hour blocks",
     otherGroup: true,
   },
 ] as const;
 
 export const days = ["Monday", "Tuesday", "Wednesday", "Thursday"] as const;
+
+export const weekSchedule: SampleScheduleTeam[] = [
+  {
+    id: "monday-group-two",
+    sourceSuggestionId: null,
+    day: "Monday",
+    time: "5:00–5:30 PM",
+    startMinutes: 17 * 60,
+    endMinutes: 17 * 60 + 30,
+    kind: "2-person team",
+    people: ["Br. Isaac Thompson", "Br. Gabriel Flores"],
+    groupLabel: "Group Two · Unit C",
+    place: "Centennial Center",
+    confirmation: "2 of 2 confirmed",
+  },
+  {
+    id: "two-person",
+    sourceSuggestionId: "two-person",
+    day: "Monday",
+    time: "5:30–6:30 PM",
+    startMinutes: 17 * 60 + 30,
+    endMinutes: 18 * 60 + 30,
+    kind: "2-person team",
+    people: ["Br. Samuel Brooks", "Br. Mateo Rivera"],
+    groupLabel: "Group One · Units A and B",
+    place: "Boca Park",
+    confirmation: "2 of 2 confirmed",
+  },
+  {
+    id: "tuesday-group-two",
+    sourceSuggestionId: null,
+    day: "Tuesday",
+    time: "5:00–6:00 PM",
+    startMinutes: 17 * 60,
+    endMinutes: 18 * 60,
+    kind: "2-person team",
+    people: ["Br. Isaac Thompson", "Br. Nathan Kim"],
+    groupLabel: "Group Two · Units C and D",
+    place: "Boca Park",
+    confirmation: "1 confirmed · 1 awaiting",
+  },
+  {
+    id: "three-person",
+    sourceSuggestionId: "three-person",
+    day: "Tuesday",
+    time: "6:00–7:00 PM",
+    startMinutes: 18 * 60,
+    endMinutes: 19 * 60,
+    kind: "3-person team",
+    people: ["Br. Mateo Rivera", "Br. Jonah Williams", "Br. Daniel Cho"],
+    groupLabel: "Group One · Units A and B",
+    place: "Downtown Summerlin",
+    confirmation: "3 of 3 confirmed",
+  },
+  {
+    id: "bridge",
+    sourceSuggestionId: "bridge",
+    day: "Wednesday",
+    time: "5:00–7:00 PM",
+    startMinutes: 17 * 60,
+    endMinutes: 19 * 60,
+    kind: "Bridge handoff",
+    people: ["Br. Mateo Rivera", "Br. Nathan Kim", "Br. Gabriel Flores"],
+    groupLabel: "Groups One and Two",
+    place: "Centennial Center",
+    confirmation: "2 confirmed · 1 awaiting",
+    segments: [
+      { time: "5:00–6:00 PM", people: ["Br. Mateo Rivera", "Br. Nathan Kim"] },
+      { time: "6:00–7:00 PM", people: ["Br. Nathan Kim", "Br. Gabriel Flores"] },
+    ],
+    handoffThrough: "Br. Nathan Kim",
+  },
+  {
+    id: "thursday-group-two",
+    sourceSuggestionId: null,
+    day: "Thursday",
+    time: "5:30–6:30 PM",
+    startMinutes: 17 * 60 + 30,
+    endMinutes: 18 * 60 + 30,
+    kind: "2-person team",
+    people: ["Br. Gabriel Flores", "Missionary Alejandro de la Cruz Hernández"],
+    groupLabel: "Group Two · Units C and D",
+    place: "Downtown Summerlin",
+    confirmation: "2 of 2 confirmed",
+  },
+];
+
+export const ageGroupWeekSchedules: Record<string, SampleScheduleTeam[]> = {
+  "male-young-adults": weekSchedule,
+  "male-adults": [
+    {
+      id: "male-adults-monday",
+      sourceSuggestionId: null,
+      day: "Monday",
+      time: "6:00–7:00 PM",
+      startMinutes: 18 * 60,
+      endMinutes: 19 * 60,
+      kind: "2-person team",
+      people: ["Br. Marcus Allen", "Missionary David Park"],
+      groupLabel: "Fremont Group · Units A and B",
+      place: "Fremont Street Experience",
+      confirmation: "2 of 2 confirmed",
+    },
+  ],
+  "female-young-adults": [
+    {
+      id: "female-young-adults-monday",
+      sourceSuggestionId: null,
+      day: "Monday",
+      time: "5:00–6:00 PM",
+      startMinutes: 17 * 60,
+      endMinutes: 18 * 60,
+      kind: "2-person team",
+      people: ["Sis. Elena Rodríguez", "Sis. Naomi Kim"],
+      groupLabel: "Group One · Units A and B",
+      place: "Downtown Summerlin",
+      confirmation: "1 confirmed · 1 awaiting",
+    },
+    {
+      id: "female-young-adults-tuesday",
+      sourceSuggestionId: null,
+      day: "Tuesday",
+      time: "6:30–7:30 PM",
+      startMinutes: 18 * 60 + 30,
+      endMinutes: 19 * 60 + 30,
+      kind: "3-person team",
+      people: ["Sis. Grace Lee", "Sis. Maya Thompson", "Sis. Olivia Rivera"],
+      groupLabel: "Groups Two and Three",
+      place: "Boca Park",
+      confirmation: "3 of 3 confirmed",
+    },
+  ],
+  "female-adults": [
+    {
+      id: "female-adults-thursday",
+      sourceSuggestionId: null,
+      day: "Thursday",
+      time: "5:30–6:30 PM",
+      startMinutes: 17 * 60 + 30,
+      endMinutes: 18 * 60 + 30,
+      kind: "2-person team",
+      people: ["Sis. Rachel Johnson", "Sis. Hannah Flores"],
+      groupLabel: "Central and South groups",
+      place: "Centennial Center",
+      confirmation: "2 of 2 confirmed",
+    },
+  ],
+};
 
 export const defaultPreviewState: PreviewState = {
   role: "group-leader",
@@ -123,5 +288,6 @@ export const defaultPreviewState: PreviewState = {
   rejectedSuggestionIds: [],
   lockedSuggestionIds: [],
   changedSuggestionIds: [],
+  publishedSuggestionIds: [],
   publishedAt: null,
 };

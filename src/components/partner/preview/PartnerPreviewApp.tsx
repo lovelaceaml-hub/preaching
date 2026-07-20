@@ -4,12 +4,11 @@ import {
   ArrowRight,
   CalendarCheck2,
   CalendarDays,
-  Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleUserRound,
   ClipboardCheck,
-  Clock3,
   Info,
   LockKeyhole,
   MapPin,
@@ -26,14 +25,17 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   ageGroups,
+  ageGroupWeekSchedules,
   days,
   defaultPreviewState,
   members,
   roles,
   suggestions,
+  weekSchedule,
   type AvailabilityStatus,
   type PreviewRole,
   type PreviewState,
+  type SampleScheduleTeam,
 } from "./sample-data";
 
 const STORAGE_KEY = "preaching-partner-sample-preview-v1";
@@ -182,7 +184,7 @@ export function PartnerPreviewApp() {
           {state.activeView === "prepare" && (
             <PreparationView state={state} updateState={updateState} setStatusMessage={setStatusMessage} busyAction={busyAction} setBusyAction={setBusyAction} />
           )}
-          {state.activeView === "schedule" && <ScheduleView published={Boolean(state.publishedAt)} />}
+          {state.activeView === "schedule" && <ScheduleView role={state.role} published={Boolean(state.publishedAt)} publishedSuggestionIds={state.publishedSuggestionIds} includeOtherGroups={state.includeOtherGroups} />}
           {state.activeView === "people" && <PeopleView role={state.role} />}
           {state.activeView === "places" && <PlacesView />}
           {state.activeView === "me" && <MeView role={currentRole.label} scope={currentRole.scope} />}
@@ -223,12 +225,12 @@ function TodayView({ role, roleLabel, onPrepare }: { role: PreviewRole; roleLabe
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#9b472f]">Next assignment</p>
-              <h2 id="today-assignment" className="mt-2 text-2xl font-bold tracking-[-0.03em]">Monday · 5:30–7:00 PM</h2>
+              <h2 id="today-assignment" className="mt-2 text-2xl font-bold tracking-[-0.03em]">Monday · 5:30–6:30 PM</h2>
             </div>
             <StatusPill label="Confirmed" tone="success" />
           </div>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <Detail icon={UsersRound} label="Team" value="Br. Samuel Brooks + Br. Daniel Cho" />
+            <Detail icon={UsersRound} label="Team" value="Br. Samuel Brooks + Br. Mateo Rivera" />
             <Detail icon={MapPin} label="Place" value="Boca Park" />
           </div>
           <div className="mt-6 rounded-2xl bg-[#f7f3ee] p-4">
@@ -334,7 +336,7 @@ function PreparationView({ state, updateState, setStatusMessage, busyAction, set
     setBusyAction("publish");
     setStatusMessage("Publishing this fictional sample week.");
     window.setTimeout(() => {
-      updateState({ publishedAt: "Sabbath, July 18 at 4:12 PM" });
+      updateState({ publishedAt: "Sabbath, July 18 at 4:12 PM", publishedSuggestionIds: [...state.approvedSuggestionIds] });
       setBusyAction(null);
       setStatusMessage("Sample week published. No real schedule was changed.");
     }, 650);
@@ -480,7 +482,7 @@ function CoverageStage({ state, updateState, preparer, busy, generateSuggestions
           ))}
         </div>
         <div className="mt-6 rounded-2xl border border-[#dfd8d0]">
-          {["Br. Jonah Williams · Thursday · Not answered", "Br. Nathan Kim · Monday · Not answered", "Wednesday 6:00 PM · No same-unit teammate"].map((item, index) => (
+          {["Br. Jonah Williams · Thursday · Not answered", "Br. Nathan Kim · Monday · Not answered", "Wednesday 6:00 PM · No teammate available in this group"].map((item, index) => (
             <div key={item} className={`flex min-h-14 items-center gap-3 px-4 text-sm ${index ? "border-t border-[#e4ded7]" : ""}`}><span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#fff1d8] text-xs font-black text-[#76531d]">{index + 1}</span><span className="font-semibold">{item}</span></div>
           ))}
         </div>
@@ -489,10 +491,10 @@ function CoverageStage({ state, updateState, preparer, busy, generateSuggestions
       <aside className="rounded-3xl bg-[#2f3b47] p-6 text-white shadow-[0_18px_55px_rgba(44,52,64,0.15)]" aria-labelledby="suggestion-settings">
         <Sparkles className="size-7 text-[#efb9a4]" aria-hidden="true" />
         <h2 id="suggestion-settings" className="mt-4 text-xl font-bold">Suggestion settings</h2>
-        <p className="mt-2 text-sm leading-6 text-[#dbe0e4]">Suggestions prefer the same unit, then group, then other groups in this age group.</p>
+        <p className="mt-2 text-sm leading-6 text-[#dbe0e4]">Suggestions stay within Group One by default. Turn on Include other groups to consider members from other groups in Male Young Adults.</p>
         <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-2xl border border-[#52606d] bg-[#394652] p-4">
           <input type="checkbox" checked={state.includeOtherGroups} disabled={!preparer} onChange={(event) => updateState({ includeOtherGroups: event.target.checked, suggestionsGenerated: false, approvedSuggestionIds: [], selectedSuggestionIds: [], rejectedSuggestionIds: [], lockedSuggestionIds: [], changedSuggestionIds: [], publishedAt: null })} className="mt-1 size-5 accent-[#d67e61] disabled:opacity-60" />
-          <span><span className="block text-sm font-bold">Include other groups</span><span className="mt-1 block text-xs leading-5 text-[#d5dbe0]">Also suggest brothers from Group Two in this age group.</span></span>
+          <span><span className="block text-sm font-bold">Include other groups</span><span className="mt-1 block text-xs leading-5 text-[#d5dbe0]">Also include members from other groups in this age group. Another age group is never included.</span></span>
         </label>
         {!preparer && <p className="mt-3 text-xs leading-5 text-[#f2d6ca]">{state.role === "app-admin" ? "App admins can enter proxy availability but have no scheduling authority." : "Members can review their age-group coverage but cannot generate team suggestions."}</p>}
         <button type="button" disabled={!preparer || busy} onClick={generateSuggestions} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-[#2f3b47] hover:bg-[#f4e9e2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-55">
@@ -623,7 +625,7 @@ function SuggestionsStage({ state, updateState, preparer, setStatusMessage, onCo
         })}
       </div>
       {!state.includeOtherGroups && (
-        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[#d9d2ca] bg-white p-4 text-sm"><Info className="mt-0.5 size-5 shrink-0 text-[#9b472f]" aria-hidden="true" /><p><strong>Bridge handoff held back.</strong> Turn on “Include other groups” in Coverage to preview the cross-group bridge suggestion.</p></div>
+        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-[#d9d2ca] bg-white p-4 text-sm"><Info className="mt-0.5 size-5 shrink-0 text-[#9b472f]" aria-hidden="true" /><p><strong>Cross-group bridge held back.</strong> Turn on “Include other groups” to include members from other groups in this age group.</p></div>
       )}
     </section>
   );
@@ -633,18 +635,28 @@ function ReviewStage({ state, preparer, publisher, busy, publishWeek, setStatusM
   const [confirmPublish, setConfirmPublish] = useState(false);
   const visible = suggestions.filter((suggestion) => !suggestion.otherGroup || state.includeOtherGroups);
   const approved = visible.filter((suggestion) => state.approvedSuggestionIds.includes(suggestion.id));
+  const visibleSchedule = weekSchedule.filter((team) => team.sourceSuggestionId !== "bridge" || state.includeOtherGroups);
+  const publishableSchedule = visibleSchedule.filter((team) => team.sourceSuggestionId === null || state.approvedSuggestionIds.includes(team.sourceSuggestionId));
+
+  function reviewStatus(team: SampleScheduleTeam) {
+    if (team.sourceSuggestionId === null) return "Locked";
+    if (state.rejectedSuggestionIds.includes(team.sourceSuggestionId)) return "Rejected";
+    if (state.approvedSuggestionIds.includes(team.sourceSuggestionId)) return "Applied";
+    return "Needs review";
+  }
 
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
       <section className={panel} aria-labelledby="review-title">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#9b472f]">Final check</p><h2 id="review-title" className="mt-2 text-2xl font-bold">Review the week before publishing</h2></div><StatusPill label={`${approved.length} of ${visible.length} approved`} tone={approved.length === visible.length ? "success" : "warning"} /></div>
-        <div className="mt-6 divide-y divide-[#e2dcd5] rounded-2xl border border-[#ded7cf]">
-          {visible.map((suggestion) => {
-            const isApproved = state.approvedSuggestionIds.includes(suggestion.id);
-            const isRejected = state.rejectedSuggestionIds.includes(suggestion.id);
-            return <article key={suggestion.id} className="flex flex-wrap items-center gap-3 p-4"><span className={`grid size-9 shrink-0 place-items-center rounded-full ${isApproved ? "bg-[#e3efe8] text-[#2f6848]" : "bg-[#fff0d8] text-[#7b551b]"}`}>{isApproved ? <Check className="size-4" aria-hidden="true" /> : isRejected ? <X className="size-4" aria-hidden="true" /> : <Clock3 className="size-4" aria-hidden="true" />}</span><div className="min-w-0 flex-1"><h3 className="font-bold">{suggestion.day} · {suggestion.type}</h3><p className="mt-1 text-sm text-[#706a62]">{suggestion.time} · {suggestion.place} · {isApproved ? "Applied" : isRejected ? "Rejected" : "Needs review"}</p></div><button type="button" onClick={onBack} className={textButton}>Change <span className="sr-only">{suggestion.day} {suggestion.type}</span></button></article>;
-          })}
-        </div>
+        <DayScheduleList
+          teams={visibleSchedule}
+          mode="review"
+          defaultOpenDay="Monday"
+          statusForTeam={reviewStatus}
+          onChangeTeam={onBack}
+          setStatusMessage={setStatusMessage}
+        />
         {!state.suggestionsGenerated && <p className="mt-4 rounded-xl bg-[#fff1d8] p-4 text-sm font-semibold text-[#6f4b16]">Generate suggestions before publishing this sample week.</p>}
       </section>
 
@@ -654,14 +666,14 @@ function ReviewStage({ state, preparer, publisher, busy, publishWeek, setStatusM
             <CheckCircle2 className="size-9 text-[#347154]" aria-hidden="true" />
             <p className="mt-5 text-xs font-bold uppercase tracking-[0.15em] text-[#347154]">Sample receipt</p>
             <h2 id="receipt-title" className="mt-2 text-xl font-bold">Week published</h2>
-            <dl className="mt-5 space-y-3 text-sm"><ReceiptRow label="Week" value="July 20–23" /><ReceiptRow label="Scope" value="Male Young Adults" /><ReceiptRow label="Teams" value={`${approved.length} published`} /><ReceiptRow label="Published" value={state.publishedAt} /><ReceiptRow label="Revision" value="Sample R1" /></dl>
+            <dl className="mt-5 space-y-3 text-sm"><ReceiptRow label="Week" value="July 20–23" /><ReceiptRow label="Scope" value="Male Young Adults" /><ReceiptRow label="Teams" value={`${publishableSchedule.length} published`} /><ReceiptRow label="Published" value={state.publishedAt} /><ReceiptRow label="Revision" value="Sample R1" /></dl>
             <p className="mt-5 border-t border-[#cbded3] pt-4 text-xs leading-5 text-[#53675b]">This receipt exists only in your browser preview. No real members were contacted.</p>
           </section>
         ) : confirmPublish ? (
           <section className="rounded-3xl border border-[#d9b5a5] bg-white p-6 shadow-[0_18px_55px_rgba(44,52,64,0.12)]" aria-labelledby="confirm-publish-title">
             <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#9b472f]">Step 2 of 2 · Confirm publication</p>
             <h2 id="confirm-publish-title" className="mt-3 text-xl font-bold">Publish this sample week?</h2>
-            <p className="mt-2 text-sm leading-6 text-[#68625b]">This will publish {approved.length} approved {approved.length === 1 ? "team" : "teams"} for Male Young Adults, July 20–23.</p>
+            <p className="mt-2 text-sm leading-6 text-[#68625b]">This will publish {publishableSchedule.length} Male Young Adults teams for July 20–23: {approved.length} newly applied {approved.length === 1 ? "suggestion" : "suggestions"} plus {publishableSchedule.length - approved.length} existing locked {publishableSchedule.length - approved.length === 1 ? "team" : "teams"}. Unapplied or rejected suggestions stay private.</p>
             <div className="mt-5 rounded-2xl bg-[#f7f3ee] p-4 text-sm">
               <p className="font-bold">No real schedule will change.</p>
               <p className="mt-1 leading-5 text-[#706a62]">The preview creates only a local sample receipt in this browser.</p>
@@ -686,12 +698,184 @@ function ReviewStage({ state, preparer, publisher, busy, publishWeek, setStatusM
   );
 }
 
-function ScheduleView({ published }: { published: boolean }) {
+function DayScheduleList({
+  teams,
+  mode,
+  defaultOpenDay,
+  statusForTeam,
+  onChangeTeam,
+  setStatusMessage,
+}: {
+  teams: SampleScheduleTeam[];
+  mode: "review" | "schedule";
+  defaultOpenDay: (typeof days)[number];
+  statusForTeam: (team: SampleScheduleTeam) => string;
+  onChangeTeam?: () => void;
+  setStatusMessage?: (message: string) => void;
+}) {
+  const [openDay, setOpenDay] = useState<(typeof days)[number] | null>(defaultOpenDay);
+
+  function toggleDay(day: (typeof days)[number], dayTeams: SampleScheduleTeam[], peopleCount: number) {
+    const opening = openDay !== day;
+    setOpenDay(opening ? day : null);
+    setStatusMessage?.(`${day} schedule ${opening ? "expanded" : "collapsed"}. ${dayTeams.length} ${dayTeams.length === 1 ? "team" : "teams"}, ${peopleCount} ${peopleCount === 1 ? "person" : "people"} preaching.`);
+  }
+
   return (
-    <div className="mx-auto max-w-6xl"><PageHeading eyebrow="Male Young Adults · Both groups" title="Week schedule" description="A daily view of published teams, places, and confirmation status." />
-      <div className="mt-7 grid gap-4 md:grid-cols-2">
-        {suggestions.map((item, index) => <article key={item.id} className={panel}><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#9b472f]">{item.day}</p><h2 className="mt-2 text-xl font-bold">{item.time}</h2></div><StatusPill label={published || index === 0 ? "Published" : "Draft sample"} tone={published || index === 0 ? "success" : "neutral"} /></div><p className="mt-5 font-bold">{item.people.join(" · ")}</p><p className="mt-2 flex items-center gap-2 text-sm text-[#6d675f]"><MapPin className="size-4" aria-hidden="true" />{item.place}</p></article>)}
+    <section className="mt-6" aria-labelledby={`${mode}-day-schedule-title`}>
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-2 px-1">
+        <div>
+          <h2 id={`${mode}-day-schedule-title`} className="text-lg font-bold">Monday–Thursday overview</h2>
+          <p className="mt-1 text-sm text-[#706a62]">Open any day for the complete chronological schedule.</p>
+        </div>
+        <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#8c422e]">Counts use unique people</p>
       </div>
+
+      <div className="space-y-3">
+        {days.map((day) => {
+          const dayTeams = teams.filter((team) => team.day === day).sort((left, right) => left.startMinutes - right.startMinutes || left.id.localeCompare(right.id));
+          const uniquePeople = new Set(dayTeams.flatMap((team) => team.people));
+          const expanded = openDay === day;
+          const first = dayTeams[0];
+          const last = dayTeams[dayTeams.length - 1];
+          const timeSpan = first && last ? `${formatMinutes(first.startMinutes)}–${formatMinutes(last.endMinutes)}` : "No time scheduled";
+          const detailsId = `${mode}-${day.toLowerCase()}-schedule`;
+          const buttonId = `${detailsId}-button`;
+          const summaryStatus = dayTeams.length === 0
+            ? "No teams scheduled"
+            : mode === "review" && dayTeams.some((team) => ["Needs review", "Rejected"].includes(statusForTeam(team)))
+              ? "Needs attention"
+              : mode === "review" ? "Ready to publish" : statusForTeam(dayTeams[0]);
+          return (
+            <article key={day} className="overflow-hidden rounded-2xl border border-[#dcd5cd] bg-white shadow-[0_8px_24px_rgba(44,52,64,0.05)]">
+              <h3>
+                <button
+                  id={buttonId}
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={detailsId}
+                  aria-label={`${day}: ${dayTeams.length} ${dayTeams.length === 1 ? "team" : "teams"}, ${uniquePeople.size} ${uniquePeople.size === 1 ? "person" : "people"} preaching. ${expanded ? "Hide" : "Show"} ${day} schedule.`}
+                  onClick={() => toggleDay(day, dayTeams, uniquePeople.size)}
+                  className="flex min-h-20 w-full items-center gap-3 px-4 py-4 text-left hover:bg-[#fbf6f2] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#9f4a32] sm:px-5"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="text-lg font-black">{day}</span>
+                      <span className="text-sm font-bold text-[#8a402d]">{dayTeams.length} {dayTeams.length === 1 ? "team" : "teams"} · {uniquePeople.size} {uniquePeople.size === 1 ? "person" : "people"} preaching</span>
+                    </span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[#706a62]">
+                      <span>{timeSpan}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold">{summaryStatus}</span>
+                    </span>
+                  </span>
+                  <ChevronDown className={`size-5 shrink-0 text-[#7a7269] transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>
+              </h3>
+
+              {expanded && (
+                <div id={detailsId} role="region" aria-labelledby={buttonId} className="border-t border-[#e2dcd5] bg-[#fbfaf8] px-4 py-4 sm:px-5">
+                  <h4 className="sr-only">{day} complete schedule</h4>
+                  {dayTeams.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-[#d4ccc3] bg-white p-4 text-sm font-semibold text-[#706a62]">No preaching teams are scheduled for {day}.</p>
+                  ) : (
+                    <ol className="space-y-3">
+                      {dayTeams.map((team) => {
+                        const status = statusForTeam(team);
+                        const tone = status === "Published" || status === "Applied" || status === "Locked" ? "success" : status === "Needs review" || status === "Rejected" ? "warning" : "neutral";
+                        return (
+                          <li key={team.id} className="rounded-2xl border border-[#ded7cf] bg-white p-4" data-testid={`${mode}-team-${team.id}`}>
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <p className="text-lg font-black tracking-[-0.02em]">{team.time}</p>
+                                <p className="mt-1 text-xs font-bold uppercase tracking-[0.12em] text-[#8c422e]">{team.kind} · {team.people.length} people</p>
+                              </div>
+                              <StatusPill label={status} tone={tone} />
+                            </div>
+
+                            {team.segments ? (
+                              <div className="mt-4 space-y-2">
+                                {team.segments.map((segment, index) => (
+                                  <div key={segment.time}>
+                                    {index > 0 && <p className="mb-2 text-center text-xs font-bold text-[#91432e]">Handoff through {team.handoffThrough}</p>}
+                                    <div className="rounded-xl bg-[#f6f2ed] px-3 py-3 text-sm">
+                                      <p className="font-black">{segment.time}</p>
+                                      <p className="mt-1 font-semibold leading-5">{segment.people.join(" + ")}</p>
+                                    </div>
+                                  </div>
+                                ))}
+                                <p className="rounded-xl border border-[#d8b7aa] bg-[#fbf1ec] px-3 py-2 text-sm font-bold text-[#7b3c2a]">{team.handoffThrough?.replace(/^Br\.\s/, "")}&apos;s continuous commitment: {team.time}</p>
+                              </div>
+                            ) : (
+                              <ul className="mt-4 space-y-1.5">
+                                {team.people.map((person) => <li key={person} className="font-bold leading-6">{person}</li>)}
+                              </ul>
+                            )}
+
+                            <div className="mt-4 grid gap-2 border-t border-[#e6e0d9] pt-4 text-sm sm:grid-cols-3">
+                              <p><span className="font-bold">Group:</span> {team.groupLabel}</p>
+                              <p className="flex items-start gap-1.5"><MapPin className="mt-0.5 size-4 shrink-0 text-[#8b4430]" aria-hidden="true" /><span>{team.place}</span></p>
+                              <p><span className="font-bold">Confirmation:</span> {team.confirmation}</p>
+                            </div>
+
+                            {mode === "review" && onChangeTeam && team.sourceSuggestionId !== null && (
+                              <button type="button" onClick={onChangeTeam} className={`${textButton} mt-3`}>Change {day} team<span className="sr-only"> at {team.time}</span></button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function formatMinutes(totalMinutes: number) {
+  const hour24 = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const hour12 = hour24 % 12 || 12;
+  return `${hour12}:${minutes.toString().padStart(2, "0")} ${hour24 >= 12 ? "PM" : "AM"}`;
+}
+
+function ScheduleView({ role, published, publishedSuggestionIds, includeOtherGroups }: { role: PreviewRole; published: boolean; publishedSuggestionIds: string[]; includeOtherGroups: boolean }) {
+  const globalScheduler = ["overseer", "assistant-overseer"].includes(role);
+  const maySeeDrafts = canPrepareTeams(role);
+  const [selectedAgeGroupId, setSelectedAgeGroupId] = useState("male-young-adults");
+  const selectedAgeGroup = ageGroups.find((group) => group.id === selectedAgeGroupId) ?? ageGroups[0];
+  const selectedAgeGroupTeams = ageGroupWeekSchedules[selectedAgeGroupId] ?? [];
+  const visibleTeams = selectedAgeGroupTeams.filter((team) => {
+    if (team.sourceSuggestionId === null) return true;
+    if (published) return publishedSuggestionIds.includes(team.sourceSuggestionId);
+    if (!maySeeDrafts) return false;
+    return team.sourceSuggestionId !== "bridge" || includeOtherGroups;
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <PageHeading eyebrow={`${selectedAgeGroup.label} · All groups`} title="Week schedule" description="Choose a day to see every published team, time, place, and confirmation." />
+        {globalScheduler && (
+          <label className="w-full rounded-2xl border border-[#d7d0c7] bg-white p-3 text-sm sm:w-72">
+            <span className="block text-xs font-bold uppercase tracking-[0.12em] text-[#8c422e]">Age group</span>
+            <select value={selectedAgeGroupId} onChange={(event) => setSelectedAgeGroupId(event.target.value)} aria-label="Schedule age group" className="mt-1 min-h-11 w-full rounded-xl bg-white px-2 font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9f4a32]">
+              {ageGroups.map((group) => <option key={group.id} value={group.id}>{group.label}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      <DayScheduleList
+        key={selectedAgeGroupId}
+        teams={visibleTeams}
+        mode="schedule"
+        defaultOpenDay="Monday"
+        statusForTeam={(team) => published || team.sourceSuggestionId === null ? "Published" : "Draft sample"}
+      />
     </div>
   );
 }

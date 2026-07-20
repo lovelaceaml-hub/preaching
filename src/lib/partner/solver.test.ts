@@ -59,19 +59,29 @@ describe("deterministic partner solver", () => {
     expect(result.metadata.objective.scheduledMemberAtoms).toBe(4);
   });
 
-  it("uses own-unit matches before own-group candidates", () => {
+  it("treats members in the same group equally, regardless of unit", () => {
     const result = solve(
-      [member("a"), member("b"), member("c", { unitId: "u2" })],
-      [atom("a", "16:00"), atom("b", "16:00"), atom("c", "16:00")]
+      [
+        member("anchor", { unitId: "u1" }),
+        member("same-unit", { unitId: "u1", recentAssignmentCount: 5 }),
+        member("other-unit", { unitId: "u2", recentAssignmentCount: 0 }),
+      ],
+      [
+        atom("anchor", "16:00", { locationIds: ["east", "west"] }),
+        atom("same-unit", "16:00", { locationIds: ["east"] }),
+        atom("other-unit", "16:00", { locationIds: ["west"] }),
+      ]
     );
 
     expect(result.assignments).toHaveLength(1);
-    expect(result.assignments[0].memberIds).toEqual(["a", "b"]);
-    expect(result.assignments[0].relationship).toBe("own_unit");
-    expect(result.gaps.map((gap) => gap.memberId)).toContain("c");
+    expect(result.assignments[0].memberIds).toEqual(["anchor", "other-unit"]);
+    expect(result.assignments[0].relationship).toBe("own_group");
+    expect(result.assignments[0].explanation.reasons).toContain(
+      "Matched within the same group."
+    );
   });
 
-  it("requires an explicit option before matching across groups", () => {
+  it("never creates cross-group suggestions unless explicitly enabled", () => {
     const members = [member("a"), member("b", { groupId: "g2", unitId: "u2" })];
     const availability = [atom("a", "16:00"), atom("b", "16:00")];
 

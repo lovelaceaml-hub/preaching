@@ -14,7 +14,12 @@ export type SolverAvailabilityStatus =
   | "unknown"
   | "unavailable";
 
-export type RelationshipPriority = "own_unit" | "own_group" | "cross_group";
+/**
+ * Scheduling treats every member in the selected group as one normal matching
+ * pool. Units remain useful for roster organization, but never change a
+ * suggestion's priority, cost, or explanation.
+ */
+export type RelationshipPriority = "own_group" | "cross_group";
 export type SolverTeamKind = "pair" | "triple";
 
 export interface SolverMember {
@@ -141,7 +146,6 @@ export interface SolverRunMetadata {
   generatedAt: null;
   objective: {
     scheduledMemberAtoms: number;
-    ownUnitTeams: number;
     ownGroupTeams: number;
     crossGroupTeams: number;
     tripleTeams: number;
@@ -211,7 +215,7 @@ interface SearchContext {
 }
 
 const ATOM_MINUTES = 30;
-const PRIORITIES: RelationshipPriority[] = ["own_unit", "own_group", "cross_group"];
+const PRIORITIES: RelationshipPriority[] = ["own_group", "cross_group"];
 
 function parseTime(value: string): number | null {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
@@ -255,7 +259,6 @@ function pairKeys(memberIds: string[]): string[] {
 function relationshipFor(members: SolverMember[]): RelationshipPriority | null {
   const ageGroups = new Set(members.map((member) => member.ageGroupId));
   if (ageGroups.size !== 1) return null;
-  if (new Set(members.map((member) => member.unitId)).size === 1) return "own_unit";
   if (new Set(members.map((member) => member.groupId)).size === 1) return "own_group";
   return "cross_group";
 }
@@ -579,7 +582,10 @@ function explanationForTeam(
   membersById: Map<string, SolverMember>
 ): SolverExplanation {
   const names = team.memberIds.map((id) => membersById.get(id)?.displayName ?? id);
-  const priority = team.relationship.replace("_", " ");
+  const scopeReason =
+    team.relationship === "own_group"
+      ? "Matched within the same group."
+      : "Matched across groups in this age group after other groups were included.";
   const warnings: string[] = [];
   if (team.kind === "triple") warnings.push("Three-person team; leader review required.");
   if (team.bridgeFromPreviousMemberId) {
@@ -589,7 +595,7 @@ function explanationForTeam(
     summary: `${names.join(", ")} at ${team.locationId}`,
     reasons: [
       `All members are available for this 30-minute block.`,
-      `Selected at ${priority} priority.`,
+      scopeReason,
       team.recentPartnerCost === 0
         ? "Avoids a recent partner repeat."
         : "Uses a recent partnership because a better match was unavailable.",
@@ -1130,7 +1136,6 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
     scheduledMemberAtoms: atomTeams
       .filter((team) => team.source === "suggested")
       .reduce((sum, team) => sum + team.memberIds.length, 0),
-    ownUnitTeams: suggested.filter((team) => team.relationship === "own_unit").length,
     ownGroupTeams: suggested.filter((team) => team.relationship === "own_group").length,
     crossGroupTeams: suggested.filter((team) => team.relationship === "cross_group").length,
     tripleTeams: suggested.filter((team) => team.kind === "triple").length,

@@ -362,7 +362,7 @@ CREATE TABLE IF NOT EXISTS partner_suggestion_item_members (
   roster_placement_id TEXT NOT NULL REFERENCES partner_roster_placements(id),
   group_id_snapshot TEXT NOT NULL REFERENCES partner_groups(id),
   unit_id_snapshot TEXT REFERENCES partner_units(id),
-  tier TEXT NOT NULL CHECK (tier IN ('same_unit', 'same_group', 'other_group')),
+  tier TEXT NOT NULL CHECK (tier IN ('same_group', 'other_group')),
   availability_revision_version BIGINT NOT NULL CHECK (availability_revision_version > 0),
   conflict_snapshot JSONB NOT NULL DEFAULT '[]'::JSONB,
   UNIQUE (suggestion_item_id, seat_number),

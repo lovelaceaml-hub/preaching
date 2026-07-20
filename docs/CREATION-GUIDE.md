@@ -38,7 +38,9 @@ The preview is deliberately smaller than the production repository. A preparatio
 
 ## Scheduling engine foundation
 
-The deterministic TypeScript optimizer divides availability into 30-minute blocks. It prioritizes same-unit teams, then same-group teams, then optional cross-group teams inside the same age group. It can form a three-person team to cover an otherwise unmatched member and can create a linked two-block bridge handoff only when normal coverage is not as good. Locked assignments remain untouched, repeated inputs produce the same result, and every run has a material input hash and algorithm version for later audit.
+The deterministic TypeScript optimizer divides availability into 30-minute blocks. It keeps suggestions inside the selected group by default; units are informational and do not influence priority. A leader may explicitly include other groups inside the same age group, while another age group is never considered. The optimizer can form a three-person team to cover an otherwise unmatched member and can create a linked two-block bridge handoff only when normal coverage is not as good. Locked assignments remain untouched, repeated inputs produce the same result, and every run has a material input hash and algorithm version for later audit.
+
+The phone schedule uses one shared day-accordion component in Review Week and Schedule. Each day summarizes team count, unique people count, and the total covered span. Expanding a day reveals a chronological list, which stays readable when multiple teams overlap and avoids squeezing a desktop calendar grid onto a phone. Native buttons, `aria-expanded`, labelled regions, visible focus, and text status labels make the same interaction work by touch, keyboard, and screen reader.
 
 ## Identity and database foundation
 

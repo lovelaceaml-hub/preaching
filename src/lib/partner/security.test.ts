@@ -125,7 +125,8 @@ describe("partner capabilities", () => {
 
   it("never crosses age groups and requires the cross-group switch", () => {
     const first = { userId: "a", ageGroupId: "young-adults", groupId: "g1", unitId: "u1" };
-    expect(pairingCandidateTier(first, { ...first, userId: "b" }, false)).toBe("same_unit");
+    expect(pairingCandidateTier(first, { ...first, userId: "b" }, false)).toBe("same_group");
+    expect(pairingCandidateTier(first, { ...first, userId: "e", unitId: "u2" }, false)).toBe("same_group");
     expect(pairingCandidateTier(first, { userId: "c", ageGroupId: "young-adults", groupId: "g2", unitId: "u2" }, false)).toBeNull();
     expect(pairingCandidateTier(first, { userId: "c", ageGroupId: "young-adults", groupId: "g2", unitId: "u2" }, true)).toBe("other_group");
     expect(pairingCandidateTier(first, { userId: "d", ageGroupId: "adults", groupId: "g1", unitId: "u1" }, true)).toBeNull();

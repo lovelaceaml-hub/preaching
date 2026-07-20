@@ -192,7 +192,7 @@ export function canPublishAgeGroup(
   return scopeAllows(capabilities.publish, ageGroupId);
 }
 
-export type PairingCandidateTier = "same_unit" | "same_group" | "other_group";
+export type PairingCandidateTier = "same_group" | "other_group";
 
 export interface PairingPlacement {
   userId: string;
@@ -202,8 +202,9 @@ export interface PairingPlacement {
 }
 
 /**
- * "Own unit/group" is relative to the first member being paired, never the
- * operator. Returning null means the candidate must not be suggested.
+ * Group scope is relative to the first member being paired, never the
+ * operator. Units are informational and never affect matching priority.
+ * Returning null means the candidate must not be suggested.
  */
 export function pairingCandidateTier(
   firstMember: PairingPlacement,
@@ -215,9 +216,6 @@ export function pairingCandidateTier(
     firstMember.ageGroupId !== candidate.ageGroupId
   ) {
     return null;
-  }
-  if (firstMember.unitId !== null && firstMember.unitId === candidate.unitId) {
-    return "same_unit";
   }
   if (firstMember.groupId === candidate.groupId) return "same_group";
   return includeOtherGroups ? "other_group" : null;

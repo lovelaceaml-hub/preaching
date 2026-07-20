@@ -22,8 +22,8 @@ The released preview is a fictional, resettable design demonstration. It is a se
 | TypeScript | Pass | `tsc --noEmit --incremental false` completed |
 | Foundation unit tests | Pass | 29 tests: solver, single-age-group boundary, roles/capabilities, assistant supervision, phone encryption, and auth policy |
 | Migration validation | Pass | Four ordered checksummed migrations validated without applying them |
-| Desktop preview journey | Pass | Playwright generation, review, publish confirmation, role boundary, and axe scan |
-| Phone preview journey | Pass | Same Playwright journeys on Pixel 5 viewport |
+| Desktop preview journey | Pass | 8 Playwright journeys covering group-first scope, day accordions, member draft privacy, global age-group selection, generation, full and partial publishing, role boundaries, keyboard, and axe |
+| Phone preview journey | Pass | The same 8 journeys pass on a Pixel 5 viewport with no horizontal overflow |
 | Automated accessibility scan | Pass | No axe violations on the primary preparation screen |
 | Isolated deployment | Pass | Preview root returns 200; production API and `/partner` routes return 404 |
 | Reproducible isolation test | Pass | A clean `npm ci` artifact build/start proves only `/` and `/_not-found` exist |
@@ -41,6 +41,8 @@ The released preview is a fictional, resettable design demonstration. It is a se
 - Select/apply, individual apply, teammate change, reject, lock, and regenerate actions
 - Real two-step sample publication confirmation and browser-only receipt
 - Correct scheduling boundary: unit leaders prepare but do not publish; app admins do not schedule without another appointment
+- Monday–Thursday summaries with team counts, unique-person counts, covered spans, and complete chronological detail
+- Member schedules hide private drafts; cross-group bridge detail appears only after explicit leader inclusion and publication
 
 ## Required before secured pilot
 

@@ -43,11 +43,12 @@ Everyone enters exact availability in 30-minute blocks from 4–8 PM. Each day b
 
 Authorized leaders choose the age group, week, days, and whether to **Include other groups**. The switch is off for each new run, and another age group is never included. Generation creates private suggestions only.
 
-Candidate order is:
+Candidate scope is:
 
-1. Same unit
-2. Same group, different unit
-3. Another group in the same age group, only when enabled
+1. Members from the selected group, regardless of unit
+2. Members from another group in the same age group, only when enabled
+
+Unit names remain visible for leaders but do not change matching priority.
 
 Matching uses 30-minute atomic blocks, merges identical consecutive teams, excludes Unavailable and Not answered, and offers Not sure only as an acknowledged fallback. It never overlaps a member or replaces locked/published work.
 

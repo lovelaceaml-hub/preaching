@@ -29,7 +29,7 @@ This app helps our Las Vegas church organize "Prime Time" preaching — going ou
 
 1. Everyone enters Monday–Thursday availability in exact 30-minute blocks from 4–8 PM. A blank response remains **Not answered**; it is never treated as unavailable.
 2. Weekly Preparation moves through **Availability**, **Coverage**, **Team suggestions**, and **Review week**.
-3. An authorized leader generates private suggestions. The app prefers the same unit, then the same group. **Include other groups** must be switched on for cross-group suggestions, and another age group is never included.
+3. An authorized leader generates private suggestions for the selected group. Units are shown for context but do not affect priority. **Include other groups** must be switched on to consider another group in the same age group; another age group is never included.
 4. Leaders review two-person teams, three-person exception teams, and linked bridge handoffs. They can apply, change, reject, lock, or regenerate suggestions; generation never publishes automatically.
 5. Group leaders publish their age group. Overseers and assistant overseers may publish globally. Unit leaders can prepare drafts but cannot publish. App admins manage the organization and identities but need a separate scheduling appointment to schedule.
 
@@ -37,7 +37,8 @@ This app helps our Las Vegas church organize "Prime Time" preaching — going ou
 
 - **Today** shows the member's next assignment, partner, time, location, and simple confirmation state.
 - Tap **Still available — we're going** or **Plans changed**. The assigned partner sees only the simple response state, not private notes.
-- **Schedule** shows published pairs across all groups in the member's own age group.
+- **Schedule** shows Monday through Thursday as four day summaries. Each summary gives the number of teams, the number of unique people preaching, and the day's covered time span. Open a day to see every team chronologically with its exact time, people, group, place, and simple confirmation state.
+- A bridge handoff shows both adjacent time blocks and the bridge member's full continuous commitment. Members see only published teams; authorized leaders may also see private drafts while preparing the week.
 
 There are four groups:
 - Young Adult Male
