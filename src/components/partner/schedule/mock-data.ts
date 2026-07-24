@@ -1,4 +1,11 @@
-import type { PartnerSnapshot } from "./types";
+import type { AvailabilityStatus, PartnerSnapshot } from "./types";
+
+function exampleSlots(status: Exclude<AvailabilityStatus, "unknown">) {
+  return Object.fromEntries(
+    ["16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"]
+      .map((slot) => [slot, status]),
+  ) as Record<string, Exclude<AvailabilityStatus, "unknown">>;
+}
 
 export const partnerMockSnapshot: PartnerSnapshot = {
   currentUser: {
@@ -17,6 +24,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
   availableAgeGroups: [{ id: "age-fya", name: "Female Young Adults" }],
   weekLabel: "July 20–23",
   weekStart: "2026-07-20",
+  availabilityConfirmed: false,
   groups: [
     { id: "g1", name: "Group 1" },
     { id: "g2", name: "Group 2" },
@@ -42,6 +50,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
   assignments: [
     {
       id: "a1",
+      version: 1,
       dayId: "tue",
       dateLabel: "Tuesday, July 21",
       time: "5:30–7:00 PM",
@@ -55,6 +64,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     },
     {
       id: "a2",
+      version: 1,
       dayId: "tue",
       dateLabel: "Tuesday, July 21",
       time: "4:30–6:00 PM",
@@ -68,6 +78,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     },
     {
       id: "a3",
+      version: 1,
       dayId: "wed",
       dateLabel: "Wednesday, July 22",
       time: "6:00–7:30 PM",
@@ -82,6 +93,7 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     },
     {
       id: "a4",
+      version: 1,
       dayId: "mon",
       dateLabel: "Monday, July 20",
       time: "5:00–6:30 PM",
@@ -95,10 +107,10 @@ export const partnerMockSnapshot: PartnerSnapshot = {
     },
   ],
   availability: [
-    { id: "mon", dayLabel: "Monday", dateLabel: "Jul 20", status: "available", start: "5:00 PM", end: "7:00 PM" },
-    { id: "tue", dayLabel: "Tuesday", dateLabel: "Jul 21", status: "available", start: "5:00 PM", end: "7:00 PM" },
-    { id: "wed", dayLabel: "Wednesday", dateLabel: "Jul 22", status: "unsure", start: "5:30 PM", end: "7:00 PM" },
-    { id: "thu", dayLabel: "Thursday", dateLabel: "Jul 23", status: "unavailable", start: "4:00 PM", end: "8:00 PM" },
+    { id: "mon", dayLabel: "Monday", dateLabel: "Jul 20", status: "available", start: "5:00 PM", end: "7:00 PM", slots: exampleSlots("available") },
+    { id: "tue", dayLabel: "Tuesday", dateLabel: "Jul 21", status: "available", start: "5:00 PM", end: "7:00 PM", slots: exampleSlots("available") },
+    { id: "wed", dayLabel: "Wednesday", dateLabel: "Jul 22", status: "unsure", start: "5:30 PM", end: "7:00 PM", slots: exampleSlots("unsure") },
+    { id: "thu", dayLabel: "Thursday", dateLabel: "Jul 23", status: "unavailable", start: "4:00 PM", end: "8:00 PM", slots: exampleSlots("unavailable") },
   ],
   lastUpdatedLabel: "Updated a few moments ago",
   locations: [

@@ -1,62 +1,67 @@
-# LV Preaching — Prime Time Sign-ups
+# LV Preaching
 
-A mobile-friendly web app for our Las Vegas church's preaching work.
+A mobile-friendly app for organizing Las Vegas preaching work.
 
-## Quick links
+## Quick links and release status
 
-- **Current member website:** https://lv-preaching.vercel.app — the existing sign-up app remains available at the root
-- **Private Partner Scheduling pilot:** https://lv-preaching.vercel.app/partner — official administrator and invitation access surface
-- **Phone design preview:** https://lv-preaching-partner-preview.vercel.app — fictional sample data only; safe to explore and reset
-- **Status:** The verified Partner Scheduling build is deployed and connected to the production database for private setup and pilot testing. No members have been invited and the broad public cutover has not happened.
-- **Docs:**
-  - [User Manual](docs/USER-MANUAL.md) — how to sign up for Prime Time preaching
-  - [Setup Guide](docs/SETUP-GUIDE.md) — how to open or set up the app
-  - [Creation Guide](docs/CREATION-GUIDE.md) — how the app was built, explained simply
-  - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — age groups, groups, units, invitations, Saturday pairing, and weekday confirmations
-    - [Product Brief](docs/PRODUCT-BRIEF.md) · [User Journeys](docs/USER-JOURNEYS.md) · [Design Direction](docs/DESIGN.md) · [Wireframes](docs/WIREFRAMES.md) · [UI Quality Gate](docs/UI-QUALITY-REPORT.md)
-  - [Troubleshooting](docs/TROUBLESHOOTING.md) — answers to common problems and questions
-  - [Handoff](docs/HANDOFF.md) — what the app is and where it lives
-  - [All documents →](docs/)
+- **Current member website:** https://lv-preaching.vercel.app — the existing Prime Time sign-up app remains public at the root.
+- **Partner Scheduling pilot entrance:** https://lv-preaching.vercel.app/partner — do not invite members yet. The launch candidate is on `codex/partner-scheduling-app`; its database migration and deployment are still gated.
+- **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
+- **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-**Live at: https://lv-preaching.vercel.app** (hosted on Vercel, data in Supabase; every push to `main` on GitHub deploys automatically.)
+The Male Young Adults launch candidate now implements invitation-scoped placement, passkeys and recovery, reusable availability, reviewed partner suggestions, published schedules, member-selected locations, two confirmation stages, and optional encrypted texting. Local production checks pass. It is not yet a live member release because the Supabase backup/migration, isolated preview, Twilio approval, real-device checks, and one complete Monday–Thursday pilot still remain.
 
-Features:
+## Documentation
 
-- **New Partner Scheduling (sample preview):** Today-first command board, Sabbath Weekly Preparation, dynamic age groups/groups/units, every role including assistant overseer, 30-minute availability, two-person/three-person/bridge suggestions, review actions, publication confirmation, daily schedule, people, and places. The preview is a separate static site with fictional browser-only data and no production APIs or secrets.
+- [User Manual](docs/USER-MANUAL.md) — what members and leaders do
+- [Setup Guide](docs/SETUP-GUIDE.md) — safe setup, secrets, migrations, and deployment
+- [Creation Guide](docs/CREATION-GUIDE.md) — architecture and design decisions
+- [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — launch gates and current status
+- [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
+- [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
+- [All documents](docs/)
 
-- **Locations directory** — every Smith's, Albertsons, Vons, Target, Walmart, Costco, and Sam's Club in the valley, plus malls and major shopping centers (290 locations, including the big Strip hotel malls like the Grand Canal Shoppes and the Forum Shops), organized into 9 regions and 134 "clusters" of stores that sit in the same plaza or across the street from each other.
-- **Prime Time sign-ups** — Monday–Thursday, members pick a day, a location, and one or more 30-minute slots between 4–8 PM, then enter their name and group (Young Adult Male/Female, Adult Male/Female — Spanish-speaking members are part of the adult groups). Their name and group are remembered on their phone. No accounts or passwords.
-- **Preaching Board** — coordinators see who is where and when for any date, color-coded by group, with a ⚠ "needs a partner" badge on slots that have only one person.
-- **English/Español toggle** in the top-right corner.
-- **Admin page** (`/admin`) — protected by a passcode; delete any sign-up, add new locations/plazas, or disable locations we stop using.
+## Partner Scheduling behavior
 
-## Running it on this computer
+- Administrators create Male Young Adults groups. Group leaders create and archive units.
+- One-use invitation links expire after 72 hours and establish the person’s authorized placement.
+- Members finish enrollment with Face ID, fingerprint, or device unlock. Recovery links last 15 minutes.
+- A saved availability template pre-fills Monday–Thursday, 4–8 PM in 30-minute blocks. It does not count until the member confirms that week.
+- The deterministic solver prefers the same group, requires one shared continuous hour, may use a three-person team only to avoid leaving someone unmatched, and never creates bridge handoffs.
+- Suggestions remain private until reviewed. Group leaders, overseers, or assistant overseers publish.
+- Either assigned partner can choose or change the location. A change resets both partners’ confirmations.
+- Each partner confirms after publication and again on the preaching day.
+- Texting is optional. Phone numbers are separately encrypted, never returned to human roles, and used only by the sending service.
+- Members see active names and groups plus published Male Young Adults schedules. Units, roles, availability, phone numbers, and every other age group remain private.
+
+## Development
 
 ```bash
+npm install
 npm run dev
 ```
 
-Then open http://localhost:3000. Data is stored in `data/preaching.db` (created and filled automatically on first run).
+Open http://localhost:3000. The legacy app uses local SQLite automatically. Partner Scheduling uses SQLite for ordinary local UI work and Postgres for migration and service integration tests.
 
-The admin passcode lives in `.env.local` (`ADMIN_PASSCODE`), e.g. `ADMIN_PASSCODE=your-passcode-here`. Pick your own secret value — anyone who knows it can delete sign-ups and edit locations — and never commit the real one.
+Run the release checks:
 
-## How it's hosted (already live)
+```bash
+npm run lint
+npx tsc --noEmit --incremental false
+npm test
+npm run migrate:partner:check
+npm run migrate:partner:rehearse
+npm audit --omit=dev
+npm run build
+npm run test:e2e
+```
 
-The app runs on **Vercel** (hosting, free Hobby plan) with its data in **Supabase** (database, free tier). Both are already set up — this section is here for reference, not as a setup step.
+Never commit `.env.local`, database connection strings, Twilio credentials, encryption keys, passcodes, exported member data, or database backups.
 
-- The code lives on GitHub at `github.com/lovelaceaml-hub/preaching` (private repo). Every push to the `main` branch automatically deploys to the live site within about a minute — there is no manual "deploy" button to press.
-- The live site reads two environment variables, set in the Vercel project's *Settings → Environment Variables* (values are not stored in this repo — only placeholders below):
-  - `DATABASE_URL` = the Supabase database connection string
-  - `ADMIN_PASSCODE` = the coordinator passcode (protects `/admin` and `/dispatch`)
-- Locations were seeded into the live database once, the first time it started up; new locations are now added through the Admin page, not by redeploying.
+## Hosting and data
 
-## How the data works
+The current production app runs on Vercel and stores live data in Supabase. A push to `main` can deploy publicly, so launch work stays on the `codex/partner-scheduling-app` branch until the release gates pass.
 
-- The master location list is in [src/data/locations-seed.json](src/data/locations-seed.json) — regions → clusters → locations. It only seeds an **empty** database; after that, use the Admin page to add/disable locations.
-- Locally the app uses SQLite (`data/preaching.db`); in production it uses Postgres automatically when `DATABASE_URL` is set. Same code everywhere else.
-- Members can only cancel their own sign-ups (each phone gets a hidden token). Admins can delete anything.
-- Preaching days are Monday–Thursday; the sign-up form, board, and server all enforce this.
+Checked-in migrations live in `migrations/partner/000_base_schema.sql` through `011_final_security_and_concurrency.sql`. They are ordered, checksummed, and transactional. Production migration must happen only after a verified Supabase backup. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
 
-## Things worth checking with the members
-
-The location list was compiled from each chain's public store directories (July 2026). A few cross-street labels are best-effort — if one looks off, it's a one-line fix in the seed file or an edit in the Admin page.
+The master location list is [src/data/locations-seed.json](src/data/locations-seed.json). Existing location data is preserved; leaders approve genuinely new member requests before those places become selectable.

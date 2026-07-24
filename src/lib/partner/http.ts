@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { actorFromSessionToken } from "./service";
+import { PARTNER_SESSION_COOKIE_POLICY } from "./auth-policy";
 import { PartnerError, type PartnerActor } from "./types";
 
-export const PARTNER_SESSION_COOKIE = "preaching_partner_session";
+export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
+export const PARTNER_ENROLLMENT_COOKIE = "__Host-preaching_partner_enrollment";
 
 export type PartnerHandler = (req: NextRequest, actor: PartnerActor | null) => Promise<NextResponse>;
 
@@ -32,8 +34,23 @@ function assertSameOrigin(req: NextRequest) {
   const fetchSite = req.headers.get("sec-fetch-site");
   if (fetchSite === "cross-site") throw new PartnerError("cross_site_request", "Cross-site request denied.", 403);
   const origin = req.headers.get("origin");
-  if (origin && origin !== req.nextUrl.origin) {
-    throw new PartnerError("cross_site_request", "Cross-site request denied.", 403);
+  if (origin) {
+    let parsedOrigin: URL;
+    try {
+      parsedOrigin = new URL(origin);
+    } catch {
+      throw new PartnerError("cross_site_request", "Cross-site request denied.", 403);
+    }
+    const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const requestHost = forwardedHost || req.headers.get("host") || req.nextUrl.host;
+    const forwardedProtocol = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const requestProtocol = forwardedProtocol ? `${forwardedProtocol}:` : req.nextUrl.protocol;
+    if (
+      parsedOrigin.host !== requestHost ||
+      (process.env.NODE_ENV === "production" && parsedOrigin.protocol !== requestProtocol)
+    ) {
+      throw new PartnerError("cross_site_request", "Cross-site request denied.", 403);
+    }
   }
 }
 
@@ -47,7 +64,11 @@ export function partnerRoute(handler: PartnerHandler, options: { auth?: boolean;
       return await handler(req, actor);
     } catch (error) {
       if (error instanceof PartnerError) return json({ error: { code: error.code, message: error.message } }, error.status);
-      console.error("Partner API error", error instanceof Error ? error.message : "Unknown error");
+      // Provider errors can contain destinations or request details. Log only
+      // the error class; operational specifics belong in sanitized status rows.
+      console.error("Partner API error", {
+        name: error instanceof Error ? error.name : "UnknownError",
+      });
       return json({ error: { code: "internal_error", message: "The request could not be completed." } }, 500);
     }
   };
@@ -59,7 +80,7 @@ export function setPartnerSessionCookie(response: NextResponse, token: string, e
     value: token,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
     path: "/",
     expires: new Date(expiresAt),
     priority: "high",
@@ -72,7 +93,36 @@ export function clearPartnerSessionCookie(response: NextResponse): void {
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: true,
+    path: "/",
+    expires: new Date(0),
+  });
+}
+
+export function setPartnerEnrollmentCookie(
+  response: NextResponse,
+  token: string,
+  expiresAt: string,
+): void {
+  response.cookies.set({
+    name: PARTNER_ENROLLMENT_COOKIE,
+    value: token,
+    httpOnly: true,
+    sameSite: "strict",
+    secure: true,
+    path: "/",
+    expires: new Date(expiresAt),
+    priority: "high",
+  });
+}
+
+export function clearPartnerEnrollmentCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: PARTNER_ENROLLMENT_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "strict",
+    secure: true,
     path: "/",
     expires: new Date(0),
   });

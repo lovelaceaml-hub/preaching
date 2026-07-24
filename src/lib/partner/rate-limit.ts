@@ -1,0 +1,100 @@
+import { createHmac } from "node:crypto";
+import type { NextRequest } from "next/server";
+import { AUTH_RATE_LIMITS, type RateLimitRule } from "./auth-policy";
+import { getPartnerDb } from "./db";
+import { PartnerError } from "./types";
+
+type Row = Record<string, unknown>;
+
+function clientAddress(request: NextRequest): string {
+  return (
+    request.headers.get("x-vercel-forwarded-for") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+function bucketKey(
+  operation: RateLimitRule["operation"],
+  dimension: RateLimitRule["dimension"],
+  value: string,
+): Buffer {
+  const secret = process.env.PARTNER_RATE_LIMIT_KEY || process.env.ADMIN_PASSCODE;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("PARTNER_RATE_LIMIT_KEY is required in production.");
+  }
+  return createHmac("sha256", secret || "local-partner-rate-limit-key")
+    .update(`${operation}:${dimension}:${value}`, "utf8")
+    .digest();
+}
+
+export async function enforceAuthRateLimit(
+  request: NextRequest,
+  operation: RateLimitRule["operation"],
+  dimensions: Partial<Record<RateLimitRule["dimension"], string>> = {},
+): Promise<void> {
+  const rules = AUTH_RATE_LIMITS.filter(
+    (candidate) =>
+      candidate.operation === operation &&
+      (candidate.dimension === "ip" || Boolean(dimensions[candidate.dimension])),
+  );
+  if (rules.length === 0) return;
+
+  const db = getPartnerDb();
+  for (const rule of rules) {
+    const value = rule.dimension === "ip"
+      ? clientAddress(request)
+      : dimensions[rule.dimension];
+    if (!value) continue;
+    const key = bucketKey(operation, rule.dimension, value);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    await db.transaction(async (tx) => {
+      const select = tx.dialect === "postgres"
+        ? "SELECT * FROM partner_auth_rate_buckets WHERE bucket_key = ? FOR UPDATE"
+        : "SELECT * FROM partner_auth_rate_buckets WHERE bucket_key = ?";
+      const bucket = await tx.get<Row>(select, [key]);
+      if (!bucket || new Date(String(bucket.window_expires_at)).getTime() <= nowMs) {
+        const expiresAt = new Date(nowMs + rule.windowMs).toISOString();
+        if (bucket) {
+          await tx.run(
+            `UPDATE partner_auth_rate_buckets
+                SET operation = ?, window_started_at = ?, window_expires_at = ?,
+                    attempt_count = 1, blocked_until = NULL, updated_at = ?
+              WHERE bucket_key = ?`,
+            [operation, now, expiresAt, now, key],
+          );
+        } else {
+          await tx.run(
+            `INSERT INTO partner_auth_rate_buckets
+              (bucket_key, operation, window_started_at, window_expires_at, attempt_count, updated_at)
+             VALUES (?, ?, ?, ?, 1, ?)`,
+            [key, operation, now, expiresAt, now],
+          );
+        }
+        return;
+      }
+
+      const blockedUntil = bucket.blocked_until
+        ? new Date(String(bucket.blocked_until)).getTime()
+        : 0;
+      const attempts = Number(bucket.attempt_count);
+      if (blockedUntil > nowMs || attempts >= rule.maxAttempts) {
+        await tx.run(
+          "UPDATE partner_auth_rate_buckets SET blocked_until = ?, updated_at = ? WHERE bucket_key = ?",
+          [String(bucket.window_expires_at), now, key],
+        );
+        throw new PartnerError(
+          "rate_limited",
+          "Too many attempts. Wait a few minutes and try again.",
+          429,
+        );
+      }
+      await tx.run(
+        "UPDATE partner_auth_rate_buckets SET attempt_count = attempt_count + 1, updated_at = ? WHERE bucket_key = ?",
+        [now, key],
+      );
+    });
+  }
+}

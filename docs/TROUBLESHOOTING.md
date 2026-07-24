@@ -1,89 +1,86 @@
-# LV Preaching App — Troubleshooting
+# Preaching Partner — Troubleshooting
 
-For the live app, go to **https://lv-preaching.vercel.app**.
+Last updated: July 24, 2026
 
-Quick answers to the most common questions. If your problem isn't listed here, see **"How to get help"** at the bottom.
+The public root at https://lv-preaching.vercel.app remains the current member website until the Partner Scheduling pilot is opened.
 
----
+## An invitation does not work
 
-## "It says preaching is Monday–Thursday only"
+Invitation links work once, expire after 72 hours, and can be revoked. Ask the leader who invited you to create a new link. Do not use someone else’s invitation; it carries an assigned group or unit placement.
 
-This isn't a mistake — it's how the app is designed. Prime Time preaching happens **Monday through Thursday, 4 PM to 8 PM only**. The app won't let you (or anyone) pick a Friday, Saturday, or Sunday date, because the church doesn't schedule Prime Time on those days. If you need a day that isn't showing up, it's simply not an available preaching day.
+## Passkey enrollment or sign-in fails
 
----
+- Open the real HTTPS site, not a copied development address.
+- Confirm Face ID, fingerprint, Windows Hello, or device unlock is enabled.
+- Try the same browser/device where the passkey was created, or choose another synced passkey provider.
+- If every passkey is lost, ask your group leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
 
-## "I can't cancel a sign-up"
+An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname.
 
-The most common reason: **you're on a different phone or browser than the one you used to sign up.**
+## My saved availability is missing
 
-The app doesn't use accounts or passwords — instead, each phone gets its own hidden code, and it only shows and lets you cancel sign-ups made on that same phone. So if you signed up on your spouse's phone, a shared computer, or you got a new phone since signing up, the **My Sign-ups** page on your current phone won't show it.
+A reusable default only pre-fills the form. It is not a response until you select **Confirm this week**. Check the displayed week before confirming.
 
-**What to do:** Ask a coordinator to remove it for you from the Admin page — they can delete any sign-up regardless of which phone made it.
+If a leader answered for you, you may submit your own response. The old delegated entry remains in the audit history but no longer controls your current availability.
 
----
+## I cannot generate or publish
 
-## "Wrong passcode"
+Members cannot generate suggestions. Unit and group leaders can prepare/review suggestions in their scope. Unit leaders cannot publish. Group leaders, overseers, and assistant overseers can publish. App administrators need a separate scheduling appointment.
 
-The Dispatch and Admin pages are protected by a shared coordinator passcode. If you get a "Wrong passcode" message:
+If your role recently changed, sign out and back in. If access is still wrong, ask an administrator to inspect your active canonical appointment rather than adding a second account.
 
-- Double-check for typos — the passcode is case-sensitive and often includes numbers or dashes.
-- Make sure you're not adding an extra space before or after it.
-- If you still can't get in, ask your coordinator for the correct current passcode (never posted here for security).
+## I cannot see another unit, role, availability, phone, or age group
 
----
+That is an intentional privacy boundary. Members see active names/groups and published Male Young Adults schedules. Units, leadership roles, availability, phone numbers, and every other age group remain hidden.
 
-## "The page looks stale" (out-of-date information)
+## A suggestion leaves someone unmatched
 
-The Board and Dispatch pages refresh themselves automatically every 30 seconds, but sometimes a page can look stuck, especially if your phone was asleep or lost signal for a bit.
+The solver requires one continuous shared hour. Check that the person confirmed the week and has at least two adjacent half-hour blocks matching another member. A three-person team is used only when it prevents an unmatched member. Launch suggestions never use bridge handoffs.
 
-**What to do:** Pull down to refresh (on most phone browsers), or simply close and reopen the page. That always pulls the latest information.
+## A schedule edit says it is stale
 
----
+Another leader or partner changed the assignment after your screen loaded. Refresh, review the current version, and make the change again if it is still needed. This prevents silent overwrites.
 
-## "My name is already signed up for that slot"
+## My confirmations disappeared
 
-This isn't really an error — it's a built-in safety net. The app won't let the same name get signed up twice for the same day and time slot. If you accidentally tap "sign up" twice for the same slot, nothing bad happens: the second tap is simply ignored, and you're not double-booked or shown an error.
+A partner changed the location or a leader revised the assignment. Both confirmation stages reset for both partners so everyone acknowledges the same version. Confirm publication again, then confirm day-of on the actual date.
 
-If you meant to sign up for a **different** time slot or location and it's not showing up as expected, check the **My Sign-ups** page to see exactly what you're currently signed up for, and cancel anything that's wrong before signing up again.
+## The day-of confirmation button is unavailable
 
----
+Day-of confirmation opens only on the assignment date in `America/Los_Angeles`. A missing response does not cancel the team.
 
-## "The live site shows an error about DATABASE_URL"
+## A location is unavailable or shows a warning
 
-This means the live site can't find its database connection setting. It almost always means the `DATABASE_URL` environment variable was accidentally removed or changed in Vercel's project settings.
+Only approved active locations are selectable. Request a genuinely new place from **Places** and wait for leader approval.
 
-**What to do:** Ask Claude to check the `DATABASE_URL` environment variable in Vercel (Settings → Environment Variables for the `lv-preaching` project) and re-add it if it's missing. The real value isn't written down anywhere except Vercel's settings and the `.env.local` file on Anthony's Mac, so this has to be fixed there — it can't be fixed by editing code.
+A capacity warning is advisory. You may deliberately continue, but the app requires a reason and stores it in history.
 
----
+## Verification text or reminder does not arrive
 
-## The three dashboards
+- Confirm the number and country code are correct.
+- Check that texting and the relevant reminder category are enabled.
+- Wait for carrier delivery and check blocked/spam messages.
+- Messages may be deferred during 8 PM–8 AM quiet hours.
+- Replying STOP disables messages until the member explicitly opts in again.
 
-If something needs checking or fixing behind the scenes, it happens in one of three places:
+An operator should inspect the delivery event and retry queue without exposing the phone number. A `provider_result_unknown` job is deliberately held for reconciliation and must not be blindly resent because Twilio may already have accepted it. Also confirm Twilio Verify, toll-free approval, Messaging Service, webhooks, scheduler, and credentials.
 
-- **vercel.com** — where the website itself lives and runs. Check here if the site is down, slow, or showing a build error.
-- **supabase.com** — where all the sign-up and location data is stored. Check here if data looks wrong or missing.
-- **github.com** — where the app's code is backed up. Every change ever made is saved here, so nothing is ever truly lost.
+## The app says the partner database is not ready
 
-You don't need to log into any of these yourself — just ask Claude, and it can look into all three.
+The server fails closed when required ordered migrations are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, then apply the checked migrations with `npm run migrate:partner`.
 
----
+## A migration fails
 
-## Coordinator issues
+Stop. Each file is transactional, and the migration runner checks filenames and checksums. Preserve the error, confirm `DATABASE_URL` points to the intended isolated environment, and restore only from the verified backup if data was actually damaged. Never point a preview deployment at production to “test” the fix.
 
-**"I can't see the Dispatch or Admin page at all"**
-Make sure you're going to the right address: `/dispatch` or `/admin` (there are small links at the bottom of the Home page). You'll be asked for the coordinator passcode — see "Wrong passcode" above.
+## The reminder cron does not run
 
-**"There's a red warning about uncovered busy spots"**
-That's expected behavior, not a bug — it means a "Very busy" (🔴) location has no one assigned yet for the slot you're viewing. Use the Dispatch page's **Available — awaiting assignment** pool to send someone there.
+Confirm `CRON_SECRET`, the `/api/partner/reminders/process` endpoint, deployment logs, and the external ten-minute scheduler. Vercel Hobby can run a cron only once per day, which is not sufficient. Do not expose the endpoint or remove its authentication.
 
-**"I assigned someone to the wrong store"**
-On the Dispatch page, find that person under their (wrong) location and tap the **↔** button to reassign them, or **Unassign** to send them back to the pool and reassign from there.
+## Legacy sign-ups and Partner members do not match
 
-**"I need to remove someone's sign-up entirely"**
-Use the Admin page's Sign-ups list — pick the date, find the sign-up, and tap **Delete**.
+This is intentional. Typed legacy names are not identities. Partner membership is created only through scoped invitations.
 
----
+## Reporting a serious privacy or security problem
 
-## How to get help
-
-If something still isn't working, or you're not sure what happened, reach out to **Anthony** — he maintains the app and can look into it or make a fix. It's always fine to ask; nothing here is something you're expected to troubleshoot alone.
+Stop invitations, publishing, and reminders. Preserve audit logs. Use a security-compatible read-only deployment; never restore an older build that exposes partner tables. Follow the rollback steps in [SETUP-GUIDE.md](SETUP-GUIDE.md).

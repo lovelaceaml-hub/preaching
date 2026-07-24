@@ -20,6 +20,11 @@ import {
   PARTNER_SESSION_COOKIE_POLICY,
   sessionLifetimeFor,
 } from "./auth-policy";
+import {
+  isStopCommand,
+  recoverAmbiguousDelivery,
+  shouldApplyDeliveryStatus,
+} from "./texting";
 
 const at = "2026-07-19T12:00:00.000Z";
 
@@ -78,8 +83,8 @@ describe("partner capabilities", () => {
     }), at);
 
     expect(capabilities.canManageAllOrganization).toBe(true);
-    expect(capabilities.canViewPhoneNumbers).toBe(true);
-    expect(canRecordAvailability(capabilities, "person-2", "adults")).toBe(true);
+    expect(capabilities.canViewPhoneNumbers).toBe(false);
+    expect(canRecordAvailability(capabilities, "person-2", "adults")).toBe(false);
     expect(canScheduleAgeGroup(capabilities, "young-adults")).toBe(false);
     expect(canPublishAgeGroup(capabilities, "young-adults")).toBe(false);
   });
@@ -177,5 +182,35 @@ describe("authentication policy", () => {
     expect(admin.idleTtlMs).toBeLessThan(member.idleTtlMs);
     expect(admin.absoluteTtlMs).toBeLessThan(member.absoluteTtlMs);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
+  });
+});
+
+describe("text reminder integrity rules", () => {
+  it("recognizes carrier opt-out commands without treating ordinary replies as STOP", () => {
+    for (const command of ["STOP", " stop ", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"]) {
+      expect(isStopCommand(command)).toBe(true);
+    }
+    expect(isStopCommand("HELP")).toBe(false);
+    expect(isStopCommand("Please stop by later")).toBe(false);
+  });
+
+  it("never lets an out-of-order webhook regress a terminal delivery", () => {
+    expect(shouldApplyDeliveryStatus("queued", "accepted")).toBe(true);
+    expect(shouldApplyDeliveryStatus("accepted", "sent")).toBe(true);
+    expect(shouldApplyDeliveryStatus("sent", "delivered")).toBe(true);
+    expect(shouldApplyDeliveryStatus("delivered", "sent")).toBe(false);
+    expect(shouldApplyDeliveryStatus("failed", "accepted")).toBe(false);
+    expect(shouldApplyDeliveryStatus("accepted", "unknown")).toBe(false);
+  });
+
+  it("holds an unknown provider result for reconciliation instead of sending a duplicate", () => {
+    expect(recoverAmbiguousDelivery(null)).toEqual({
+      status: "failed",
+      errorCode: "provider_result_unknown",
+    });
+    expect(recoverAmbiguousDelivery("SM123")).toEqual({
+      status: "sent",
+      errorCode: null,
+    });
   });
 });

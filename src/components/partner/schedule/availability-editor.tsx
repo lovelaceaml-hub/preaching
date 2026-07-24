@@ -6,12 +6,16 @@ import type { AvailabilityDay, AvailabilityStatus } from "./types";
 import { Icon, PartnerPageShell, PartnerSubnav, StatePanel, Surface, primaryButton } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 
-const statusOptions: { value: AvailabilityStatus; label: string; detail: string }[] = [
-  { value: "available", label: "Available", detail: "Leaders may schedule me" },
-  { value: "unsure", label: "Not sure yet", detail: "Keep this visible for follow-up" },
-  { value: "unavailable", label: "Unavailable", detail: "Do not schedule me" },
+const statusOptions: { value: Exclude<AvailabilityStatus, "unknown">; label: string }[] = [
+  { value: "available", label: "Available" },
+  { value: "unsure", label: "Not sure" },
+  { value: "unavailable", label: "Unavailable" },
 ];
-const timeOptions = ["4:00 PM", "4:30 PM", "5:00 PM", "5:30 PM", "6:00 PM", "6:30 PM", "7:00 PM", "7:30 PM", "8:00 PM"];
+const timeLabel = (value: string) => new Intl.DateTimeFormat("en", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "UTC",
+}).format(new Date(`2000-01-01T${value}:00Z`));
 
 export function AvailabilityEditor() {
   const { data, error, loading, reload } = usePartnerSnapshot();
@@ -24,7 +28,11 @@ export function AvailabilityEditor() {
 function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePartnerSnapshot>["data"]> }) {
   const [days, setDays] = useState<AvailabilityDay[]>(data.availability);
   const [saving, setSaving] = useState(false);
+  const [saveAsTemplate, setSaveAsTemplate] = useState(true);
   const [message, setMessage] = useState("");
+  const [targetMemberId, setTargetMemberId] = useState(data.currentUser.id);
+  const [delegatedReason, setDelegatedReason] = useState("");
+  const canDelegate = ["group_leader", "unit_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
 
   function updateDay(id: string, change: Partial<AvailabilityDay>) {
     setDays((current) => current.map((day) => day.id === id ? { ...day, ...change } : day));
@@ -35,7 +43,12 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
     setSaving(true);
     setMessage("");
     try {
-      const result = await partnerSchedulingClient.saveAvailability(days);
+      const result = await partnerSchedulingClient.saveAvailability(
+        days,
+        saveAsTemplate,
+        targetMemberId === data.currentUser.id ? undefined : targetMemberId,
+        delegatedReason,
+      );
       setMessage(result.message);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Your availability could not be saved. Try again.");
@@ -47,14 +60,16 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
   const availableCount = days.filter((day) => day.status === "available").length;
 
   return (
-    <PartnerPageShell eyebrow={`${data.ageGroupName} · Week of ${data.weekLabel}`} title="When are you available?" description="Set each day before Saturday planning. Unknown is never treated as available." action={<button type="button" disabled={saving} onClick={() => void save()} className={primaryButton}><Icon name="check" />{saving ? "Saving…" : "Save availability"}</button>}>
+    <PartnerPageShell eyebrow={`${data.ageGroupName} · Week of ${data.weekLabel}`} title="When are you available?" description="Your usual Monday–Thursday times are prefilled. They do not count until you confirm this week." action={<button type="button" disabled={saving || (targetMemberId !== data.currentUser.id && delegatedReason.trim().length < 2)} onClick={() => void save()} className={primaryButton}><Icon name="check" />{saving ? "Confirming…" : targetMemberId !== data.currentUser.id ? "Record member availability" : data.availabilityConfirmed ? "Confirm changes" : "Confirm this week"}</button>}>
       <PartnerSubnav active="availability" />
       {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="space-y-3">
+          {canDelegate && <Surface className="p-4 sm:p-5"><label className="block text-sm font-semibold">Record for<select value={targetMemberId} onChange={(event) => { const next = event.target.value; setTargetMemberId(next); setDelegatedReason(""); if (next !== data.currentUser.id) setDays((current) => current.map((day) => ({ ...day, status: "available", slots: Object.fromEntries(Object.keys(day.slots ?? {}).map((slot) => [slot, "available"])) }))); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3"><option value={data.currentUser.id}>Myself</option>{data.members.filter((member) => member.id !== data.currentUser.id).map((member) => <option key={member.id} value={member.id}>{member.name} · {member.groupName}</option>)}</select></label>{targetMemberId !== data.currentUser.id && <label className="mt-3 block text-sm font-semibold">How you received this response<input required minLength={2} maxLength={500} value={delegatedReason} onChange={(event) => setDelegatedReason(event.target.value)} placeholder="Example: Confirmed with me in person" className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3" /></label>}</Surface>}
           {days.map((day) => <AvailabilityDayCard key={day.id} day={day} update={(change) => updateDay(day.id, change)} />)}
+          <label className="flex min-h-14 items-start gap-3 rounded-2xl border border-[#ddd6cc] bg-[#fffdf9] p-4"><input type="checkbox" checked={saveAsTemplate} onChange={(event) => setSaveAsTemplate(event.target.checked)} className="mt-0.5 size-5 accent-[#9f4f39]" /><span><span className="block text-sm font-semibold">Use these times as my weekly default</span><span className="mt-1 block text-xs leading-5 text-[#74726d]">They will prefill next week, but you will still need to confirm each week.</span></span></label>
           {!days.length && <StatePanel state="empty" title="No preaching days are open" description="When the next Monday–Thursday week opens, its days will appear here." />}
-          <button type="submit" disabled={saving} className={`${primaryButton} mt-3 w-full sm:w-auto`}><Icon name="check" />{saving ? "Saving…" : "Save availability"}</button>
+          <button type="submit" disabled={saving || (targetMemberId !== data.currentUser.id && delegatedReason.trim().length < 2)} className={`${primaryButton} mt-3 w-full sm:w-auto`}><Icon name="check" />{saving ? "Confirming…" : targetMemberId !== data.currentUser.id ? "Record member availability" : data.availabilityConfirmed ? "Confirm changes" : "Confirm this week"}</button>
         </form>
         <aside className="space-y-4">
           <Surface className="p-5">
@@ -75,13 +90,33 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
 }
 
 function AvailabilityDayCard({ day, update }: { day: AvailabilityDay; update: (change: Partial<AvailabilityDay>) => void }) {
+  function updateSlot(slot: string, status: Exclude<AvailabilityStatus, "unknown">) {
+    const slots = { ...(day.slots ?? {}), [slot]: status };
+    const values = Object.values(slots);
+    update({
+      slots,
+      status: values.includes("available")
+        ? "available"
+        : values.includes("unsure")
+          ? "unsure"
+          : "unavailable",
+    });
+  }
   return (
     <Surface className="overflow-hidden">
       <fieldset className="p-4 sm:p-5">
         <legend className="sr-only">{day.dayLabel}, {day.dateLabel}</legend>
         <div className="flex items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">{day.dayLabel}</h2><p className="text-sm text-[#74736e]">{day.dateLabel}</p></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${day.status === "available" ? "bg-[#e8f3eb] text-[#37684a]" : day.status === "unsure" ? "bg-[#fff4d9] text-[#7d5d12]" : "bg-[#eeeae4] text-[#65615b]"}`}>{day.status === "available" ? "Available" : day.status === "unsure" ? "Not sure" : "Unavailable"}</span></div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">{statusOptions.map((option) => <label key={option.value} className={`flex min-h-16 cursor-pointer items-start gap-2 rounded-xl border p-3 ${day.status === option.value ? "border-[#a5523b] bg-[#fcf0ec]" : "border-[#ddd6cc] hover:border-[#bd8978]"}`}><input type="radio" name={`status-${day.id}`} value={option.value} checked={day.status === option.value} onChange={() => update({ status: option.value })} className="mt-0.5 h-4 w-4 accent-[#9f4f39]" /><span><span className="block text-sm font-semibold">{option.label}</span><span className="mt-0.5 block text-xs leading-4 text-[#74726d]">{option.detail}</span></span></label>)}</div>
-        {day.status === "available" && <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-[#f3eee8] p-3"><label className="text-xs font-bold uppercase tracking-[0.08em] text-[#77736d]">From<select value={day.start} onChange={(event) => update({ start: event.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3 text-sm font-semibold normal-case tracking-normal focus:outline-none focus:ring-2 focus:ring-[#9e4f39]">{timeOptions.slice(0, -1).map((time) => <option key={time}>{time}</option>)}</select></label><label className="text-xs font-bold uppercase tracking-[0.08em] text-[#77736d]">Until<select value={day.end} onChange={(event) => update({ end: event.target.value })} className="mt-1 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3 text-sm font-semibold normal-case tracking-normal focus:outline-none focus:ring-2 focus:ring-[#9e4f39]">{timeOptions.slice(1).map((time) => <option key={time}>{time}</option>)}</select></label></div>}
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {Object.entries(day.slots ?? {}).map(([slot, status]) => (
+            <label key={slot} className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-[#ddd6cc] bg-[#fffdf9] px-3">
+              <span className="text-sm font-semibold">{timeLabel(slot)}</span>
+              <select value={status} onChange={(event) => updateSlot(slot, event.target.value as Exclude<AvailabilityStatus, "unknown">)} className="min-h-11 rounded-xl border border-[#d3cbc1] bg-white px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#9e4f39]">
+                {statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
       </fieldset>
     </Surface>
   );

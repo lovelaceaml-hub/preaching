@@ -58,6 +58,10 @@ export interface PartnerSolverInput {
   availability: SolverAvailabilityAtom[];
   lockedAssignments?: SolverLockedAssignment[];
   includeCrossGroup?: boolean;
+  /** Disabled for the pilot: never hand one member between adjacent teams. */
+  allowBridgeHandoffs?: boolean;
+  /** Launch requires suggestions to span at least one continuous hour. */
+  minimumContinuousMinutes?: 30 | 60;
   /** Exactly one selected scheduling boundary is required for every run. */
   allowedAgeGroupIds: [string];
   runId?: string;
@@ -245,17 +249,6 @@ function sortedUnique(values: string[]): string[] {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
-function pairKeys(memberIds: string[]): string[] {
-  const ids = [...memberIds].sort((a, b) => a.localeCompare(b));
-  const result: string[] = [];
-  for (let left = 0; left < ids.length; left += 1) {
-    for (let right = left + 1; right < ids.length; right += 1) {
-      result.push(`${ids[left]}|${ids[right]}`);
-    }
-  }
-  return result;
-}
-
 function relationshipFor(members: SolverMember[]): RelationshipPriority | null {
   const ageGroups = new Set(members.map((member) => member.ageGroupId));
   if (ageGroups.size !== 1) return null;
@@ -264,18 +257,10 @@ function relationshipFor(members: SolverMember[]): RelationshipPriority | null {
 }
 
 function teamCosts(members: SolverMember[], locationId: string) {
-  let recentPartnerCost = 0;
-  for (const [leftId, rightId] of pairKeys(members.map((member) => member.id)).map((key) => key.split("|"))) {
-    const left = members.find((member) => member.id === leftId);
-    const right = members.find((member) => member.id === rightId);
-    if (left?.recentPartnerIds?.includes(rightId) || right?.recentPartnerIds?.includes(leftId)) {
-      recentPartnerCost += 1;
-    }
-  }
-
   return {
     fairnessCost: members.reduce((sum, member) => sum + (member.recentAssignmentCount ?? 0), 0),
-    recentPartnerCost,
+    // Repeat partners are deliberately neutral for the Male Young Adults pilot.
+    recentPartnerCost: 0,
     bridgeHistoryCost: members.reduce((sum, member) => sum + (member.recentBridgeDutyCount ?? 0), 0),
     recencyBenefit: members.reduce(
       (sum, member) => sum + Math.max(0, member.daysSinceLastAssignment ?? 0),
@@ -521,7 +506,8 @@ function upgradeTriples(
   availability: Map<string, AtomAvailability>,
   membersById: Map<string, SolverMember>,
   includeCrossGroup: boolean,
-  protectedBridgeMemberIds: Set<string> = new Set()
+  protectedBridgeMemberIds: Set<string> = new Set(),
+  candidateAllowed: (candidate: TeamCandidate) => boolean = () => true,
 ): TeamCandidate[] {
   const upgraded = [...selected];
   const used = new Set(selected.flatMap((team) => team.memberIds));
@@ -554,7 +540,11 @@ function upgradeTriples(
         pair.locationId,
         "triple"
       );
-      if (!candidate || (candidate.relationship === "cross_group" && !includeCrossGroup)) continue;
+      if (
+        !candidate ||
+        !candidateAllowed(candidate) ||
+        (candidate.relationship === "cross_group" && !includeCrossGroup)
+      ) continue;
       const pairPriority = PRIORITIES.indexOf(pair.relationship);
       const triplePriority = PRIORITIES.indexOf(candidate.relationship);
       if (triplePriority > pairPriority) continue;
@@ -591,14 +581,25 @@ function explanationForTeam(
   if (team.bridgeFromPreviousMemberId) {
     warnings.push("Bridge duty; one member serves in consecutive teams.");
   }
+  const members = team.memberIds
+    .map((id) => membersById.get(id))
+    .filter((member): member is SolverMember => Boolean(member));
+  if (members.some((member) => (member.recentAssignmentCount ?? 0) >= 2)) {
+    warnings.push("Workload check: one or more members already have multiple recent assignments.");
+  }
+  if (members.some(
+    (member) =>
+      (member.preferredLocationIds?.length ?? 0) > 0 &&
+      !member.preferredLocationIds?.includes(team.locationId),
+  )) {
+    warnings.push("Travel check: this is outside one or more members’ saved favorite places.");
+  }
   return {
     summary: `${names.join(", ")} at ${team.locationId}`,
     reasons: [
-      `All members are available for this 30-minute block.`,
+      "All members share this availability window.",
       scopeReason,
-      team.recentPartnerCost === 0
-        ? "Avoids a recent partner repeat."
-        : "Uses a recent partnership because a better match was unavailable.",
+      "Repeat partnerships are allowed.",
     ],
     warnings,
   };
@@ -828,6 +829,8 @@ function stableRunId(input: PartnerSolverInput): string {
     runNamespace: input.runId ?? null,
     snapshotVersion: input.snapshotVersion ?? null,
     includeCrossGroup: input.includeCrossGroup === true,
+    allowBridgeHandoffs: input.allowBridgeHandoffs === true,
+    minimumContinuousMinutes: input.minimumContinuousMinutes ?? 30,
     allowedAgeGroupIds: effectiveAgeGroups,
     maxSearchNodes: Math.max(1, input.maxSearchNodes ?? 100_000),
     members: input.members
@@ -887,6 +890,8 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
   const membersById = new Map(activeMembers.map((member) => [member.id, member]));
   const allowedAgeGroups = new Set(input.allowedAgeGroupIds);
   const includeCrossGroup = input.includeCrossGroup === true;
+  const allowBridgeHandoffs = input.allowBridgeHandoffs === true;
+  const minimumContinuousMinutes = input.minimumContinuousMinutes ?? 30;
   const context: SearchContext = {
     nodes: 0,
     maxNodes: Math.max(1, input.maxSearchNodes ?? 100_000),
@@ -927,6 +932,27 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
   const unsureAlternatives: SolverAlternative[] = [];
   let previousSuggestedTeams: AtomTeam[] = [];
 
+  const hasAdjacentSharedHalfHour = (
+    candidate: TeamCandidate,
+    date: string,
+    minutes: number,
+  ) => [minutes - ATOM_MINUTES, minutes + ATOM_MINUTES].some((adjacentMinutes) => {
+    const adjacentKey = atomKey(date, adjacentMinutes);
+    const adjacentAvailability = availabilityByAtom.get(adjacentKey);
+    if (!adjacentAvailability) return false;
+    const occupied = new Set(
+      (lockedByAtom.get(adjacentKey) ?? []).flatMap((team) => team.memberIds),
+    );
+    return candidate.memberIds.every((memberId) => {
+      const entry = adjacentAvailability.get(memberId);
+      return (
+        !occupied.has(memberId) &&
+        entry?.status === "available" &&
+        entry.locations.has(candidate.locationId)
+      );
+    });
+  });
+
   for (const key of allAtomKeys) {
     const { date, minutes } = splitAtomKey(key);
     const byMember = availabilityByAtom.get(key) ?? new Map<string, AtomAvailability>();
@@ -953,7 +979,7 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
         .flatMap((team) => team.memberIds)
     );
     const reservedPreviousIds = new Set<string>();
-    for (const previous of adjacentPrevious) {
+    for (const previous of allowBridgeHandoffs ? adjacentPrevious : []) {
       // A team that already completed a bridge bundle cannot become either
       // half of another bundle. This prevents A-X, X-B, B-Y chains where the
       // middle assignment would belong to two atomic review decisions.
@@ -982,30 +1008,48 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
     );
     const ordinaryCandidates = applyContinuityTieBreak(
       buildPairCandidates(ordinaryIds, availableMap, membersById, includeCrossGroup).filter(
-        (candidate) => preservesAtomicBridge(candidate, adjacentPrevious)
+        (candidate) =>
+          preservesAtomicBridge(candidate, adjacentPrevious) &&
+          (
+            minimumContinuousMinutes === 30 ||
+            hasAdjacentSharedHalfHour(candidate, date, minutes)
+          )
       ),
       adjacentPrevious
     );
-    let selected = selectByPriority(
+    const continuing = (minimumContinuousMinutes === 60 ? adjacentPrevious : [])
+      .map((previous) => ordinaryCandidates.find(
+        (candidate) =>
+          candidate.kind === previous.kind &&
+          candidate.locationId === previous.locationId &&
+          candidate.memberIds.length === previous.memberIds.length &&
+          candidate.memberIds.every((memberId) => previous.memberIds.includes(memberId)),
+      ))
+      .filter((candidate): candidate is TeamCandidate => Boolean(candidate));
+    const continuingMemberIds = new Set(continuing.flatMap((team) => team.memberIds));
+    let selected = [...continuing, ...selectByPriority(
       ordinaryCandidates,
-      lockedMemberIds,
+      new Set([...lockedMemberIds, ...continuingMemberIds]),
       includeCrossGroup,
       context
-    );
+    )];
     selected = upgradeTriples(
       selected,
       ordinaryIds,
       availableMap,
       membersById,
       includeCrossGroup,
-      protectedBridgeMemberIds
+      new Set([...protectedBridgeMemberIds, ...continuingMemberIds]),
+      (candidate) =>
+        minimumContinuousMinutes === 30 ||
+        hasAdjacentSharedHalfHour(candidate, date, minutes),
     );
 
     const selectedIds = new Set(selected.flatMap((team) => team.memberIds));
     const unmatchedBeforeBridge = availableIds.filter(
       (memberId) => !selectedIds.has(memberId) && !reservedPreviousIds.has(memberId)
     );
-    const bridgeCandidates = applyContinuityTieBreak(
+    const bridgeCandidates = allowBridgeHandoffs ? applyContinuityTieBreak(
       buildPairCandidates(
         [...unmatchedBeforeBridge, ...reservedPreviousIds].filter((memberId) =>
           availableIds.includes(memberId)
@@ -1027,7 +1071,7 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
         );
       }),
       adjacentPrevious
-    );
+    ) : [];
     const bridges = selectByPriority(
       bridgeCandidates,
       new Set([...lockedMemberIds, ...selectedIds]),
@@ -1129,6 +1173,173 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
     }
   }
 
+  if (minimumContinuousMinutes === 60) {
+    const initiallyMerged = mergeAtomTeams(atomTeams, membersById);
+    const validSuggested = initiallyMerged.filter(
+      (assignment) =>
+        assignment.source === "suggested" &&
+        (parseTime(assignment.endTime) ?? 0) - (parseTime(assignment.startTime) ?? 0) >= 60,
+    );
+    const retainedAtoms = atomTeams.filter((team) => {
+      if (team.source === "locked") return true;
+      return validSuggested.some((assignment) => {
+        const start = parseTime(assignment.startTime);
+        const end = parseTime(assignment.endTime);
+        return (
+          start !== null &&
+          end !== null &&
+          assignment.date === team.date &&
+          assignment.locationId === team.locationId &&
+          assignment.kind === team.kind &&
+          assignment.memberIds.length === team.memberIds.length &&
+          assignment.memberIds.every((memberId) => team.memberIds.includes(memberId)) &&
+          team.minutes >= start &&
+          team.minutes < end
+        );
+      });
+    });
+    atomTeams.splice(0, atomTeams.length, ...retainedAtoms);
+
+    type ContinuousCandidate = {
+      team: TeamCandidate;
+      date: string;
+      start: number;
+      end: number;
+    };
+    const continuousCandidates: ContinuousCandidate[] = [];
+    const dates = sortedUnique(
+      [...availabilityByAtom.keys()].map((key) => splitAtomKey(key).date),
+    );
+    const memberIds = [...membersById.keys()].sort((left, right) => left.localeCompare(right));
+    for (const date of dates) {
+      for (let left = 0; left < memberIds.length; left += 1) {
+        for (let right = left + 1; right < memberIds.length; right += 1) {
+          const leftMember = membersById.get(memberIds[left]);
+          const rightMember = membersById.get(memberIds[right]);
+          if (!leftMember || !rightMember) continue;
+          const relationship = relationshipFor([leftMember, rightMember]);
+          if (!relationship || (relationship === "cross_group" && !includeCrossGroup)) continue;
+          const locations = new Set<string>();
+          for (const [key, byMember] of availabilityByAtom) {
+            const parts = splitAtomKey(key);
+            if (parts.date !== date) continue;
+            const leftEntry = byMember.get(leftMember.id);
+            const rightEntry = byMember.get(rightMember.id);
+            if (leftEntry?.status !== "available" || rightEntry?.status !== "available") continue;
+            for (const locationId of commonLocations([leftEntry, rightEntry])) {
+              locations.add(locationId);
+            }
+          }
+          for (const locationId of [...locations].sort((a, b) => a.localeCompare(b))) {
+            const availableMinutes = [...availabilityByAtom.entries()]
+              .map(([key, byMember]) => ({ ...splitAtomKey(key), byMember }))
+              .filter(({ date: atomDate, minutes, byMember }) => {
+                if (atomDate !== date) return false;
+                const occupied = new Set(
+                  (lockedByAtom.get(atomKey(date, minutes)) ?? []).flatMap((team) => team.memberIds),
+                );
+                const leftEntry = byMember.get(leftMember.id);
+                const rightEntry = byMember.get(rightMember.id);
+                return (
+                  !occupied.has(leftMember.id) &&
+                  !occupied.has(rightMember.id) &&
+                  leftEntry?.status === "available" &&
+                  rightEntry?.status === "available" &&
+                  leftEntry.locations.has(locationId) &&
+                  rightEntry.locations.has(locationId)
+                );
+              })
+              .map(({ minutes }) => minutes)
+              .sort((a, b) => a - b);
+            let runStart: number | null = null;
+            let previous: number | null = null;
+            const finishRun = () => {
+              if (
+                runStart !== null &&
+                previous !== null &&
+                previous + ATOM_MINUTES - runStart >= 60
+              ) {
+                const team = buildCandidate(
+                  [leftMember, rightMember],
+                  [
+                    { status: "available", locations: new Set([locationId]) },
+                    { status: "available", locations: new Set([locationId]) },
+                  ],
+                  locationId,
+                  "pair",
+                );
+                if (team) {
+                  continuousCandidates.push({
+                    team,
+                    date,
+                    start: runStart,
+                    end: previous + ATOM_MINUTES,
+                  });
+                }
+              }
+            };
+            for (const minutes of availableMinutes) {
+              if (previous === null || minutes !== previous + ATOM_MINUTES) {
+                finishRun();
+                runStart = minutes;
+              }
+              previous = minutes;
+            }
+            finishRun();
+          }
+        }
+      }
+    }
+
+    const occupiedRanges = new Map<string, Array<{ date: string; start: number; end: number }>>();
+    for (const assignment of mergeAtomTeams(atomTeams, membersById)) {
+      const start = parseTime(assignment.startTime);
+      const end = parseTime(assignment.endTime);
+      if (start === null || end === null) continue;
+      for (const memberId of assignment.memberIds) {
+        const ranges = occupiedRanges.get(memberId) ?? [];
+        ranges.push({ date: assignment.date, start, end });
+        occupiedRanges.set(memberId, ranges);
+      }
+    }
+    continuousCandidates.sort((left, right) => {
+      const priority =
+        PRIORITIES.indexOf(left.team.relationship) -
+        PRIORITIES.indexOf(right.team.relationship);
+      const duration = (right.end - right.start) - (left.end - left.start);
+      return (
+        priority ||
+        duration ||
+        compareCandidate(left.team, right.team) ||
+        left.date.localeCompare(right.date) ||
+        left.start - right.start
+      );
+    });
+    for (const candidate of continuousCandidates) {
+      const overlaps = candidate.team.memberIds.some((memberId) =>
+        (occupiedRanges.get(memberId) ?? []).some((range) =>
+          range.date === candidate.date &&
+          range.start < candidate.end &&
+          range.end > candidate.start
+        )
+      );
+      if (overlaps) continue;
+      for (let minutes = candidate.start; minutes < candidate.end; minutes += ATOM_MINUTES) {
+        atomTeams.push({
+          ...candidate.team,
+          date: candidate.date,
+          minutes,
+          source: "suggested",
+        });
+      }
+      for (const memberId of candidate.team.memberIds) {
+        const ranges = occupiedRanges.get(memberId) ?? [];
+        ranges.push({ date: candidate.date, start: candidate.start, end: candidate.end });
+        occupiedRanges.set(memberId, ranges);
+      }
+    }
+  }
+
   const assignments = mergeAtomTeams(atomTeams, membersById);
   const bridgeBundles = buildBridgeBundles(assignments, atomTeams);
   const suggested = assignments.filter((assignment) => assignment.source === "suggested");
@@ -1148,11 +1359,26 @@ export function solvePartnerSchedule(input: PartnerSolverInput): PartnerSolverRe
       .reduce((sum, team) => sum + team.recentPartnerCost, 0),
   };
 
+  const finalGaps = gaps.filter((gap) => !suggested.some((assignment) => {
+    const start = parseTime(assignment.startTime);
+    const end = parseTime(assignment.endTime);
+    const gapStart = parseTime(gap.startTime);
+    return (
+      start !== null &&
+      end !== null &&
+      gapStart !== null &&
+      assignment.date === gap.date &&
+      assignment.memberIds.includes(gap.memberId) &&
+      gapStart >= start &&
+      gapStart < end
+    );
+  }));
+
   return {
     assignments,
     bridgeBundles,
     unsureAlternatives,
-    gaps,
+    gaps: finalGaps,
     conflicts,
     metadata: {
       algorithmVersion: PARTNER_SOLVER_VERSION,

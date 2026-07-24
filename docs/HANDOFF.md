@@ -1,74 +1,78 @@
-# LV Preaching App — Handoff Document
+# Preaching Partner — Release Handoff
 
-This is a plain-language summary for Anthony (or anyone else who ends up responsible for this app). It covers what the app is, where the pieces live, and what to do if something goes wrong. You don't need to know anything technical to follow it.
+Last updated: July 24, 2026
 
----
+## What works now
 
-## What this is and where it lives
+The `codex/partner-scheduling-app` branch is a locally verified Male Young Adults launch candidate. It implements:
 
-The app is live at:
+- scoped manual invitations, passkey enrollment/sign-in, and 15-minute recovery,
+- reusable availability templates with explicit weekly confirmation,
+- private deterministic suggestions and leader review,
+- controlled publication and optimistic revision protection,
+- favorite/requested/partner-selected locations with recorded capacity overrides,
+- publication and day-of confirmations,
+- optional verified/encrypted phone storage and Twilio reminder workflows,
+- centralized authorization, private uncached responses, audit history, rate limits, and database access restrictions.
 
-```
-https://lv-preaching.vercel.app
-```
+The existing public app remains at https://lv-preaching.vercel.app. No public root cutover has been made.
 
-Anyone can open that address on their phone or computer, right now, to sign up for Prime Time preaching.
+## Verification completed locally
 
-Behind the scenes, three free online accounts work together to keep it running. You don't need to log into any of them yourself day-to-day — this is just so you know what exists:
+- ESLint: passed
+- TypeScript: passed
+- Vitest: 36 tests passed
+- Postgres service journey: invitation through location change and both confirmation stages passed
+- Migration inventory: 12 ordered migrations validated
+- Clean Postgres bootstrap and current-schema upgrade rehearsal: passed
+- Production dependency audit: zero known vulnerabilities
+- Next.js production build: passed
+- Playwright: 27 passed, 1 intentionally skipped phone-project passkey case
+- Desktop Chrome virtual-authenticator passkey enrollment, sign-out, and sign-in: passed
+- Ten desktop/Pixel journeys on the real protected `/partner` pages cover member and delegated availability, unit-leader publication boundaries, suggestion warnings/edit prefilling, group-leader publication, and hidden-number texting setup.
+- Sixteen desktop/Pixel preview journeys retain accessibility, keyboard/focus, long-name, privacy-state, and slow/error regression coverage.
 
-1. **GitHub** (account: `lovelaceaml-hub`) — this stores the app's code, like a backup safe. Every change ever made is saved here permanently.
-2. **Vercel** (team: `lvzion`, project: `lv-preaching`) — this actually runs the website. It's on the free "Hobby" plan, so it costs nothing.
-3. **Supabase** (project: `lv-preaching`) — this stores all the real data: every sign-up, every location, every traffic grade. Also free.
+These checks are necessary but do not prove real Face ID/fingerprint behavior, real carrier delivery, or production operations.
 
-All three cost **$0 per month**.
+## Release gates still open
 
----
+1. **Supabase protection:** verify a current restorable backup and restore procedure.
+2. **Isolated preview:** create/use a non-production database and secrets, apply migrations `000`–`011`, deploy the branch preview, and rerun smoke tests.
+3. **Production migration:** record table counts, apply the same checked migrations, and verify that direct client roles cannot query partner tables.
+4. **Twilio and scheduler:** finish Verify and toll-free Messaging Service approval, configure signed webhooks/secrets, upgrade from Vercel Hobby or configure another authenticated ten-minute scheduler, and pass consent/STOP/delivery/failure tests.
+5. **Real devices:** pass iPhone and Android enrollment, sign-in, recovery, verification text, and reminder tests.
+6. **People:** verify Anthony plus a backup administrator, train group/unit leaders, then invite Male Young Adults group by group.
+7. **Pilot week:** complete one real Monday–Thursday cycle with no serious privacy/security defect, reviewed schedules, working reminders, partner-selected locations, and both confirmation stages.
+8. **Cutover:** only after the pilot gate, make Partner Scheduling the root experience and close legacy public writes while preserving legacy history privately/read-only.
 
-## How updates work
+Twilio carrier review may extend the calendar. It does not weaken a launch gate.
 
-If you ever want something changed — a wording tweak, a new feature, a bug fixed — here's what happens:
+## External systems
 
-1. You ask Claude to make the change.
-2. Claude edits the code and saves it to GitHub.
-3. The live site at lv-preaching.vercel.app updates itself automatically, usually within about a minute.
+- **GitHub:** private repository `lovelaceaml-hub/preaching`
+- **Vercel:** project `lv-preaching`
+- **Supabase:** production project `lv-preaching`
+- **Twilio:** Anthony-owned account; provider setup is not stored in the repository
 
-That's it. There's no button to press, no file to upload, nothing to manually "publish." It just happens.
+Secrets belong in provider-managed environment settings, never documentation or source control.
 
----
+## Safe operating sequence
 
-## The coordinator passcode
+1. Follow the backup and isolated migration steps in [SETUP-GUIDE.md](SETUP-GUIDE.md).
+2. Complete operational and real-device testing.
+3. Invite only a small leader/admin cohort.
+4. Expand one group at a time.
+5. Keep the legacy root available throughout the pilot.
+6. Record any serious finding, fix it, and repeat the affected verification before continuing.
 
-The `/admin` and `/dispatch` pages (used by coordinators to manage sign-ups and assign people to stores) are locked behind a shared passcode.
+## Rollback
 
-- The real passcode is **not written down in any document** — it only exists in two places: Vercel's project settings, and a file called `.env.local` on Anthony's Mac.
-- It was changed (rotated) when the app went live, so any older passcode that may have been written down before no longer works anywhere.
-- **To change it:** ask Claude to update it, or do it yourself — go to Vercel → the `lv-preaching` project → Settings → Environment Variables, edit `ADMIN_PASSCODE`, then trigger a redeploy (Claude can do this in seconds).
-- Only share the passcode with people who need to dispatch preachers or manage the location list.
+If a serious issue occurs, stop new invitations/publications/reminders, preserve audit evidence, and deploy the last security-compatible build in read-only maintenance mode. Do not redeploy an old build with broad database access. Restore data only from the verified backup and only when data was damaged.
 
----
+## What Anthony must decide or provide
 
-## Your data
-
-- Every sign-up lives in Supabase, completely separate from the website code. Updating or redeploying the app never touches or erases this data.
-- The list of preaching locations (stores, plazas, regions) can be edited any time from the `/admin` page — no need to touch any code or ask Claude, unless you want to.
-- If you ever want a copy of all the sign-up or location data (for a spreadsheet, a report, whatever), just ask Claude for an export.
-
----
-
-## If something breaks
-
-1. Check `docs/TROUBLESHOOTING.md` first — it covers the most common issues (wrong passcode, can't cancel a sign-up, stale-looking pages, and more).
-2. If it's something deeper, here are the three places to look (or have Claude look):
-   - **vercel.com** — is the website itself down or showing a build error?
-   - **supabase.com** — is the data missing or wrong?
-   - **github.com** — is the code backed up and intact? (It always should be.)
-3. Worst case, just ask Claude to investigate. Because everything is backed up on GitHub, nothing is ever truly lost — even a bad change can always be undone.
-
----
-
-## Ideas for later
-
-Nothing here is urgent — just things worth considering down the road:
-
-- **A custom domain**, like `lvpreaching.org` or `lvpreaching.com`, instead of the `lv-preaching.vercel.app` address. Costs roughly **$10–15 per year** for the domain name itself; Vercel connects it for free. Ask Claude to check availability and set it up whenever you're ready.
-- As the church grows, keep an eye on whether Supabase's free tier is still enough — it's generous, but if data volume grows a lot, ask Claude to check.
+- Confirm or upgrade the Supabase backup/branching arrangement.
+- Approve a Vercel Pro plan change or another authenticated scheduler for ten-minute reminders; Vercel Hobby supports only one cron run per day.
+- Complete the Twilio toll-free registration in his account.
+- Identify the backup administrator and first Male Young Adults group leader.
+- Choose the real pilot week after the operational gates pass.

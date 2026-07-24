@@ -39,7 +39,7 @@ export function Surface({ children, className = "", as: Tag = "section" }: { chi
   return <Tag className={`rounded-[1.4rem] border border-[#ded8cf] bg-[#fffdf9] shadow-[0_1px_0_rgba(46,39,31,0.03)] ${className}`}>{children}</Tag>;
 }
 
-export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAssignment["status"] | "partner-needed" | "conflict" | "ready" }) {
+export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAssignment["status"] | "partner-needed" | "conflict" | "ready" | "proposed" | "approved" | "rejected" | "locked" | "applied" }) {
   const labels: Record<string, string> = {
     awaiting: "Awaiting response",
     confirmed: "Confirmed",
@@ -50,6 +50,10 @@ export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAs
     "partner-needed": "Partner needed",
     conflict: "Conflict",
     ready: "Ready",
+    proposed: "Suggested",
+    approved: "Approved",
+    locked: "Locked",
+    applied: "Applied",
   };
   const style = status === "confirmed" || status === "ready"
     ? "border-[#b9d4c5] bg-[#eef7f1] text-[#2e6647]"

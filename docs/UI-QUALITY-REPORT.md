@@ -1,5 +1,7 @@
 # UI Quality Report — Preaching Partner Scheduling
 
+> Archived July 19 report for the separate fictional preview. It is retained as design evidence, not as the current release status. Bridge handoffs exist only in that sample preview and are disabled for launch. See [Release Handoff](HANDOFF.md) for the current candidate, verified checks, and open gates.
+
 Last verified: July 19, 2026
 
 ## Release decision

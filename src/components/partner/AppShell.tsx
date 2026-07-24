@@ -23,7 +23,7 @@ const mainItems = [
   { href: "/partner", label: "Today", icon: ClipboardCheck },
   { href: "/partner/schedule", label: "Schedule", icon: CalendarDays },
   { href: "/partner/manage", label: "People", icon: UsersRound },
-  { href: "/locations", label: "Places", icon: MapPin },
+  { href: "/partner/places", label: "Places", icon: MapPin },
   { href: "/partner/me", label: "Me", icon: CircleUserRound },
 ] as const;
 
@@ -31,7 +31,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [session, setSession] = useState<SessionSummary | null | undefined>(undefined);
-  const publicRoute = pathname === "/partner/access" || pathname.startsWith("/partner/join/");
+  const publicRoute = pathname === "/partner/access" ||
+    pathname.startsWith("/partner/join/") ||
+    pathname.startsWith("/partner/recover/");
 
   useEffect(() => {
     const controller = new AbortController();

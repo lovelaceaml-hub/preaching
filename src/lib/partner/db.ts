@@ -15,7 +15,8 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 2;
+const MIGRATION_VERSION = 4;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1011;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -117,6 +118,10 @@ const SCHEMA_STATEMENTS = [
     id TEXT PRIMARY KEY,
     token_hash TEXT NOT NULL UNIQUE,
     intended_recipient_hash TEXT,
+    recipient_label TEXT CHECK (
+      recipient_label IS NULL
+      OR length(trim(recipient_label)) BETWEEN 2 AND 80
+    ),
     inviter_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
     role TEXT NOT NULL CHECK (role IN ('group_leader','unit_leader','member')),
     age_group_id TEXT NOT NULL,
@@ -214,6 +219,62 @@ const SCHEMA_STATEMENTS = [
     ON partner_assignment_members(assignment_id, seat_number) WHERE active = 1`,
   `CREATE INDEX IF NOT EXISTS idx_partner_assignment_member_user
     ON partner_assignment_members(user_id, active, assignment_id)`,
+  `CREATE TABLE IF NOT EXISTS partner_webauthn_credentials (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    credential_id BLOB NOT NULL UNIQUE,
+    public_key BLOB NOT NULL,
+    public_key_algorithm INTEGER NOT NULL,
+    sign_count INTEGER NOT NULL DEFAULT 0 CHECK (sign_count >= 0),
+    transports TEXT NOT NULL DEFAULT '[]',
+    discoverable INTEGER NOT NULL DEFAULT 1 CHECK (discoverable IN (0,1)),
+    backup_eligible INTEGER NOT NULL DEFAULT 0 CHECK (backup_eligible IN (0,1)),
+    backup_state INTEGER NOT NULL DEFAULT 0 CHECK (backup_state IN (0,1)),
+    authenticator_attachment TEXT,
+    credential_label TEXT,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_active_webauthn_credentials
+    ON partner_webauthn_credentials(user_id, last_used_at) WHERE revoked_at IS NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_webauthn_challenges (
+    id TEXT PRIMARY KEY,
+    challenge_hash BLOB NOT NULL UNIQUE,
+    ceremony TEXT NOT NULL CHECK (ceremony IN ('registration','authentication')),
+    user_id TEXT REFERENCES partner_profiles(id),
+    expected_origin TEXT NOT NULL,
+    rp_id TEXT NOT NULL,
+    registration_context TEXT,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_open_webauthn_challenges
+    ON partner_webauthn_challenges(expires_at) WHERE consumed_at IS NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_restricted_enrollment_sessions (
+    id TEXT PRIMARY KEY,
+    token_hash BLOB NOT NULL UNIQUE,
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    purpose TEXT NOT NULL CHECK (purpose IN ('invitation','recovery','bootstrap')),
+    invitation_id TEXT REFERENCES partner_invitations(id),
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    consumed_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_open_enrollment_sessions
+    ON partner_restricted_enrollment_sessions(user_id, expires_at) WHERE consumed_at IS NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_auth_rate_buckets (
+    bucket_key BLOB PRIMARY KEY,
+    operation TEXT NOT NULL,
+    window_started_at TEXT NOT NULL,
+    window_expires_at TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    blocked_until TEXT,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_expired_rate_buckets
+    ON partner_auth_rate_buckets(window_expires_at)`,
   `CREATE TABLE IF NOT EXISTS partner_audit_events (
     id TEXT PRIMARY KEY,
     actor_user_id TEXT REFERENCES partner_profiles(id),
@@ -249,6 +310,14 @@ class SqliteSql implements PartnerSql {
     if ((row?.version ?? 0) >= MIGRATION_VERSION) return;
     const migrate = this.db.transaction(() => {
       for (const statement of SCHEMA_STATEMENTS.slice(1)) this.db.exec(statement);
+      const invitationColumns = this.db
+        .prepare("PRAGMA table_info(partner_invitations)")
+        .all() as Array<{ name: string }>;
+      if (!invitationColumns.some((column) => column.name === "recipient_label")) {
+        this.db.exec(
+          "ALTER TABLE partner_invitations ADD COLUMN recipient_label TEXT CHECK (recipient_label IS NULL OR length(trim(recipient_label)) BETWEEN 2 AND 80)",
+        );
+      }
       this.db
         .prepare("INSERT INTO partner_schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(MIGRATION_VERSION, new Date().toISOString());
@@ -298,19 +367,21 @@ class PostgresSql implements PartnerSql {
   private async ensureReady() {
     if (!this.migrate) return;
     if (!this.ready) {
-      this.ready = this.sql.begin(async (tx) => {
-        await tx.unsafe("SELECT pg_advisory_xact_lock(728014520192)");
-        await tx.unsafe(SCHEMA_STATEMENTS[0]);
-        const rows = await tx.unsafe<{ version: number | null }[]>(
-          "SELECT MAX(version) AS version FROM partner_schema_migrations"
+      this.ready = (async () => {
+        const rows = await this.sql.unsafe<{ applied: boolean }[]>(
+          `SELECT EXISTS (
+             SELECT 1
+             FROM partner_schema_migrations
+             WHERE version = $1
+           ) AS applied`,
+          [REQUIRED_POSTGRES_SCHEMA_VERSION],
         );
-        if ((rows[0]?.version ?? 0) >= MIGRATION_VERSION) return;
-        for (const statement of SCHEMA_STATEMENTS.slice(1)) await tx.unsafe(statement);
-        await tx.unsafe(
-          "INSERT INTO partner_schema_migrations(version, applied_at) VALUES ($1, $2)",
-          [MIGRATION_VERSION, new Date().toISOString()]
-        );
-      }) as unknown as Promise<void>;
+        if (!rows[0]?.applied) {
+          throw new Error(
+            `Partner Scheduling database is not current through schema version ${REQUIRED_POSTGRES_SCHEMA_VERSION}.`,
+          );
+        }
+      })();
     }
     await this.ready;
   }
@@ -351,4 +422,11 @@ export function getPartnerDb(): PartnerSql {
     singleton = new SqliteSql(sqlite);
   }
   return singleton;
+}
+
+export function setPartnerDbForTests(db: PartnerSql | null): void {
+  if (process.env.NODE_ENV !== "test") {
+    throw new Error("Partner database injection is test-only.");
+  }
+  singleton = db;
 }

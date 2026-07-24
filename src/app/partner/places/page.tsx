@@ -1,0 +1,267 @@
+"use client";
+
+import { Check, Heart, MapPin, Plus, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+type DirectoryLocation = {
+  id: number;
+  name: string;
+  address: string;
+  active: boolean;
+  traffic: number;
+};
+
+type DirectoryCluster = {
+  id: number;
+  name: string;
+  region: string;
+  locations: DirectoryLocation[];
+};
+
+type LocationRequest = {
+  id: string;
+  requesterName?: string;
+  requestedLocationId: number | null;
+  requestedLocationLabel: string | null;
+  requestedAddress: string | null;
+  reason: string;
+  status: "pending" | "approved" | "declined" | "withdrawn";
+};
+
+type Preferences = {
+  favoriteLocationIds: number[];
+  favoriteRegions: string[];
+  requests: LocationRequest[];
+};
+
+const fieldClass = "min-h-11 w-full rounded-xl border border-[#cfc7bd] bg-white px-3 text-sm outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
+const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#9f4f39] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-55";
+const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 py-2.5 text-sm font-bold text-[#4e504e] disabled:opacity-55";
+
+async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    cache: "no-store",
+    ...init,
+    headers: init?.body
+      ? { "Content-Type": "application/json", ...init.headers }
+      : init?.headers,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.error?.message ?? "The change could not be completed.");
+  return data as T;
+}
+
+export default function PartnerPlacesPage() {
+  const [clusters, setClusters] = useState<DirectoryCluster[]>([]);
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [leaderRequests, setLeaderRequests] = useState<LocationRequest[]>([]);
+  const [ageGroupId, setAgeGroupId] = useState("");
+  const [canReview, setCanReview] = useState(false);
+  const [query, setQuery] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [requestForm, setRequestForm] = useState({ label: "", address: "", reason: "" });
+  const [review, setReview] = useState<{ id: string; clusterId: string; traffic: string; reason: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setError("");
+    try {
+      const [directory, own, me] = await Promise.all([
+        api<{ clusters: DirectoryCluster[] }>("/api/directory"),
+        api<Preferences>("/api/partner/locations/preferences"),
+        api<{
+          memberships: Array<{ role: string; ageGroupId: string | null }>;
+        }>("/api/partner/me"),
+      ]);
+      setClusters(directory.clusters);
+      setPreferences(own);
+      const membership = me.memberships.find((item) => item.ageGroupId);
+      const reviewAllowed = membership?.role === "group_leader" || membership?.role === "unit_leader";
+      setAgeGroupId(membership?.ageGroupId ?? "");
+      setCanReview(reviewAllowed);
+      if (reviewAllowed && membership?.ageGroupId) {
+        const queue = await api<{ requests: LocationRequest[] }>(
+          `/api/partner/locations/requests?ageGroupId=${encodeURIComponent(membership.ageGroupId)}`,
+        );
+        setLeaderRequests(queue.requests);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Places could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  const regions = useMemo(
+    () => [...new Set(clusters.map((cluster) => cluster.region))].sort(),
+    [clusters],
+  );
+  const locations = useMemo(
+    () => clusters.flatMap((cluster) => cluster.locations
+      .filter((location) => location.active)
+      .map((location) => ({ ...location, region: cluster.region, clusterName: cluster.name }))),
+    [clusters],
+  );
+  const filtered = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    if (!normalized) return locations.slice(0, 60);
+    return locations.filter((location) =>
+      `${location.name} ${location.address} ${location.region} ${location.clusterName}`
+        .toLowerCase()
+        .includes(normalized),
+    ).slice(0, 80);
+  }, [locations, query]);
+
+  async function toggleFavorite(input: { locationId?: number; region?: string }, favorite: boolean) {
+    const key = input.region ? `region:${input.region}` : `location:${input.locationId}`;
+    setBusy(key);
+    setError("");
+    try {
+      await api("/api/partner/locations/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ ...input, favorite }),
+      });
+      setPreferences((current) => current ? {
+        ...current,
+        favoriteRegions: input.region
+          ? favorite
+            ? [...new Set([...current.favoriteRegions, input.region])]
+            : current.favoriteRegions.filter((region) => region !== input.region)
+          : current.favoriteRegions,
+        favoriteLocationIds: input.locationId
+          ? favorite
+            ? [...new Set([...current.favoriteLocationIds, input.locationId])]
+            : current.favoriteLocationIds.filter((id) => id !== input.locationId)
+          : current.favoriteLocationIds,
+      } : current);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Favorite could not be saved.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function submitRequest(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy("request");
+    setError("");
+    setMessage("");
+    try {
+      await api("/api/partner/locations/requests", {
+        method: "POST",
+        body: JSON.stringify(requestForm),
+      });
+      setRequestForm({ label: "", address: "", reason: "" });
+      setMessage("Your place request was sent to your leaders for review.");
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The request could not be sent.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function decide(request: LocationRequest, status: "approved" | "declined") {
+    const currentReview = review?.id === request.id ? review : null;
+    if (!currentReview?.reason.trim()) {
+      setError("Record a short reason for the decision.");
+      return;
+    }
+    setBusy(`review:${request.id}`);
+    setError("");
+    try {
+      await api(`/api/partner/locations/requests/${encodeURIComponent(request.id)}/review`, {
+        method: "POST",
+        body: JSON.stringify({
+          status,
+          reason: currentReview.reason,
+          ...(status === "approved" && request.requestedLocationId
+            ? { approvedLocationId: request.requestedLocationId }
+            : status === "approved"
+              ? {
+                approvedClusterId: Number(currentReview.clusterId),
+                traffic: Number(currentReview.traffic),
+              }
+              : {}),
+        }),
+      });
+      setReview(null);
+      setMessage(status === "approved" ? "The place is approved and selectable." : "The place request was declined.");
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The decision could not be saved.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (!preferences && !error) {
+    return <div className="mx-auto max-w-6xl animate-pulse space-y-4"><div className="h-10 w-56 rounded-xl bg-[#e2dcd4]" /><div className="h-72 rounded-3xl bg-[#e9e4de]" /></div>;
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-7">
+      <header>
+        <p className="text-sm font-semibold text-[#9b472f]">Recommendations</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-[-0.03em]">Places</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#716b63]">Save favorite regions and locations. Leaders use them when reviewing suggestions, but capacity remains a warning rather than a hard block.</p>
+      </header>
+
+      {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
+      {message && <p role="status" className="rounded-xl border border-[#b8d2c0] bg-[#edf7f0] px-4 py-3 text-sm font-medium text-[#315f43]">{message}</p>}
+
+      <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
+        <h2 className="text-xl font-semibold">Favorite regions</h2>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {regions.map((region) => {
+            const favorite = preferences?.favoriteRegions.includes(region) ?? false;
+            return <button key={region} type="button" disabled={busy === `region:${region}`} onClick={() => void toggleFavorite({ region }, !favorite)} aria-pressed={favorite} className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#813e2b]" : "border-[#d8d1c9] bg-white text-[#5d5953]"}`}><Heart className={`size-4 ${favorite ? "fill-current" : ""}`} aria-hidden="true" />{region}</button>;
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-[24px] border border-[#ddd6ce] bg-white p-5 sm:p-7">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div><h2 className="text-xl font-semibold">Favorite locations</h2><p className="mt-1 text-sm text-[#716b63]">Search the approved directory, then tap the heart.</p></div>
+          <label className="relative block w-full sm:max-w-sm"><span className="sr-only">Search locations</span><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-[#847d74]" aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, address, or region" className={`${fieldClass} pl-10`} /></label>
+        </div>
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          {filtered.map((location) => {
+            const favorite = preferences?.favoriteLocationIds.includes(location.id) ?? false;
+            return <article key={location.id} className="flex items-start gap-3 rounded-2xl border border-[#e4ddd5] p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eee3dc] text-[#914530]"><MapPin className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><h3 className="font-semibold">{location.name}</h3><p className="mt-1 text-xs leading-5 text-[#716b63]">{location.address} · {location.region}</p><p className="mt-1 text-xs font-semibold text-[#776f66]">Traffic capacity guide: {location.traffic}/4</p></div><button type="button" disabled={busy === `location:${location.id}`} onClick={() => void toggleFavorite({ locationId: location.id }, !favorite)} aria-pressed={favorite} aria-label={`${favorite ? "Remove" : "Add"} ${location.name} ${favorite ? "from" : "to"} favorites`} className={`grid size-11 shrink-0 place-items-center rounded-xl border ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#913f2b]" : "border-[#d8d1c9] text-[#6f6961]"}`}><Heart className={`size-5 ${favorite ? "fill-current" : ""}`} aria-hidden="true" /></button></article>;
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
+        <h2 className="text-xl font-semibold">Request a new place</h2>
+        <p className="mt-1 text-sm text-[#716b63]">It stays unavailable until an authorized leader approves it.</p>
+        <form onSubmit={submitRequest} className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Place name<input required minLength={2} maxLength={160} value={requestForm.label} onChange={(event) => setRequestForm((current) => ({ ...current, label: event.target.value }))} className={`${fieldClass} mt-2`} /></label>
+          <label className="text-sm font-semibold">Street address<input required minLength={4} maxLength={200} value={requestForm.address} onChange={(event) => setRequestForm((current) => ({ ...current, address: event.target.value }))} className={`${fieldClass} mt-2`} /></label>
+          <label className="text-sm font-semibold sm:col-span-2">Why this place would help<textarea required minLength={2} maxLength={500} value={requestForm.reason} onChange={(event) => setRequestForm((current) => ({ ...current, reason: event.target.value }))} className={`${fieldClass} mt-2 min-h-24 py-3`} /></label>
+          <div className="sm:col-span-2"><button type="submit" disabled={busy === "request"} className={primaryButton}><Plus className="size-4" aria-hidden="true" />{busy === "request" ? "Sending…" : "Send request"}</button></div>
+        </form>
+        {(preferences?.requests.length ?? 0) > 0 && <div className="mt-6 border-t border-[#e4ddd5] pt-5"><h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[#756e66]">Your requests</h3><ul className="mt-3 space-y-2">{preferences?.requests.map((request) => <li key={request.id} className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 text-sm"><span>{request.requestedLocationLabel ?? "Directory location"}</span><span className="font-semibold capitalize">{request.status}</span></li>)}</ul></div>}
+      </section>
+
+      {canReview && ageGroupId && (
+        <section className="rounded-[24px] border border-[#d7cfc6] bg-white p-5 sm:p-7">
+          <h2 className="text-xl font-semibold">Leader review queue</h2>
+          <p className="mt-1 text-sm text-[#716b63]">Approve a new place into the directory or decline it with a recorded reason.</p>
+          <div className="mt-5 space-y-3">
+            {leaderRequests.filter((request) => request.status === "pending").map((request) => {
+              const open = review?.id === request.id;
+              return <article key={request.id} className="rounded-2xl border border-[#e2dbd3] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{request.requestedLocationLabel ?? "Existing directory place"}</h3><p className="mt-1 text-sm text-[#716b63]">{request.requestedAddress}</p><p className="mt-2 text-sm"><strong>{request.requesterName}:</strong> {request.reason}</p></div><button type="button" onClick={() => setReview(open ? null : { id: request.id, clusterId: String(clusters[0]?.id ?? ""), traffic: "2", reason: "" })} className={secondaryButton}>Review</button></div>{open && review && <div className="mt-4 grid gap-3 border-t border-[#e5ded6] pt-4 sm:grid-cols-2">{!request.requestedLocationId && <><label className="text-sm font-semibold">Directory cluster<select value={review.clusterId} onChange={(event) => setReview({ ...review, clusterId: event.target.value })} className={`${fieldClass} mt-2`}>{clusters.map((cluster) => <option key={cluster.id} value={cluster.id}>{cluster.region} · {cluster.name}</option>)}</select></label><label className="text-sm font-semibold">Traffic capacity guide<select value={review.traffic} onChange={(event) => setReview({ ...review, traffic: event.target.value })} className={`${fieldClass} mt-2`}><option value="1">1 — low</option><option value="2">2 — normal</option><option value="3">3 — busy</option><option value="4">4 — very busy</option></select></label></>}<label className="text-sm font-semibold sm:col-span-2">Decision reason<textarea minLength={2} maxLength={500} value={review.reason} onChange={(event) => setReview({ ...review, reason: event.target.value })} className={`${fieldClass} mt-2 min-h-20 py-3`} /></label><div className="flex flex-wrap gap-2 sm:col-span-2"><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "approved")} className={primaryButton}><Check className="size-4" aria-hidden="true" />Approve</button><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "declined")} className={secondaryButton}><X className="size-4" aria-hidden="true" />Decline</button></div></div>}</article>;
+            })}
+            {leaderRequests.every((request) => request.status !== "pending") && <p className="rounded-2xl bg-[#f4f1ed] p-5 text-sm text-[#716b63]">No place requests are waiting.</p>}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

@@ -32,6 +32,7 @@ export interface PartnerActor {
   ageGroupIds: string[];
   managedGroupIds: string[];
   managedUnitIds: string[];
+  capabilities: PartnerCapabilities;
 }
 
 export interface InvitationPlacement {
@@ -65,3 +66,4 @@ export class PartnerError extends Error {
     this.name = "PartnerError";
   }
 }
+import type { PartnerCapabilities } from "./capabilities";

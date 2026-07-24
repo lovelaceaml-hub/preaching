@@ -1,4 +1,4 @@
-export type PartnerRole = "member" | "unit_leader" | "group_leader" | "app_admin";
+export type PartnerRole = "member" | "unit_leader" | "group_leader" | "overseer" | "assistant_overseer" | "app_admin";
 
 export type AvailabilityStatus = "available" | "unavailable" | "unsure" | "unknown";
 export type AssignmentStatus = "draft" | "published" | "changed" | "cancelled";
@@ -35,10 +35,12 @@ export interface AssignmentMember extends MemberSummary {
 
 export interface PartnerAssignment {
   id: string;
+  version: number;
   dayId: string;
   dateLabel: string;
   time: string;
   location: string;
+  locationId?: number;
   locationDetail?: string;
   status: AssignmentStatus;
   members: AssignmentMember[];
@@ -63,6 +65,7 @@ export interface AvailabilityDay {
   status: AvailabilityStatus;
   start: string;
   end: string;
+  slots: Record<string, Exclude<AvailabilityStatus, "unknown">>;
 }
 
 export interface PartnerSnapshot {
@@ -77,6 +80,7 @@ export interface PartnerSnapshot {
   members: MemberSummary[];
   assignments: PartnerAssignment[];
   availability: AvailabilityDay[];
+  availabilityConfirmed: boolean;
   locations: LocationSummary[];
   lastUpdatedLabel: string;
 }

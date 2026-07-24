@@ -9,7 +9,13 @@ let activePlanningRevision = 1;
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json", ...init.headers } : init?.headers });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message ?? "The schedule could not be updated.");
+  if (!response.ok) {
+    const error = new Error(data?.error?.message ?? "The schedule could not be updated.") as Error & {
+      code?: string;
+    };
+    error.code = data?.error?.code;
+    throw error;
+  }
   return data as T;
 }
 
@@ -35,7 +41,7 @@ const addHalfHour = (value: string) => {
 
 export const partnerSchedulingClient = {
   async loadSnapshot(): Promise<PartnerSnapshot> {
-    const me = await api<{ user: { id: string; displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; scopes: { isAppAdmin: boolean } }>("/api/partner/me");
+    const me = await api<{ user: { id: string; displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[] } }>("/api/partner/me");
     const organization = await api<{ ageGroups: Row[] }>("/api/partner/organization");
     const membership = me.memberships.find((item) => item.ageGroupId);
     const savedAgeGroupId = typeof window !== "undefined" ? window.sessionStorage.getItem("partner.ageGroupId") : null;
@@ -44,12 +50,22 @@ export const partnerSchedulingClient = {
     activeAgeGroupId = String(ageGroup.id);
     const monday = weekStart();
     const thursday = addDays(monday, 3);
-    const [memberData, calendar, directory] = await Promise.all([
+    const todayLosAngeles = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const [memberData, calendar, directory, availabilityTemplate] = await Promise.all([
       api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(activeAgeGroupId)}`),
       api<{ assignments: Row[]; availability?: Row[] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${thursday}`),
       api<{ clusters: Array<{ name: string; locations: Array<{ id: number; name: string; address: string; active: boolean }> }> }>("/api/directory"),
+      membership
+        ? api<{ confirmed: boolean; slots: Array<{ weekday: number; slot: string; status: AvailabilityStatus }> }>(`/api/partner/availability/confirm?weekStart=${encodeURIComponent(monday)}`)
+        : Promise.resolve({ confirmed: false, slots: [] }),
     ]);
-    const leader = me.scopes.isAppAdmin || membership?.role === "group_leader";
+    const leader = me.scopes.canScheduleAgeGroupIds.includes("*") ||
+      me.scopes.canScheduleAgeGroupIds.includes(activeAgeGroupId);
     if (leader) {
       const planning = await api<{ planningWeek: { id: string; revision: number } }>("/api/partner/planning-weeks", { method: "POST", body: JSON.stringify({ ageGroupId: activeAgeGroupId, weekStart: monday }) });
       activePlanningWeekId = planning.planningWeek.id;
@@ -72,40 +88,74 @@ export const partnerSchedulingClient = {
     });
     const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: me.user.displayName, initials: initials(me.user.displayName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
     const assignments = calendar.assignments.map((assignment) => ({
-      id: String(assignment.id), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled",
-      members: ((assignment.members as Row[]) ?? []).map((member) => { const group = member.group as Row; const unit = member.unit as Row | null; return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: member.confirmationStatus === "plans_changed" ? "changed" as const : member.confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const }; }),
+      id: String(assignment.id), version: Number(assignment.version ?? 1), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationId: assignment.location ? Number((assignment.location as Row).id) : undefined, locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled",
+      members: ((assignment.members as Row[]) ?? []).map((member) => {
+        const group = member.group as Row;
+        const unit = member.unit as Row | null;
+        const detailedStatus = String(assignment.date) === todayLosAngeles
+          ? member.dayOfConfirmationStatus
+          : member.publicationConfirmationStatus;
+        const confirmationStatus = detailedStatus ?? member.confirmationStatus;
+        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: confirmationStatus === "plans_changed" ? "changed" as const : confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const };
+      }),
       conflict: assignment.status === "changed" ? "A member reported a change. This pair needs attention." : undefined,
     }));
     const allLocations = directory.clusters.flatMap((cluster) => cluster.locations.filter((location) => location.active).map((location) => ({ id: location.id, name: location.name, detail: location.address, label: `${location.name} · ${location.address}` })));
-    const preferredNames = ["Target (Boca Park)", "Smith's (Rampart)", "Albertsons (Charleston & Hualapai)", "Vons (Desert Inn)"];
-    const preferredLocations = preferredNames.flatMap((name) => allLocations.filter((location) => location.name === name));
     const snapshot: PartnerSnapshot = {
-      currentUser: { ...current, role: (membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
+      currentUser: { ...current, role: (me.globalRoles.find((role) => role.role === "overseer" || role.role === "assistant_overseer")?.role ?? membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
       ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
       days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availabilityByDay?.[date] === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
       members, assignments,
-      availability: dates.map((date) => { const rows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date); const available = rows.filter((item) => item.status === "available"); const status = available.length ? "available" : rows[0]?.status ?? "unknown"; return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot))) : "8:00 PM" }; }),
-      locations: preferredLocations.length >= 4 ? preferredLocations : allLocations.slice(0, 12),
+      availability: dates.map((date, index) => {
+        const weekRows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date);
+        const templateRows = availabilityTemplate.slots.filter((item) => item.weekday === index + 1);
+        const rows = weekRows.length ? weekRows : templateRows;
+        const available = rows.filter((item) => item.status === "available");
+        const status = available.length ? "available" : rows[0]?.status ?? "available";
+        const slots = Object.fromEntries(rows.map((row) => [
+          String(row.slot).slice(0, 5),
+          row.status === "unsure" ? "unsure" : row.status === "unavailable" ? "unavailable" : "available",
+        ])) as AvailabilityDay["slots"];
+        return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot))) : "8:00 PM", slots };
+      }),
+      availabilityConfirmed: availabilityTemplate.confirmed,
+      locations: allLocations,
       lastUpdatedLabel: "Updated just now",
     };
     activeSnapshot = snapshot;
     return structuredClone(snapshot);
   },
-  async saveAvailability(days: AvailabilityDay[]): Promise<SaveResult> {
-    for (const day of days) {
-      const start = to24Hour(day.start); const end = to24Hour(day.end);
-      for (let hour = 16; hour < 20; hour += 0.5) {
-        const slot = `${pad(Math.floor(hour))}:${hour % 1 ? "30" : "00"}`;
-        const inside = slot >= start && slot < end;
-        await api("/api/partner/availability", { method: "PUT", body: JSON.stringify({ date: day.id, slot, status: day.status === "available" && !inside ? "unavailable" : day.status }) });
+  async saveAvailability(
+    days: AvailabilityDay[],
+    saveAsTemplate = true,
+    memberId?: string,
+    recordedReason?: string,
+  ): Promise<SaveResult> {
+    const slots: Array<{ weekday: number; slot: string; status: "available" | "unavailable" | "unsure" }> = [];
+    for (const [index, day] of days.entries()) {
+      for (const [slot, status] of Object.entries(day.slots ?? {})) {
+        slots.push({ weekday: index + 1, slot, status });
       }
     }
-    return { ok: true, message: "Your availability is saved for next week." };
+    await api("/api/partner/availability/confirm", {
+      method: "POST",
+      body: JSON.stringify({
+        weekStart: days[0]?.id,
+        slots,
+        saveAsTemplate,
+        ...(memberId ? {
+          memberId,
+          recordedMethod: "in_person",
+          recordedReason,
+        } : {}),
+      }),
+    });
+    return { ok: true, message: memberId ? "The member’s availability is recorded with your reason in the audit history." : saveAsTemplate ? "This week is confirmed, and these times are now your weekly default." : "Your availability is confirmed for this week." };
   },
-  async confirmAssignment(assignmentId: string, status: ConfirmationStatus): Promise<SaveResult> {
-    await api(`/api/partner/assignments/${encodeURIComponent(assignmentId)}/confirmation`, { method: "POST", body: JSON.stringify({ status: status === "changed" ? "plans_changed" : status }) });
-    return { ok: true, message: status === "confirmed" ? "Your partner can now see that you are still going." : "Your leaders can now see that plans changed." };
+  async confirmAssignment(assignmentId: string, status: ConfirmationStatus, stage: "publication" | "day_of"): Promise<SaveResult> {
+    await api(`/api/partner/assignments/${encodeURIComponent(assignmentId)}/confirmation`, { method: "POST", body: JSON.stringify({ status: status === "changed" ? "plans_changed" : status, stage }) });
+    return { ok: true, message: status === "confirmed" ? (stage === "day_of" ? "Day-of confirmation saved. Your partner can see that you’re going." : "Publication confirmation saved. You’ll confirm once more on the preaching day.") : "Your leaders can now see that plans changed." };
   },
   async saveDraftPair(input: NewPairInput): Promise<SaveResult> {
     if (!activePlanningWeekId) throw new Error("Only a group leader or app admin can create pairs.");
@@ -115,10 +165,79 @@ export const partnerSchedulingClient = {
     activePlanningRevision = result.planningWeekRevision;
     return { ok: true, message: "Draft pair saved. It will stay private until the week is published." };
   },
+  async generateSuggestions() {
+    if (!activePlanningWeekId) throw new Error("Open the planning week before generating suggestions.");
+    return api<{
+      run: { id: string; version: number; planningWeekRevision: number };
+      suggestions: Array<{
+        id: string;
+        rank: number;
+        status: "proposed" | "approved" | "rejected" | "locked" | "applied";
+        lockVersion?: number;
+        date: string;
+        startTime: string;
+        endTime: string;
+        locationId: string;
+        memberIds: string[];
+        kind: "pair" | "triple";
+        relationship: "own_group" | "cross_group";
+        explanation: { summary: string; reasons: string[]; warnings: string[] };
+      }>;
+      gaps: Row[];
+      conflicts: Row[];
+    }>("/api/partner/suggestions/generate", {
+      method: "POST",
+      body: JSON.stringify({ planningWeekId: activePlanningWeekId }),
+    });
+  },
+  async reviewSuggestion(
+    suggestionId: string,
+    action: "approve" | "reject" | "lock" | "unlock" | "apply",
+    expected: { runVersion: number; lockVersion: number; planningWeekRevision: number },
+    reason?: string,
+  ) {
+    const result = await api<{
+      status: string;
+      lockVersion: number;
+      planningWeekRevision: number;
+      appliedAssignmentId: string | null;
+    }>(`/api/partner/suggestions/${encodeURIComponent(suggestionId)}/actions`, {
+      method: "POST",
+      body: JSON.stringify({
+        action,
+        expectedRunVersion: expected.runVersion,
+        expectedLockVersion: expected.lockVersion,
+        expectedPlanningWeekRevision: expected.planningWeekRevision,
+        reason,
+      }),
+    });
+    activePlanningRevision = result.planningWeekRevision;
+    return result;
+  },
   async publishWeek(weekStartValue: string): Promise<SaveResult> {
     if (!activePlanningWeekId || !activeSnapshot) throw new Error("Open the planning week before publishing.");
     if (weekStartValue !== activeSnapshot.weekStart) throw new Error("The planning week changed. Refresh before publishing.");
     await api(`/api/partner/planning-weeks/${encodeURIComponent(activePlanningWeekId)}/publish`, { method: "POST", body: JSON.stringify({ revision: activePlanningRevision }) });
     return { ok: true, message: "Next week is published. Members can now see their assignments." };
+  },
+  async changeAssignmentLocation(
+    assignmentId: string,
+    input: { version: number; locationId: number; reason: string; capacityOverrideReason?: string },
+  ) {
+    const response = await fetch(
+      `/api/partner/assignments/${encodeURIComponent(assignmentId)}/location`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      },
+    );
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = new Error(data?.error?.message ?? "The location could not be changed.") as Error & { code?: string };
+      error.code = data?.error?.code;
+      throw error;
+    }
+    return data as { id: string; version: number; locationId: number };
   },
 };

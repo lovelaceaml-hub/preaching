@@ -1,5 +1,7 @@
 # Preaching Partner Scheduling — Annotated Wireframes
 
+> Historical wireframes for the fictional preview. Labels such as Saturday planning, delivery address, or bridge handoff are not launch requirements. See the [current user journeys](USER-JOURNEYS.md) and [User Manual](USER-MANUAL.md).
+
 These layouts define hierarchy and behavior, not final pixels. Names and units are realistic placeholders.
 
 ## 1. App admin — organization and leadership

@@ -1,5 +1,7 @@
 # Preaching Partner Scheduling — Design Direction
 
+> Historical design record for the fictional preview. The launch candidate evolved this direction with passkeys, automatic reviewed suggestions, partner-selected locations, two confirmation stages, and optional texting. [Product Brief](PRODUCT-BRIEF.md) and [User Manual](USER-MANUAL.md) are authoritative for launch behavior.
+
 ## Direction exploration
 
 ### A. Week Command Board — recommended foundation

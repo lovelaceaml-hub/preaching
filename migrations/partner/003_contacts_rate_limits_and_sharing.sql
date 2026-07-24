@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS partner_phone_identities (
   encryption_auth_tag BYTEA NOT NULL,
   encryption_key_version INTEGER NOT NULL CHECK (encryption_key_version > 0),
   bound_via TEXT NOT NULL
-    CHECK (bound_via IN ('invitation', 'admin_import', 'admin_correction')),
+    CHECK (bound_via IN ('invitation', 'self_service', 'admin_import', 'admin_correction')),
   bound_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   bound_by_user_id TEXT REFERENCES partner_profiles(id),
   replaced_at TIMESTAMPTZ,
@@ -31,12 +31,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_phone_identity_user
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_phone_identity_lookup
   ON partner_phone_identities(phone_lookup_hash)
   WHERE replaced_at IS NULL;
-
-DROP TRIGGER IF EXISTS trg_partner_phone_identity_auth_invalidation
-  ON partner_phone_identities;
-CREATE TRIGGER trg_partner_phone_identity_auth_invalidation
-AFTER INSERT OR UPDATE OR DELETE ON partner_phone_identities
-FOR EACH ROW EXECUTE FUNCTION partner_invalidate_auth_on_authority_change();
 
 DROP TRIGGER IF EXISTS trg_partner_legacy_identity_auth_invalidation
   ON partner_identities;
@@ -60,43 +54,8 @@ CREATE TABLE IF NOT EXISTS partner_invitation_contacts (
 CREATE INDEX IF NOT EXISTS idx_partner_invitation_contact_lookup
   ON partner_invitation_contacts(phone_lookup_hash);
 
-CREATE TABLE IF NOT EXISTS partner_phone_reveal_events (
-  id TEXT PRIMARY KEY,
-  phone_identity_id TEXT NOT NULL REFERENCES partner_phone_identities(id),
-  revealed_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
-  revealed_under_global_appointment_id TEXT NOT NULL
-    REFERENCES partner_global_role_appointments(id),
-  reason TEXT NOT NULL CHECK (char_length(reason) BETWEEN 2 AND 500),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX IF NOT EXISTS idx_partner_phone_reveal_events_identity
-  ON partner_phone_reveal_events(phone_identity_id, created_at DESC);
-
-CREATE OR REPLACE FUNCTION partner_validate_phone_reveal_authority()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  authority partner_global_role_appointments%ROWTYPE;
-BEGIN
-  SELECT * INTO authority
-  FROM partner_global_role_appointments
-  WHERE id = NEW.revealed_under_global_appointment_id;
-  IF NOT FOUND OR authority.user_id <> NEW.revealed_by_user_id
-    OR authority.role <> 'app_admin' OR authority.ended_at IS NOT NULL THEN
-    RAISE EXCEPTION 'Phone reveal requires an active app-admin appointment';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_partner_validate_phone_reveal_authority
-  ON partner_phone_reveal_events;
-CREATE TRIGGER trg_partner_validate_phone_reveal_authority
-BEFORE INSERT OR UPDATE OF revealed_by_user_id, revealed_under_global_appointment_id
-ON partner_phone_reveal_events
-FOR EACH ROW EXECUTE FUNCTION partner_validate_phone_reveal_authority();
+COMMENT ON TABLE partner_phone_identities IS
+  'Phone numbers are service-only secrets. No human role or application endpoint may reveal plaintext.';
 
 CREATE TABLE IF NOT EXISTS partner_auth_attempts (
   id TEXT PRIMARY KEY,

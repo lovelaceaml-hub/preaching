@@ -49,19 +49,19 @@ export const partnerManagementClient: PartnerManagementClient = {
       const age = placement.ageGroup as Row;
       const group = placement.group as Row;
       const unit = placement.unit as Row | null;
-      return { id: String(invite.id), recipient: invite.recipientVerificationRequired ? "Verified recipient" : "Shareable invite link", role: invite.role as InviteRecord["role"], ageGroupId: String(age.id), ageGroupName: String(age.name), groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, status: invite.status as InviteRecord["status"], sentAt: dateLabel(String(invite.createdAt)), expiresAt: dateLabel(String(invite.expiresAt)) };
+      return { id: String(invite.id), recipient: typeof invite.recipientLabel === "string" ? invite.recipientLabel : "Shareable invite link", role: invite.role as InviteRecord["role"], ageGroupId: String(age.id), ageGroupName: String(age.name), groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, status: invite.status as InviteRecord["status"], sentAt: dateLabel(String(invite.createdAt)), expiresAt: dateLabel(String(invite.expiresAt)) };
     }));
     const role = me.scopes.isAppAdmin ? "app_admin" : (me.memberships[0]?.role ?? "unit_leader");
     const primaryMembership = me.memberships[0] as (typeof me.memberships)[number] & { groupId?: string | null; unitId?: string | null };
     return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope", groupId: primaryMembership?.groupId ?? undefined, unitId: primaryMembership?.unitId ?? undefined }, ageGroups, members, invitations };
   },
   async createInvitation(input: NewInvitation) {
-    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ intendedRecipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, expiresInHours: 168 }) });
-    return { id: String(result.invitation.id), recipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, ageGroupName: "", groupId: input.groupId, groupName: "", unitId: input.unitId, status: "pending", sentAt: "Today", expiresAt: "In 7 days", acceptPath: result.acceptPath };
+    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ recipientLabel: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, expiresInHours: 72 }) });
+    return { id: String(result.invitation.id), recipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, ageGroupName: "", groupId: input.groupId, groupName: "", unitId: input.unitId, status: "pending", sentAt: "Today", expiresAt: "In 72 hours", acceptPath: result.acceptPath };
   },
   async resendInvitation(id) {
     const result = await api<{ invitation: Row; acceptPath: string }>(`/api/partner/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" });
-    return { id: String(result.invitation.id), recipient: "Verified recipient", role: result.invitation.role as InviteRecord["role"], ageGroupId: String(result.invitation.ageGroupId), ageGroupName: "", groupId: String(result.invitation.groupId), groupName: "", unitId: result.invitation.unitId ? String(result.invitation.unitId) : undefined, status: "pending", sentAt: "Today", expiresAt: dateLabel(String(result.invitation.expiresAt)), acceptPath: result.acceptPath };
+    return { id: String(result.invitation.id), recipient: typeof result.invitation.recipientLabel === "string" ? result.invitation.recipientLabel : "Shareable invite link", role: result.invitation.role as InviteRecord["role"], ageGroupId: String(result.invitation.ageGroupId), ageGroupName: "", groupId: String(result.invitation.groupId), groupName: "", unitId: result.invitation.unitId ? String(result.invitation.unitId) : undefined, status: "pending", sentAt: "Today", expiresAt: dateLabel(String(result.invitation.expiresAt)), acceptPath: result.acceptPath };
   },
   async revokeInvitation(id) {
     await api(`/api/partner/invitations/${encodeURIComponent(id)}/revoke`, { method: "POST" });

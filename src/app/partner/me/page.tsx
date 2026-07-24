@@ -3,6 +3,7 @@
 import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { TextingSettings } from "@/components/partner/TextingSettings";
 
 type MeResponse = {
   user: { displayName: string; language?: string };
@@ -84,6 +85,7 @@ export default function PartnerProfilePage() {
           </button>
         </section>
       )}
+      {me && <TextingSettings />}
     </div>
   );
 }

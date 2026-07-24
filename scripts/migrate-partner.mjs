@@ -16,14 +16,21 @@ if (filenames.length === 0) throw new Error("No Partner Scheduling migrations we
 
 const migrations = await Promise.all(
   filenames.map(async (filename, index) => {
-    const expectedPrefix = String(index + 1).padStart(3, "0");
+    const expectedPrefix = String(index).padStart(3, "0");
     if (!filename.startsWith(`${expectedPrefix}_`)) {
       throw new Error(`Expected migration ${expectedPrefix}, found ${filename}.`);
     }
     const sqlText = await readFile(join(migrationDirectory, filename), "utf8");
+    const transactionMatch = sqlText.match(
+      /^\s*(?:--[^\n]*\n\s*)*BEGIN;\s*([\s\S]*?)\s*COMMIT;\s*$/,
+    );
+    if (!transactionMatch) {
+      throw new Error(`${filename} must have one outer BEGIN/COMMIT transaction.`);
+    }
     return {
       filename,
       sqlText,
+      transactionBody: transactionMatch[1],
       checksum: createHash("sha256").update(sqlText).digest("hex"),
     };
   }),
@@ -60,11 +67,13 @@ try {
     if (existingChecksum) continue;
 
     console.log(`Applying ${migration.filename}...`);
-    await db.unsafe(migration.sqlText);
-    await db`
-      INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
-      VALUES (${migration.filename}, ${migration.checksum})
-    `;
+    await db.begin(async (tx) => {
+      await tx.unsafe(migration.transactionBody);
+      await tx`
+        INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
+        VALUES (${migration.filename}, ${migration.checksum})
+      `;
+    });
   }
 
   console.log(`Partner Scheduling database is current through ${migrations.at(-1).filename}.`);
@@ -75,4 +84,3 @@ try {
     await db.end({ timeout: 5 });
   }
 }
-

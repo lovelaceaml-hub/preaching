@@ -6,7 +6,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3212",
+    baseURL: "http://localhost:3212",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -19,5 +19,12 @@ export default defineConfig({
     url: "http://127.0.0.1:3212/partner-preview",
     reuseExistingServer: true,
     timeout: 120_000,
+    env: {
+      ...process.env,
+      SQLITE_PATH: `/tmp/preaching-partner-e2e-${process.pid}.sqlite`,
+      ADMIN_PASSCODE: "local-e2e-only-passcode",
+      PARTNER_WEBAUTHN_ORIGIN: "http://localhost:3212",
+      PARTNER_WEBAUTHN_RP_ID: "localhost",
+    },
   },
 });

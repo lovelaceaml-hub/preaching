@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, LoaderCircle, ShieldCheck, UserRoundPlus } from "lucide-react";
+import { startRegistration } from "@simplewebauthn/browser";
 import { FormEvent, use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -53,6 +54,23 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error?.message ?? "We could not accept this invitation.");
+      const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", {
+        method: "POST",
+      });
+      const options = await optionsResponse.json().catch(() => null);
+      if (!optionsResponse.ok) {
+        throw new Error(options?.error?.message ?? "Secure sign-in setup could not start.");
+      }
+      const passkeyResponse = await startRegistration({ optionsJSON: options });
+      const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ challenge: options.challenge, response: passkeyResponse }),
+      });
+      const verified = await verifyResponse.json().catch(() => null);
+      if (!verifyResponse.ok) {
+        throw new Error(verified?.error?.message ?? "Your passkey could not be verified.");
+      }
       router.replace("/partner");
       router.refresh();
     } catch (reason) {
@@ -86,11 +104,11 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
               {preview.recipientVerificationRequired && <label className="block text-sm font-semibold">Email used for this invitation<input required type="email" autoComplete="email" value={intendedRecipient} onChange={(event) => setIntendedRecipient(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20" placeholder="person@example.org" /><span className="mt-2 block text-xs font-normal leading-5 text-[#817a70]">This verifies that the link was meant for you.</span></label>}
               {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
               <button disabled={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">
-                {submitting ? "Joining…" : "Accept and join"}
+                {submitting ? "Setting up secure access…" : "Accept and set up passkey"}
                 {!submitting && <Check className="size-4" aria-hidden="true" />}
               </button>
             </form>
-            <p className="mt-5 flex gap-2 text-xs leading-5 text-[#817a70]"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />You can see groups inside this age group, but other age groups remain private.</p>
+            <p className="mt-5 flex gap-2 text-xs leading-5 text-[#817a70]"><ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />You’ll use Face ID, your fingerprint, or device unlock to return. Other age groups remain private.</p>
           </>
         ) : (
           <div className="text-center">

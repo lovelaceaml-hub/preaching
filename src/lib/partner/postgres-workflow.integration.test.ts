@@ -1,0 +1,439 @@
+import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { setPartnerDbForTests, type PartnerSql, type SqlRunResult } from "./db";
+import {
+  acceptInvitation,
+  actorFromSessionToken,
+  changeAssignmentLocation,
+  confirmAssignment,
+  confirmWeeklyAvailability,
+  createInvitation,
+  createPlanningWeek,
+  createSession,
+  appointGlobalRole,
+  endGlobalRole,
+  generateSuggestions,
+  getCalendar,
+  getMembers,
+  getOrganization,
+  listGlobalRoles,
+  publishPlanningWeek,
+  reviewSuggestion,
+} from "./service";
+import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
+import { PartnerError } from "./types";
+
+type QueryClient = Pick<PGlite, "query"> | Transaction;
+type Row = Record<string, unknown>;
+
+function numbered(query: string): string {
+  let index = 0;
+  return query.replace(/\?/g, () => `$${++index}`);
+}
+
+class PGlitePartnerSql implements PartnerSql {
+  readonly dialect = "postgres" as const;
+
+  constructor(
+    private readonly client: QueryClient,
+    private readonly root: PGlite,
+  ) {}
+
+  async all<T extends Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T[]> {
+    const result = await this.client.query<T>(numbered(query), params);
+    return result.rows;
+  }
+
+  async get<T extends Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T | undefined> {
+    return (await this.all<T>(query, params))[0];
+  }
+
+  async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
+    const result = await this.client.query(numbered(query), params);
+    return { changes: Number(result.affectedRows ?? 0) };
+  }
+
+  async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
+    if (this.client !== this.root) throw new Error("Nested test transactions are unsupported.");
+    return this.root.transaction((tx) => work(new PGlitePartnerSql(tx, this.root)));
+  }
+}
+
+const ids = {
+  leader: "usr_11111111111111111111111111111111",
+  ageGroup: "age_11111111111111111111111111111111",
+  otherAgeGroup: "age_22222222222222222222222222222222",
+  group: "grp_11111111111111111111111111111111",
+  unit: "unt_11111111111111111111111111111111",
+  otherGroup: "grp_22222222222222222222222222222222",
+  placement: "plc_11111111111111111111111111111111",
+  scopedRole: "sra_11111111111111111111111111111111",
+};
+
+function weeklySlots() {
+  const slots: Array<{ weekday: number; slot: string; status: "available" }> = [];
+  for (let weekday = 1; weekday <= 4; weekday += 1) {
+    for (let minutes = 16 * 60; minutes < 20 * 60; minutes += 30) {
+      slots.push({
+        weekday,
+        slot: `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`,
+        status: "available",
+      });
+    }
+  }
+  return slots;
+}
+
+describe.sequential("Postgres pilot workflow", () => {
+  let database: PGlite;
+  let sql: PGlitePartnerSql;
+
+  beforeAll(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-25T19:00:00Z"));
+    database = new PGlite();
+    await database.exec(`
+      CREATE TABLE clusters (
+        id INTEGER PRIMARY KEY,
+        region TEXT NOT NULL,
+        name TEXT NOT NULL,
+        cross_streets TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        sort INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE locations (
+        id INTEGER PRIMARY KEY,
+        cluster_id INTEGER NOT NULL REFERENCES clusters(id),
+        name TEXT NOT NULL,
+        chain TEXT NOT NULL DEFAULT '',
+        type TEXT NOT NULL DEFAULT 'grocery',
+        address TEXT NOT NULL DEFAULT '',
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        traffic INTEGER NOT NULL DEFAULT 2
+      );
+      INSERT INTO clusters(id, region, name) VALUES (1, 'West', 'Pilot cluster');
+      INSERT INTO locations(id, cluster_id, name, address, traffic)
+      VALUES
+        (1, 1, 'Pilot Place One', '100 Test Street', 2),
+        (2, 1, 'Pilot Place Two', '200 Test Street', 2);
+    `);
+    const directory = path.join(process.cwd(), "migrations", "partner");
+    const files = (await readdir(directory))
+      .filter((file) => /^\d{3}_[a-z0-9_]+\.sql$/.test(file))
+      .sort();
+    for (const file of files) {
+      await database.exec(await readFile(path.join(directory, file), "utf8"));
+    }
+    await database.exec(`
+      INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+      VALUES
+        ('${ids.leader}', 'Pilot Group Leader', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('usr_22222222222222222222222222222222', 'Other Age Member', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_age_groups(id, name, sort_order, created_at, updated_at)
+      VALUES
+        ('${ids.ageGroup}', 'Male Young Adults', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.otherAgeGroup}', 'Private Other Age Group', 2, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
+      VALUES
+        ('${ids.group}', '${ids.ageGroup}', 'Pilot Group', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.otherGroup}', '${ids.otherAgeGroup}', 'Hidden Group', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_units(id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+      VALUES ('${ids.unit}', '${ids.ageGroup}', '${ids.group}', 'Private Pilot Unit', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, active, started_at, created_by)
+      VALUES
+        ('mem_11111111111111111111111111111111', '${ids.leader}', 'group_leader', '${ids.ageGroup}', '${ids.group}', 1, CURRENT_TIMESTAMP::TEXT, '${ids.leader}'),
+        ('mem_22222222222222222222222222222222', 'usr_22222222222222222222222222222222', 'member', '${ids.otherAgeGroup}', '${ids.otherGroup}', 1, CURRENT_TIMESTAMP::TEXT, '${ids.leader}');
+      INSERT INTO partner_roster_placements
+        (id, user_id, age_group_id, group_id, started_at, created_by_user_id)
+      VALUES
+        ('${ids.placement}', '${ids.leader}', '${ids.ageGroup}', '${ids.group}', CURRENT_TIMESTAMP, '${ids.leader}'),
+        ('plc_22222222222222222222222222222222', 'usr_22222222222222222222222222222222', '${ids.otherAgeGroup}', '${ids.otherGroup}', CURRENT_TIMESTAMP, '${ids.leader}');
+      INSERT INTO partner_scoped_role_appointments
+        (id, user_id, roster_placement_id, role, age_group_id, group_id, started_at, appointed_by_user_id)
+      VALUES
+        ('${ids.scopedRole}', '${ids.leader}', '${ids.placement}', 'group_leader', '${ids.ageGroup}', '${ids.group}', CURRENT_TIMESTAMP, '${ids.leader}');
+      INSERT INTO partner_leader_appointments
+        (id, membership_id, user_id, role, age_group_id, group_id, started_at)
+      VALUES
+        ('apt_11111111111111111111111111111111', 'mem_11111111111111111111111111111111', '${ids.leader}', 'group_leader', '${ids.ageGroup}', '${ids.group}', CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_global_role_appointments
+        (id, user_id, role, started_at, appointed_by_user_id, appointment_reason)
+      VALUES
+        ('gra_11111111111111111111111111111111', '${ids.leader}', 'app_admin', CURRENT_TIMESTAMP, '${ids.leader}', 'Initial pilot administrator');
+    `);
+    sql = new PGlitePartnerSql(database, database);
+    setPartnerDbForTests(sql);
+  }, 30_000);
+
+  afterAll(async () => {
+    setPartnerDbForTests(null);
+    vi.useRealTimers();
+    await database.close();
+  });
+
+  it("runs invitation through both confirmation stages with scoped privacy and optimistic location changes", async () => {
+    const leaderSession = await createSession(sql, ids.leader);
+    const leader = await actorFromSessionToken(leaderSession.token);
+    expect(leader?.capabilities.publish.ageGroupIds).toContain(ids.ageGroup);
+    if (!leader) throw new Error("Leader session was not created.");
+
+    const invitation = await createInvitation(leader, {
+      recipientLabel: "Pilot Member",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      unitId: ids.unit,
+      expiresInHours: 72,
+    });
+    const accepted = await acceptInvitation(invitation.token, { displayName: "Pilot Member" });
+    const acceptedMembership = await sql.get<{ user_id: string }>(
+      "SELECT user_id FROM partner_memberships WHERE id = ?",
+      [accepted.membership.id],
+    );
+    const memberId = String(acceptedMembership?.user_id);
+    await sql.run(
+      `INSERT INTO partner_webauthn_credentials
+        (id, user_id, credential_id, public_key, public_key_algorithm)
+       VALUES (?, ?, ?, ?, -7)`,
+      [
+        "wac_11111111111111111111111111111111",
+        memberId,
+        Buffer.from("pilot-credential"),
+        Buffer.from("pilot-public-key"),
+      ],
+    );
+    const memberSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
+    const member = await actorFromSessionToken(memberSession.token);
+    if (!member) throw new Error("Member session was not created.");
+
+    const memberDirectory = await getMembers(member, { ageGroupId: ids.ageGroup });
+    expect(memberDirectory.members).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: memberId, displayName: "Pilot Member" }),
+    ]));
+    expect(memberDirectory.members.some((entry) => "role" in entry || "unit" in entry)).toBe(false);
+    const attemptedUnitProbe = await getMembers(member, {
+      ageGroupId: ids.ageGroup,
+      unitId: ids.unit,
+    });
+    expect(attemptedUnitProbe.members).toEqual(memberDirectory.members);
+    const memberOrganization = await getOrganization(member, ids.ageGroup);
+    expect(memberOrganization.ageGroups[0].groups[0]).not.toHaveProperty("leader");
+    expect(memberOrganization.ageGroups[0].groups[0]).not.toHaveProperty("units");
+    const leaderOrganization = await getOrganization(leader, ids.ageGroup);
+    expect(leaderOrganization.ageGroups[0].groups[0].units).toEqual([
+      expect.objectContaining({ id: ids.unit }),
+    ]);
+
+    for (const actor of [leader, member]) {
+      await confirmWeeklyAvailability(actor, {
+        weekStart: "2026-07-27",
+        slots: weeklySlots(),
+        saveAsTemplate: true,
+      });
+    }
+    const week = await createPlanningWeek(leader, {
+      ageGroupId: ids.ageGroup,
+      weekStart: "2026-07-27",
+    });
+    const generated = await generateSuggestions(leader, {
+      planningWeekId: week.planningWeek.id,
+    });
+    expect(generated.suggestions).toHaveLength(4);
+    expect(generated.suggestions[0].memberIds).toEqual(expect.arrayContaining([ids.leader, memberId]));
+    expect(generated.suggestions[0].endTime).not.toBe(generated.suggestions[0].startTime);
+
+    const approved = await reviewSuggestion(leader, generated.suggestions[0].id, {
+      action: "approve",
+      expectedRunVersion: generated.run.version,
+      expectedLockVersion: 1,
+      expectedPlanningWeekRevision: generated.run.planningWeekRevision,
+    });
+    const applied = await reviewSuggestion(leader, generated.suggestions[0].id, {
+      action: "apply",
+      expectedRunVersion: generated.run.version,
+      expectedLockVersion: approved.lockVersion,
+      expectedPlanningWeekRevision: approved.planningWeekRevision,
+    });
+    expect(applied.appliedAssignmentId).toBeTruthy();
+
+    await publishPlanningWeek(leader, week.planningWeek.id, {
+      revision: applied.planningWeekRevision,
+    });
+    await confirmAssignment(leader, applied.appliedAssignmentId, {
+      stage: "publication",
+      status: "confirmed",
+    });
+    await confirmAssignment(member, applied.appliedAssignmentId, {
+      stage: "publication",
+      status: "confirmed",
+    });
+
+    const changed = await changeAssignmentLocation(member, applied.appliedAssignmentId, {
+      version: 1,
+      locationId: 2,
+      reason: "Closer to both partners",
+    });
+    expect(changed.confirmationsReset).toBe(true);
+    const resetCalendar = await getCalendar(member, {
+      ageGroupId: ids.ageGroup,
+      from: "2026-07-27",
+      to: "2026-07-30",
+    });
+    expect(resetCalendar.assignments[0].members.every(
+      (seat) =>
+        seat.publicationConfirmationStatus === "awaiting" &&
+        seat.dayOfConfirmationStatus === "awaiting",
+    )).toBe(true);
+    await expect(changeAssignmentLocation(member, applied.appliedAssignmentId, {
+      version: 1,
+      locationId: 1,
+      reason: "Stale attempt",
+    })).rejects.toMatchObject({ code: "stale_version" });
+
+    await confirmAssignment(leader, applied.appliedAssignmentId, {
+      stage: "publication",
+      status: "confirmed",
+    });
+    await confirmAssignment(member, applied.appliedAssignmentId, {
+      stage: "publication",
+      status: "confirmed",
+    });
+    vi.setSystemTime(new Date("2026-07-27T18:00:00Z"));
+    await confirmAssignment(leader, applied.appliedAssignmentId, {
+      stage: "day_of",
+      status: "confirmed",
+    });
+    await confirmAssignment(member, applied.appliedAssignmentId, {
+      stage: "day_of",
+      status: "confirmed",
+    });
+
+    const calendar = await getCalendar(member, {
+      ageGroupId: ids.ageGroup,
+      from: "2026-07-27",
+      to: "2026-07-30",
+    });
+    expect(calendar.assignments[0].location).toMatchObject({ id: 2 });
+    expect(calendar.assignments[0].members.every((seat) => seat.dayOfConfirmationStatus === "confirmed")).toBe(true);
+    expect(calendar.assignments[0].members.some((seat) => "unit" in seat)).toBe(false);
+    await expect(getCalendar(member, {
+      ageGroupId: ids.otherAgeGroup,
+      from: "2026-07-27",
+      to: "2026-07-30",
+    })).rejects.toBeInstanceOf(PartnerError);
+
+    const overseerRole = await appointGlobalRole(leader, {
+      userId: memberId,
+      role: "overseer",
+      reason: "Pilot-wide schedule reviewer",
+    });
+    const globalRoles = await listGlobalRoles(leader);
+    expect(globalRoles.appointments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: overseerRole.id, userId: memberId, role: "overseer" }),
+    ]));
+    expect(await actorFromSessionToken(memberSession.token)).toBeNull();
+    const promotedSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
+    const promotedMember = await actorFromSessionToken(promotedSession.token);
+    expect(promotedMember?.capabilities.publish.all).toBe(true);
+    await endGlobalRole(leader, overseerRole.id, { reason: "Integration test complete" });
+    expect(await actorFromSessionToken(promotedSession.token)).toBeNull();
+    const restoredSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
+    const restoredMember = await actorFromSessionToken(restoredSession.token);
+    expect(restoredMember?.capabilities.publish.all).toBe(false);
+    await expect(endGlobalRole(leader, "gra_11111111111111111111111111111111", {
+      reason: "Would leave no administrator",
+    })).rejects.toMatchObject({ code: "last_admin" });
+
+    const originalEncryptedPhone = Buffer.alloc(32, 7);
+    await sql.run(
+      `INSERT INTO partner_phone_identities
+        (id, user_id, phone_lookup_hash, encrypted_phone, encryption_iv,
+         encryption_auth_tag, encryption_key_version, bound_via, bound_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 'self_service', ?)`,
+      [
+        "phi_11111111111111111111111111111111",
+        memberId,
+        Buffer.alloc(32, 6),
+        originalEncryptedPhone,
+        Buffer.alloc(12, 5),
+        Buffer.alloc(16, 4),
+        memberId,
+      ],
+    );
+    await sql.run(
+      `INSERT INTO partner_phone_verification_attempts
+        (id, user_id, provider_verification_id, phone_lookup_hash, encrypted_phone,
+         encryption_iv, encryption_auth_tag, encryption_key_version, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP + INTERVAL '10 minutes')`,
+      [
+        "pva_11111111111111111111111111111111",
+        memberId,
+        "VE_TEST_PRIVATE_ATTEMPT",
+        Buffer.alloc(32, 3),
+        originalEncryptedPhone,
+        Buffer.alloc(12, 2),
+        Buffer.alloc(16, 1),
+      ],
+    );
+    await deleteTextingPhone(restoredMember!);
+    const deletedIdentity = await sql.get<Row>(
+      "SELECT encrypted_phone, replaced_at FROM partner_phone_identities WHERE user_id = ?",
+      [memberId],
+    );
+    const deletedAttempt = await sql.get<Row>(
+      "SELECT status, encrypted_phone FROM partner_phone_verification_attempts WHERE user_id = ?",
+      [memberId],
+    );
+    expect(deletedIdentity?.replaced_at).toBeTruthy();
+    expect(Buffer.from(deletedIdentity?.encrypted_phone as Uint8Array).equals(originalEncryptedPhone)).toBe(false);
+    expect(deletedAttempt?.status).toBe("cancelled");
+    expect(Buffer.from(deletedAttempt?.encrypted_phone as Uint8Array).equals(originalEncryptedPhone)).toBe(false);
+
+    await sql.run(
+      `INSERT INTO partner_reminder_jobs
+        (id, user_id, job_type, scheduled_for, idempotency_key, status)
+       VALUES (?, ?, 'availability', CURRENT_TIMESTAMP, ?, 'sent')`,
+      [
+        "rem_11111111111111111111111111111111",
+        memberId,
+        "integration-reminder",
+      ],
+    );
+    await sql.run(
+      `INSERT INTO partner_reminder_deliveries
+        (id, reminder_job_id, provider, provider_message_id, status, idempotency_key)
+       VALUES (?, ?, 'twilio', ?, 'sent', ?)`,
+      [
+        "del_11111111111111111111111111111111",
+        "rem_11111111111111111111111111111111",
+        "SM_TEST_DELIVERY",
+        "integration-delivery",
+      ],
+    );
+    await recordTwilioWebhook({
+      MessageSid: "SM_TEST_DELIVERY",
+      MessageStatus: "delivered",
+    });
+    await recordTwilioWebhook({
+      MessageSid: "SM_TEST_DELIVERY",
+      MessageStatus: "sent",
+    });
+    await recordTwilioWebhook({
+      MessageSid: "SM_TEST_DELIVERY",
+      MessageStatus: "delivered",
+    });
+    const delivery = await sql.get<Row>(
+      "SELECT status FROM partner_reminder_deliveries WHERE id = ?",
+      ["del_11111111111111111111111111111111"],
+    );
+    const webhookCount = await sql.get<Row>(
+      "SELECT COUNT(*) AS count FROM partner_twilio_webhook_events WHERE provider_message_id = ?",
+      ["SM_TEST_DELIVERY"],
+    );
+    expect(delivery?.status).toBe("delivered");
+    expect(Number(webhookCount?.count)).toBe(2);
+  }, 30_000);
+});

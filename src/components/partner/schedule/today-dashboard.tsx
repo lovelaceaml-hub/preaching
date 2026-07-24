@@ -6,27 +6,38 @@ import { partnerSchedulingClient } from "./partner-client";
 import { AssignmentCard, Icon, PartnerPageShell, PartnerSubnav, StatePanel, Surface, primaryButton, secondaryButton } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 import type { ConfirmationStatus } from "./types";
+import { AssignmentLocationEditor } from "./assignment-location-editor";
 
 export function TodayDashboard() {
   const { data, error, loading, reload, setData } = usePartnerSnapshot();
   const [groupId, setGroupId] = useState("all");
   const [saving, setSaving] = useState<ConfirmationStatus | "">("");
   const [message, setMessage] = useState("");
+  const [editingLocationId, setEditingLocationId] = useState("");
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   const assignments = useMemo(() => {
     if (!data) return [];
     return data.assignments.filter((assignment) => assignment.dayId === today && assignment.status !== "draft" && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId)));
   }, [data, groupId, today]);
-  const myAssignment = data?.assignments.filter((assignment) => assignment.dayId >= today && assignment.status !== "draft" && assignment.status !== "cancelled" && assignment.members.some((member) => member.id === data.currentUser.id)).sort((a, b) => a.dayId.localeCompare(b.dayId))[0];
+  const myAssignments = data?.assignments.filter((assignment) => assignment.dayId >= today && assignment.status !== "draft" && assignment.status !== "cancelled" && assignment.members.some((member) => member.id === data.currentUser.id)).sort((a, b) => a.dayId.localeCompare(b.dayId) || a.time.localeCompare(b.time)) ?? [];
+  const myAssignment = myAssignments[0];
+  const awaitingPartners = myAssignments
+    .filter((assignment) => assignment.dayId === today)
+    .flatMap((assignment) => assignment.members)
+    .filter((member) => member.id !== data?.currentUser.id && member.confirmation === "awaiting");
 
-  async function confirm(status: ConfirmationStatus) {
-    if (!data || !myAssignment) return;
+  async function confirm(assignment: NonNullable<typeof myAssignment>, status: ConfirmationStatus) {
+    if (!data) return;
     setSaving(status);
     setMessage("");
     try {
-      const result = await partnerSchedulingClient.confirmAssignment(myAssignment.id, status);
-      setData({ ...data, assignments: data.assignments.map((assignment) => assignment.id === myAssignment.id ? { ...assignment, members: assignment.members.map((member) => member.id === data.currentUser.id ? { ...member, confirmation: status } : member) } : assignment) });
+      const result = await partnerSchedulingClient.confirmAssignment(
+        assignment.id,
+        status,
+        assignment.dayId === today ? "day_of" : "publication",
+      );
+      setData({ ...data, assignments: data.assignments.map((item) => item.id === assignment.id ? { ...item, members: item.members.map((member) => member.id === data.currentUser.id ? { ...member, confirmation: status } : member) } : item) });
       setMessage(result.message);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Your response could not be saved. Try again.");
@@ -42,28 +53,33 @@ export function TodayDashboard() {
     <PartnerPageShell
       eyebrow={`${data.ageGroupName} · ${data.weekLabel}`}
       title="Ready for tonight?"
-      description="Confirm your pair, then see every published assignment in your age group."
+      description={myAssignment?.dayId === today ? "Confirm again for today, then see every published assignment in your age group." : "Confirm after publication. You’ll confirm once more on the preaching day."}
       action={<Link href="/partner/availability" className={secondaryButton}><Icon name="calendar" />Update availability</Link>}
     >
       <PartnerSubnav active="today" />
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">View age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
+      {awaitingPartners.length > 0 && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#e6cf91] bg-[#fff8e4] p-4 text-sm font-medium text-[#73570f]"><Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />{awaitingPartners.map((member) => member.name).join(" and ")} {awaitingPartners.length === 1 ? "has" : "have"} not completed today’s confirmation yet. The assignment remains active.</div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,.85fr)]">
         <div>
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-semibold tracking-[-0.02em]">Your next assignment</h2>
-              <p className="mt-1 text-sm text-[#73736e]">{myAssignment?.dateLabel ?? "No upcoming date"}</p>
+              <h2 className="text-lg font-semibold tracking-[-0.02em]">Your upcoming assignments</h2>
+              <p className="mt-1 text-sm text-[#73736e]">{myAssignments.length ? `${myAssignments.length} assignment${myAssignments.length === 1 ? "" : "s"}` : "No upcoming date"}</p>
             </div>
             <span className="rounded-full bg-[#f0ded7] px-3 py-1 text-xs font-bold text-[#874634]">Next</span>
           </div>
           {myAssignment ? (
-            <AssignmentCard assignment={myAssignment} currentUserId={data.currentUser.id} actions={
-              <>
-                <button type="button" disabled={Boolean(saving)} onClick={() => void confirm("confirmed")} className={`${primaryButton} flex-1`}><Icon name="check" />{saving === "confirmed" ? "Saving…" : "Still available — we’re going"}</button>
-                <button type="button" disabled={Boolean(saving)} onClick={() => void confirm("changed")} className={`${secondaryButton} flex-1`}>{saving === "changed" ? "Saving…" : "Plans changed"}</button>
-              </>
-            } />
+            <div className="space-y-4">{myAssignments.map((assignment) => (
+              <div key={assignment.id}><AssignmentCard assignment={assignment} currentUserId={data.currentUser.id} actions={
+                <>
+                  <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "confirmed")} className={`${primaryButton} flex-1`}><Icon name="check" />{saving === "confirmed" ? "Saving…" : assignment.dayId === today ? "Confirm for today" : "Confirm published assignment"}</button>
+                  <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "changed")} className={`${secondaryButton} flex-1`}>{saving === "changed" ? "Saving…" : "Plans changed"}</button>
+                  <button type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
+                </>
+              } />
+              {editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setMessage("Location changed. Both partners need to confirm again."); await reload(); }} />}</div>
+            ))}</div>
           ) : <StatePanel state="empty" title="No assignment today" description="You are not scheduled today. Published assignments for your age group are still shown below." />}
         </div>
         <Surface className="h-fit p-5">

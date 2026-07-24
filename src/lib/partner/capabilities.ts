@@ -131,7 +131,7 @@ export function derivePartnerCapabilities(
     scopedRoles.filter((grant) => grant.role === "group_leader").map((grant) => grant.ageGroupId),
   );
   const ownAgeGroups = unique(placements.map((placement) => placement.ageGroupId));
-  const availabilityAll = hasAdmin || hasGlobalScheduler;
+  const availabilityAll = hasGlobalScheduler;
 
   const groupLeaderGroups = unique(
     scopedRoles.filter((grant) => grant.role === "group_leader").map((grant) => grant.groupId),
@@ -161,7 +161,8 @@ export function derivePartnerCapabilities(
     canManageGlobalAppointments: hasAdmin,
     canInviteGlobally: hasAdmin,
     canIssueRecoveryGlobally: hasAdmin,
-    canViewPhoneNumbers: hasAdmin,
+    // Phone numbers are service-only secrets. No human role may reveal them.
+    canViewPhoneNumbers: false,
     canViewFullAudit: hasAdmin,
     canViewGlobalSchedulingAudit: hasGlobalScheduler,
   };

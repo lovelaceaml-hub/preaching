@@ -2,15 +2,28 @@
 
 import { useMemo, useState } from "react";
 import { MailIcon, SearchIcon, UsersIcon } from "./icons";
-import { buttonPrimary, EmptyState, fieldClass, ScopeCue, StatusBadge } from "./ui";
-import type { AgeGroupRecord, MemberRecord } from "./types";
+import { buttonPrimary, buttonSecondary, EmptyState, fieldClass, Modal, ScopeCue, StatusBadge } from "./ui";
+import type { AgeGroupRecord, ManagementSnapshot, MemberRecord } from "./types";
 
 const ROLE_LABELS = { member: "Member", unit_leader: "Unit leader", group_leader: "Group leader" };
 
-export function PeoplePanel({ members, ageGroups, onInvite }: { members: MemberRecord[]; ageGroups: AgeGroupRecord[]; onInvite: () => void }) {
+export function PeoplePanel({ members, ageGroups, viewerRole, onInvite }: { members: MemberRecord[]; ageGroups: AgeGroupRecord[]; viewerRole: ManagementSnapshot["viewer"]["role"]; onInvite: () => void }) {
   const [query, setQuery] = useState("");
   const [ageGroupId, setAgeGroupId] = useState("all");
   const [status, setStatus] = useState("active");
+  const [recoveryTarget, setRecoveryTarget] = useState<MemberRecord | null>(null);
+  const [recoveryReason, setRecoveryReason] = useState("");
+  const [recoveryPath, setRecoveryPath] = useState("");
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [globalTarget, setGlobalTarget] = useState<MemberRecord | null>(null);
+  const [globalRole, setGlobalRole] = useState("app_admin");
+  const [globalReason, setGlobalReason] = useState("");
+  const [globalSupervisorId, setGlobalSupervisorId] = useState("");
+  const [globalAppointments, setGlobalAppointments] = useState<Array<{ id: string; role: string; displayName: string }>>([]);
+  const [globalError, setGlobalError] = useState("");
+  const [globalBusy, setGlobalBusy] = useState(false);
+  const [globalMessage, setGlobalMessage] = useState("");
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return members.filter((member) => (ageGroupId === "all" || member.ageGroupId === ageGroupId) && (status === "all" || member.status === status) && (!normalized || `${member.name} ${member.ageGroupName} ${member.groupName} ${member.unitName ?? ""}`.toLowerCase().includes(normalized)));
@@ -36,13 +49,61 @@ export function PeoplePanel({ members, ageGroups, onInvite }: { members: MemberR
             {filtered.map((member) => <article key={member.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(220px,1.1fr)_minmax(210px,1fr)_150px] sm:items-center">
               <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#dfe8f5] text-sm font-extrabold text-[#3f5e8c]">{member.initials}</span><div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#2c3440]">{member.name}</h3><p className="mt-0.5 truncate text-xs text-[#767d87]">{member.email ?? "No delivery address"}</p></div></div>
               <div><p className="text-sm font-semibold text-[#4d5560]">{member.ageGroupName} · {member.groupName}</p><p className="mt-1 text-xs text-[#7b828b]">{member.unitName ?? "No unit"} · {ROLE_LABELS[member.role]}</p></div>
-              <div className="flex items-center justify-between gap-3 sm:justify-end"><StatusBadge status={member.status} /><button type="button" className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">View</button></div>
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end"><StatusBadge status={member.status} />{viewerRole === "app_admin" && member.status === "active" && <button type="button" onClick={async () => { setGlobalTarget(member); setGlobalRole("app_admin"); setGlobalReason(""); setGlobalSupervisorId(""); setGlobalError(""); const response = await fetch("/api/partner/global-roles", { cache: "no-store" }); const payload = await response.json().catch(() => null); if (response.ok) { setGlobalAppointments(payload.appointments ?? []); setGlobalSupervisorId((payload.appointments ?? []).find((appointment: { role: string }) => appointment.role === "overseer")?.id ?? ""); } else setGlobalError(payload?.error?.message ?? "Global appointments could not be loaded."); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#536b8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536b8f]">Global role</button>}{viewerRole !== "unit_leader" && member.status === "active" && <button type="button" onClick={() => { setRecoveryTarget(member); setRecoveryReason(""); setRecoveryPath(""); setRecoveryError(""); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Recovery link</button>}</div>
             </article>)}
           </div>
         )}
       </section>
 
       <section className="flex items-start gap-3 rounded-[20px] border border-[#e3e5e8] bg-[#f3f6fa] p-4"><UsersIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#536b8f]" /><div><h3 className="text-sm font-bold text-[#34465f]">What leaders can see</h3><p className="mt-1 text-sm leading-6 text-[#5e6d81]">Members and leaders can browse display-safe names within their own age group. Another age group’s names, counts, searches, and invitation details are not included in their data.</p></div></section>
+      {globalMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">{globalMessage}</p>}
+
+      <Modal open={Boolean(globalTarget)} title="Appoint global role" description={globalTarget ? `Give ${globalTarget.name} application-wide authority. Their ordinary roster placement remains separate.` : undefined} onClose={() => setGlobalTarget(null)}>
+        {globalTarget && <form onSubmit={async (event) => {
+          event.preventDefault();
+          setGlobalBusy(true);
+          setGlobalError("");
+          try {
+            const supervisor = globalRole === "assistant_overseer" ? globalSupervisorId : undefined;
+            const response = await fetch("/api/partner/global-roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: globalTarget.id, role: globalRole, reason: globalReason, supervisorAppointmentId: supervisor }) });
+            const payload = await response.json().catch(() => null);
+            if (!response.ok) throw new Error(payload?.error?.message ?? "The global role could not be appointed.");
+            setGlobalMessage(`${globalTarget.name} is now ${globalRole.replaceAll("_", " ")}.`);
+            setGlobalTarget(null);
+          } catch (error) {
+            setGlobalError(error instanceof Error ? error.message : "The global role could not be appointed.");
+          } finally {
+            setGlobalBusy(false);
+          }
+        }}>
+          {globalError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">{globalError}</p>}
+          <label className="text-sm font-bold">Role<select value={globalRole} onChange={(event) => setGlobalRole(event.target.value)} className={`${fieldClass} mt-2`}><option value="app_admin">Backup app administrator</option><option value="overseer">Overseer</option><option value="assistant_overseer" disabled={!globalAppointments.some((appointment) => appointment.role === "overseer")}>Assistant overseer</option></select></label>
+          {globalRole === "assistant_overseer" && <label className="mt-4 block text-sm font-bold">Supervising overseer<select required value={globalSupervisorId} onChange={(event) => setGlobalSupervisorId(event.target.value)} className={`${fieldClass} mt-2`}><option value="">Choose overseer</option>{globalAppointments.filter((appointment) => appointment.role === "overseer").map((appointment) => <option key={appointment.id} value={appointment.id}>{appointment.displayName}</option>)}</select></label>}
+          <label className="mt-4 block text-sm font-bold">Reason<textarea required minLength={2} maxLength={500} value={globalReason} onChange={(event) => setGlobalReason(event.target.value)} placeholder="Example: Backup administrator for the pilot" className={`${fieldClass} mt-2 min-h-24 py-3`} /></label>
+          <div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setGlobalTarget(null)} className={buttonSecondary}>Cancel</button><button type="submit" disabled={globalBusy || globalReason.trim().length < 2 || (globalRole === "assistant_overseer" && !globalSupervisorId)} className={buttonPrimary}>{globalBusy ? "Appointing…" : "Appoint role"}</button></div>
+        </form>}
+      </Modal>
+
+      <Modal open={Boolean(recoveryTarget)} title="Create recovery link" description={recoveryTarget ? `Help ${recoveryTarget.name} replace their passkey. The one-use link expires after 15 minutes.` : undefined} onClose={() => setRecoveryTarget(null)}>
+        {recoveryTarget && <div>
+          {recoveryError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">{recoveryError}</p>}
+          {recoveryPath ? <><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{`${window.location.origin}${recoveryPath}`}</div><p className="mt-3 text-xs leading-5 text-[#6d747e]">Share this only with {recoveryTarget.name}. Their old passkeys and sessions are revoked after the new passkey is enrolled.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${recoveryPath}`)} className={buttonPrimary}>Copy recovery link</button></div></> : <form onSubmit={async (event) => {
+            event.preventDefault();
+            setRecoveryBusy(true);
+            setRecoveryError("");
+            try {
+              const response = await fetch("/api/partner/recovery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: recoveryTarget.id, reason: recoveryReason }) });
+              const data = await response.json().catch(() => null);
+              if (!response.ok) throw new Error(data?.error?.message ?? "The recovery link could not be created.");
+              setRecoveryPath(String(data.acceptPath));
+            } catch (error) {
+              setRecoveryError(error instanceof Error ? error.message : "The recovery link could not be created.");
+            } finally {
+              setRecoveryBusy(false);
+            }
+          }}><label className="text-sm font-bold">Reason<textarea required minLength={2} maxLength={500} value={recoveryReason} onChange={(event) => setRecoveryReason(event.target.value)} placeholder="Example: New phone; old passkey unavailable" className={`${fieldClass} mt-2 min-h-24 py-3`} /></label><p className="mt-3 text-xs leading-5 text-[#6d747e]">Group leaders can recover ordinary members and unit leaders in their own group. App admins recover group leaders and global roles.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Cancel</button><button type="submit" disabled={recoveryBusy || recoveryReason.trim().length < 2} className={buttonPrimary}>{recoveryBusy ? "Creating…" : "Create 15-minute link"}</button></div></form>}
+        </div>}
+      </Modal>
     </div>
   );
 }

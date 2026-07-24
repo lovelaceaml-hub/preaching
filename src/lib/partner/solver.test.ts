@@ -145,13 +145,29 @@ describe("deterministic partner solver", () => {
         atom("bridge", "16:00"),
         atom("b", "16:30"),
         atom("bridge", "16:30"),
-      ]
+      ],
+      { allowBridgeHandoffs: true }
     );
 
     expect(result.assignments).toHaveLength(2);
     expect(result.bridgeBundles).toHaveLength(1);
     expect(result.bridgeBundles[0].bridgeMemberId).toBe("bridge");
     expect(result.assignments.every((assignment) => assignment.bridgeBundleId)).toBeTruthy();
+  });
+
+  it("keeps bridge handoffs disabled for the launch configuration", () => {
+    const result = solve(
+      [member("a"), member("b"), member("bridge")],
+      [
+        atom("a", "16:00"),
+        atom("bridge", "16:00"),
+        atom("b", "16:30"),
+        atom("bridge", "16:30"),
+      ],
+    );
+
+    expect(result.bridgeBundles).toHaveLength(0);
+    expect(result.assignments.every((assignment) => assignment.bridgeBundleId === null)).toBe(true);
   });
 
   it("suppresses bridge duty when a normal one-to-one match is available", () => {
@@ -163,7 +179,8 @@ describe("deterministic partner solver", () => {
         atom("b", "16:30"),
         atom("bridge", "16:30"),
         atom("y", "16:30"),
-      ]
+      ],
+      { allowBridgeHandoffs: true },
     );
 
     expect(result.bridgeBundles).toHaveLength(0);
@@ -203,7 +220,8 @@ describe("deterministic partner solver", () => {
         atom("x", "16:30"),
         atom("c", "17:00"),
         atom("x", "17:00"),
-      ]
+      ],
+      { allowBridgeHandoffs: true }
     );
 
     expect(result.bridgeBundles).toHaveLength(1);
@@ -421,6 +439,79 @@ describe("deterministic partner solver", () => {
       ...input,
       allowedAgeGroupIds: ["adult", "young"],
     } as unknown as PartnerSolverInput)).toThrow("exactly one selected age group");
+  });
+
+  it("preserves a valid continuous hour instead of maximizing a single half-hour", () => {
+    const result = solvePartnerSchedule({
+      allowedAgeGroupIds: ["adult"],
+      includeCrossGroup: false,
+      allowBridgeHandoffs: false,
+      minimumContinuousMinutes: 60,
+      members: ["a", "b", "c", "d"].map((id) => member(id)),
+      availability: [
+        atom("a", "16:00", { locationIds: ["x"] }),
+        atom("b", "16:00", { locationIds: ["x"] }),
+        atom("a", "16:30", { locationIds: ["x", "y"] }),
+        atom("b", "16:30", { locationIds: ["x", "z"] }),
+        atom("c", "16:30", { locationIds: ["y"] }),
+        atom("d", "16:30", { locationIds: ["z"] }),
+      ],
+    });
+
+    expect(result.assignments).toEqual([
+      expect.objectContaining({
+        memberIds: ["a", "b"],
+        startTime: "16:00",
+        endTime: "17:00",
+        locationId: "x",
+      }),
+    ]);
+  });
+
+  it("recovers a later valid hour when half-hour fairness choices would fragment it", () => {
+    const result = solvePartnerSchedule({
+      allowedAgeGroupIds: ["adult"],
+      includeCrossGroup: false,
+      allowBridgeHandoffs: false,
+      minimumContinuousMinutes: 60,
+      members: [
+        member("a"),
+        member("b"),
+        member("c"),
+        member("d"),
+        member("e", { recentAssignmentCount: 10 }),
+      ],
+      availability: [
+        atom("a", "16:00", { locationIds: ["x"] }),
+        atom("c", "16:00", { locationIds: ["x"] }),
+        atom("b", "16:00", { locationIds: ["y"] }),
+        atom("d", "16:00", { locationIds: ["y"] }),
+        atom("a", "16:30", { locationIds: ["x", "p"] }),
+        atom("c", "16:30", { locationIds: ["x"] }),
+        atom("b", "16:30", { locationIds: ["y", "p"] }),
+        atom("d", "16:30", { locationIds: ["y"] }),
+        atom("a", "17:00", { locationIds: ["p", "q"] }),
+        atom("b", "17:00", { locationIds: ["p"] }),
+        atom("e", "17:00", { locationIds: ["q"] }),
+        atom("a", "17:30", { locationIds: ["q"] }),
+        atom("e", "17:30", { locationIds: ["q"] }),
+      ],
+    });
+
+    expect(result.assignments).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        memberIds: ["a", "e"],
+        startTime: "17:00",
+        endTime: "18:00",
+        locationId: "q",
+      }),
+    ]));
+    expect(result.assignments.every(
+      (assignment) =>
+        assignment.source === "locked" ||
+        (Number(assignment.endTime.slice(0, 2)) * 60 + Number(assignment.endTime.slice(3))) -
+          (Number(assignment.startTime.slice(0, 2)) * 60 + Number(assignment.startTime.slice(3))) >= 60,
+    )).toBe(true);
   });
 
   it("rejects malformed half-hour input and authority violations in locks", () => {
