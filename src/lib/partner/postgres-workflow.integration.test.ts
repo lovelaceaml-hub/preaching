@@ -28,7 +28,7 @@ import {
 } from "./service";
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
-import { registrationOptions } from "./passkeys";
+import { persistVerifiedCredential, registrationOptions } from "./passkeys";
 import { requireRecoveryAuthority } from "./recovery-authority";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
@@ -41,6 +41,7 @@ function numbered(query: string): string {
 
 class PGlitePartnerSql implements PartnerSql {
   readonly dialect = "postgres" as const;
+  lastRun: { query: string; params: unknown[] } | null = null;
 
   constructor(
     private readonly client: QueryClient,
@@ -57,6 +58,7 @@ class PGlitePartnerSql implements PartnerSql {
   }
 
   async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
+    this.lastRun = { query, params };
     const result = await this.client.query(numbered(query), params);
     return { changes: Number(result.affectedRows ?? 0) };
   }
@@ -178,6 +180,45 @@ describe.sequential("Postgres pilot workflow", () => {
     setPartnerDbForTests(null);
     vi.useRealTimers();
     await database.close();
+  });
+
+  it("stores passkey flags with the native Postgres boolean types", async () => {
+    const credentialId = "cred_99999999999999999999999999999999";
+    await persistVerifiedCredential(sql, {
+      id: credentialId,
+      userId: ids.leader,
+      credentialId: Buffer.from("postgres-credential"),
+      publicKey: Buffer.from("postgres-public-key"),
+      publicKeyAlgorithm: -7,
+      signCount: 0,
+      transports: ["internal"],
+      discoverable: true,
+      backupEligible: true,
+      backupState: false,
+      authenticatorAttachment: "platform",
+      createdAt: "2026-07-25T19:00:00.000Z",
+    });
+    expect(sql.lastRun?.query).toContain("?::text[]");
+    expect(sql.lastRun?.params[6]).toBe('{"internal"}');
+
+    const stored = await sql.get<{
+      discoverable: boolean;
+      backup_eligible: boolean;
+      backup_state: boolean;
+      transports: string[];
+    }>(
+      `SELECT discoverable, backup_eligible, backup_state, transports
+         FROM partner_webauthn_credentials
+        WHERE id = ?`,
+      [credentialId],
+    );
+    expect(stored).toEqual({
+      discoverable: true,
+      backup_eligible: true,
+      backup_state: false,
+      transports: ["internal"],
+    });
+    await sql.run("DELETE FROM partner_webauthn_credentials WHERE id = ?", [credentialId]);
   });
 
   it("runs invitation through both confirmation stages with scoped privacy and optimistic location changes", async () => {

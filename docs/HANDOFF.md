@@ -19,7 +19,7 @@ The design review deliberately did not add the prototype’s public named board,
 
 Leaders can create an invitation without an email address and use the phone’s share menu or copy the private link into a trusted one-to-one message. Replacing a link requires confirmation and warns when it will cancel passkey setup already in progress. The release did not send a message or create a real invitation.
 
-Fresh July 28 evidence: ESLint, TypeScript, 41 Vitest tests, the Next.js production build, 56 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
+Fresh July 28 evidence: ESLint, TypeScript, 43 Vitest tests, the Next.js production build, 56 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
 
 ## Confirmed defects corrected on the branch
 
@@ -30,6 +30,7 @@ Fresh July 28 evidence: ESLint, TypeScript, 41 Vitest tests, the Next.js product
 - Owner tokens moved from URLs to a private request header, avoiding token leakage through history, logs, and referrers.
 - Legacy signup writes are owner-scoped and transactional. Same-name members no longer overwrite one another, and multi-slot writes cannot partially commit.
 - Partner invitations no longer activate a person, placement, or leadership appointment before passkey enrollment completes. An interrupted invite can safely resume enrollment.
+- Production passkey completion now persists PostgreSQL-native boolean flags and an explicitly typed transport array; a device can no longer finish its passkey prompt only to fail at the final database insert.
 - Protected Partner members cannot be deactivated while holding an active canonical leadership role. Last-administrator removal is serialized.
 - Global role changes and phone-number replacement require recent passkey authentication.
 - Confirmation writes now reject stale assignment or confirmation versions. A location change resets both partners and an old screen cannot silently reconfirm the replacement.
@@ -53,7 +54,7 @@ Fresh July 28 evidence: ESLint, TypeScript, 41 Vitest tests, the Next.js product
 The final release checks for this branch passed:
 
 - ESLint and TypeScript
-- 41 Vitest unit/service/integration tests, including invitation activation, protected roles, stale confirmation, and Los Angeles week boundaries
+- 43 Vitest unit/service/integration tests, including invitation activation, PostgreSQL passkey metadata storage, protected roles, stale confirmation, and Los Angeles week boundaries
 - 1 legacy plus 13 Partner migration inventory
 - actually empty bootstrap and exact production-boundary upgrade rehearsal with legacy-record preservation and RLS assertions
 - zero known production dependency vulnerabilities

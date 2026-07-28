@@ -1,8 +1,8 @@
 # Preaching Partner — Troubleshooting
 
-Last updated: July 24, 2026
+Last updated: July 28, 2026
 
-The public root at https://lv-preaching.vercel.app remains the current member website until the Partner Scheduling pilot is opened.
+The main address is https://lv-preaching.vercel.app. Signed-out people are sent to the Partner access screen.
 
 ## An invitation does not work
 
@@ -16,6 +16,8 @@ Invitation links work once, expire after 72 hours, and can be revoked. Ask the l
 - If every passkey is lost, ask your group leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
 
 An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname.
+
+If the device reports that the passkey was saved but the page says the request could not be completed, inspect both the application runtime log and the PostgreSQL log for the final registration verification request. Do not repeatedly recreate the administrator: the bootstrap flow safely resumes the existing credential-free administrator once the server-side failure is corrected.
 
 ## My saved availability is missing
 

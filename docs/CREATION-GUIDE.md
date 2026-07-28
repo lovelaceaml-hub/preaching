@@ -29,6 +29,8 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 
 Every private response is uncached. Sessions use secure `__Host-` cookies in production. Authentication operations are rate-limited.
 
+Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
+
 Invitation delivery is deliberately channel-neutral. The server returns the private one-use path only when an invitation is created or replaced. The leader can open the device share menu or copy the link into a one-to-one text, Signal, WhatsApp, or another trusted message. The app does not require or automatically send email, and it does not persist the invitation token for later display. Replacing a link is explicitly confirmed because it revokes the existing link and cancels any incomplete passkey enrollment tied to it.
 
 Group-leader management exposes both safe paths in one place: an administrator may appoint an existing active group member immediately, or invite someone new using only a display label and private link. A replacement invitation carries the current leader appointment ID, so the server keeps the existing leader active until the invited replacement completes passkey enrollment and then performs the handoff atomically.
@@ -117,6 +119,7 @@ The automated suite includes:
 - solver and security unit tests,
 - a PGlite service-level journey from invitation through both confirmations,
 - clean-bootstrap and current-schema upgrade rehearsals,
+- a production-schema PGlite check for native passkey boolean and transport storage,
 - production dependency audit, lint, TypeScript, and Next production build,
 - desktop and Pixel browser journeys for every role,
 - Chrome virtual-authenticator passkey enrollment/sign-in,

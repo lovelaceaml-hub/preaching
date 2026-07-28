@@ -22,6 +22,21 @@ export interface WebAuthnRequestContext {
   rpId: string;
 }
 
+interface VerifiedCredentialRecord {
+  id: string;
+  userId: string;
+  credentialId: Uint8Array;
+  publicKey: Uint8Array;
+  publicKeyAlgorithm: number;
+  signCount: number;
+  transports: AuthenticatorTransportFuture[];
+  discoverable: boolean;
+  backupEligible: boolean;
+  backupState: boolean;
+  authenticatorAttachment: string | null;
+  createdAt: string;
+}
+
 function at(): string {
   return new Date().toISOString();
 }
@@ -55,6 +70,39 @@ function transports(value: unknown): AuthenticatorTransportFuture[] {
       .split(",")
       .filter(Boolean) as AuthenticatorTransportFuture[];
   }
+}
+
+export async function persistVerifiedCredential(
+  db: PartnerSql,
+  credential: VerifiedCredentialRecord,
+): Promise<void> {
+  const booleanValue = (value: boolean) => db.dialect === "postgres" ? value : value ? 1 : 0;
+  const transportValue = db.dialect === "postgres"
+    ? `{${credential.transports
+        .map((value) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`)
+        .join(",")}}`
+    : JSON.stringify(credential.transports);
+  const transportPlaceholder = db.dialect === "postgres" ? "?::text[]" : "?";
+  await db.run(
+    `INSERT INTO partner_webauthn_credentials
+      (id, user_id, credential_id, public_key, public_key_algorithm, sign_count, transports,
+       discoverable, backup_eligible, backup_state, authenticator_attachment, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ${transportPlaceholder}, ?, ?, ?, ?, ?)`,
+    [
+      credential.id,
+      credential.userId,
+      Buffer.from(credential.credentialId),
+      Buffer.from(credential.publicKey),
+      credential.publicKeyAlgorithm,
+      credential.signCount,
+      transportValue,
+      booleanValue(credential.discoverable),
+      booleanValue(credential.backupEligible),
+      booleanValue(credential.backupState),
+      credential.authenticatorAttachment,
+      credential.createdAt,
+    ],
+  );
 }
 
 export function webAuthnContext(requestOrigin: string): WebAuthnRequestContext {
@@ -234,28 +282,23 @@ export async function verifyRegistration(
     const info = verification.registrationInfo;
     const credentialRowId = newId("cred");
     const credentialId = Buffer.from(info.credential.id, "base64url");
-    const transportValue = tx.dialect === "postgres"
-      ? info.credential.transports ?? []
-      : JSON.stringify(info.credential.transports ?? []);
-    await tx.run(
-      `INSERT INTO partner_webauthn_credentials
-        (id, user_id, credential_id, public_key, public_key_algorithm, sign_count, transports,
-         discoverable, backup_eligible, backup_state, authenticator_attachment, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-      [
-        credentialRowId,
-        enrollment.user_id,
-        credentialId,
-        Buffer.from(info.credential.publicKey),
-        Number((responseValue as RegistrationResponseJSON).response.publicKeyAlgorithm ?? -7),
-        info.credential.counter,
-        transportValue,
-        info.credentialDeviceType === "multiDevice" ? 1 : 0,
-        info.credentialBackedUp ? 1 : 0,
+    await persistVerifiedCredential(tx, {
+      id: credentialRowId,
+      userId: String(enrollment.user_id),
+      credentialId,
+      publicKey: info.credential.publicKey,
+      publicKeyAlgorithm: Number(
+        (responseValue as RegistrationResponseJSON).response.publicKeyAlgorithm ?? -7,
+      ),
+      signCount: info.credential.counter,
+      transports: info.credential.transports ?? [],
+      discoverable: true,
+      backupEligible: info.credentialDeviceType === "multiDevice",
+      backupState: info.credentialBackedUp,
+      authenticatorAttachment:
         (responseValue as RegistrationResponseJSON).authenticatorAttachment ?? null,
-        at(),
-      ],
-    );
+      createdAt: at(),
+    });
     if (enrollment.purpose === "invitation" && enrollment.invitation_id) {
       await activateClaimedInvitation(
         tx,
