@@ -33,44 +33,28 @@ async function ensureReady() {
 
 async function init() {
   const s = client();
-  await s`
-    CREATE TABLE IF NOT EXISTS clusters (
-      id SERIAL PRIMARY KEY,
-      region TEXT NOT NULL,
-      name TEXT NOT NULL,
-      cross_streets TEXT NOT NULL DEFAULT '',
-      notes TEXT NOT NULL DEFAULT '',
-      sort INTEGER NOT NULL DEFAULT 0
-    )`;
-  await s`
-    CREATE TABLE IF NOT EXISTS locations (
-      id SERIAL PRIMARY KEY,
-      cluster_id INTEGER NOT NULL REFERENCES clusters(id),
-      name TEXT NOT NULL,
-      chain TEXT NOT NULL DEFAULT '',
-      type TEXT NOT NULL DEFAULT 'grocery',
-      address TEXT NOT NULL DEFAULT '',
-      active BOOLEAN NOT NULL DEFAULT TRUE,
-      traffic INTEGER NOT NULL DEFAULT 2
-    )`;
-  await s`
-    CREATE TABLE IF NOT EXISTS signups (
-      id SERIAL PRIMARY KEY,
-      date TEXT NOT NULL,
-      slot TEXT NOT NULL,
-      location_id INTEGER REFERENCES locations(id),
-      member_name TEXT NOT NULL,
-      grp TEXT NOT NULL,
-      owner_token TEXT NOT NULL,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    )`;
-  // Upgrades for databases created before traffic grades / the availability pool.
-  await s`ALTER TABLE locations ADD COLUMN IF NOT EXISTS traffic INTEGER NOT NULL DEFAULT 2`;
-  await s`ALTER TABLE signups ALTER COLUMN location_id DROP NOT NULL`;
-  await s`ALTER TABLE signups DROP CONSTRAINT IF EXISTS signups_date_slot_location_id_member_name_key`;
-  await s`CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member ON signups(date, slot, member_name)`;
-  await s`CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date)`;
-  await s`CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token)`;
+  const [migrationTable] = await s`
+    SELECT to_regclass('public.partner_schema_migrations')::text AS name`;
+  if (!migrationTable?.name) {
+    throw new Error("Database migrations are required before starting the application.");
+  }
+  const [securityBoundary] = await s`
+    SELECT version FROM partner_schema_migrations WHERE version = 1012`;
+  if (!securityBoundary) {
+    throw new Error("Partner migration 012 is required before starting the application.");
+  }
+  const securityTables = await s`
+    SELECT class.relname, class.relrowsecurity
+      FROM pg_class class
+      JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+     WHERE namespace.nspname = 'public'
+       AND class.relname IN ('clusters', 'locations', 'signups', 'legacy_admin_sessions')`;
+  if (
+    securityTables.length !== 4 ||
+    securityTables.some((table) => table.relrowsecurity !== true)
+  ) {
+    throw new Error("Legacy database tables must exist with row-level security before startup.");
+  }
 
   // Seed inside a transaction guarded by an advisory lock so that two serverless
   // instances cold-starting at once cannot both see an empty table and
@@ -173,13 +157,28 @@ export const postgresDb: PreachingDb = {
     await ensureReady();
     const s = client();
     let created = 0;
-    for (const slot of input.slots) {
-      const res = await s`
-        INSERT INTO signups (date, slot, location_id, member_name, grp, owner_token)
-        VALUES (${input.date}, ${slot}, ${input.locationId ?? null}, ${input.name}, ${input.group}, ${input.ownerToken})
-        ON CONFLICT (date, slot, member_name) DO NOTHING`;
-      created += res.count;
-    }
+    await s.begin(async (tx) => {
+      for (const slot of input.slots) {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${`${input.date}:${slot}:${input.ownerToken}`}))`;
+        const [existing] = await tx`
+          SELECT id FROM signups
+          WHERE date = ${input.date} AND slot = ${slot} AND owner_token = ${input.ownerToken}
+          ORDER BY id LIMIT 1`;
+        if (existing) {
+          await tx`
+            UPDATE signups
+               SET location_id = ${input.locationId ?? null},
+                   member_name = ${input.name},
+                   grp = ${input.group}
+             WHERE id = ${existing.id}`;
+        } else {
+          await tx`
+            INSERT INTO signups (date, slot, location_id, member_name, grp, owner_token)
+            VALUES (${input.date}, ${slot}, ${input.locationId ?? null}, ${input.name}, ${input.group}, ${input.ownerToken})`;
+        }
+        created += 1;
+      }
+    });
     return { created, duplicates: input.slots.length - created };
   },
 
@@ -190,6 +189,30 @@ export const postgresDb: PreachingDb = {
       ? await s`DELETE FROM signups WHERE id = ${id}`
       : await s`DELETE FROM signups WHERE id = ${id} AND owner_token = ${opts.ownerToken ?? ""}`;
     return res.count > 0;
+  },
+
+  async createAdminSession(input) {
+    await ensureReady();
+    await client()`
+      INSERT INTO legacy_admin_sessions(id, token_hash, expires_at)
+      VALUES (${input.id}, ${input.tokenHash}, ${input.expiresAt})`;
+  },
+
+  async getAdminSession(tokenHash, current) {
+    await ensureReady();
+    const [row] = await client()`
+      SELECT id FROM legacy_admin_sessions
+      WHERE token_hash = ${tokenHash}
+        AND revoked_at IS NULL
+        AND expires_at > ${current}`;
+    return row ? { id: String(row.id) } : null;
+  },
+
+  async revokeAdminSession(tokenHash, current) {
+    await ensureReady();
+    await client()`
+      UPDATE legacy_admin_sessions SET revoked_at = ${current}
+      WHERE token_hash = ${tokenHash} AND revoked_at IS NULL`;
   },
 
   async addCluster(input) {
@@ -210,6 +233,23 @@ export const postgresDb: PreachingDb = {
       VALUES (${input.clusterId}, ${input.name}, ${input.chain}, ${input.type}, ${input.address}, ${input.traffic ?? 2})
       RETURNING id`;
     return row.id as number;
+  },
+
+  async addLocationWithCluster(input) {
+    await ensureReady();
+    return client().begin(async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(${SEED_LOCK_KEY})`;
+      const [{ m }] = await tx`SELECT COALESCE(MAX(sort), 0)::int AS m FROM clusters`;
+      const [cluster] = await tx`
+        INSERT INTO clusters (region, name, cross_streets, notes, sort)
+        VALUES (${input.region}, ${input.clusterName}, ${input.crossStreets ?? ""}, '', ${m + 1})
+        RETURNING id`;
+      const [location] = await tx`
+        INSERT INTO locations (cluster_id, name, chain, type, address, traffic)
+        VALUES (${cluster.id}, ${input.name}, ${input.chain}, ${input.type}, ${input.address}, ${input.traffic ?? 2})
+        RETURNING id`;
+      return { id: Number(location.id), clusterId: Number(cluster.id) };
+    });
   },
 
   async setLocationActive(id, active) {

@@ -15,6 +15,7 @@ import {
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import { PartnerError, type PartnerActor } from "./types";
+import { requireRecentPasskey } from "./reauth";
 
 type Row = Record<string, unknown>;
 type ReminderPreferences = {
@@ -151,13 +152,20 @@ export async function startPhoneVerification(
   phoneValue: unknown,
 ) {
   const phone = normalizeNorthAmericanPhone(String(phoneValue ?? ""));
+  const db = getPartnerDb();
+  requirePostgres(db);
+  const currentIdentity = await db.get<Row>(
+    "SELECT id FROM partner_phone_identities WHERE user_id = ? AND replaced_at IS NULL",
+    [actor.user.id],
+  );
+  if (currentIdentity) {
+    await requireRecentPasskey(actor, "replacing your phone number");
+  }
   const config = requiredTwilioConfig();
   if (!config.verifyServiceSid) throw new Error("TWILIO_VERIFY_SERVICE_SID is not configured.");
   const verification = await config.client.verify.v2
     .services(config.verifyServiceSid)
     .verifications.create({ to: phone, channel: "sms" });
-  const db = getPartnerDb();
-  requirePostgres(db);
   const id = newId("pva");
   const encrypted = encryptPhone(phone, encryptionKey(), `verification:${id}:${actor.user.id}`);
   await db.run(
@@ -417,59 +425,64 @@ export async function recordTwilioWebhook(parameters: Record<string, string>) {
   const payloadHash = createHash("sha256")
     .update(JSON.stringify(Object.entries(parameters).sort()), "utf8")
     .digest();
-  const delivery = parameters.MessageSid
-    ? await db.get<Row>(
-      `SELECT id FROM partner_reminder_deliveries
-        WHERE provider = 'twilio' AND provider_message_id = ?`,
-      [parameters.MessageSid],
-    )
-    : undefined;
-  const inserted = await db.run(
-    `INSERT INTO partner_twilio_webhook_events
-      (id, provider_event_id, provider_message_id, reminder_delivery_id,
-       event_type, payload_hash, processed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(provider_event_id) DO NOTHING`,
-    [
-      newId("twh"),
-      providerEventId,
-      parameters.MessageSid || null,
-      delivery?.id ?? null,
-      parameters.MessageStatus || parameters.SmsStatus || "inbound",
-      payloadHash,
-      at(),
-    ],
-  );
-  if (inserted.changes !== 1) return { duplicate: true };
-  const status = parameters.MessageStatus || parameters.SmsStatus;
-  if (parameters.MessageSid && status) {
-    const current = await db.get<Row>(
-      `SELECT status FROM partner_reminder_deliveries
-        WHERE provider = 'twilio' AND provider_message_id = ?`,
-      [parameters.MessageSid],
-    );
-    if (current && shouldApplyDeliveryStatus(String(current.status), status)) {
-      await db.run(
-        `UPDATE partner_reminder_deliveries
-            SET status = ?, updated_at = ?
+  return db.transaction(async (tx) => {
+    const delivery = parameters.MessageSid
+      ? await tx.get<Row>(
+        `SELECT id FROM partner_reminder_deliveries
           WHERE provider = 'twilio' AND provider_message_id = ?`,
-        [status, at(), parameters.MessageSid],
+        [parameters.MessageSid],
+      )
+      : undefined;
+    const inserted = await tx.run(
+      `INSERT INTO partner_twilio_webhook_events
+        (id, provider_event_id, provider_message_id, reminder_delivery_id,
+         event_type, payload_hash, processed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(provider_event_id) DO NOTHING`,
+      [
+        newId("twh"),
+        providerEventId,
+        parameters.MessageSid || null,
+        delivery?.id ?? null,
+        parameters.MessageStatus || parameters.SmsStatus || "inbound",
+        payloadHash,
+        at(),
+      ],
+    );
+    if (inserted.changes !== 1) return { duplicate: true };
+
+    const status = parameters.MessageStatus || parameters.SmsStatus;
+    if (parameters.MessageSid && status) {
+      const current = await tx.get<Row>(
+        `SELECT status FROM partner_reminder_deliveries
+          WHERE provider = 'twilio' AND provider_message_id = ?`,
+        [parameters.MessageSid],
+      );
+      if (current && shouldApplyDeliveryStatus(String(current.status), status)) {
+        await tx.run(
+          `UPDATE partner_reminder_deliveries
+              SET status = ?, updated_at = ?
+            WHERE provider = 'twilio' AND provider_message_id = ?`,
+          [status, at(), parameters.MessageSid],
+        );
+      }
+    }
+
+    const body = (parameters.Body || "").trim().toUpperCase();
+    if (parameters.From && isStopCommand(body)) {
+      const hash = phoneLookupHash(normalizeNorthAmericanPhone(parameters.From), lookupKey());
+      await tx.run(
+        `UPDATE partner_contact_preferences
+            SET reminder_consent_withdrawn_at = ?, updated_at = ?
+          WHERE phone_identity_id IN (
+            SELECT id FROM partner_phone_identities
+            WHERE phone_lookup_hash = ? AND replaced_at IS NULL
+          )`,
+        [at(), at(), hash],
       );
     }
-  }
-  const body = (parameters.Body || "").trim().toUpperCase();
-  if (parameters.From && isStopCommand(body)) {
-    const hash = phoneLookupHash(normalizeNorthAmericanPhone(parameters.From), lookupKey());
-    await db.run(
-      `UPDATE partner_contact_preferences
-          SET reminder_consent_withdrawn_at = ?, updated_at = ?
-        WHERE phone_identity_id IN (
-          SELECT id FROM partner_phone_identities
-          WHERE phone_lookup_hash = ? AND replaced_at IS NULL
-        )`,
-      [at(), at(), hash],
-    );
-  }
+    return { duplicate: false };
+  });
 }
 
 function messageFor(jobType: string): string {
@@ -574,7 +587,15 @@ export async function processReminderJobs(baseUrl: string) {
            ON preference.id = job.contact_preference_id
          JOIN partner_phone_identities identity
            ON identity.id = preference.phone_identity_id
-        WHERE job.status = 'queued' AND job.scheduled_for <= ?
+        WHERE (
+                job.status = 'queued'
+                OR (
+                  job.status = 'failed'
+                  AND job.attempt_count < 3
+                  AND job.last_error_code LIKE 'retryable:%'
+                )
+              )
+          AND job.scheduled_for <= ?
           AND identity.replaced_at IS NULL
         ORDER BY job.scheduled_for
         FOR UPDATE SKIP LOCKED
@@ -700,18 +721,31 @@ export async function processReminderJobs(baseUrl: string) {
         [attemptNumber, at(), job.id],
       );
       sent += 1;
-    } catch {
+    } catch (reason) {
       const attemptNumber = Number(job.attempt_count ?? 0) + 1;
-      const recovery = recoverAmbiguousDelivery(null);
+      const providerStatus = typeof reason === "object" && reason && "status" in reason
+        ? Number((reason as { status?: unknown }).status)
+        : 0;
+      const providerCode = typeof reason === "object" && reason && "code" in reason
+        ? Number((reason as { code?: unknown }).code)
+        : 0;
+      const retryable = providerStatus === 429 || providerCode === 20429;
+      const recovery = retryable
+        ? { status: "failed" as const, errorCode: "retryable:provider_rate_limited" }
+        : recoverAmbiguousDelivery(null);
+      const nextAttemptAt = retryable
+        ? new Date(Date.now() + Math.min(30, attemptNumber * 5) * 60_000).toISOString()
+        : String(job.scheduled_for);
       await db.run(
         `UPDATE partner_reminder_jobs
             SET status = ?, attempt_count = ?, last_error_code = ?,
-                updated_at = ?
+                scheduled_for = ?, updated_at = ?
           WHERE id = ?`,
         [
           recovery.status,
           attemptNumber,
           recovery.errorCode,
+          nextAttemptAt,
           at(),
           job.id,
         ],

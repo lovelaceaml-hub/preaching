@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { GROUPS, SLOTS } from "@/lib/constants";
+import { SLOTS } from "@/lib/constants";
 import { formatDateLong, nextPreachingDay, stepPreachingDay, todayLV } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
 import Link from "next/link";
-import { GroupChip, GroupLegend } from "@/components/GroupChip";
 import { TrafficBadge, TrafficLegend } from "@/components/TrafficBadge";
-import type { ClusterRow, SignupRow } from "@/lib/db/types";
+import type { ClusterRow, PublicSignupRow } from "@/lib/db/types";
 
 export default function BoardPage() {
   const { t, lang } = useLang();
@@ -15,9 +14,9 @@ export default function BoardPage() {
   const [date, setDate] = useState(() => nextPreachingDay(today));
   const [clusters, setClusters] = useState<ClusterRow[]>([]);
   const [regions, setRegions] = useState<string[]>([]);
-  const [signups, setSignups] = useState<SignupRow[] | null>(null);
+  const [signups, setSignups] = useState<PublicSignupRow[] | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [regionFilter, setRegionFilter] = useState("");
-  const [groupFilter, setGroupFilter] = useState("");
   const [showEmpty, setShowEmpty] = useState(false);
 
   useEffect(() => {
@@ -30,45 +29,51 @@ export default function BoardPage() {
   }, []);
 
   const load = useCallback(() => {
-    fetch(`/api/signups?date=${date}`)
-      .then((r) => r.json())
-      .then((d) => setSignups(Array.isArray(d.signups) ? d.signups : []))
-      .catch(() => setSignups([]));
+    const controller = new AbortController();
+    setLoadError("");
+    fetch(`/api/signups?date=${date}`, { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error ?? "The board could not be loaded.");
+        setSignups(Array.isArray(data.signups) ? data.signups : []);
+      })
+      .catch((reason) => {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setSignups(null);
+        setLoadError(reason instanceof Error ? reason.message : "The board could not be loaded.");
+      });
+    return () => controller.abort();
   }, [date]);
 
   useEffect(() => {
     setSignups(null);
-    load();
+    const abort = load();
     const id = setInterval(load, 30000);
-    return () => clearInterval(id);
+    return () => {
+      abort?.();
+      clearInterval(id);
+    };
   }, [load]);
 
-  const filtered = useMemo(() => {
-    if (!signups) return [];
-    return groupFilter ? signups.filter((s) => s.group === groupFilter) : signups;
-  }, [signups, groupFilter]);
-
-  const pool = useMemo(() => filtered.filter((s) => s.locationId === null), [filtered]);
+  const pool = useMemo(() => (signups ?? []).filter((s) => s.locationId === null), [signups]);
   const [isCoordinator, setIsCoordinator] = useState(false);
   useEffect(() => {
-    setIsCoordinator(Boolean(sessionStorage.getItem("preach.admin")));
+    fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check" }),
+    }).then((response) => setIsCoordinator(response.ok));
   }, []);
 
   const byLocation = useMemo(() => {
-    const map = new Map<number, SignupRow[]>();
-    for (const s of filtered) {
+    const map = new Map<number, PublicSignupRow[]>();
+    for (const s of signups ?? []) {
       if (s.locationId === null) continue; // pool entries render in their own section
       const list = map.get(s.locationId) ?? [];
       list.push(s);
       map.set(s.locationId, list);
     }
     return map;
-  }, [filtered]);
-
-  const groupCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const s of signups ?? []) counts.set(s.group, (counts.get(s.group) ?? 0) + 1);
-    return counts;
   }, [signups]);
 
   const visibleClusters = useMemo(() => {
@@ -96,8 +101,10 @@ export default function BoardPage() {
         <div className="flex items-center gap-1">
           <button onClick={() => setDate(stepPreachingDay(date, -1))}
             disabled={stepPreachingDay(date, -1) < nextPreachingDay(today)}
+            aria-label="Previous preaching day"
             className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm disabled:opacity-30">←</button>
           <input
+            aria-label="Board date"
             type="date"
             value={date}
             min={today}
@@ -109,32 +116,23 @@ export default function BoardPage() {
             className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
           />
           <button onClick={() => setDate(stepPreachingDay(date, 1))}
+            aria-label="Next preaching day"
             className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm">→</button>
         </div>
       </div>
 
       <p className="text-sm font-medium text-indigo-900">{formatDateLong(date, lang)} · 4–8 PM</p>
 
-      {/* group totals */}
       <div className="flex flex-wrap gap-2">
-        {GROUPS.map((g) => (
-          <button
-            key={g.key}
-            onClick={() => setGroupFilter(groupFilter === g.key ? "" : g.key)}
-            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${g.chip} ${
-              groupFilter && groupFilter !== g.key ? "opacity-30" : ""
-            }`}
-          >
-            {(lang === "es" ? g.es : g.en)}: {groupCounts.get(g.key) ?? 0}
-          </button>
-        ))}
         <span className="rounded-full border border-gray-300 bg-white px-2.5 py-1 text-xs font-semibold text-gray-700">
           {t("total")}: {signups?.length ?? 0}
         </span>
+        <span className="text-xs leading-6 text-gray-600">Names are visible only to signed-in coordinators.</span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <select
+          aria-label="Filter by region"
           value={regionFilter}
           onChange={(e) => setRegionFilter(e.target.value)}
           className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
@@ -181,9 +179,9 @@ export default function BoardPage() {
                 <div key={s.key} className="rounded-md border border-orange-200 bg-white p-1">
                   <div className="text-[10px] font-semibold text-gray-500">{s.label}</div>
                   <div className="flex flex-wrap gap-0.5">
-                    {inSlot.map((x) => (
-                      <GroupChip key={x.id} name={x.name} group={x.group} small />
-                    ))}
+                    <span className="text-xs font-semibold text-orange-900">
+                      {inSlot.length} {inSlot.length === 1 ? "person" : "people"}
+                    </span>
                   </div>
                 </div>
               );
@@ -192,7 +190,12 @@ export default function BoardPage() {
         </section>
       )}
 
-      {signups === null ? (
+      {loadError ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center">
+          <p role="alert" className="font-medium text-red-800">{loadError}</p>
+          <button type="button" onClick={() => load()} className="mt-3 min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white">Try again</button>
+        </div>
+      ) : signups === null ? (
         <p className="py-10 text-center text-gray-500">{t("loading")}</p>
       ) : signups.length === 0 && !showEmpty ? (
         <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
@@ -249,10 +252,8 @@ export default function BoardPage() {
                                         {s.label}
                                         {needsPartner && <span className="text-orange-600"> ⚠</span>}
                                       </div>
-                                      <div className="flex flex-wrap gap-0.5">
-                                        {inSlot.map((x) => (
-                                          <GroupChip key={x.id} name={x.name} group={x.group} small />
-                                        ))}
+                                      <div className="text-xs font-semibold text-gray-800">
+                                        {inSlot.length > 0 ? `${inSlot.length} ${inSlot.length === 1 ? "person" : "people"}` : "Open"}
                                       </div>
                                     </div>
                                   );
@@ -271,9 +272,8 @@ export default function BoardPage() {
       )}
 
       <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
-        <GroupLegend />
         <TrafficLegend />
-        <p className="text-xs text-gray-500">⚠ = {t("needsPartner")}</p>
+        <p className="text-xs text-gray-500">{t("needsPartner")} is shown when only one person is available.</p>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setPartnerDbForTests, type PartnerSql, type SqlRunResult } from "./db";
 import {
   acceptInvitation,
+  activateClaimedInvitation,
   actorFromSessionToken,
   changeAssignmentLocation,
   confirmAssignment,
@@ -19,11 +20,16 @@ import {
   getMembers,
   getOrganization,
   listGlobalRoles,
+  listInvitations,
   publishPlanningWeek,
+  revokeInvitation,
   reviewSuggestion,
+  setMembershipActive,
 } from "./service";
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
+import { registrationOptions } from "./passkeys";
+import { requireRecoveryAuthority } from "./recovery-authority";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -180,6 +186,51 @@ describe.sequential("Postgres pilot workflow", () => {
     expect(leader?.capabilities.publish.ageGroupIds).toContain(ids.ageGroup);
     if (!leader) throw new Error("Leader session was not created.");
 
+    const reservedLeaderInvitation = await createInvitation(leader, {
+      recipientLabel: "Prospective Unit Leader",
+      role: "unit_leader",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      unitId: ids.unit,
+      expiresInHours: 72,
+    });
+    await expect(createInvitation(leader, {
+      recipientLabel: "Competing Unit Leader",
+      role: "unit_leader",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      unitId: ids.unit,
+      expiresInHours: 72,
+    })).rejects.toMatchObject({ code: "leader_invite_exists" });
+    await revokeInvitation(leader, reservedLeaderInvitation.invitation.id);
+
+    const interruptedInvitation = await createInvitation(leader, {
+      recipientLabel: "Interrupted Member",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      unitId: ids.unit,
+      expiresInHours: 72,
+    });
+    await acceptInvitation(interruptedInvitation.token, { displayName: "Interrupted Member" });
+    expect((await listInvitations(leader, ids.ageGroup)).invitations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: interruptedInvitation.invitation.id,
+          status: "setting_up",
+        }),
+      ]),
+    );
+    await revokeInvitation(leader, interruptedInvitation.invitation.id);
+    expect((await listInvitations(leader, ids.ageGroup)).invitations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: interruptedInvitation.invitation.id,
+          status: "revoked",
+        }),
+      ]),
+    );
+
     const invitation = await createInvitation(leader, {
       recipientLabel: "Pilot Member",
       role: "member",
@@ -188,12 +239,31 @@ describe.sequential("Postgres pilot workflow", () => {
       unitId: ids.unit,
       expiresInHours: 72,
     });
-    const accepted = await acceptInvitation(invitation.token, { displayName: "Pilot Member" });
+    const accepted = await acceptInvitation(invitation.token, {
+      displayName: "Pilot Member",
+      intendedRecipient: "unverified-input@example.org",
+    });
+    await expect(registrationOptions(accepted.enrollment.token, {
+      origin: "https://pilot.example.org",
+      rpId: "pilot.example.org",
+    })).resolves.toMatchObject({ challenge: expect.any(String) });
     const acceptedMembership = await sql.get<{ user_id: string }>(
       "SELECT user_id FROM partner_memberships WHERE id = ?",
       [accepted.membership.id],
     );
     const memberId = String(acceptedMembership?.user_id);
+    expect(await sql.get(
+      "SELECT user_id FROM partner_identities WHERE user_id = ?",
+      [memberId],
+    )).toBeUndefined();
+    const pendingAccount = await sql.get<{ profile_active: number; membership_active: number }>(
+      `SELECT profile.active AS profile_active, membership.active AS membership_active
+         FROM partner_profiles profile
+         JOIN partner_memberships membership ON membership.user_id = profile.id
+        WHERE profile.id = ?`,
+      [memberId],
+    );
+    expect(pendingAccount).toMatchObject({ profile_active: 0, membership_active: 0 });
     await sql.run(
       `INSERT INTO partner_webauthn_credentials
         (id, user_id, credential_id, public_key, public_key_algorithm)
@@ -205,9 +275,70 @@ describe.sequential("Postgres pilot workflow", () => {
         Buffer.from("pilot-public-key"),
       ],
     );
+    await sql.run(
+      "UPDATE partner_groups SET archived_at = CURRENT_TIMESTAMP::TEXT WHERE id = ?",
+      [ids.group],
+    );
+    await expect(
+      activateClaimedInvitation(sql, memberId, String(invitation.invitation.id)),
+    ).rejects.toMatchObject({ code: "not_found" });
+    await sql.run(
+      "UPDATE partner_groups SET archived_at = NULL WHERE id = ?",
+      [ids.group],
+    );
+    await activateClaimedInvitation(sql, memberId, String(invitation.invitation.id));
+    await sql.run(
+      `INSERT INTO partner_recovery_tokens
+        (id, token_hash, target_user_id, issued_by_user_id,
+         issued_under_scoped_appointment_id, reason, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "rcv_11111111111111111111111111111111",
+        Buffer.alloc(32, 7),
+        memberId,
+        ids.leader,
+        ids.scopedRole,
+        "Integration authority revalidation",
+        "2026-07-25T20:00:00.000Z",
+      ],
+    );
+    await expect(
+      requireRecoveryAuthority(sql, "rcv_11111111111111111111111111111111"),
+    ).resolves.toMatchObject({ target_user_id: memberId });
+    await sql.run(
+      "UPDATE partner_scoped_role_appointments SET ended_at = ? WHERE id = ?",
+      ["2026-07-25T19:15:00.000Z", ids.scopedRole],
+    );
+    await expect(
+      requireRecoveryAuthority(sql, "rcv_11111111111111111111111111111111"),
+    ).rejects.toMatchObject({ code: "recovery_unavailable" });
+    await sql.run(
+      "UPDATE partner_scoped_role_appointments SET ended_at = NULL WHERE id = ?",
+      [ids.scopedRole],
+    );
     const memberSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
     const member = await actorFromSessionToken(memberSession.token);
     if (!member) throw new Error("Member session was not created.");
+    const confirmFor = async (
+      actor: typeof member,
+      userId: string,
+      stage: "publication" | "day_of",
+    ) => {
+      const versions = await sql.get<{ assignment_version: number; confirmation_version: number }>(
+        `SELECT assignment.version AS assignment_version,
+                seat.confirmation_version
+           FROM partner_assignments assignment
+           JOIN partner_assignment_members seat ON seat.assignment_id = assignment.id
+          WHERE assignment.id = ? AND seat.user_id = ? AND seat.active = 1`,
+        [applied.appliedAssignmentId, userId],
+      );
+      return confirmAssignment(actor, applied.appliedAssignmentId, {
+        stage,
+        status: "confirmed",
+        assignmentVersion: Number(versions?.assignment_version),
+        confirmationVersion: Number(versions?.confirmation_version),
+      });
+    };
 
     const memberDirectory = await getMembers(member, { ageGroupId: ids.ageGroup });
     expect(memberDirectory.members).toEqual(expect.arrayContaining([
@@ -262,14 +393,15 @@ describe.sequential("Postgres pilot workflow", () => {
     await publishPlanningWeek(leader, week.planningWeek.id, {
       revision: applied.planningWeekRevision,
     });
-    await confirmAssignment(leader, applied.appliedAssignmentId, {
-      stage: "publication",
-      status: "confirmed",
-    });
-    await confirmAssignment(member, applied.appliedAssignmentId, {
-      stage: "publication",
-      status: "confirmed",
-    });
+    await confirmFor(leader, leader.user.id, "publication");
+    await confirmFor(member, member.user.id, "publication");
+    const staleConfirmation = await sql.get<{ assignment_version: number; confirmation_version: number }>(
+      `SELECT assignment.version AS assignment_version, seat.confirmation_version
+         FROM partner_assignments assignment
+         JOIN partner_assignment_members seat ON seat.assignment_id = assignment.id
+        WHERE assignment.id = ? AND seat.user_id = ?`,
+      [applied.appliedAssignmentId, member.user.id],
+    );
 
     const changed = await changeAssignmentLocation(member, applied.appliedAssignmentId, {
       version: 1,
@@ -277,6 +409,12 @@ describe.sequential("Postgres pilot workflow", () => {
       reason: "Closer to both partners",
     });
     expect(changed.confirmationsReset).toBe(true);
+    await expect(confirmAssignment(member, applied.appliedAssignmentId, {
+      stage: "publication",
+      status: "confirmed",
+      assignmentVersion: Number(staleConfirmation?.assignment_version),
+      confirmationVersion: Number(staleConfirmation?.confirmation_version),
+    })).rejects.toMatchObject({ code: "stale_version" });
     const resetCalendar = await getCalendar(member, {
       ageGroupId: ids.ageGroup,
       from: "2026-07-27",
@@ -293,23 +431,11 @@ describe.sequential("Postgres pilot workflow", () => {
       reason: "Stale attempt",
     })).rejects.toMatchObject({ code: "stale_version" });
 
-    await confirmAssignment(leader, applied.appliedAssignmentId, {
-      stage: "publication",
-      status: "confirmed",
-    });
-    await confirmAssignment(member, applied.appliedAssignmentId, {
-      stage: "publication",
-      status: "confirmed",
-    });
+    await confirmFor(leader, leader.user.id, "publication");
+    await confirmFor(member, member.user.id, "publication");
     vi.setSystemTime(new Date("2026-07-27T18:00:00Z"));
-    await confirmAssignment(leader, applied.appliedAssignmentId, {
-      stage: "day_of",
-      status: "confirmed",
-    });
-    await confirmAssignment(member, applied.appliedAssignmentId, {
-      stage: "day_of",
-      status: "confirmed",
-    });
+    await confirmFor(leader, leader.user.id, "day_of");
+    await confirmFor(member, member.user.id, "day_of");
 
     const calendar = await getCalendar(member, {
       ageGroupId: ids.ageGroup,
@@ -325,12 +451,25 @@ describe.sequential("Postgres pilot workflow", () => {
       to: "2026-07-30",
     })).rejects.toBeInstanceOf(PartnerError);
 
-    const overseerRole = await appointGlobalRole(leader, {
+    const globalRoleInput = {
       userId: memberId,
       role: "overseer",
       reason: "Pilot-wide schedule reviewer",
+    } as const;
+    await expect(appointGlobalRole(leader, globalRoleInput)).rejects.toMatchObject({
+      code: "step_up_required",
     });
-    const globalRoles = await listGlobalRoles(leader);
+    const steppedUpLeaderSession = await createSession(sql, leader.user.id, "passkey");
+    const steppedUpLeader = await actorFromSessionToken(steppedUpLeaderSession.token);
+    if (!steppedUpLeader) throw new Error("Stepped-up leader session was not created.");
+    const overseerRole = await appointGlobalRole(steppedUpLeader, globalRoleInput);
+    await expect(setMembershipActive(
+      steppedUpLeader,
+      accepted.membership.id,
+      false,
+      "Should be blocked while globally appointed",
+    )).rejects.toMatchObject({ code: "protected_role" });
+    const globalRoles = await listGlobalRoles(steppedUpLeader);
     expect(globalRoles.appointments).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: overseerRole.id, userId: memberId, role: "overseer" }),
     ]));
@@ -338,12 +477,12 @@ describe.sequential("Postgres pilot workflow", () => {
     const promotedSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
     const promotedMember = await actorFromSessionToken(promotedSession.token);
     expect(promotedMember?.capabilities.publish.all).toBe(true);
-    await endGlobalRole(leader, overseerRole.id, { reason: "Integration test complete" });
+    await endGlobalRole(steppedUpLeader, overseerRole.id, { reason: "Integration test complete" });
     expect(await actorFromSessionToken(promotedSession.token)).toBeNull();
     const restoredSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
     const restoredMember = await actorFromSessionToken(restoredSession.token);
     expect(restoredMember?.capabilities.publish.all).toBe(false);
-    await expect(endGlobalRole(leader, "gra_11111111111111111111111111111111", {
+    await expect(endGlobalRole(steppedUpLeader, "gra_11111111111111111111111111111111", {
       reason: "Would leave no administrator",
     })).rejects.toMatchObject({ code: "last_admin" });
 
@@ -425,6 +564,16 @@ describe.sequential("Postgres pilot workflow", () => {
       MessageSid: "SM_TEST_DELIVERY",
       MessageStatus: "delivered",
     });
+    await expect(recordTwilioWebhook({
+      MessageSid: "SM_ATOMIC_ROLLBACK",
+      MessageStatus: "delivered",
+      From: "not-a-phone-number",
+      Body: "STOP",
+    })).rejects.toThrow();
+    const rolledBackWebhook = await sql.get<Row>(
+      "SELECT id FROM partner_twilio_webhook_events WHERE provider_message_id = ?",
+      ["SM_ATOMIC_ROLLBACK"],
+    );
     const delivery = await sql.get<Row>(
       "SELECT status FROM partner_reminder_deliveries WHERE id = ?",
       ["del_11111111111111111111111111111111"],
@@ -435,5 +584,6 @@ describe.sequential("Postgres pilot workflow", () => {
     );
     expect(delivery?.status).toBe("delivered");
     expect(Number(webhookCount?.count)).toBe(2);
+    expect(rolledBackWebhook).toBeUndefined();
   }, 30_000);
 });

@@ -1,69 +1,47 @@
-# UI Quality Report — Preaching Partner Scheduling
+# UI Quality Report — Preaching App
 
-> Archived July 19 report for the separate fictional preview. It is retained as design evidence, not as the current release status. Bridge handoffs exist only in that sample preview and are disabled for launch. See [Release Handoff](HANDOFF.md) for the current candidate, verified checks, and open gates.
+Last updated: July 27, 2026
 
-Last verified: July 19, 2026
+## Decision
 
-## Release decision
+- **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
+- **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
+- **Partner Scheduling UI:** suitable for an internal leader/admin preview, but not a real-member pilot until physical-device, SMS, restoration, and pilot-week gates pass.
+- **Fictional preview:** sample-only and safe to explore.
 
-- **Phone design preview:** released at https://lv-preaching-partner-preview.vercel.app
-- **Current member website:** unchanged at https://lv-preaching.vercel.app
-- **Secured pilot:** not ready for member access
-- **Official cutover:** not approved
+## What was reviewed and corrected
 
-**Operational hold:** The current production deployment is still running, but its `DATABASE_URL` project setting must be re-entered before any future production deployment. The feature branch must not be pushed until that setting is restored and Production/Preview scopes are rechecked.
+Desktop and narrow-phone journeys were checked for first-use clarity, privacy, long names, empty/loading/success/error states, keyboard operation, focus, reflow, touch targets, and assistive-technology landmarks.
 
-The released preview is a fictional, resettable design demonstration. It is a separate static Vercel project with no environment variables, production database, contacts, passkeys, or production API routes.
+Corrections include:
 
-## Evidence completed
+- explicit loading, retry, and mutation-error feedback instead of silent empty states;
+- accessible labels and pressed/expanded state for legacy day, slot, board, and location controls;
+- aggregate-only public board and home occupancy;
+- skip links and focusable main regions;
+- native modal dialog behavior for the Partner pair builder, including Escape, focus containment, and trigger restoration;
+- equivalent focus containment and restoration for legacy dispatch;
+- ordinary pressed-button semantics for the week selector instead of an incomplete tabs pattern;
+- stronger AA text/control contrast and 44-pixel phone targets;
+- page-language synchronization for English/Spanish;
+- meaningful time and state names instead of emoji or icon-only state;
+- no-store and security headers for member/coordinator surfaces.
 
-| Gate | Result | Evidence |
-| --- | --- | --- |
-| Production build | Pass | Next.js optimized build completed with TypeScript checks |
-| Lint | Pass | ESLint completed with no findings |
-| TypeScript | Pass | `tsc --noEmit --incremental false` completed |
-| Foundation unit tests | Pass | 29 tests: solver, single-age-group boundary, roles/capabilities, assistant supervision, phone encryption, and auth policy |
-| Migration validation | Pass | Four ordered checksummed migrations validated without applying them |
-| Desktop preview journey | Pass | 8 Playwright journeys covering group-first scope, day accordions, member draft privacy, global age-group selection, generation, full and partial publishing, role boundaries, keyboard, and axe |
-| Phone preview journey | Pass | The same 8 journeys pass on a Pixel 5 viewport with no horizontal overflow |
-| Automated accessibility scan | Pass | No axe violations on the primary preparation screen |
-| Isolated deployment | Pass | Preview root returns 200; production API and `/partner` routes return 404 |
-| Reproducible isolation test | Pass | A clean `npm ci` artifact build/start proves only `/` and `/_not-found` exist |
-| Preview secrets check | Pass | Separate project has no environment variables |
-| Independent review | Pass with pilot blockers | Preview, scheduling, security, schema, recovery, and authorization findings were corrected and retested |
+## Automated evidence
 
-## Demonstrable preview coverage
+The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, private-draft boundaries, publishing boundaries, passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
 
-- Every role: Member, Unit Leader, Group Leader, Overseer, Assistant Overseer, and App Admin
-- Dynamic fictional age groups and multiple groups
-- Today, Weekly Preparation, Schedule, People, Places, and Me
-- Availability, Coverage, Team suggestions, and Review week stages
-- Include-other-groups switch with same-age-group boundary
-- Two-person, three-person, and linked bridge-handoff explanations
-- Select/apply, individual apply, teammate change, reject, lock, and regenerate actions
-- Real two-step sample publication confirmation and browser-only receipt
-- Correct scheduling boundary: unit leaders prepare but do not publish; app admins do not schedule without another appointment
-- Monday–Thursday summaries with team counts, unique-person counts, covered spans, and complete chronological detail
-- Member schedules hide private drafts; cross-group bridge detail appears only after explicit leader inclusion and publication
+The production build, lint, TypeScript, unit/integration suite, dependency audit, migration checks, and preview isolation check must all pass in the same release verification run. See [HANDOFF.md](HANDOFF.md) for the authoritative release state.
 
-## Required before secured pilot
+## Human checks still required
 
-- Replace the current prototype `/api/partner/*` runtime with the new capability-based endpoints.
-- Add a complete checked-in baseline migration, remove request-time DDL, and rehearse from a clean Postgres database.
-- Complete the atomic two-assignment persistence/apply contract for bridge handoffs and enforce immutable suggestion transitions against real Postgres.
-- Connect passkey registration/login, enrollment sessions, recovery, throttling, and session invalidation.
-- Connect transactional weekly availability, versioned suggestion runs, locking/apply, publishing, exceptions, replacement, and unpair endpoints.
-- Back up the pilot database, rehearse all migrations and rollback, then apply migrations only to the pilot environment.
-- Complete the full role × resource × age-group direct-API authorization suite.
-- Complete concurrency and stale-revision integration tests against Postgres.
-- Run keyboard, focus, screen-reader, 200% zoom, 320px reflow, long-name, reduced-motion, and physical-phone checks.
-- Complete coached-free pilot journeys with the representative roles listed in the release plan.
+Automated Chromium and simulated viewports cannot close these gates:
 
-## Required before official cutover
+- VoiceOver/TalkBack reading order and announcements on real phones;
+- Face ID, fingerprint, synced-passkey, and recovery behavior on real devices;
+- 200% browser zoom and 320-pixel reflow in the target users’ actual browsers;
+- reduced-motion and high-text-size comfort on physical devices;
+- coached-free first-use by representative members and leaders;
+- real SMS consent, STOP, HELP, delivery, and failure behavior.
 
-- Finish the secured pilot without privacy, authorization, scheduling, or migration failures.
-- Preserve legacy signup history as private/read-only data without converting free-text names into identities.
-- Verify production backup, migration, smoke tests, monitoring, and the patched read-only rollback deployment.
-- Make Partner Scheduling primary and return `410 Gone` only from obsolete public signup/write endpoints after final approval.
-
-The preview passing is evidence for the design, interaction model, and deterministic scheduling foundation. It is not evidence that the current production `/partner` runtime is safe for real member information.
+Record those results before calling the Partner pilot ready.

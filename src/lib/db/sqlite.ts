@@ -50,10 +50,18 @@ function connect(): Database.Database {
       owner_token TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member
-      ON signups(date, slot, member_name);
+    DROP INDEX IF EXISTS uniq_signup_member;
     CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date);
     CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token);
+    CREATE TABLE IF NOT EXISTS legacy_admin_sessions (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_legacy_admin_session_expiry
+      ON legacy_admin_sessions(expires_at);
   `);
   migrate(db);
   seedIfEmpty(db);
@@ -84,7 +92,6 @@ function migrate(d: Database.Database) {
       INSERT INTO signups_new SELECT * FROM signups;
       DROP TABLE signups;
       ALTER TABLE signups_new RENAME TO signups;
-      CREATE UNIQUE INDEX IF NOT EXISTS uniq_signup_member ON signups(date, slot, member_name);
       CREATE INDEX IF NOT EXISTS idx_signups_date ON signups(date);
       CREATE INDEX IF NOT EXISTS idx_signups_token ON signups(owner_token);
       COMMIT;
@@ -196,15 +203,26 @@ export const sqliteDb: PreachingDb = {
 
   async createSignups(input: NewSignup) {
     const d = connect();
-    const stmt = d.prepare(
-      `INSERT OR IGNORE INTO signups (date, slot, location_id, member_name, grp, owner_token)
+    const existing = d.prepare(
+      "SELECT id FROM signups WHERE date = ? AND slot = ? AND owner_token = ? ORDER BY id LIMIT 1"
+    );
+    const update = d.prepare(
+      "UPDATE signups SET location_id = ?, member_name = ?, grp = ? WHERE id = ?"
+    );
+    const insert = d.prepare(
+      `INSERT INTO signups (date, slot, location_id, member_name, grp, owner_token)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
     let created = 0;
     const tx = d.transaction(() => {
       for (const slot of input.slots) {
-        const res = stmt.run(input.date, slot, input.locationId ?? null, input.name, input.group, input.ownerToken);
-        created += res.changes;
+        const row = existing.get(input.date, slot, input.ownerToken) as { id: number } | undefined;
+        if (row) {
+          update.run(input.locationId ?? null, input.name, input.group, row.id);
+        } else {
+          insert.run(input.date, slot, input.locationId ?? null, input.name, input.group, input.ownerToken);
+        }
+        created += 1;
       }
     });
     tx();
@@ -217,6 +235,28 @@ export const sqliteDb: PreachingDb = {
       ? d.prepare("DELETE FROM signups WHERE id = ?").run(id)
       : d.prepare("DELETE FROM signups WHERE id = ? AND owner_token = ?").run(id, opts.ownerToken ?? "");
     return res.changes > 0;
+  },
+
+  async createAdminSession(input) {
+    connect()
+      .prepare("INSERT INTO legacy_admin_sessions(id, token_hash, expires_at) VALUES (?, ?, ?)")
+      .run(input.id, input.tokenHash, input.expiresAt);
+  },
+
+  async getAdminSession(tokenHash, current) {
+    const row = connect()
+      .prepare(
+        `SELECT id FROM legacy_admin_sessions
+         WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?`
+      )
+      .get(tokenHash, current) as { id: string } | undefined;
+    return row ?? null;
+  },
+
+  async revokeAdminSession(tokenHash, current) {
+    connect()
+      .prepare("UPDATE legacy_admin_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL")
+      .run(current, tokenHash);
   },
 
   async addCluster(input) {
@@ -234,6 +274,21 @@ export const sqliteDb: PreachingDb = {
       .prepare("INSERT INTO locations (cluster_id, name, chain, type, address, traffic) VALUES (?, ?, ?, ?, ?, ?)")
       .run(input.clusterId, input.name, input.chain, input.type, input.address, input.traffic ?? 2);
     return Number(res.lastInsertRowid);
+  },
+
+  async addLocationWithCluster(input) {
+    const d = connect();
+    return d.transaction(() => {
+      const max = d.prepare("SELECT COALESCE(MAX(sort), 0) AS m FROM clusters").get() as { m: number };
+      const cluster = d
+        .prepare("INSERT INTO clusters (region, name, cross_streets, notes, sort) VALUES (?, ?, ?, '', ?)")
+        .run(input.region, input.clusterName, input.crossStreets ?? "", max.m + 1);
+      const clusterId = Number(cluster.lastInsertRowid);
+      const location = d
+        .prepare("INSERT INTO locations (cluster_id, name, chain, type, address, traffic) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(clusterId, input.name, input.chain, input.type, input.address, input.traffic ?? 2);
+      return { id: Number(location.lastInsertRowid), clusterId };
+    })();
   },
 
   async setLocationActive(id, active) {

@@ -1,6 +1,6 @@
 # Preaching Partner — User Manual
 
-Last updated: July 24, 2026
+Last updated: July 27, 2026
 
 Partner Scheduling is being prepared first for Male Young Adults. Until the pilot is formally opened, members should keep using the current Prime Time website at https://lv-preaching.vercel.app.
 
@@ -10,12 +10,14 @@ The separate preview at https://lv-preaching-partner-preview.vercel.app contains
 
 1. A leader creates an invitation for your correct group or unit and sends the link manually.
 2. Open the link within 72 hours. It works once and can be revoked.
-3. Confirm the invitation and create a passkey using Face ID, fingerprint, or your device unlock.
+3. Confirm the invitation and create a passkey using Face ID, fingerprint, or your device unlock. Your account and assigned placement do not become active until this finishes.
 4. On later visits, choose **Sign in with a passkey**. There is no password to remember.
 
 If you lose access to all of your passkeys, ask your group leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Completing recovery removes the old passkeys and sessions.
 
 Do not forward an invitation or recovery link. It grants access to the person for whom it was created.
+
+If passkey setup is interrupted after you accept an invitation, reopen the invitation page on the same browser and choose **Continue passkey setup**.
 
 ## Set weekly availability
 
@@ -90,4 +92,4 @@ Text messages will not be enabled for the pilot until the toll-free sender has b
 
 ## Current legacy website
 
-The existing root website still accepts Prime Time sign-ups and retains its board and location administration. It remains the public member experience until one real Partner Scheduling Monday–Thursday cycle completes without serious privacy or security defects. At cutover, the legacy data remains private/read-only rather than being reinterpreted as member accounts.
+The existing root website still accepts Prime Time sign-ups and retains its board and location administration. In the remediated build, the public board shows occupancy totals only; names and groups are available only after coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. It remains the public member experience until one real Partner Scheduling Monday–Thursday cycle completes without serious privacy or security defects. At cutover, the legacy data remains private/read-only rather than being reinterpreted as member accounts.

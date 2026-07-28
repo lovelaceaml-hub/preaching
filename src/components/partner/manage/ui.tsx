@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { AlertIcon, CheckIcon, XIcon } from "./icons";
 
-export const buttonPrimary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[#c9856b] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#b97359] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+export const buttonPrimary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[#a84f35] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#843a25] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#843a25] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const buttonSecondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#dedfdc] bg-white px-4 py-2.5 text-sm font-bold text-[#444c57] transition hover:border-[#c9856b] hover:bg-[#fff9f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const fieldClass = "min-h-11 w-full rounded-2xl border border-[#d9dad7] bg-white px-3.5 py-2.5 text-sm text-[#2c3440] outline-none placeholder:text-[#9298a1] focus:border-[#c9856b] focus:ring-2 focus:ring-[#c9856b]/20";
 
@@ -12,11 +12,12 @@ export function StatusBadge({ status }: { status: string }) {
     active: "border-emerald-200 bg-emerald-50 text-emerald-800",
     accepted: "border-emerald-200 bg-emerald-50 text-emerald-800",
     pending: "border-amber-200 bg-amber-50 text-amber-800",
+    setting_up: "border-blue-200 bg-blue-50 text-blue-800",
     expired: "border-slate-200 bg-slate-100 text-slate-700",
     inactive: "border-slate-200 bg-slate-100 text-slate-700",
     revoked: "border-rose-200 bg-rose-50 text-rose-800",
   };
-  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold capitalize ${map[status] ?? map.inactive}`}>{status}</span>;
+  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-bold capitalize ${map[status] ?? map.inactive}`}>{status.replaceAll("_", " ")}</span>;
 }
 
 export function ScopeCue({ children }: { children: ReactNode }) {

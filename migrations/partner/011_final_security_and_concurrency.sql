@@ -35,10 +35,29 @@ CREATE OR REPLACE FUNCTION partner_prevent_assignment_schedule_overlap()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  member RECORD;
 BEGIN
   IF NEW.status = 'cancelled' THEN
     RETURN NEW;
   END IF;
+
+  -- Coordinate schedule edits with seat inserts in migration 006 and with
+  -- application assignment writers. Sorting prevents multi-member deadlocks.
+  FOR member IN
+    SELECT DISTINCT changed_member.user_id
+    FROM partner_assignment_members changed_member
+    WHERE changed_member.assignment_id = NEW.id
+      AND changed_member.active = 1
+    ORDER BY changed_member.user_id
+  LOOP
+    PERFORM pg_advisory_xact_lock(
+      hashtext('partner-user-authority:' || member.user_id)
+    );
+  END LOOP;
+  PERFORM pg_advisory_xact_lock(
+    hashtext('partner-assignment:' || NEW.id)
+  );
 
   IF EXISTS (
     SELECT 1

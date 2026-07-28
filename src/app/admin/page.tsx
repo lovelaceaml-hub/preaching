@@ -42,18 +42,21 @@ export default function AdminPage() {
   }, []);
 
   const loadSignups = useCallback(() => {
-    fetch(`/api/signups?date=${date}`)
-      .then((r) => r.json())
-      .then((d) => setSignups(d.signups ?? []));
+    fetch(`/api/signups?date=${date}&view=roster`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error ?? "Sign-ups could not be loaded.");
+        setSignups(data.signups ?? []);
+      })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "Sign-ups could not be loaded."));
   }, [date]);
 
   useEffect(() => {
-    const saved = sessionStorage.getItem("preach.admin");
-    if (saved) {
-      setPasscode(saved);
-      check(saved);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check" }),
+    }).then((response) => setAuthed(response.ok));
   }, []);
 
   useEffect(() => {
@@ -68,13 +71,12 @@ export default function AdminPage() {
     const res = await fetch("/api/admin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ passcode: code, action: "check" }),
+      body: JSON.stringify({ passcode: code, action: "login" }),
     });
     if (res.ok) {
-      sessionStorage.setItem("preach.admin", code);
+      setPasscode("");
       setAuthed(true);
     } else {
-      sessionStorage.removeItem("preach.admin");
       setError(lang === "es" ? "Código incorrecto" : "Wrong passcode");
     }
   }
@@ -83,27 +85,39 @@ export default function AdminPage() {
     const res = await fetch("/api/admin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ passcode, ...body }),
+      body: JSON.stringify(body),
     });
     return res;
   }
 
   async function deleteSignup(id: number) {
     if (!confirm("Delete this sign-up?")) return;
-    await fetch(`/api/signups?id=${id}`, {
+    const response = await fetch(`/api/signups?id=${id}`, {
       method: "DELETE",
-      headers: { "x-admin-passcode": passcode },
     });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      setError(data?.error ?? "The sign-up could not be deleted.");
+      return;
+    }
     loadSignups();
   }
 
   async function toggleLocation(id: number, active: boolean) {
-    await adminPost({ action: "toggle-location", locationId: id, active });
+    const response = await adminPost({ action: "toggle-location", locationId: id, active });
+    if (!response.ok) {
+      setError("The location could not be updated.");
+      return;
+    }
     loadDirectory();
   }
 
   async function setTraffic(id: number, traffic: number) {
-    await adminPost({ action: "set-traffic", locationId: id, traffic });
+    const response = await adminPost({ action: "set-traffic", locationId: id, traffic });
+    if (!response.ok) {
+      setError("The traffic grade could not be updated.");
+      return;
+    }
     loadDirectory();
   }
 
@@ -134,16 +148,17 @@ export default function AdminPage() {
   if (!authed) {
     return (
       <div className="mx-auto mt-10 max-w-sm space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h1 className="text-lg font-bold">🔑 Admin</h1>
+        <h1 className="text-lg font-bold">Coordinator sign-in</h1>
+        <label htmlFor="admin-passcode" className="text-sm font-semibold text-gray-800">Passcode</label>
         <input
+          id="admin-passcode"
           type="password"
           value={passcode}
           onChange={(e) => setPasscode(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && check(passcode)}
-          placeholder="Passcode"
           className="w-full rounded-xl border border-gray-300 px-4 py-3 focus:border-indigo-500 focus:outline-none"
         />
-        {error && <p className="text-sm font-medium text-red-600">{error}</p>}
+        {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
         <button
           onClick={() => check(passcode)}
           className="w-full rounded-xl bg-indigo-600 py-3 font-semibold text-white"
@@ -156,7 +171,19 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-xl font-bold">🔑 Admin</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-bold">Admin</h1>
+        <button
+          type="button"
+          onClick={async () => {
+            await adminPost({ action: "logout" });
+            setAuthed(false);
+          }}
+          className="min-h-11 rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-700"
+        >
+          Sign out
+        </button>
+      </div>
 
       {/* Sign-ups management */}
       <section className="space-y-3">
@@ -164,6 +191,7 @@ export default function AdminPage() {
           <h2 className="font-semibold">Sign-ups</h2>
           <input
             type="date"
+            aria-label="Sign-up date"
             value={date}
             onChange={(e) => e.target.value && setDate(e.target.value)}
             className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
@@ -205,6 +233,7 @@ export default function AdminPage() {
         <h2 className="font-semibold">Add a location</h2>
         <div className="grid gap-2">
           <select
+            aria-label="Existing location cluster"
             value={newLoc.clusterId}
             onChange={(e) => setNewLoc({ ...newLoc, clusterId: e.target.value })}
             className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm"
@@ -219,6 +248,7 @@ export default function AdminPage() {
           {!newLoc.clusterId && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <select
+                aria-label="New cluster region"
                 value={newLoc.region}
                 onChange={(e) => setNewLoc({ ...newLoc, region: e.target.value })}
                 className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm"
@@ -231,12 +261,14 @@ export default function AdminPage() {
                 ))}
               </select>
               <input
+                aria-label="New cluster name"
                 value={newLoc.clusterName}
                 onChange={(e) => setNewLoc({ ...newLoc, clusterName: e.target.value })}
                 placeholder="New cluster name"
                 className="rounded-md border border-gray-300 px-2 py-2 text-sm"
               />
               <input
+                aria-label="Cross streets"
                 value={newLoc.crossStreets}
                 onChange={(e) => setNewLoc({ ...newLoc, crossStreets: e.target.value })}
                 placeholder="Cross streets"
@@ -246,12 +278,14 @@ export default function AdminPage() {
           )}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input
+              aria-label="Location name"
               value={newLoc.name}
               onChange={(e) => setNewLoc({ ...newLoc, name: e.target.value })}
               placeholder="Store name, e.g. Smith's (Ann & Jones)"
               className="rounded-md border border-gray-300 px-2 py-2 text-sm sm:col-span-2"
             />
             <select
+              aria-label="Location type"
               value={newLoc.type}
               onChange={(e) => setNewLoc({ ...newLoc, type: e.target.value })}
               className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm"
@@ -265,18 +299,21 @@ export default function AdminPage() {
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input
+              aria-label="Location chain"
               value={newLoc.chain}
               onChange={(e) => setNewLoc({ ...newLoc, chain: e.target.value })}
               placeholder="Chain (Smith's, Walmart…)"
               className="rounded-md border border-gray-300 px-2 py-2 text-sm"
             />
             <input
+              aria-label="Location address"
               value={newLoc.address}
               onChange={(e) => setNewLoc({ ...newLoc, address: e.target.value })}
               placeholder="Full address"
               className="rounded-md border border-gray-300 px-2 py-2 text-sm"
             />
             <select
+              aria-label="Location traffic grade"
               value={newLoc.traffic}
               onChange={(e) => setNewLoc({ ...newLoc, traffic: e.target.value })}
               className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm"
@@ -318,6 +355,7 @@ export default function AdminPage() {
                   >
                     <span className="min-w-0 flex-1 truncate">{l.name}</span>
                     <select
+                      aria-label={`Traffic grade for ${l.name}`}
                       value={l.traffic}
                       onChange={(e) => setTraffic(l.id, Number(e.target.value))}
                       className="rounded border border-gray-300 bg-white px-1 py-0.5 text-xs text-gray-800"

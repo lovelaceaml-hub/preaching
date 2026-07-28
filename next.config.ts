@@ -1,19 +1,37 @@
 import type { NextConfig } from "next";
 
+const developmentScriptPolicy = process.env.NODE_ENV === "production"
+  ? "script-src 'self' 'unsafe-inline'"
+  : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+
 const nextConfig: NextConfig = {
   serverExternalPackages: ["better-sqlite3"],
   turbopack: {
     root: process.cwd(),
   },
   async headers() {
+    const securityHeaders = [
+      { key: "Content-Security-Policy", value: `default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; ${developmentScriptPolicy}; connect-src 'self' https: wss:` },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+    ];
     const privateHeaders = [
       { key: "Cache-Control", value: "private, no-store, max-age=0" },
       { key: "Pragma", value: "no-cache" },
-      { key: "Referrer-Policy", value: "no-referrer" },
-      { key: "X-Content-Type-Options", value: "nosniff" },
     ];
     return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/", headers: privateHeaders },
+      { source: "/signup", headers: privateHeaders },
+      { source: "/board", headers: privateHeaders },
+      { source: "/me", headers: privateHeaders },
+      { source: "/admin", headers: privateHeaders },
+      { source: "/dispatch", headers: privateHeaders },
       { source: "/partner/:path*", headers: privateHeaders },
+      { source: "/api/signups", headers: privateHeaders },
+      { source: "/api/admin", headers: privateHeaders },
       { source: "/api/partner/:path*", headers: privateHeaders },
     ];
   },

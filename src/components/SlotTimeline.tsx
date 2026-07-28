@@ -66,8 +66,9 @@ export function SlotTimeline({ selected, onChange, counts, mine }: Props) {
                   ? "border-indigo-600 bg-indigo-600 text-white"
                   : "border-indigo-200 bg-indigo-50 text-indigo-800"
               }`}
+              aria-pressed={active}
             >
-              ⚡ {p.label}
+              {p.label}
             </button>
           );
         })}
@@ -99,18 +100,19 @@ export function SlotTimeline({ selected, onChange, counts, mine }: Props) {
               <button
                 onClick={() => toggle(s.key)}
                 aria-pressed={on}
-                className={`relative min-h-[42px] flex-1 px-3 py-1 text-left transition-colors ${
+                aria-label={`${s.label} to ${s.end}, ${on ? "selected" : isMine ? "already signed up" : "not selected"}${count > 0 ? `, ${count} ${count === 1 ? "person" : "people"} available` : ""}`}
+                className={`relative min-h-11 flex-1 px-3 py-1 text-left transition-colors ${
                   on
                     ? `bg-indigo-600 text-white ${prevOn ? "mt-0 border-t border-indigo-400/50" : "mt-[2px] rounded-t-lg"} ${
                         nextOn ? "mb-0" : "mb-[2px] rounded-b-lg"
                       }`
                     : isMine
                       ? "my-[2px] rounded-lg bg-emerald-50 text-emerald-800"
-                      : "my-[2px] rounded-lg bg-gray-50 text-gray-400 hover:bg-indigo-50"
+                      : "my-[2px] rounded-lg bg-gray-50 text-gray-700 hover:bg-indigo-50"
                 } mx-2`}
               >
                 <span className="flex h-full items-center justify-between gap-2">
-                  <span className={`text-sm font-semibold ${on ? "" : "opacity-70"}`}>
+                  <span className="text-sm font-semibold">
                     {on ? "✓" : isMine ? `✓ ${t("youAreIn")}` : "+"}
                   </span>
                   {count > 0 && !isMine && (
@@ -119,7 +121,7 @@ export function SlotTimeline({ selected, onChange, counts, mine }: Props) {
                         on ? "bg-white/20 text-white" : "bg-gray-200 text-gray-600"
                       }`}
                     >
-                      {count} 👤
+                      {count} {count === 1 ? "person" : "people"}
                     </span>
                   )}
                 </span>
@@ -140,7 +142,7 @@ export function SlotTimeline({ selected, onChange, counts, mine }: Props) {
 
       {summary && (
         <p className="rounded-lg bg-indigo-50 px-3 py-2 text-center text-sm font-semibold text-indigo-900">
-          🕓 {summary}
+          {summary}
         </p>
       )}
     </div>

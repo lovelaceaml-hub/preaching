@@ -3,6 +3,7 @@ import { AUTH_POLICY } from "./auth-policy";
 import { newId, newOpaqueToken } from "./crypto";
 import { getPartnerDb } from "./db";
 import { createEnrollmentSession } from "./passkeys";
+import { requireRecoveryAuthority } from "./recovery-authority";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -119,6 +120,7 @@ export async function acceptRecoveryLink(token: string) {
         404,
       );
     }
+    await requireRecoveryAuthority(tx, String(recovery.id));
     const enrollment = await createEnrollmentSession(
       tx,
       String(recovery.target_user_id),

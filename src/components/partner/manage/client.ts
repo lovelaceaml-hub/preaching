@@ -5,7 +5,13 @@ type Row = Record<string, unknown>;
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json", ...init.headers } : init?.headers });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message ?? "The change could not be completed.");
+  if (!response.ok) {
+    if (data?.error?.code === "step_up_required" && typeof window !== "undefined") {
+      const returnTo = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(`/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`);
+    }
+    throw new Error(data?.error?.message ?? "The change could not be completed.");
+  }
   return data as T;
 }
 

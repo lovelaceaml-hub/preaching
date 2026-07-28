@@ -13,6 +13,7 @@ import {
   type AuthorizationSnapshot,
 } from "./capabilities";
 import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
+import { requireRecentPasskey } from "./reauth";
 import {
   AVAILABILITY_STATUSES,
   CONFIRMATION_STATUSES,
@@ -395,12 +396,53 @@ async function audit(
   );
 }
 
+async function lockUserAuthority(tx: PartnerSql, userId: string): Promise<void> {
+  if (tx.dialect === "postgres") {
+    await tx.run(
+      "SELECT pg_advisory_xact_lock(hashtext(?))",
+      [`partner-user-authority:${userId}`],
+    );
+  }
+}
+
+async function lockUsersAuthority(tx: PartnerSql, userIds: readonly string[]): Promise<void> {
+  for (const userId of [...new Set(userIds)].sort()) {
+    await lockUserAuthority(tx, userId);
+  }
+}
+
+async function lockPlanningWeek(tx: PartnerSql, planningWeekId: string): Promise<void> {
+  if (tx.dialect === "postgres") {
+    await tx.run(
+      "SELECT pg_advisory_xact_lock(hashtext(?))",
+      [`partner-planning-week:${planningWeekId}`],
+    );
+  }
+}
+
+async function lockLeadershipScope(
+  tx: PartnerSql,
+  role: "group_leader" | "unit_leader",
+  groupId: string,
+  unitId: string | null,
+): Promise<void> {
+  if (tx.dialect === "postgres") {
+    await tx.run(
+      "SELECT pg_advisory_xact_lock(hashtext(?))",
+      [`partner-leadership-scope:${role}:${role === "group_leader" ? groupId : unitId}`],
+    );
+  }
+}
+
 export async function bootstrapAdmin(displayNameValue: unknown): Promise<{
   enrollment: { token: string; expiresAt: string };
 }> {
   const displayName = cleanName(displayNameValue);
   const db = getPartnerDb();
   const result = await db.transaction(async (tx) => {
+    if (tx.dialect === "postgres") {
+      await tx.run("SELECT pg_advisory_xact_lock(?)", [728014520191]);
+    }
     let admin = await tx.get<Row>(
       `SELECT p.* FROM partner_profiles p
        JOIN partner_memberships m ON m.user_id = p.id
@@ -811,14 +853,35 @@ async function createInvitationRecord(
   if (normalizedLabel && (normalizedLabel.length < 2 || normalizedLabel.length > 80)) {
     throw new PartnerError("invalid_recipient_label", "Recipient name must be between 2 and 80 characters.");
   }
-  if (placement.role !== "member" && !replacementAppointmentId) {
+  if (placement.role === "group_leader" || placement.role === "unit_leader") {
+    await lockLeadershipScope(
+      db,
+      placement.role,
+      String(placement.groupId),
+      placement.unitId,
+    );
     const scopeColumn = placement.role === "group_leader" ? "group_id" : "unit_id";
     const scopeId = placement.role === "group_leader" ? placement.groupId : placement.unitId;
-    const active = await db.get<Row>(
-      `SELECT id FROM partner_leader_appointments WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL`,
-      [scopeId, placement.role]
+    if (!replacementAppointmentId) {
+      const active = await db.get<Row>(
+        `SELECT id FROM partner_leader_appointments WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL`,
+        [scopeId, placement.role],
+      );
+      if (active) throw new PartnerError("leader_exists", "Use leader replacement for an occupied leadership role.", 409);
+    }
+    const pending = await db.get<Row>(
+      `SELECT id FROM partner_invitations
+        WHERE role = ? AND ${scopeColumn} = ?
+          AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
+      [placement.role, scopeId, now()],
     );
-    if (active) throw new PartnerError("leader_exists", "Use leader replacement for an occupied leadership role.", 409);
+    if (pending) {
+      throw new PartnerError(
+        "leader_invite_exists",
+        "A current invitation already reserves this leadership assignment. Revoke or resend it first.",
+        409,
+      );
+    }
   }
   const token = newOpaqueToken();
   const id = newId("inv");
@@ -884,14 +947,15 @@ export async function createInvitation(actor: PartnerActor, input: Row) {
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
   }
-  return createInvitationRecord(
-    getPartnerDb(),
+  const db = getPartnerDb();
+  return db.transaction((tx) => createInvitationRecord(
+    tx,
     actor,
     placement,
     recipientLabel,
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
-    replacement
-  );
+    replacement,
+  ));
 }
 
 export async function listInvitations(actor: PartnerActor, ageGroupId?: string) {
@@ -918,7 +982,7 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
   }
   const rows = await db.all<Row>(
     `SELECT i.id, i.role, i.age_group_id, i.group_id, i.unit_id, i.expires_at, i.created_at,
-            i.accepted_at, i.revoked_at, i.intended_recipient_hash,
+            i.accepted_at, i.accepted_by_user_id, i.revoked_at, i.intended_recipient_hash,
             i.recipient_label,
             ag.name AS age_group_name, g.name AS group_name, u.name AS unit_name,
             p.display_name AS inviter_name
@@ -950,6 +1014,8 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
         ? "accepted"
         : row.revoked_at
           ? "revoked"
+          : row.accepted_by_user_id
+            ? "setting_up"
           : String(row.expires_at) <= current
             ? "expired"
             : "pending",
@@ -963,10 +1029,12 @@ async function invitationPreviewRow(db: PartnerSql, tokenHash: string): Promise<
             p.display_name AS inviter_name
        FROM partner_invitations i
        JOIN partner_age_groups ag ON ag.id = i.age_group_id AND ag.archived_at IS NULL
-       JOIN partner_groups g ON g.id = i.group_id AND g.archived_at IS NULL
-       LEFT JOIN partner_units u ON u.id = i.unit_id AND u.archived_at IS NULL
-       JOIN partner_profiles p ON p.id = i.inviter_user_id AND p.active = 1
-      WHERE i.token_hash = ? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?`,
+      JOIN partner_groups g ON g.id = i.group_id AND g.archived_at IS NULL
+      LEFT JOIN partner_units u ON u.id = i.unit_id AND u.archived_at IS NULL
+      JOIN partner_profiles p ON p.id = i.inviter_user_id AND p.active = 1
+      WHERE i.token_hash = ? AND i.accepted_at IS NULL
+        AND i.accepted_by_user_id IS NULL
+        AND i.revoked_at IS NULL AND i.expires_at > ?`,
     [tokenHash, now()]
   );
 }
@@ -1023,139 +1091,49 @@ export async function acceptInvitation(token: string, input: Row) {
         throw new PartnerError("not_found", "Invitation not found.", 404);
       }
     }
-    const acceptedAt = now();
-    const identityHash = typeof input.intendedRecipient === "string" ? recipientHash(input.intendedRecipient) : null;
+    const claimedAt = now();
+    const identityHash = invite.intended_recipient_hash
+      ? String(invite.intended_recipient_hash)
+      : null;
     const identity = identityHash ? await tx.get<Row>("SELECT user_id FROM partner_identities WHERE recipient_hash = ?", [identityHash]) : undefined;
-    const userId = identity ? String(identity.user_id) : newId("usr");
-    const existingMembership = identity ? await tx.get<Row>("SELECT * FROM partner_memberships WHERE user_id = ? AND active = 1", [userId]) : undefined;
-    const membershipId = existingMembership ? String(existingMembership.id) : newId("mem");
-    if (existingMembership && (existingMembership.age_group_id !== invite.age_group_id || existingMembership.group_id !== invite.group_id)) {
-      throw new PartnerError("placement_conflict", "This person already belongs to another group. An app admin must move them first.", 409);
-    }
-    const activeAppointment = existingMembership ? await tx.get<Row>("SELECT * FROM partner_leader_appointments WHERE membership_id = ? AND ended_at IS NULL", [membershipId]) : undefined;
-    if (existingMembership?.role === "member" && invite.role === "member" && existingMembership.unit_id !== invite.unit_id) {
-      throw new PartnerError("placement_conflict", "This person is already placed in another unit. Use the member move workflow.", 409);
-    }
-    if (activeAppointment && activeAppointment.id !== invite.replacement_appointment_id) {
-      throw new PartnerError("leadership_conflict", "This person already has an active leadership assignment. Use the leader replacement workflow.", 409);
-    }
-    if (existingMembership && existingMembership.role !== "member" && invite.role === "member") {
-      throw new PartnerError("leadership_conflict", "A leader cannot be changed by a member invitation.", 409);
-    }
-    if (!identity) {
-      await tx.run(`INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at) VALUES (?, ?, 'en', 1, ?, ?)`, [userId, displayName, acceptedAt, acceptedAt]);
-      if (identityHash) await tx.run("INSERT INTO partner_identities(recipient_hash, user_id, created_at) VALUES (?, ?, ?)", [identityHash, userId, acceptedAt]);
-    }
-    if (existingMembership) {
-      await tx.run("UPDATE partner_memberships SET role = ?, unit_id = ? WHERE id = ? AND active = 1", [invite.role, invite.unit_id ?? existingMembership.unit_id, membershipId]);
-    } else {
-      await tx.run(
-        `INSERT INTO partner_memberships
-          (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-        [membershipId, userId, invite.role, invite.age_group_id, invite.group_id, invite.unit_id, acceptedAt, invite.inviter_user_id]
+    if (identity) {
+      throw new PartnerError(
+        "existing_account",
+        "This person already has an account. Use sign-in, recovery, or the member-management workflow instead.",
+        409,
       );
     }
-    let rosterPlacementId: string | null = null;
-    if (tx.dialect === "postgres") {
-      const activePlacement = await tx.get<Row>(
-        "SELECT id FROM partner_roster_placements WHERE user_id = ? AND ended_at IS NULL",
-        [userId],
-      );
-      rosterPlacementId = activePlacement ? String(activePlacement.id) : newId("plc");
-      if (!activePlacement) {
-        await tx.run(
-          `INSERT INTO partner_roster_placements
-            (id, user_id, age_group_id, group_id, unit_id, started_at,
-             created_by_user_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            rosterPlacementId,
-            userId,
-            invite.age_group_id,
-            invite.group_id,
-            invite.unit_id,
-            acceptedAt,
-            invite.inviter_user_id,
-            acceptedAt,
-            acceptedAt,
-          ],
-        );
-      }
-    }
-    let appointmentId: string | null = null;
-    if (invite.role === "group_leader" || invite.role === "unit_leader") {
-      if (invite.replacement_appointment_id) {
-        const old = await tx.get<Row>(
-          `SELECT * FROM partner_leader_appointments
-           WHERE id = ? AND ended_at IS NULL AND role = ? AND age_group_id = ? AND group_id = ?`,
-          [invite.replacement_appointment_id, invite.role, invite.age_group_id, invite.group_id]
-        );
-        if (!old || (invite.role === "unit_leader" && old.unit_id !== invite.unit_id)) {
-          throw new PartnerError("not_found", "Invitation not found.", 404);
-        }
-        await tx.run(
-          `UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ?`,
-          [acceptedAt, invite.inviter_user_id, old.id]
-        );
-        await tx.run(
-          `UPDATE partner_memberships SET role = 'member', ended_at = NULL WHERE id = ?`,
-          [old.membership_id]
-        );
-      }
-      if (tx.dialect === "postgres" && rosterPlacementId) {
-        await tx.run(
-          `INSERT INTO partner_scoped_role_appointments
-            (id, user_id, roster_placement_id, role, age_group_id, group_id, unit_id,
-             started_at, appointed_by_user_id, appointment_reason, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            newId("sra"),
-            userId,
-            rosterPlacementId,
-            invite.role,
-            invite.age_group_id,
-            invite.group_id,
-            invite.unit_id,
-            acceptedAt,
-            invite.inviter_user_id,
-            "Accepted scoped invitation",
-            acceptedAt,
-          ],
-        );
-      }
-      appointmentId = newId("apt");
-      await tx.run(
-        `INSERT INTO partner_leader_appointments
-          (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          appointmentId,
-          membershipId,
-          userId,
-          invite.role,
-          invite.age_group_id,
-          invite.group_id,
-          invite.unit_id,
-          acceptedAt,
-        ]
-      );
-      if (invite.replacement_appointment_id) {
-        await tx.run("UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?", [
-          appointmentId,
-          invite.replacement_appointment_id,
-        ]);
-      }
-    }
-    const used = await tx.run(
-      `UPDATE partner_invitations SET accepted_at = ?, accepted_by_user_id = ?
-       WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
-      [acceptedAt, userId, invite.id]
+    const userId = newId("usr");
+    const membershipId = newId("mem");
+    const appointmentId: string | null = null;
+    await tx.run(
+      `INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at)
+       VALUES (?, ?, 'en', 0, ?, ?)`,
+      [userId, displayName, claimedAt, claimedAt],
     );
-    if (used.changes !== 1) throw new PartnerError("not_found", "Invitation not found.", 404);
-    await audit(tx, userId, String(invite.age_group_id), "invitation.accept", "invitation", String(invite.id), null, {
+    if (identityHash) {
+      await tx.run(
+        "INSERT INTO partner_identities(recipient_hash, user_id, created_at) VALUES (?, ?, ?)",
+        [identityHash, userId, claimedAt],
+      );
+    }
+    await tx.run(
+      `INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      [membershipId, userId, invite.role, invite.age_group_id, invite.group_id, invite.unit_id, claimedAt, invite.inviter_user_id],
+    );
+    const claimed = await tx.run(
+      `UPDATE partner_invitations SET accepted_by_user_id = ?
+       WHERE id = ? AND accepted_at IS NULL AND accepted_by_user_id IS NULL
+         AND revoked_at IS NULL`,
+      [userId, invite.id],
+    );
+    if (claimed.changes !== 1) throw new PartnerError("not_found", "Invitation not found.", 404);
+    await audit(tx, userId, String(invite.age_group_id), "invitation.claim", "invitation", String(invite.id), null, {
       membershipId,
       appointmentId,
+      pendingPasskey: true,
     });
     const enrollment = await createRestrictedEnrollment(
       tx,
@@ -1181,6 +1159,206 @@ export async function acceptInvitation(token: string, input: Row) {
   });
 }
 
+export async function activateClaimedInvitation(
+  tx: PartnerSql,
+  userId: string,
+  invitationId: string,
+): Promise<void> {
+  const invite = await tx.get<Row>(
+    `SELECT * FROM partner_invitations
+      WHERE id = ? AND accepted_by_user_id = ? AND accepted_at IS NULL
+        AND revoked_at IS NULL
+      FOR UPDATE`,
+    [invitationId, userId],
+  );
+  if (!invite) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+  await lockUserAuthority(tx, userId);
+  await requireInvitationStillAuthorized(tx, invite);
+  const membership = await tx.get<Row>(
+    "SELECT * FROM partner_memberships WHERE user_id = ? AND active = 0 ORDER BY started_at DESC LIMIT 1",
+    [userId],
+  );
+  if (!membership) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+  const activatedAt = now();
+  await tx.run(
+    "UPDATE partner_profiles SET active = 1, updated_at = ? WHERE id = ? AND active = 0",
+    [activatedAt, userId],
+  );
+  const activated = await tx.run(
+    "UPDATE partner_memberships SET active = 1, ended_at = NULL WHERE id = ? AND active = 0",
+    [membership.id],
+  );
+  if (activated.changes !== 1) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+
+  let rosterPlacementId: string | null = null;
+  if (tx.dialect === "postgres") {
+    rosterPlacementId = newId("plc");
+    await tx.run(
+      `INSERT INTO partner_roster_placements
+        (id, user_id, age_group_id, group_id, unit_id, started_at,
+         created_by_user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        rosterPlacementId,
+        userId,
+        invite.age_group_id,
+        invite.group_id,
+        invite.unit_id,
+        activatedAt,
+        invite.inviter_user_id,
+        activatedAt,
+        activatedAt,
+      ],
+    );
+  }
+
+  let appointmentId: string | null = null;
+  if (invite.role === "group_leader" || invite.role === "unit_leader") {
+    await lockLeadershipScope(
+      tx,
+      invite.role,
+      String(invite.group_id),
+      invite.unit_id ? String(invite.unit_id) : null,
+    );
+    const scopeColumn = invite.role === "group_leader" ? "group_id" : "unit_id";
+    const scopeId = invite.role === "group_leader" ? invite.group_id : invite.unit_id;
+    const activeAppointment = await tx.get<Row>(
+      `SELECT id FROM partner_leader_appointments
+        WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL
+        FOR UPDATE`,
+      [scopeId, invite.role],
+    );
+    if (
+      activeAppointment &&
+      String(activeAppointment.id) !== String(invite.replacement_appointment_id ?? "")
+    ) {
+      throw new PartnerError(
+        "leadership_conflict",
+        "This leadership assignment changed. Ask the inviter for a new link.",
+        409,
+      );
+    }
+    await tx.run(
+      `UPDATE partner_restricted_enrollment_sessions SET consumed_at = ?
+        WHERE invitation_id IN (
+          SELECT id FROM partner_invitations
+           WHERE id <> ? AND role = ? AND ${scopeColumn} = ?
+             AND accepted_at IS NULL AND revoked_at IS NULL
+        ) AND consumed_at IS NULL`,
+      [activatedAt, invitationId, invite.role, scopeId],
+    );
+    await tx.run(
+      `UPDATE partner_invitations SET revoked_at = ?
+        WHERE id <> ? AND role = ? AND ${scopeColumn} = ?
+          AND accepted_at IS NULL AND revoked_at IS NULL`,
+      [activatedAt, invitationId, invite.role, scopeId],
+    );
+    if (invite.replacement_appointment_id) {
+      const old = await tx.get<Row>(
+        `SELECT * FROM partner_leader_appointments
+          WHERE id = ? AND ended_at IS NULL AND role = ? AND age_group_id = ? AND group_id = ?
+          FOR UPDATE`,
+        [invite.replacement_appointment_id, invite.role, invite.age_group_id, invite.group_id],
+      );
+      if (!old || (invite.role === "unit_leader" && old.unit_id !== invite.unit_id)) {
+        throw new PartnerError("leadership_conflict", "The leadership assignment changed. Ask the inviter for a new link.", 409);
+      }
+      await tx.run(
+        "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
+        [activatedAt, invite.inviter_user_id, old.id],
+      );
+      await tx.run(
+        "UPDATE partner_memberships SET role = 'member', ended_at = NULL WHERE id = ?",
+        [old.membership_id],
+      );
+      if (tx.dialect === "postgres") {
+        await tx.run(
+          `UPDATE partner_scoped_role_appointments
+              SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Replaced after passkey enrollment'
+            WHERE user_id = ? AND role = ? AND group_id = ?
+              AND unit_id IS NOT DISTINCT FROM ? AND ended_at IS NULL`,
+          [
+            activatedAt,
+            invite.inviter_user_id,
+            old.user_id,
+            invite.role,
+            invite.group_id,
+            invite.unit_id ?? null,
+          ],
+        );
+      }
+    }
+    if (tx.dialect === "postgres" && rosterPlacementId) {
+      await tx.run(
+        `INSERT INTO partner_scoped_role_appointments
+          (id, user_id, roster_placement_id, role, age_group_id, group_id, unit_id,
+           started_at, appointed_by_user_id, appointment_reason, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          newId("sra"),
+          userId,
+          rosterPlacementId,
+          invite.role,
+          invite.age_group_id,
+          invite.group_id,
+          invite.unit_id,
+          activatedAt,
+          invite.inviter_user_id,
+          "Activated after passkey enrollment",
+          activatedAt,
+        ],
+      );
+    }
+    appointmentId = newId("apt");
+    await tx.run(
+      `INSERT INTO partner_leader_appointments
+        (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        appointmentId,
+        membership.id,
+        userId,
+        invite.role,
+        invite.age_group_id,
+        invite.group_id,
+        invite.unit_id,
+        activatedAt,
+      ],
+    );
+    if (invite.replacement_appointment_id) {
+      await tx.run(
+        "UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?",
+        [appointmentId, invite.replacement_appointment_id],
+      );
+    }
+  }
+  const completed = await tx.run(
+    `UPDATE partner_invitations SET accepted_at = ?
+      WHERE id = ? AND accepted_by_user_id = ? AND accepted_at IS NULL
+        AND revoked_at IS NULL`,
+    [activatedAt, invitationId, userId],
+  );
+  if (completed.changes !== 1) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+  await audit(
+    tx,
+    userId,
+    String(invite.age_group_id),
+    "invitation.activate",
+    "invitation",
+    invitationId,
+    null,
+    { membershipId: membership.id, rosterPlacementId, appointmentId },
+  );
+}
+
 async function invitationForManagement(actor: PartnerActor, invitationId: string): Promise<Row> {
   const row = await getPartnerDb().get<Row>("SELECT * FROM partner_invitations WHERE id = ?", [invitationId]);
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
@@ -1199,11 +1377,23 @@ export async function revokeInvitation(actor: PartnerActor, invitationIdValue: u
   const invitationId = requiredId(invitationIdValue, "invitation");
   const row = await invitationForManagement(actor, invitationId);
   if (row.accepted_at || row.revoked_at) throw new PartnerError("invite_not_pending", "Invitation is no longer pending.", 409);
-  await getPartnerDb().run(
-    "UPDATE partner_invitations SET revoked_at = ?, revoked_by_user_id = ? WHERE id = ? AND revoked_at IS NULL",
-    [now(), actor.user.id, invitationId]
-  );
-  await audit(getPartnerDb(), actor.user.id, String(row.age_group_id), "invitation.revoke", "invitation", invitationId);
+  await getPartnerDb().transaction(async (tx) => {
+    const revokedAt = now();
+    const revoked = await tx.run(
+      `UPDATE partner_invitations SET revoked_at = ?, revoked_by_user_id = ?
+        WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+      [revokedAt, actor.user.id, invitationId],
+    );
+    if (revoked.changes !== 1) {
+      throw new PartnerError("invite_not_pending", "Invitation is no longer pending.", 409);
+    }
+    await tx.run(
+      `UPDATE partner_restricted_enrollment_sessions SET consumed_at = ?
+        WHERE invitation_id = ? AND consumed_at IS NULL`,
+      [revokedAt, invitationId],
+    );
+    await audit(tx, actor.user.id, String(row.age_group_id), "invitation.revoke", "invitation", invitationId);
+  });
   return { id: invitationId, status: "revoked" };
 }
 
@@ -1212,9 +1402,19 @@ export async function resendInvitation(actor: PartnerActor, invitationIdValue: u
   const row = await invitationForManagement(actor, invitationId);
   if (row.accepted_at || row.revoked_at) throw new PartnerError("invite_not_pending", "Invitation is no longer pending.", 409);
   return getPartnerDb().transaction(async (tx) => {
+    const revokedAt = now();
+    const revoked = await tx.run(
+      `UPDATE partner_invitations SET revoked_at = ?, revoked_by_user_id = ?
+        WHERE id = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+      [revokedAt, actor.user.id, invitationId],
+    );
+    if (revoked.changes !== 1) {
+      throw new PartnerError("invite_not_pending", "Invitation is no longer pending.", 409);
+    }
     await tx.run(
-      "UPDATE partner_invitations SET revoked_at = ?, revoked_by_user_id = ? WHERE id = ? AND revoked_at IS NULL",
-      [now(), actor.user.id, invitationId]
+      `UPDATE partner_restricted_enrollment_sessions SET consumed_at = ?
+        WHERE invitation_id = ? AND consumed_at IS NULL`,
+      [revokedAt, invitationId],
     );
     const result = await createInvitationRecord(
       tx,
@@ -1250,8 +1450,8 @@ export async function replaceLeader(actor: PartnerActor, input: Row) {
     !actor.isAppAdmin &&
     !actor.managedGroupIds.includes(String(appointment.group_id))
   ) throw new PartnerError("not_found", "Resource not found.", 404);
-  return createInvitationRecord(
-    db,
+  return db.transaction((tx) => createInvitationRecord(
+    tx,
     actor,
     {
       role: appointment.role as PartnerRole,
@@ -1261,8 +1461,8 @@ export async function replaceLeader(actor: PartnerActor, input: Row) {
     },
     typeof input.recipientLabel === "string" ? input.recipientLabel : null,
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
-    appointmentId
-  );
+    appointmentId,
+  ));
 }
 
 export async function listGlobalRoles(actor: PartnerActor) {
@@ -1296,6 +1496,7 @@ export async function listGlobalRoles(actor: PartnerActor) {
 
 export async function appointGlobalRole(actor: PartnerActor, input: Row) {
   requireAdmin(actor);
+  await requireRecentPasskey(actor, "changing global authority");
   const userId = requiredId(input.userId, "person");
   const role = String(input.role ?? "");
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
@@ -1315,6 +1516,7 @@ export async function appointGlobalRole(actor: PartnerActor, input: Row) {
     throw new PartnerError("postgres_required", "Global appointments require the pilot database.", 503);
   }
   return db.transaction(async (tx) => {
+    await lockUserAuthority(tx, userId);
     const profile = await tx.get<Row>(
       "SELECT id, display_name FROM partner_profiles WHERE id = ? AND active = 1",
       [userId],
@@ -1357,11 +1559,15 @@ export async function endGlobalRole(
   input: Row,
 ) {
   requireAdmin(actor);
+  await requireRecentPasskey(actor, "ending global authority");
   const appointmentId = requiredId(appointmentIdValue, "global appointment");
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
   if (reason.length < 2) throw new PartnerError("reason_required", "Record why the appointment is ending.");
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
+    if (tx.dialect === "postgres") {
+      await tx.run("SELECT pg_advisory_xact_lock(?)", [728014520191]);
+    }
     const appointment = await tx.get<Row>(
       `SELECT * FROM partner_global_role_appointments
         WHERE id = ? AND ended_at IS NULL FOR UPDATE`,
@@ -1407,6 +1613,17 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
   if (!membership || membership.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
 
   return db.transaction(async (tx) => {
+    await lockUserAuthority(tx, userId);
+    await lockLeadershipScope(tx, "group_leader", groupId, null);
+    const lockedMembership = await tx.get<Row>(
+      `SELECT * FROM partner_memberships
+        WHERE user_id = ? AND group_id = ? AND age_group_id = ? AND active = 1
+        FOR UPDATE`,
+      [userId, groupId, group.age_group_id],
+    );
+    if (!lockedMembership || lockedMembership.role === "app_admin") {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
     const current = await tx.get<Row>(
       `SELECT * FROM partner_leader_appointments
         WHERE group_id = ? AND role = 'group_leader' AND ended_at IS NULL`,
@@ -1428,13 +1645,13 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
         );
       }
     }
-    await tx.run("UPDATE partner_memberships SET role = 'group_leader' WHERE id = ? AND active = 1", [membership.id]);
+    await tx.run("UPDATE partner_memberships SET role = 'group_leader' WHERE id = ? AND active = 1", [lockedMembership.id]);
     const appointmentId = newId("apt");
     await tx.run(
       `INSERT INTO partner_leader_appointments
         (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
        VALUES (?, ?, ?, 'group_leader', ?, ?, NULL, ?)`,
-      [appointmentId, membership.id, userId, group.age_group_id, groupId, startedAt]
+      [appointmentId, lockedMembership.id, userId, group.age_group_id, groupId, startedAt]
     );
     if (tx.dialect === "postgres") {
       const placement = await tx.get<Row>(
@@ -1507,14 +1724,35 @@ export async function endLeaderAppointment(actor: PartnerActor, appointmentIdVal
 }
 
 async function membershipForManagement(actor: PartnerActor, membershipId: string): Promise<Row> {
-  const row = await getPartnerDb().get<Row>(
-    `SELECT m.*, p.display_name FROM partner_memberships m JOIN partner_profiles p ON p.id = m.user_id WHERE m.id = ?`,
-    [membershipId]
-  );
+  const db = getPartnerDb();
+  const row = db.dialect === "postgres"
+    ? await db.get<Row>(
+      `SELECT m.*, p.display_name,
+              EXISTS (
+                SELECT 1 FROM partner_global_role_appointments global_role
+                 WHERE global_role.user_id = m.user_id AND global_role.ended_at IS NULL
+              ) AS has_global_role,
+              EXISTS (
+                SELECT 1 FROM partner_scoped_role_appointments scoped_role
+                 WHERE scoped_role.user_id = m.user_id AND scoped_role.ended_at IS NULL
+              ) AS has_scoped_role
+         FROM partner_memberships m
+         JOIN partner_profiles p ON p.id = m.user_id
+        WHERE m.id = ?`,
+      [membershipId],
+    )
+    : await db.get<Row>(
+      `SELECT m.*, p.display_name, 0 AS has_global_role, 0 AS has_scoped_role
+         FROM partner_memberships m
+         JOIN partner_profiles p ON p.id = m.user_id
+        WHERE m.id = ?`,
+      [membershipId],
+    );
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
+  const protectedTarget = truthy(row.has_global_role) || truthy(row.has_scoped_role);
   const allowed = actor.isAppAdmin ||
-    (actor.managedGroupIds.includes(String(row.group_id)) && (row.role === "member" || row.role === "unit_leader")) ||
-    (row.role === "member" && row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
+    (!protectedTarget && actor.managedGroupIds.includes(String(row.group_id)) && (row.role === "member" || row.role === "unit_leader")) ||
+    (!protectedTarget && row.role === "member" && row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
   if (!allowed || row.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
   return row;
 }
@@ -1553,38 +1791,84 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
     throw new PartnerError("move_blocked", "Resolve future assignments before moving to another age group.", 409);
   }
   await db.transaction(async (tx) => {
-    await tx.run(
-      "UPDATE partner_memberships SET age_group_id = ?, group_id = ?, unit_id = ? WHERE id = ? AND active = 1",
-      [ageGroupId, groupId, unitId, membershipId]
+    await lockUserAuthority(tx, String(current.user_id));
+    const lockedCurrent = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? "SELECT * FROM partner_memberships WHERE id = ? AND active = 1 FOR UPDATE"
+        : "SELECT * FROM partner_memberships WHERE id = ? AND active = 1",
+      [membershipId],
     );
+    if (!lockedCurrent) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (lockedCurrent.age_group_id !== ageGroupId) {
+      const lockedFuture = await tx.get<Row>(
+        `SELECT a.id FROM partner_assignments a
+          JOIN partner_assignment_members am ON am.assignment_id = a.id
+         WHERE am.user_id = ? AND am.active = 1
+           AND a.status <> 'cancelled' AND a.date >= ?
+         LIMIT 1`,
+        [lockedCurrent.user_id, now().slice(0, 10)],
+      );
+      if (lockedFuture) {
+        throw new PartnerError("move_blocked", "Resolve future assignments before moving to another age group.", 409);
+      }
+    }
+    if (tx.dialect === "postgres") {
+      const activeScopedRole = await tx.get<Row>(
+        `SELECT id FROM partner_scoped_role_appointments
+          WHERE user_id = ? AND ended_at IS NULL
+          FOR UPDATE`,
+        [lockedCurrent.user_id],
+      );
+      if (activeScopedRole) {
+        throw new PartnerError("move_blocked", "Replace or end this leader appointment first.", 409);
+      }
+    }
+    const activeLegacyAppointment = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? `SELECT id FROM partner_leader_appointments
+            WHERE membership_id = ? AND ended_at IS NULL FOR UPDATE`
+        : `SELECT id FROM partner_leader_appointments
+            WHERE membership_id = ? AND ended_at IS NULL`,
+      [membershipId],
+    );
+    if (activeLegacyAppointment) {
+      throw new PartnerError("move_blocked", "Replace or end this leader appointment first.", 409);
+    }
+    const moved = await tx.run(
+      "UPDATE partner_memberships SET age_group_id = ?, group_id = ?, unit_id = ? WHERE id = ? AND active = 1",
+      [ageGroupId, groupId, unitId, membershipId],
+    );
+    if (moved.changes !== 1) {
+      throw new PartnerError("stale_membership", "This membership changed. Refresh before moving it.", 409);
+    }
     if (tx.dialect === "postgres") {
       await tx.run(
         `UPDATE partner_roster_placements
             SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Placement changed',
                 updated_at = ?
           WHERE user_id = ? AND ended_at IS NULL`,
-        [now(), actor.user.id, now(), current.user_id],
+        [now(), actor.user.id, now(), lockedCurrent.user_id],
       );
       await tx.run(
         `INSERT INTO partner_roster_placements
           (id, user_id, age_group_id, group_id, unit_id, started_at, created_by_user_id)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [newId("plc"), current.user_id, ageGroupId, groupId, unitId, now(), actor.user.id],
+        [newId("plc"), lockedCurrent.user_id, ageGroupId, groupId, unitId, now(), actor.user.id],
       );
     }
-    if (current.age_group_id === ageGroupId) {
+    if (lockedCurrent.age_group_id === ageGroupId) {
       await tx.run(
         `UPDATE partner_assignment_members
          SET group_id_snapshot = ?, unit_id_snapshot = ?
          WHERE user_id = ? AND active = 1 AND assignment_id IN
            (SELECT id FROM partner_assignments WHERE date >= ? AND status <> 'cancelled')`,
-        [groupId, unitId, current.user_id, now().slice(0, 10)]
+        [groupId, unitId, lockedCurrent.user_id, now().slice(0, 10)],
       );
     }
     await audit(tx, actor.user.id, ageGroupId, "membership.move", "membership", membershipId, {
-      ageGroupId: current.age_group_id,
-      groupId: current.group_id,
-      unitId: current.unit_id,
+      ageGroupId: lockedCurrent.age_group_id,
+      groupId: lockedCurrent.group_id,
+      unitId: lockedCurrent.unit_id,
     }, { ageGroupId, groupId, unitId, impact });
   });
   return { id: membershipId, ageGroupId, groupId, unitId, impact };
@@ -1596,15 +1880,48 @@ export async function setMembershipActive(actor: PartnerActor, membershipIdValue
   const db = getPartnerDb();
   const changedAt = now();
   await db.transaction(async (tx) => {
-    await tx.run(
-      "UPDATE partner_memberships SET active = ?, ended_at = ? WHERE id = ?",
-      [active ? 1 : 0, active ? null : changedAt, membershipId]
+    await lockUserAuthority(tx, String(current.user_id));
+    const lockedMembership = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? "SELECT * FROM partner_memberships WHERE id = ? FOR UPDATE"
+        : "SELECT * FROM partner_memberships WHERE id = ?",
+      [membershipId],
     );
-    await tx.run("UPDATE partner_profiles SET active = ?, updated_at = ? WHERE id = ?", [
+    if (!lockedMembership) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (!active && tx.dialect === "postgres") {
+      const globalRoles = await tx.all<Row>(
+        `SELECT id, role FROM partner_global_role_appointments
+          WHERE user_id = ? AND ended_at IS NULL FOR UPDATE`,
+        [current.user_id],
+      );
+      const scopedRoles = await tx.all<Row>(
+        `SELECT id, role FROM partner_scoped_role_appointments
+          WHERE user_id = ? AND ended_at IS NULL FOR UPDATE`,
+        [current.user_id],
+      );
+      if (globalRoles.length || scopedRoles.length) {
+        throw new PartnerError(
+          "protected_role",
+          "End this person’s active leadership or global appointment before deactivating the account.",
+          409,
+        );
+      }
+    }
+    const membershipUpdate = await tx.run(
+      "UPDATE partner_memberships SET active = ?, ended_at = ? WHERE id = ?",
+      [active ? 1 : 0, active ? null : changedAt, membershipId],
+    );
+    if (membershipUpdate.changes !== 1) {
+      throw new PartnerError("stale_membership", "This membership changed. Refresh before updating it.", 409);
+    }
+    const profileUpdate = await tx.run("UPDATE partner_profiles SET active = ?, updated_at = ? WHERE id = ?", [
       active ? 1 : 0,
       changedAt,
       current.user_id,
     ]);
+    if (profileUpdate.changes !== 1) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
     if (!active) {
       await tx.run("UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", [
         changedAt,
@@ -1660,16 +1977,16 @@ export async function setMembershipActive(actor: PartnerActor, membershipIdValue
           [
             newId("plc"),
             current.user_id,
-            current.age_group_id,
-            current.group_id,
-            current.unit_id ?? null,
+            lockedMembership.age_group_id,
+            lockedMembership.group_id,
+            lockedMembership.unit_id ?? null,
             changedAt,
             actor.user.id,
           ],
         );
       }
     }
-    await audit(tx, actor.user.id, String(current.age_group_id), active ? "membership.restore" : "membership.deactivate", "membership", membershipId, null, {
+    await audit(tx, actor.user.id, String(lockedMembership.age_group_id), active ? "membership.restore" : "membership.deactivate", "membership", membershipId, null, {
       reason: typeof reason === "string" ? reason.slice(0, 300) : null,
     });
   });
@@ -2524,6 +2841,15 @@ export async function reviewSuggestion(
     );
   }
   return db.transaction(async (tx) => {
+    const preflight = await tx.get<Row>(
+      `SELECT run.planning_week_id
+         FROM partner_suggestion_items item
+         JOIN partner_suggestion_runs run ON run.id = item.suggestion_run_id
+        WHERE item.id = ?`,
+      [suggestionId],
+    );
+    if (!preflight) throw new PartnerError("not_found", "Resource not found.", 404);
+    await lockPlanningWeek(tx, String(preflight.planning_week_id));
     const item = await tx.get<Row>(
       `SELECT item.*, run.planning_week_id, run.age_group_id, run.run_version,
               week.revision AS planning_week_revision, week.week_start
@@ -2534,6 +2860,9 @@ export async function reviewSuggestion(
       [suggestionId],
     );
     if (!item) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (String(item.planning_week_id) !== String(preflight.planning_week_id)) {
+      throw new PartnerError("stale_suggestion", "This suggestion changed. Refresh before continuing.", 409);
+    }
     const lockedWeek = await tx.get<Row>(
       "SELECT revision FROM partner_planning_weeks WHERE id = ? FOR UPDATE",
       [item.planning_week_id],
@@ -2609,6 +2938,7 @@ export async function reviewSuggestion(
       if (memberIds.length < 2 || memberIds.length > 3) {
         throw new PartnerError("invalid_suggestion", "Suggestion members are invalid.", 409);
       }
+      await lockUsersAuthority(tx, memberIds);
       const startTime = String(assignment.startTime);
       const endTime = String(assignment.endTime);
       if (durationMinutes(startTime, endTime) < 60) {
@@ -3339,7 +3669,8 @@ export async function createAssignment(actor: PartnerActor, raw: Row) {
   };
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
-    if (tx.dialect === "postgres") await tx.get<Row>("SELECT pg_advisory_xact_lock(hashtext(?))", [input.planningWeekId]);
+    await lockPlanningWeek(tx, input.planningWeekId);
+    await lockUsersAuthority(tx, input.memberIds);
     const checked = await validateAssignment(tx, actor, input);
     const id = newId("asn");
     const createdAt = now();
@@ -3413,7 +3744,11 @@ export async function updateAssignment(actor: PartnerActor, assignmentIdValue: u
       memberIds: Array.isArray(raw.memberIds) ? raw.memberIds.map(String) : activeSeats.map((seat) => String(seat.user_id)),
       exceptionReason: raw.exceptionReason === undefined ? (current.exception_reason ? String(current.exception_reason) : null) : typeof raw.exceptionReason === "string" ? raw.exceptionReason.trim().slice(0, 500) : null,
     };
-    if (tx.dialect === "postgres") await tx.get<Row>("SELECT pg_advisory_xact_lock(hashtext(?))", [input.planningWeekId]);
+    await lockPlanningWeek(tx, input.planningWeekId);
+    await lockUsersAuthority(tx, [
+      ...activeSeats.map((seat) => String(seat.user_id)),
+      ...input.memberIds,
+    ]);
     const checked = await validateAssignment(tx, actor, input, assignmentId);
     const updatedAt = now();
     const changed = await tx.run(
@@ -3458,7 +3793,7 @@ export async function publishPlanningWeek(actor: PartnerActor, planningWeekIdVal
   if (!Number.isInteger(revision) || revision < 1) throw new PartnerError("invalid_revision", "Current week revision is required.");
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
-    if (tx.dialect === "postgres") await tx.get<Row>("SELECT pg_advisory_xact_lock(hashtext(?))", [planningWeekId]);
+    await lockPlanningWeek(tx, planningWeekId);
     const week = await tx.get<Row>("SELECT * FROM partner_planning_weeks WHERE id = ?", [planningWeekId]);
     if (!week) throw new PartnerError("not_found", "Resource not found.", 404);
     requirePublish(actor, String(week.age_group_id));
@@ -3609,30 +3944,15 @@ export async function publishPlanningWeek(actor: PartnerActor, planningWeekIdVal
 export async function confirmAssignment(actor: PartnerActor, assignmentIdValue: unknown, raw: Row) {
   const assignmentId = requiredId(assignmentIdValue, "assignment");
   const stage = raw.stage === "day_of" ? "day_of" : "publication";
+  const expectedAssignmentVersion = Number(raw.assignmentVersion);
+  const expectedConfirmationVersion = Number(raw.confirmationVersion);
   if (!CONFIRMATION_STATUSES.includes(raw.status as ConfirmationStatus) || !["confirmed", "plans_changed"].includes(String(raw.status))) {
     throw new PartnerError("invalid_status", "Confirmation must be confirmed or plans changed.");
   }
-  const db = getPartnerDb();
-  const assignment = await db.get<Row>(
-    `SELECT * FROM partner_assignments
-      WHERE id = ? AND published_at IS NOT NULL
-        AND status IN ('published','changed')`,
-    [assignmentId]
-  );
-  if (!assignment) throw new PartnerError("not_found", "Resource not found.", 404);
-  const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  if (stage === "day_of" && String(assignment.date).slice(0, 10) !== losAngelesDate) {
-    throw new PartnerError(
-      "wrong_confirmation_stage",
-      "Day-of confirmation opens on the preaching day.",
-      409,
-    );
+  if (!Number.isInteger(expectedAssignmentVersion) || !Number.isInteger(expectedConfirmationVersion)) {
+    throw new PartnerError("invalid_version", "Refresh the assignment before confirming it.");
   }
+  const db = getPartnerDb();
   if (raw.memberId && raw.memberId !== actor.user.id) {
     throw new PartnerError(
       "not_found",
@@ -3641,13 +3961,45 @@ export async function confirmAssignment(actor: PartnerActor, assignmentIdValue: 
     );
   }
   const memberId = actor.user.id;
-  const seat = await db.get<Row>(
-    "SELECT * FROM partner_assignment_members WHERE assignment_id = ? AND user_id = ? AND active = 1",
-    [assignmentId, memberId]
-  );
-  if (!seat) throw new PartnerError("not_found", "Resource not found.", 404);
   const respondedAt = now();
   await db.transaction(async (tx) => {
+    const assignment = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? `SELECT * FROM partner_assignments
+            WHERE id = ? AND published_at IS NOT NULL
+              AND status IN ('published','changed') FOR UPDATE`
+        : `SELECT * FROM partner_assignments
+            WHERE id = ? AND published_at IS NOT NULL
+              AND status IN ('published','changed')`,
+      [assignmentId],
+    );
+    if (!assignment) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (Number(assignment.version) !== expectedAssignmentVersion) {
+      throw new PartnerError("stale_version", "This assignment changed. Refresh it before confirming.", 409);
+    }
+    const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    if (stage === "day_of" && String(assignment.date).slice(0, 10) !== losAngelesDate) {
+      throw new PartnerError(
+        "wrong_confirmation_stage",
+        "Day-of confirmation opens on the preaching day.",
+        409,
+      );
+    }
+    const seat = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? "SELECT * FROM partner_assignment_members WHERE assignment_id = ? AND user_id = ? AND active = 1 FOR UPDATE"
+        : "SELECT * FROM partner_assignment_members WHERE assignment_id = ? AND user_id = ? AND active = 1",
+      [assignmentId, memberId],
+    );
+    if (!seat) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (Number(seat.confirmation_version) !== expectedConfirmationVersion) {
+      throw new PartnerError("stale_version", "This confirmation request changed. Refresh it before responding.", 409);
+    }
     if (tx.dialect === "postgres") {
       const latest = await tx.get<Row>(
         `SELECT COALESCE(MAX(version), 0) AS version
@@ -3679,10 +4031,10 @@ export async function confirmAssignment(actor: PartnerActor, assignmentIdValue: 
         ],
       );
     }
-    await tx.run(
+    const updated = await tx.run(
       `UPDATE partner_assignment_members SET confirmation_status = ?, confirmation_note = ?,
        confirmation_version = confirmation_version + 1, responded_at = ?, recorded_by_user_id = ?, recorded_method = ?
-       WHERE id = ? AND active = 1`,
+       WHERE id = ? AND active = 1 AND confirmation_version = ?`,
       [
         raw.status,
         typeof raw.note === "string" ? raw.note.trim().slice(0, 500) || null : null,
@@ -3690,8 +4042,12 @@ export async function confirmAssignment(actor: PartnerActor, assignmentIdValue: 
         actor.user.id,
         "self_service",
         seat.id,
+        expectedConfirmationVersion,
       ]
     );
+    if (updated.changes !== 1) {
+      throw new PartnerError("stale_version", "This confirmation request changed. Refresh it before responding.", 409);
+    }
     if (raw.status === "plans_changed") {
       await tx.run(
         "UPDATE partner_assignments SET status = 'changed', version = version + 1, updated_at = ? WHERE id = ?",
@@ -3726,7 +4082,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
   for (const assignment of assignments) {
     const seatRows = await db.all<Row>(
       `SELECT am.user_id, am.seat_number, am.group_id_snapshot, am.unit_id_snapshot,
-              am.id AS assignment_member_id, am.confirmation_status,
+              am.id AS assignment_member_id, am.confirmation_status, am.confirmation_version,
               p.display_name, g.name AS group_name, u.name AS unit_name
        FROM partner_assignment_members am
        JOIN partner_profiles p ON p.id = am.user_id
@@ -3770,6 +4126,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
         } : {}),
         ...(leader || actorIsAssigned ? {
           confirmationStatus: seat.confirmation_status,
+          confirmationVersion: seat.confirmation_version,
           publicationConfirmationStatus: seat.publication_confirmation_status ?? seat.confirmation_status,
           dayOfConfirmationStatus: seat.day_of_confirmation_status ?? "not_requested",
         } : {}),

@@ -1,6 +1,6 @@
 # Preaching Partner — Creation Guide
 
-Last updated: July 24, 2026
+Last updated: July 27, 2026
 
 This document explains how the launch candidate is built and why its boundaries matter.
 
@@ -45,18 +45,20 @@ Phone numbers are normalized, lookup-hashed, and AES-GCM encrypted with a versio
 
 ## Data and migrations
 
-Ordered migrations live in `migrations/partner/`:
+The full application starts with the ordered legacy base in `migrations/legacy/`, then applies Partner migrations in `migrations/partner/`:
 
+- Legacy `000` creates the shared clusters, locations, and historical sign-up tables required by a genuinely empty installation.
 - `000` creates the complete baseline.
 - `001`–`004` add identity, authorization, passkeys, recovery, contacts, rate limits, availability, suggestions, and history.
 - `005` adds launch workflows.
 - `006` backfills legacy schema details, enforces assignment overlap protection, enables row-level security, and revokes direct application roles.
 - `007`–`010` add phone verification, manual invitation labels, new-place request details, and region favorites.
-- `011` reapplies server-only database access after every launch table exists and closes confirmation/schedule overlap races.
+- `011` reapplies server-only database access after every launch table exists and closes final authorization, confirmation, and schedule-overlap races.
+- `012` adds the legacy coordinator-session store and applies the server-only database boundary to legacy tables.
 
-The migration runner uses a ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal creates a clean database and upgrades a representation of the current production schema.
+Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
-Important constraints cover active placement scope, one response revision per week, non-overlapping member assignments, assignment versions, confirmation versions, reminder uniqueness, and webhook idempotency.
+Important constraints cover active placement scope, one response revision per week, serialized non-overlapping member assignments, assignment versions, confirmation versions, reminder uniqueness, and atomic webhook idempotency/side effects.
 
 Legacy free-text sign-ups remain historical records. A matching typed name never becomes proof of identity.
 

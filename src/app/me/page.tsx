@@ -12,22 +12,40 @@ export default function MePage() {
   const { t, lang } = useLang();
   const [mine, setMine] = useState<MySignupRow[] | null>(null);
   const [profile, setProfile] = useState({ name: "", group: "" });
+  const [error, setError] = useState("");
 
   useEffect(() => setProfile(getProfile()), []);
 
   const load = useCallback(() => {
-    fetch(`/api/signups?token=${encodeURIComponent(getDeviceToken())}`)
-      .then((r) => r.json())
-      .then((d) => setMine(d.signups ?? []));
+    setError("");
+    fetch("/api/signups", {
+      cache: "no-store",
+      headers: { "x-owner-token": getDeviceToken() },
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error ?? "Your sign-ups could not be loaded.");
+        setMine(data.signups ?? []);
+      })
+      .catch((reason) => {
+        setMine(null);
+        setError(reason instanceof Error ? reason.message : "Your sign-ups could not be loaded.");
+      });
   }, []);
 
   useEffect(load, [load]);
 
   async function cancel(id: number) {
     if (!confirm(t("cancelConfirm"))) return;
-    await fetch(`/api/signups?id=${id}&token=${encodeURIComponent(getDeviceToken())}`, {
+    const response = await fetch(`/api/signups?id=${id}`, {
       method: "DELETE",
+      headers: { "x-owner-token": getDeviceToken() },
     });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      setError(data?.error ?? "The sign-up could not be cancelled.");
+      return;
+    }
     load();
   }
 
@@ -45,7 +63,12 @@ export default function MePage() {
         {profile.name && <GroupChip name={profile.name} group={profile.group} />}
       </div>
 
-      {mine === null ? (
+      {error ? (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center">
+          <p role="alert" className="font-medium text-red-800">{error}</p>
+          <button type="button" onClick={load} className="mt-3 min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white">Try again</button>
+        </div>
+      ) : mine === null ? (
         <p className="py-10 text-center text-gray-500">{t("loading")}</p>
       ) : mine.length === 0 ? (
         <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">

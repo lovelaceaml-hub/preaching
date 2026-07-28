@@ -41,12 +41,6 @@ export function PlanningWorkspace() {
     version: number;
     planningWeekRevision: number;
   } | null>(null);
-  const dialogHeading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    if (pairing) dialogHeading.current?.focus();
-  }, [pairing]);
-
   const selectedDay = data?.days.find((day) => day.id === selectedDayId) ?? data?.days[0];
   const planningMembers = useMemo(() => data?.members.map((member) => ({ ...member, availability: selectedDay ? member.availabilityByDay?.[selectedDay.id] ?? member.availability : member.availability })) ?? [], [data, selectedDay]);
   const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDay?.id, groupId]);
@@ -298,7 +292,7 @@ export function PlanningWorkspace() {
         </aside>}
       </div>
 
-      {canPlan && pairing && <PairBuilderDialog step={step} setStep={setStep} headingRef={dialogHeading} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} />}
+      {canPlan && pairing && <PairBuilderDialog step={step} setStep={setStep} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} />}
     </PartnerPageShell>
   );
 }
@@ -312,7 +306,7 @@ function AttentionRow({ member, label, action }: { member: MemberSummary; label:
 }
 
 interface PairDialogProps {
-  step: number; setStep: (value: number) => void; headingRef: React.RefObject<HTMLHeadingElement | null>; close: () => void;
+  step: number; setStep: (value: number) => void; close: () => void;
   firstMember?: MemberSummary; setFirstId: (id: string) => void; members: MemberSummary[];
   candidates: { same: MemberSummary[]; other: MemberSummary[]; unavailable: MemberSummary[] };
   partnerId: string; setPartnerId: (id: string) => void; selectedPartner?: MemberSummary;
@@ -321,11 +315,22 @@ interface PairDialogProps {
 }
 
 function PairBuilderDialog(props: PairDialogProps) {
-  const { step, setStep, headingRef, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, locations, locationId, setLocationId, save, busy } = props;
+  const { step, setStep, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, locations, locationId, setLocationId, save, busy } = props;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    if (dialog && !dialog.open) dialog.showModal();
+    headingRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      requestAnimationFrame(() => previousFocus?.focus());
+    };
+  }, []);
   const selectedLocation = locations.find((location) => String(location.id) === locationId) ?? locations[0];
   const canContinue = step === 1 ? Boolean(firstMember) : step === 2 ? Boolean(partnerId) : step === 3 ? Boolean(selectedLocation) : true;
-  return <div className="fixed inset-0 z-50 grid place-items-end bg-[#2f2924]/45 p-0 sm:place-items-center sm:p-6" onMouseDown={(event) => { if (event.currentTarget === event.target) close(); }}>
-    <section role="dialog" aria-modal="true" aria-labelledby="pair-dialog-title" className="max-h-[92vh] w-full overflow-y-auto rounded-t-[1.75rem] bg-[#fffdf9] p-5 shadow-2xl sm:max-w-xl sm:rounded-[1.75rem] sm:p-6">
+  return <dialog ref={dialogRef} aria-labelledby="pair-dialog-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }} className="m-auto max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border-0 bg-[#fffdf9] p-5 text-[#2c3440] shadow-2xl backdrop:bg-[#2f2924]/45 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#a04d36]">Step {step} of 4</p><h2 ref={headingRef} tabIndex={-1} id="pair-dialog-title" className="mt-1 text-2xl font-semibold tracking-[-0.03em] outline-none">{["Choose first member", "Choose a partner", "Set time and place", "Review draft"][step - 1]}</h2></div><button type="button" onClick={close} aria-label="Close pair builder" className="grid h-11 w-11 place-items-center rounded-full border border-[#d8d0c6] text-xl text-[#655f58] hover:bg-[#f5eee7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">×</button></div>
       <div className="mt-6">
         {step === 1 && <div className="space-y-2">{members.filter((m) => m.availability === "available").map((member) => <MemberChoice key={member.id} member={member} selected={firstMember?.id === member.id} onSelect={() => setFirstId(member.id)} />)}</div>}
@@ -334,8 +339,7 @@ function PairBuilderDialog(props: PairDialogProps) {
         {step === 4 && firstMember && selectedPartner && <Surface className="p-5"><div className="flex items-center gap-3"><Initials value={firstMember.initials} /><div className="text-center text-[#9f4f39]">+</div><Initials value={selectedPartner.initials} tone="sage" /><div><p className="font-semibold">{firstMember.name} + {selectedPartner.name}</p><p className="text-sm text-[#706e69]">{firstMember.groupName} + {selectedPartner.groupName}</p></div></div><dl className="mt-5 grid gap-3 border-t border-[#e6dfd6] pt-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Time</dt><dd className="font-semibold">{time}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Location</dt><dd className="text-right font-semibold">{selectedLocation?.label ?? "Choose a location"}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Visibility</dt><dd className="font-semibold"><StatusBadge status="draft" /></dd></div></dl></Surface>}
       </div>
       <div className="mt-6 flex gap-2 border-t border-[#e7e0d7] pt-4"><button type="button" onClick={step === 1 ? close : () => setStep(step - 1)} className={`${secondaryButton} flex-1`}>{step === 1 ? "Cancel" : "Back"}</button>{step < 4 ? <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className={`${primaryButton} flex-1`}>Continue</button> : <button type="button" disabled={busy} onClick={() => void save()} className={`${primaryButton} flex-1`}>{busy ? "Saving…" : "Save draft"}</button>}</div>
-    </section>
-  </div>;
+  </dialog>;
 }
 
 function CandidateGroup({ title, members, selectedId, onSelect, disabled = false }: { title: string; members: MemberSummary[]; selectedId: string; onSelect: (id: string) => void; disabled?: boolean }) {

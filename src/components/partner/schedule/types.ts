@@ -31,6 +31,7 @@ export interface LocationSummary {
 
 export interface AssignmentMember extends MemberSummary {
   confirmation: ConfirmationStatus;
+  confirmationVersion: number;
 }
 
 export interface PartnerAssignment {

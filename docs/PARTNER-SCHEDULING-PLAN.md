@@ -1,6 +1,6 @@
 # Male Young Adults Preaching Partner — Build and Release Plan
 
-Last updated: July 24, 2026
+Last updated: July 27, 2026
 
 ## Outcome
 
@@ -23,7 +23,7 @@ The implementation is now a local release candidate on `codex/partner-scheduling
 - Both partners confirm after publication and again on the preaching day.
 - Optional phone numbers are verified, lookup-hashed, encrypted, and never exposed to human roles.
 - Twilio workflows cover consent, preferences, STOP/HELP, signed/idempotent webhooks, delivery/failure history, retries, quiet hours, and default reminder timing.
-- Twelve ordered Postgres migrations protect scope, overlap, revisions, confirmations, reminders, webhooks, and direct database access.
+- One legacy-base plus thirteen ordered Partner Postgres migrations protect empty installs, scope, overlap, revisions, confirmations, reminders, webhooks, direct database access, and the legacy privacy boundary.
 
 ## Privacy and role rules
 
@@ -40,7 +40,7 @@ The implementation is now a local release candidate on `codex/partner-scheduling
 
 - Next.js is upgraded to 16.2.11 and the production dependency audit is clean.
 - Lint, TypeScript, unit tests, production build, migration validation, clean/upgrade rehearsal, and browser suite pass.
-- The Postgres service test covers invitation → passkey/session state → weekly availability → production suggestion → approval/application → publication → both publication confirmations → partner location change → reconfirmation → both day-of confirmations.
+- The Postgres service test covers inactive invitation acceptance → passkey activation/session state → weekly availability → production suggestion → approval/application → publication → both publication confirmations → partner location change → stale-confirmation rejection → reconfirmation → both day-of confirmations.
 - Automated tests cover cross-age denial, stale revision rejection, overlap prevention, continuous-hour/no-bridge generation, member-facing privacy, phone-material deletion, STOP classification, duplicate webhooks, and monotonic delivery states. Real Twilio delivery/failure/retry/STOP and real-device phone-number checks remain explicit launch gates.
 - Desktop and phone-size role journeys, accessibility, keyboard/focus, long-name, slow/error, and virtual-passkey journeys pass.
 
@@ -80,6 +80,7 @@ Fix serious findings and repeat affected tests. Then make Partner Scheduling the
 npm run lint
 npx tsc --noEmit --incremental false
 npm test
+npm run migrate:legacy:check
 npm run migrate:partner:check
 npm run migrate:partner:rehearse
 npm audit --omit=dev

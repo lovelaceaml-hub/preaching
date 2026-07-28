@@ -1,5 +1,5 @@
 export type MemberStatus = "active" | "pending" | "inactive";
-export type InviteStatus = "pending" | "accepted" | "expired" | "revoked";
+export type InviteStatus = "pending" | "setting_up" | "accepted" | "expired" | "revoked";
 export type OrganizationRole = "member" | "unit_leader" | "group_leader";
 
 export interface UnitRecord {

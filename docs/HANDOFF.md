@@ -1,107 +1,91 @@
-# Preaching Partner — Release Handoff
+# Preaching App — Remediation and Release Handoff
 
-Last updated: July 24, 2026
+Last updated: July 27, 2026
 
-## What works now
+## Release decisions
 
-The `codex/partner-scheduling-app` branch is a locally verified Male Young Adults launch candidate. It implements:
+- **Current live Prime Time app:** **do not treat the currently deployed build as the approved long-term release.** Keep production read-only during this handoff. The fixes below are on `codex/partner-scheduling-app`, not on the live `main` deployment.
+- **Remediated Prime Time build:** ready for an isolated preview and controlled production release after a verified backup. It preserves the existing records and workflow while closing the confirmed privacy and coordinator-session gaps.
+- **Partner Scheduling pilot:** **not yet approved for real members.** The local candidate has no known critical or high code defect after remediation, but the external gates below still determine pilot readiness.
+- **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 
-- scoped manual invitations, passkey enrollment/sign-in, and 15-minute recovery,
-- reusable availability templates with explicit weekly confirmation,
-- private deterministic suggestions and leader review,
-- controlled publication and optimistic revision protection,
-- favorite/requested/partner-selected locations with recorded capacity overrides,
-- publication and day-of confirmations,
-- optional verified/encrypted phone storage and Twilio reminder workflows,
-- centralized authorization, private uncached responses, audit history, rate limits, and database access restrictions.
+No database migration, production-data change, message, invitation, deployment, or root cutover was performed during this remediation.
 
-The existing public app remains at https://lv-preaching.vercel.app. No public root cutover has been made.
+## Confirmed defects corrected on the branch
 
-## Verification completed locally
+### Critical/high
 
-- ESLint: passed
-- TypeScript: passed
-- Vitest: 36 tests passed
-- Postgres service journey: invitation through location change and both confirmation stages passed
-- Migration inventory: 12 ordered migrations validated
-- Clean Postgres bootstrap and current-schema upgrade rehearsal: passed
-- Production dependency audit: zero known vulnerabilities
-- Next.js production build: passed
-- Playwright: 27 passed, 1 intentionally skipped phone-project passkey case
-- Desktop Chrome virtual-authenticator passkey enrollment, sign-out, and sign-in: passed
-- Ten desktop/Pixel journeys on the real protected `/partner` pages cover member and delegated availability, unit-leader publication boundaries, suggestion warnings/edit prefilling, group-leader publication, and hidden-number texting setup.
-- Sixteen desktop/Pixel preview journeys retain accessibility, keyboard/focus, long-name, privacy-state, and slow/error regression coverage.
+- Public signup responses no longer return member names or groups. Ordinary callers receive occupancy only; full rosters require a coordinator session.
+- Legacy coordinator access now uses a random, expiring, revocable `__Host-` cookie. The passcode is used only to establish the session and is no longer replayed from browser storage.
+- Owner tokens moved from URLs to a private request header, avoiding token leakage through history, logs, and referrers.
+- Legacy signup writes are owner-scoped and transactional. Same-name members no longer overwrite one another, and multi-slot writes cannot partially commit.
+- Partner invitations no longer activate a person, placement, or leadership appointment before passkey enrollment completes. An interrupted invite can safely resume enrollment.
+- Protected Partner members cannot be deactivated while holding an active canonical leadership role. Last-administrator removal is serialized.
+- Global role changes and phone-number replacement require recent passkey authentication.
+- Confirmation writes now reject stale assignment or confirmation versions. A location change resets both partners and an old screen cannot silently reconfirm the replacement.
+- Retry processing will not automatically resend messages after an unknown provider result. Only explicitly retryable failures are reclaimed.
 
-These checks are necessary but do not prove real Face ID/fingerprint behavior, real carrier delivery, or production operations.
+### Medium/low
 
-## ⚠️ Production database security — found and fixed 2026-07-26
+- Friday through Sunday consistently selects the upcoming Monday planning week in Las Vegas time.
+- New cluster plus location creation is atomic.
+- Migration `012_legacy_security_boundary.sql` adds the legacy session store, removes the unsafe name uniqueness assumption, enables RLS, and revokes browser-role table access.
+- A real empty-install rehearsal now applies the legacy base before all Partner migrations; a separate rehearsal upgrades the documented production boundary through every checked migration.
+- Assignment seat inserts and schedule edits share per-member database transaction locks before overlap checks.
+- Twilio webhook deduplication and its delivery/STOP side effects now commit or roll back as one transaction.
+- Dynamic request rendering prevents date-sensitive pages from being frozen at build time.
+- Security and no-store headers are applied centrally.
+- Empty, loading, retry, mutation-error, keyboard, focus, dialog, language, control-label, contrast, and touch-target behavior was strengthened across legacy and Partner screens.
+- The deployable fictional preview uses the same patched Next.js dependency line and has a clean production dependency audit.
 
-**Row Level Security was disabled on all 18 public tables** in the live `lv-preaching`
-Supabase project. A request carrying only the project's publishable key could read `signups`
-(18 rows), `partner_profiles` and `partner_sessions` over PostgREST. This was verified by
-making the requests, not inferred.
+## Verification
 
-**Root cause:** the partner migration runner reports production at **version 2**, while this
-repo contains migrations 000–011. Migrations **003–011 have never been applied to production**
-— including `006_backfill_constraints_and_server_only_access.sql` and
-`011_final_security_and_concurrency.sql`, the two that enable RLS and revoke browser-role
-grants. The security work was written and committed but never reached the live database.
+The final release checks for this branch passed:
 
-**A second gap:** 006 and 011 only list the `partner_*` tables. The legacy Prime Time tables —
-`signups`, `locations`, `clusters` — are not covered, so applying those migrations alone would
-still have left `signups` readable.
+- ESLint and TypeScript
+- 41 Vitest unit/service/integration tests, including invitation activation, protected roles, stale confirmation, and Los Angeles week boundaries
+- 1 legacy plus 13 Partner migration inventory
+- actually empty bootstrap and exact production-boundary upgrade rehearsal with legacy-record preservation and RLS assertions
+- zero known production dependency vulnerabilities
+- Next.js production build
+- 33 Playwright desktop/Pixel-size journeys, with one intentionally skipped duplicate phone-project passkey case
+- public roster privacy, coordinator session revocation, role boundaries, keyboard/focus, long names, error recovery, and axe checks
+- isolated preview artifact build and route-isolation verification
 
-**What was done:** `migrations/production/2026-07-26_enable_rls_all_tables.sql` enables RLS on
-all 18 tables with no policies. Because this app talks to Postgres directly as the table owner
-(`src/lib/db/postgres.ts`) and never uses PostgREST, the owner bypasses RLS and the app is
-unaffected — verified afterwards: `/api/directory` returned 73 KB of live region data and
-`/api/signups?date=…` returned rows. The publishable key now sees zero rows and gets 401 on
-write. Supabase's linter no longer reports any RLS-disabled error.
+Command output from July 27 is the evidence for these checks; do not substitute older documentation claims for a fresh release run.
 
-**This raises a launch gate, not lowers one.** Before the Partner rebuild goes live, the real
-migration state of production must be reconciled — production is 9 migrations behind this
-branch, and nobody knew. Run the outstanding migrations deliberately against a backup, not as
-a side effect of a deploy.
+## External launch gates
 
-## Release gates still open
+1. **Backup and restore:** prove a current Supabase backup can be restored before applying migrations.
+2. **Isolated upgrade:** record/apply legacy base `000`, then Partner migrations `000`–`012` to a non-production copy; compare table counts and representative legacy records, and verify RLS/grants through the actual deployment identities.
+3. **Real Postgres concurrency:** use two independent connections against that isolated database to race overlapping seat inserts, schedule edits versus new seats, membership moves/deactivation versus assignments, administrator bootstrap, and leadership reservation. Also execute the actual migration runners against blank and legacy-populated disposable databases.
+4. **Controlled Prime Time release:** smoke-test the remediated root on a protected preview, then deploy it without opening Partner invitations.
+5. **Physical passkeys:** pass enrollment, sign-in, recent-authentication, interrupted invitation resume, and recovery on real iPhone and Android devices.
+6. **Real texting:** complete Twilio toll-free approval and verify consent, delivery, failure, retry, signed webhook replay, HELP, and STOP behavior with real phones.
+7. **Reminder operations:** configure an authenticated scheduler at the required cadence and verify monitoring/alerts.
+8. **People and training:** enroll Anthony plus a backup administrator and train the first group/unit leaders.
+9. **Pilot week:** complete one real Monday–Thursday cycle without a serious privacy, security, scheduling, or delivery defect.
+10. **Cutover:** only after the pilot gate, make Partner Scheduling primary and close legacy public writes while preserving history privately.
 
-1. **Supabase protection:** verify a current restorable backup and restore procedure.
-2. **Isolated preview:** create/use a non-production database and secrets, apply migrations `000`–`011`, deploy the branch preview, and rerun smoke tests.
-3. **Production migration:** record table counts, apply the same checked migrations, and verify that direct client roles cannot query partner tables.
-4. **Twilio and scheduler:** finish Verify and toll-free Messaging Service approval, configure signed webhooks/secrets, upgrade from Vercel Hobby or configure another authenticated ten-minute scheduler, and pass consent/STOP/delivery/failure tests.
-5. **Real devices:** pass iPhone and Android enrollment, sign-in, recovery, verification text, and reminder tests.
-6. **People:** verify Anthony plus a backup administrator, train group/unit leaders, then invite Male Young Adults group by group.
-7. **Pilot week:** complete one real Monday–Thursday cycle with no serious privacy/security defect, reviewed schedules, working reminders, partner-selected locations, and both confirmation stages.
-8. **Cutover:** only after the pilot gate, make Partner Scheduling the root experience and close legacy public writes while preserving legacy history privately/read-only.
+The required database command order is `npm run migrate:legacy` followed by `npm run migrate:partner`. Against an existing Prime Time database, the first command records and secures the existing base without replacing legacy rows.
 
-Twilio carrier review may extend the calendar. It does not weaken a launch gate.
+## Safe release sequence
 
-## External systems
-
-- **GitHub:** private repository `lovelaceaml-hub/preaching`
-- **Vercel:** project `lv-preaching`
-- **Supabase:** production project `lv-preaching`
-- **Twilio:** Anthony-owned account; provider setup is not stored in the repository
-
-Secrets belong in provider-managed environment settings, never documentation or source control.
-
-## Safe operating sequence
-
-1. Follow the backup and isolated migration steps in [SETUP-GUIDE.md](SETUP-GUIDE.md).
-2. Complete operational and real-device testing.
-3. Invite only a small leader/admin cohort.
-4. Expand one group at a time.
-5. Keep the legacy root available throughout the pilot.
-6. Record any serious finding, fix it, and repeat the affected verification before continuing.
+1. Follow [SETUP-GUIDE.md](SETUP-GUIDE.md) against an isolated database.
+2. Review the upgrade diff and record before/after counts.
+3. Verify the remediated Prime Time preview on phone and desktop.
+4. Release only the Prime Time remediation.
+5. Complete physical passkey and real SMS gates.
+6. Open Partner Scheduling to a small leader/admin cohort.
+7. Expand group by group and complete the real pilot week.
 
 ## Rollback
 
-If a serious issue occurs, stop new invitations/publications/reminders, preserve audit evidence, and deploy the last security-compatible build in read-only maintenance mode. Do not redeploy an old build with broad database access. Restore data only from the verified backup and only when data was damaged.
+If a serious issue occurs, stop new invitations, publications, reminders, and affected legacy writes; preserve audit evidence; and deploy the last security-compatible build in read-only maintenance mode. Never roll back to a build with broader database exposure. Restore data only from a verified backup when data was actually damaged.
 
-## What Anthony must decide or provide
+## External systems
 
-- Confirm or upgrade the Supabase backup/branching arrangement.
-- Approve a Vercel Pro plan change or another authenticated scheduler for ten-minute reminders; Vercel Hobby supports only one cron run per day.
-- Complete the Twilio toll-free registration in his account.
-- Identify the backup administrator and first Male Young Adults group leader.
-- Choose the real pilot week after the operational gates pass.
+- Private source backup: `lovelaceaml-hub/preaching`
+- Vercel project: `lv-preaching`
+- Supabase project: `lv-preaching`
+- Twilio: Anthony-owned account; provider secrets are not stored in this repository

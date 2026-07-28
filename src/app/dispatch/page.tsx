@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SLOTS, trafficDef } from "@/lib/constants";
 import { formatDate, formatDateLong, preachingDays, todayLV } from "@/lib/dates";
 import { useLang } from "@/lib/i18n";
@@ -29,14 +29,16 @@ export default function DispatchPage() {
   const [assigning, setAssigning] = useState<SignupRow | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const saved = sessionStorage.getItem("preach.admin");
-    if (saved) {
-      setPasscode(saved);
-      check(saved);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "check" }),
+    }).then((response) => setAuthed(response.ok));
   }, []);
 
   async function check(code: string) {
@@ -44,21 +46,25 @@ export default function DispatchPage() {
     const res = await fetch("/api/admin", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ passcode: code, action: "check" }),
+      body: JSON.stringify({ passcode: code, action: "login" }),
     });
     if (res.ok) {
-      sessionStorage.setItem("preach.admin", code);
+      setPasscode("");
       setAuthed(true);
     } else {
-      sessionStorage.removeItem("preach.admin");
       setAuthError(lang === "es" ? "Código incorrecto" : "Wrong passcode");
     }
   }
 
   const load = useCallback(() => {
-    fetch(`/api/signups?date=${date}`)
-      .then((r) => r.json())
-      .then((d) => setSignups(Array.isArray(d.signups) ? d.signups : []));
+    fetch(`/api/signups?date=${date}&view=roster`, { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error ?? "Sign-ups could not be loaded.");
+        setSignups(Array.isArray(data.signups) ? data.signups : []);
+        setActionError("");
+      })
+      .catch((reason) => setActionError(reason instanceof Error ? reason.message : "Sign-ups could not be loaded."));
   }, [date]);
 
   useEffect(() => {
@@ -86,9 +92,9 @@ export default function DispatchPage() {
   );
   const locById = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
 
-  const slotSignups = signups.filter((s) => s.slot === slot);
-  const pool = slotSignups.filter((s) => s.locationId === null);
-  const assigned = slotSignups.filter((s) => s.locationId !== null);
+  const slotSignups = useMemo(() => signups.filter((s) => s.slot === slot), [signups, slot]);
+  const pool = useMemo(() => slotSignups.filter((s) => s.locationId === null), [slotSignups]);
+  const assigned = useMemo(() => slotSignups.filter((s) => s.locationId !== null), [slotSignups]);
 
   const headcount = useMemo(() => {
     const m = new Map<number, number>();
@@ -133,30 +139,71 @@ export default function DispatchPage() {
 
   async function assign(signupId: number, locationId: number | null) {
     setBusy(true);
-    await fetch("/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ passcode, action: "assign-signup", signupId, locationId }),
-    });
-    setBusy(false);
-    setAssigning(null);
-    setSearch("");
-    load();
+    setActionError("");
+    try {
+      const response = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "assign-signup", signupId, locationId }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error ?? "The assignment could not be saved.");
+      setAssigning(null);
+      setSearch("");
+      load();
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : "The assignment could not be saved.");
+    } finally {
+      setBusy(false);
+    }
   }
+
+  useEffect(() => {
+    if (!assigning) return;
+    returnFocusRef.current = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAssigning(null);
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const controls = [...dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      )];
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      requestAnimationFrame(() => returnFocusRef.current?.focus());
+    };
+  }, [assigning]);
 
   if (!authed) {
     return (
       <div className="mx-auto mt-10 max-w-sm space-y-4 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
-        <h1 className="text-lg font-bold">🚐 {t("dispatch")}</h1>
+        <h1 className="text-lg font-bold">{t("dispatch")}</h1>
+        <label htmlFor="dispatch-passcode" className="text-sm font-semibold text-gray-800">Passcode</label>
         <input
+          id="dispatch-passcode"
           type="password"
           value={passcode}
           onChange={(e) => setPasscode(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && check(passcode)}
-          placeholder="Passcode"
           className="w-full rounded-xl border border-gray-300 px-4 py-3 focus:border-indigo-500 focus:outline-none"
         />
-        {authError && <p className="text-sm font-medium text-red-600">{authError}</p>}
+        {authError && <p role="alert" className="text-sm font-medium text-red-600">{authError}</p>}
         <button
           onClick={() => check(passcode)}
           className="w-full rounded-xl bg-indigo-600 py-3 font-semibold text-white"
@@ -169,7 +216,8 @@ export default function DispatchPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">🚐 {t("dispatch")}</h1>
+      <h1 className="text-xl font-bold">{t("dispatch")}</h1>
+      {actionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{actionError}</p>}
 
       {/* date chips */}
       <div className="flex flex-wrap gap-2">
@@ -297,11 +345,11 @@ export default function DispatchPage() {
 
       {/* assignment sheet */}
       {assigning && (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center">
-          <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center" aria-hidden="false">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="dispatch-dialog-title" className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div>
-                <h3 className="font-bold">{t("assignTo")}</h3>
+                <h3 id="dispatch-dialog-title" className="font-bold">{t("assignTo")}</h3>
                 <div className="mt-1">
                   <GroupChip name={assigning.name} group={assigning.group} />
                   <span className="ml-2 text-xs text-gray-500">
@@ -311,13 +359,15 @@ export default function DispatchPage() {
               </div>
               <button
                 onClick={() => setAssigning(null)}
+                aria-label="Close assignment dialog"
                 className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
               >
-                ✕
+                Close
               </button>
             </div>
             <input
               autoFocus
+              aria-label={t("searchPlaceholder")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t("searchPlaceholder")}

@@ -3,10 +3,14 @@
 import { ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function PartnerAccessPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const stepUp = searchParams.get("stepUp") === "1";
+  const requestedReturnTo = searchParams.get("returnTo");
+  const returnTo = requestedReturnTo?.startsWith("/partner") ? requestedReturnTo : "/partner";
   const [displayName, setDisplayName] = useState("");
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
@@ -54,7 +58,7 @@ export default function PartnerAccessPage() {
       if (!verifyResponse.ok) {
         throw new Error(verified?.error?.message ?? "We could not verify that passkey.");
       }
-      router.replace("/partner");
+      router.replace(returnTo);
       router.refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Passkey sign-in did not finish.");
@@ -102,8 +106,8 @@ export default function PartnerAccessPage() {
 
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
-        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">App admin access</h2>
-        <p className="mt-2 text-sm leading-6 text-[#716b63]">Return with Face ID, your fingerprint, or device unlock. The administrator passcode is only for first-time setup.</p>
+        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "App admin access"}</h2>
+        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "This sensitive change requires a fresh passkey check. Sign in again, then you’ll return to what you were doing." : "Return with Face ID, your fingerprint, or device unlock. The administrator passcode is only for first-time setup."}</p>
 
         <button type="button" onClick={signIn} disabled={signingIn || submitting} className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white transition-colors hover:bg-[#823923] disabled:cursor-wait disabled:opacity-60">
           <KeyRound className="size-4" aria-hidden="true" />

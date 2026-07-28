@@ -1,4 +1,4 @@
-import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerSnapshot, SaveResult } from "./types";
+import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerAssignment, PartnerSnapshot, SaveResult } from "./types";
 
 type Row = Record<string, unknown>;
 let activeSnapshot: PartnerSnapshot | null = null;
@@ -14,6 +14,10 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
       code?: string;
     };
     error.code = data?.error?.code;
+    if (error.code === "step_up_required" && typeof window !== "undefined") {
+      const returnTo = `${window.location.pathname}${window.location.search}`;
+      window.location.assign(`/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`);
+    }
     throw error;
   }
   return data as T;
@@ -22,7 +26,19 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const pad = (value: number) => String(value).padStart(2, "0");
 const iso = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const addDays = (value: string, count: number) => { const date = new Date(`${value}T12:00:00`); date.setDate(date.getDate() + count); return iso(date); };
-const weekStart = () => { const date = new Date(); const day = date.getDay(); date.setDate(date.getDate() + (day === 0 ? 1 : day === 6 ? 2 : 1 - day)); return iso(date); };
+export const planningWeekStart = (instant = new Date()) => {
+  const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+  const date = new Date(`${losAngelesDate}T12:00:00Z`);
+  const day = date.getUTCDay();
+  const offset = day === 0 ? 1 : day >= 5 ? 8 - day : 1 - day;
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+};
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const dayName = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { timeZone: "UTC", ...options }).format(new Date(`${date}T12:00:00Z`));
 const formatTime = (value: string) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(new Date(`2000-01-01T${value}:00Z`));
@@ -48,7 +64,7 @@ export const partnerSchedulingClient = {
     const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups.find((item) => item.id === savedAgeGroupId) ?? organization.ageGroups[0];
     if (!ageGroup) throw new Error("Create an age group and its first group in Organization before planning a week.");
     activeAgeGroupId = String(ageGroup.id);
-    const monday = weekStart();
+    const monday = planningWeekStart();
     const thursday = addDays(monday, 3);
     const todayLosAngeles = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Los_Angeles",
@@ -96,7 +112,7 @@ export const partnerSchedulingClient = {
           ? member.dayOfConfirmationStatus
           : member.publicationConfirmationStatus;
         const confirmationStatus = detailedStatus ?? member.confirmationStatus;
-        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: confirmationStatus === "plans_changed" ? "changed" as const : confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const };
+        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: confirmationStatus === "plans_changed" ? "changed" as const : confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const, confirmationVersion: Number(member.confirmationVersion ?? 0) };
       }),
       conflict: assignment.status === "changed" ? "A member reported a change. This pair needs attention." : undefined,
     }));
@@ -153,8 +169,10 @@ export const partnerSchedulingClient = {
     });
     return { ok: true, message: memberId ? "The member’s availability is recorded with your reason in the audit history." : saveAsTemplate ? "This week is confirmed, and these times are now your weekly default." : "Your availability is confirmed for this week." };
   },
-  async confirmAssignment(assignmentId: string, status: ConfirmationStatus, stage: "publication" | "day_of"): Promise<SaveResult> {
-    await api(`/api/partner/assignments/${encodeURIComponent(assignmentId)}/confirmation`, { method: "POST", body: JSON.stringify({ status: status === "changed" ? "plans_changed" : status, stage }) });
+  async confirmAssignment(assignment: PartnerAssignment, memberId: string, status: ConfirmationStatus, stage: "publication" | "day_of"): Promise<SaveResult> {
+    const member = assignment.members.find((candidate) => candidate.id === memberId);
+    if (!member) throw new Error("This assignment is no longer available to confirm.");
+    await api(`/api/partner/assignments/${encodeURIComponent(assignment.id)}/confirmation`, { method: "POST", body: JSON.stringify({ status: status === "changed" ? "plans_changed" : status, stage, assignmentVersion: assignment.version, confirmationVersion: member.confirmationVersion }) });
     return { ok: true, message: status === "confirmed" ? (stage === "day_of" ? "Day-of confirmation saved. Your partner can see that you’re going." : "Publication confirmation saved. You’ll confirm once more on the preaching day.") : "Your leaders can now see that plans changed." };
   },
   async saveDraftPair(input: NewPairInput): Promise<SaveResult> {

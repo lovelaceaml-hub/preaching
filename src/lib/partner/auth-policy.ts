@@ -66,7 +66,9 @@ export interface RateLimitRule {
     | "recovery_issue"
     | "recovery_accept"
     | "bootstrap"
-    | "phone_verify";
+    | "phone_verify"
+    | "legacy_admin"
+    | "legacy_signup";
   dimension: RateLimitDimension;
   maxAttempts: number;
   windowMs: number;
@@ -82,6 +84,9 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "recovery_issue", dimension: "issuer", maxAttempts: 10, windowMs: DAY },
   { operation: "bootstrap", dimension: "ip", maxAttempts: 3, windowMs: 15 * MINUTE },
   { operation: "phone_verify", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
+  { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
+  { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },
 ]);
 
 export const RECOVERY_ISSUER_POLICY = Object.freeze({

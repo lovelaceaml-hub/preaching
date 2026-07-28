@@ -67,7 +67,7 @@ An operator should inspect the delivery event and retry queue without exposing t
 
 ## The app says the partner database is not ready
 
-The server fails closed when required ordered migrations are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, then apply the checked migrations with `npm run migrate:partner`.
+The server fails closed when required ordered migrations are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
 
 ## A migration fails
 

@@ -6,7 +6,7 @@ export function OverviewPanel({ snapshot, onNavigate, onSelectAgeGroup }: { snap
   const activeAgeGroups = snapshot.ageGroups.filter((item) => !item.archived);
   const memberCount = activeAgeGroups.reduce((sum, item) => sum + item.memberCount, 0);
   const leaderOpenings = activeAgeGroups.flatMap((item) => item.groups).filter((item) => !item.archived && !item.leaderName).length;
-  const pendingInvites = snapshot.invitations.filter((item) => item.status === "pending").length;
+  const pendingInvites = snapshot.invitations.filter((item) => item.status === "pending" || item.status === "setting_up").length;
 
   return (
     <div className="space-y-6">
@@ -18,7 +18,7 @@ export function OverviewPanel({ snapshot, onNavigate, onSelectAgeGroup }: { snap
             <h2 className="mt-1 max-w-2xl text-2xl font-bold tracking-[-0.03em] text-[#2c3440] sm:text-3xl">Keep every person, leader, and invitation in the right place.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-[#69717c]">Age groups are private boundaries. Leaders work only inside their assigned scope, while app admins can review the full organization.</p>
           </div>
-          <button type="button" onClick={() => onNavigate("invitations")} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-2xl bg-[#c9856b] px-4 py-2.5 text-sm font-bold text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] focus-visible:ring-offset-2 lg:self-auto"><MailIcon className="h-4 w-4" />Invite person</button>
+          <button type="button" onClick={() => onNavigate("invitations")} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-2xl bg-[#a84f35] px-4 py-2.5 text-sm font-bold text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#843a25] focus-visible:ring-offset-2 lg:self-auto"><MailIcon className="h-4 w-4" />Invite person</button>
         </div>
       </section>
 

@@ -104,12 +104,12 @@ export function AssignmentCard({ assignment, currentUserId, compact = false, act
 
 export function WeekStrip({ days, selectedId, onSelect }: { days: PlanningDay[]; selectedId: string; onSelect: (id: string) => void }) {
   return (
-    <div className="grid grid-cols-4 gap-2" role="tablist" aria-label="Days next week">
+    <div className="grid grid-cols-4 gap-2" role="group" aria-label="Days next week">
       {days.map((day) => {
         const attention = day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts;
         const active = day.id === selectedId;
         return (
-          <button key={day.id} type="button" role="tab" aria-selected={active} onClick={() => onSelect(day.id)} className={`min-h-16 rounded-2xl border px-2 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] focus-visible:ring-offset-2 ${active ? "border-[#a9543d] bg-[#a9543d] text-white" : "border-[#dcd5cb] bg-[#fffdf9] text-[#5f615f] hover:border-[#bc806f]"}`}>
+          <button key={day.id} type="button" aria-pressed={active} onClick={() => onSelect(day.id)} className={`min-h-16 rounded-2xl border px-2 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] focus-visible:ring-offset-2 ${active ? "border-[#a9543d] bg-[#a9543d] text-white" : "border-[#dcd5cb] bg-[#fffdf9] text-[#5f615f] hover:border-[#bc806f]"}`}>
             <span className="block text-xs font-bold uppercase tracking-[0.08em]">{day.shortLabel}</span>
             <span className={`mt-1 block text-xs ${active ? "text-white/80" : "text-[#8a8882]"}`}>{attention ? `${attention} to review` : "Ready"}</span>
           </button>

@@ -11,7 +11,8 @@ import type { AuthenticatorTransportFuture } from "@simplewebauthn/server";
 import { AUTH_POLICY } from "./auth-policy";
 import { newId, newOpaqueToken } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
-import { createSession } from "./service";
+import { activateClaimedInvitation, createSession } from "./service";
+import { requireRecoveryAuthority } from "./recovery-authority";
 import { PartnerError } from "./types";
 
 type Row = Record<string, unknown>;
@@ -110,10 +111,21 @@ async function enrollmentForToken(db: PartnerSql, token: string): Promise<Row> {
     `SELECT enrollment.*, profile.display_name
        FROM partner_restricted_enrollment_sessions enrollment
        JOIN partner_profiles profile ON profile.id = enrollment.user_id
+       LEFT JOIN partner_invitations invitation ON invitation.id = enrollment.invitation_id
       WHERE enrollment.token_hash = ?
         AND enrollment.consumed_at IS NULL
         AND enrollment.expires_at > ?
-        AND profile.active = 1`,
+        AND (
+          (
+            enrollment.purpose = 'invitation'
+            AND profile.active = 0
+            AND invitation.accepted_by_user_id = enrollment.user_id
+            AND invitation.accepted_at IS NULL
+            AND invitation.revoked_at IS NULL
+          )
+          OR
+          (enrollment.purpose <> 'invitation' AND profile.active = 1)
+        )`,
     [digest(token), at()],
   );
   if (!row) {
@@ -215,6 +227,9 @@ export async function verifyRegistration(
     if (!verification.verified) {
       throw new PartnerError("invalid_credential", "The passkey could not be verified.", 401);
     }
+    if (enrollment.purpose === "recovery" && enrollment.recovery_token_id) {
+      await requireRecoveryAuthority(tx, String(enrollment.recovery_token_id));
+    }
 
     const info = verification.registrationInfo;
     const credentialRowId = newId("cred");
@@ -241,6 +256,13 @@ export async function verifyRegistration(
         at(),
       ],
     );
+    if (enrollment.purpose === "invitation" && enrollment.invitation_id) {
+      await activateClaimedInvitation(
+        tx,
+        String(enrollment.user_id),
+        String(enrollment.invitation_id),
+      );
+    }
     const consumedChallenge = await tx.run(
       "UPDATE partner_webauthn_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
       [at(), challenge.id],

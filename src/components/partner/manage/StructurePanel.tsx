@@ -39,7 +39,7 @@ export function StructurePanel({ ageGroups, selectedAgeGroupId, members, viewerR
       </section>
 
       <div className="flex gap-2 overflow-x-auto pb-1" role="list" aria-label="Choose age group">
-        {activeAgeGroups.map((ageGroup) => <button key={ageGroup.id} type="button" onClick={() => onSelectAgeGroup(ageGroup.id)} aria-pressed={selected.id === ageGroup.id} className={`min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] ${selected.id === ageGroup.id ? "border-[#c9856b] bg-[#c9856b] text-white" : "border-[#dedfdc] bg-white text-[#5f6671]"}`}>{ageGroup.name}</button>)}
+        {activeAgeGroups.map((ageGroup) => <button key={ageGroup.id} type="button" onClick={() => onSelectAgeGroup(ageGroup.id)} aria-pressed={selected.id === ageGroup.id} className={`min-h-11 shrink-0 rounded-full border px-4 py-2 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#843a25] ${selected.id === ageGroup.id ? "border-[#a84f35] bg-[#a84f35] text-white" : "border-[#dedfdc] bg-white text-[#5f6671]"}`}>{ageGroup.name}</button>)}
       </div>
 
       <section className="rounded-[22px] border border-[#e6e7e4] bg-white p-4 sm:p-5">

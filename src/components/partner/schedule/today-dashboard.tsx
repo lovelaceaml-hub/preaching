@@ -33,7 +33,8 @@ export function TodayDashboard() {
     setMessage("");
     try {
       const result = await partnerSchedulingClient.confirmAssignment(
-        assignment.id,
+        assignment,
+        data.currentUser.id,
         status,
         assignment.dayId === today ? "day_of" : "publication",
       );

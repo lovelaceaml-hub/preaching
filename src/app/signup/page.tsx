@@ -8,7 +8,7 @@ import { getDeviceToken, getProfile, saveProfile } from "@/lib/client";
 import { useLang } from "@/lib/i18n";
 import { GroupChip } from "@/components/GroupChip";
 import { TrafficBadge } from "@/components/TrafficBadge";
-import type { ClusterRow, LocationRow, SignupRow } from "@/lib/db/types";
+import type { ClusterRow, LocationRow, PublicSignupRow } from "@/lib/db/types";
 
 type Step = "date" | "place" | "time" | "you" | "done";
 
@@ -24,19 +24,24 @@ export default function SignupPage() {
   const [location, setLocation] = useState<LocationRow | null>(null);
   const [locationCluster, setLocationCluster] = useState<ClusterRow | null>(null);
   const [slots, setSlots] = useState<string[]>([]);
-  const [daySignups, setDaySignups] = useState<SignupRow[]>([]);
+  const [daySignups, setDaySignups] = useState<PublicSignupRow[]>([]);
   const [name, setName] = useState("");
   const [group, setGroup] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    fetch("/api/directory")
-      .then((r) => r.json())
+    fetch("/api/directory", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.error ?? "Locations could not be loaded.");
+        return data;
+      })
       .then((d) => {
         setRegions(d.regions ?? []);
         setClusters(d.clusters ?? []);
-      });
+      })
+      .catch((reason) => setError(reason instanceof Error ? reason.message : "Locations could not be loaded."));
     const p = getProfile();
     setName(p.name);
     setGroup(p.group);
@@ -44,11 +49,20 @@ export default function SignupPage() {
 
   useEffect(() => {
     if (step === "time" || step === "place") {
-      fetch(`/api/signups?date=${date}`)
-        .then((r) => r.json())
-        .then((d) => setDaySignups(d.signups ?? []));
+      const controller = new AbortController();
+      fetch(`/api/signups?date=${date}`, { signal: controller.signal, cache: "no-store" })
+        .then(async (response) => {
+          const data = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(data?.error ?? "Sign-ups could not be loaded.");
+          setDaySignups(data.signups ?? []);
+        })
+        .catch((reason) => {
+          if (reason instanceof DOMException && reason.name === "AbortError") return;
+          setError(lang === "es" ? "No se pudieron cargar las inscripciones." : "Sign-ups could not be loaded. Try again.");
+        });
+      return () => controller.abort();
     }
-  }, [step, date]);
+  }, [step, date, lang]);
 
   // Preaching days only: the next ~3 weeks of Mondays–Thursdays.
   const dates = useMemo(() => preachingDays(today, 12), [today]);
@@ -257,7 +271,7 @@ export default function SignupPage() {
                 <TrafficBadge level={location.traffic} showTeams />
               </>
             ) : (
-              <>🚐 {t("anywhere")}</>
+              <>{t("anywhere")}</>
             )}
           </p>
           <div className="grid gap-2">
@@ -283,13 +297,15 @@ export default function SignupPage() {
                       {s.label} – {s.end}
                     </div>
                     {taken.length === 1 && (
-                      <div className="text-xs font-medium text-orange-600">⚠ {t("needsPartner")}</div>
+                      <div className="text-xs font-medium text-orange-700">{t("needsPartner")}</div>
                     )}
                   </div>
                   <div className="flex max-w-[55%] flex-wrap justify-end gap-1">
-                    {taken.map((x) => (
-                      <GroupChip key={x.id} name={x.name} group={x.group} small />
-                    ))}
+                    {taken.length > 0 && (
+                      <span className="text-xs font-semibold text-gray-700">
+                        {taken.length} {taken.length === 1 ? "person" : "people"}
+                      </span>
+                    )}
                     {selected && <span className="text-lg text-indigo-600">✓</span>}
                   </div>
                 </button>
@@ -330,13 +346,14 @@ export default function SignupPage() {
                       ? `${g.chip} border-2`
                       : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
                   }`}
+                  aria-pressed={group === g.key}
                 >
                   {lang === "es" ? g.es : g.en}
                 </button>
               ))}
             </div>
           </div>
-          {error && <p className="text-sm font-medium text-red-600">{error}</p>}
+          {error && <p role="alert" className="text-sm font-medium text-red-600">{error}</p>}
           <button
             onClick={submit}
             disabled={submitting}
@@ -349,10 +366,9 @@ export default function SignupPage() {
 
       {step === "done" && (
         <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
-          <div className="text-4xl">🎉</div>
           <h2 className="text-lg font-bold text-emerald-900">{t("signedUp")}</h2>
           <p className="text-sm text-emerald-800">
-            {formatDateLong(date, lang)} · {location ? location.name : `🚐 ${t("awaiting")}`}
+            {formatDateLong(date, lang)} · {location ? location.name : t("awaiting")}
             <br />
             {slots
               .slice()

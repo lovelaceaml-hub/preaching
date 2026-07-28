@@ -58,8 +58,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       locationDetail: "Boca Park",
       status: "published",
       members: [
-        { id: "ruth", name: "Ruth M.", initials: "RM", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed" },
-        { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting" },
+        { id: "ruth", name: "Ruth M.", initials: "RM", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
+        { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },
       ],
     },
     {
@@ -72,8 +72,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       locationDetail: "Rampart & Lake Mead",
       status: "published",
       members: [
-        { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "confirmed" },
-        { id: "grace", name: "Grace L.", initials: "GL", groupId: "g3", groupName: "Group 3", unitName: "Unit C", availability: "available", confirmation: "confirmed" },
+        { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
+        { id: "grace", name: "Grace L.", initials: "GL", groupId: "g3", groupName: "Group 3", unitName: "Unit C", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
       ],
     },
     {
@@ -87,8 +87,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       status: "changed",
       conflict: "Partner reported a change. A replacement is needed.",
       members: [
-        { id: "priya", name: "Priya K.", initials: "PK", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed" },
-        { id: "anna", name: "Anna S.", initials: "AS", groupId: "g2", groupName: "Group 2", availability: "unavailable", confirmation: "changed" },
+        { id: "priya", name: "Priya K.", initials: "PK", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
+        { id: "anna", name: "Anna S.", initials: "AS", groupId: "g2", groupName: "Group 2", availability: "unavailable", confirmation: "changed", confirmationVersion: 2 },
       ],
     },
     {
@@ -101,8 +101,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       locationDetail: "Desert Inn & Durango",
       status: "draft",
       members: [
-        { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "awaiting" },
-        { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting" },
+        { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },
+        { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },
       ],
     },
   ],

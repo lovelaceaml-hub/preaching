@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { LOCATION_TYPES, REGIONS } from "@/lib/constants";
+import {
+  clearLegacyAdminCookie,
+  createLegacyAdminSession,
+  hasLegacyAdminSession,
+  passcodeMatches,
+  revokeLegacyAdminSession,
+  setLegacyAdminCookie,
+} from "@/lib/legacy-auth";
+import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +39,33 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const passcode = process.env.ADMIN_PASSCODE;
-  if (!passcode || body.passcode !== passcode) {
-    return NextResponse.json({ error: "Wrong passcode" }, { status: 403 });
+  if (body.action === "login") {
+    try {
+      await enforceAuthRateLimit(req, "legacy_admin");
+    } catch (reason) {
+      if (reason instanceof PartnerError) {
+        return NextResponse.json({ error: reason.message }, { status: reason.status });
+      }
+      throw reason;
+    }
+    if (!passcodeMatches(body.passcode)) {
+      return NextResponse.json({ error: "Wrong passcode" }, { status: 403 });
+    }
+    const session = await createLegacyAdminSession();
+    const response = NextResponse.json({ ok: true, expiresAt: session.expiresAt });
+    setLegacyAdminCookie(response, session.token, session.expiresAt);
+    return response;
+  }
+
+  if (body.action === "logout") {
+    await revokeLegacyAdminSession(req);
+    const response = NextResponse.json({ ok: true });
+    clearLegacyAdminCookie(response);
+    return response;
+  }
+
+  if (!(await hasLegacyAdminSession(req))) {
+    return NextResponse.json({ error: "Coordinator sign-in required" }, { status: 401 });
   }
 
   const db = getDb();
@@ -80,7 +114,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid type" }, { status: 400 });
     }
 
-    let clusterId = body.clusterId;
+    const clusterId = body.clusterId;
     if (!clusterId) {
       const region = body.region ?? "";
       const clusterName = (body.clusterName ?? "").trim();
@@ -90,7 +124,17 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      clusterId = await db.addCluster({ region, name: clusterName, crossStreets: body.crossStreets ?? "" });
+      const created = await db.addLocationWithCluster({
+        region,
+        clusterName,
+        crossStreets: body.crossStreets ?? "",
+        name,
+        chain: (body.chain ?? "").trim() || "Other",
+        type,
+        address,
+        traffic: [1, 2, 3, 4].includes(body.traffic as number) ? body.traffic : 2,
+      });
+      return NextResponse.json({ ok: true, ...created });
     }
     const id = await db.addLocation({
       clusterId,

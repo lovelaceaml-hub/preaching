@@ -27,6 +27,26 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  async function finishPasskeyEnrollment() {
+    const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", {
+      method: "POST",
+    });
+    const options = await optionsResponse.json().catch(() => null);
+    if (!optionsResponse.ok) {
+      throw new Error(options?.error?.message ?? "Secure sign-in setup could not start.");
+    }
+    const passkeyResponse = await startRegistration({ optionsJSON: options });
+    const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ challenge: options.challenge, response: passkeyResponse }),
+    });
+    const verified = await verifyResponse.json().catch(() => null);
+    if (!verifyResponse.ok) {
+      throw new Error(verified?.error?.message ?? "Your passkey could not be verified.");
+    }
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/partner/invitations/${encodeURIComponent(token)}`, { signal: controller.signal, cache: "no-store" })
@@ -54,23 +74,7 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error?.message ?? "We could not accept this invitation.");
-      const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", {
-        method: "POST",
-      });
-      const options = await optionsResponse.json().catch(() => null);
-      if (!optionsResponse.ok) {
-        throw new Error(options?.error?.message ?? "Secure sign-in setup could not start.");
-      }
-      const passkeyResponse = await startRegistration({ optionsJSON: options });
-      const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challenge: options.challenge, response: passkeyResponse }),
-      });
-      const verified = await verifyResponse.json().catch(() => null);
-      if (!verifyResponse.ok) {
-        throw new Error(verified?.error?.message ?? "Your passkey could not be verified.");
-      }
+      await finishPasskeyEnrollment();
       router.replace("/partner");
       router.refresh();
     } catch (reason) {
@@ -114,7 +118,27 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
           <div className="text-center">
             <h1 className="text-2xl font-semibold">Invitation unavailable</h1>
             <p role="alert" className="mt-3 text-sm leading-6 text-[#716b63]">{error || "This invitation may have expired, been revoked, or already been used."}</p>
-            <p className="mt-6 text-sm font-medium">Ask the leader who invited you for a new link.</p>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                setError("");
+                try {
+                  await finishPasskeyEnrollment();
+                  router.replace("/partner");
+                  router.refresh();
+                } catch (reason) {
+                  setError(reason instanceof Error ? reason.message : "Secure setup could not continue.");
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+              className="mt-6 min-h-12 w-full rounded-xl bg-[#80351f] px-4 font-semibold text-white disabled:opacity-60"
+            >
+              {submitting ? "Checking secure setup…" : "Continue passkey setup"}
+            </button>
+            <p className="mt-4 text-sm font-medium">If secure setup has expired, ask the leader who invited you for a new link.</p>
           </div>
         )}
       </section>

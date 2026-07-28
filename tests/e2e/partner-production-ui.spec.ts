@@ -2,7 +2,19 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 
 type Role = "member" | "unit_leader" | "group_leader";
 
-const weekStart = "2026-07-20";
+function currentPlanningMonday() {
+  const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const date = new Date(`${losAngelesDate}T12:00:00Z`);
+  const day = date.getUTCDay();
+  date.setUTCDate(date.getUTCDate() + (day === 0 ? 1 : day >= 5 ? 8 - day : 1 - day));
+  return date.toISOString().slice(0, 10);
+}
+const weekStart = currentPlanningMonday();
 const memberRows = [
   {
     id: "usr_11111111111111111111111111111111",
@@ -25,7 +37,11 @@ const memberRows = [
 ];
 
 const halfHours = ["16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"];
-const dates = ["2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23"];
+const dates = Array.from({ length: 4 }, (_, offset) => {
+  const date = new Date(`${weekStart}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+});
 const availability = memberRows.flatMap((member) => dates.flatMap((date) =>
   halfHours.map((slot) => ({
     memberId: member.id,
@@ -105,7 +121,7 @@ async function mockPartnerApi(page: Page, role: Role) {
         assignments: [{
           id: "asn_11111111111111111111111111111111",
           version: 1,
-          date: "2026-07-20",
+          date: weekStart,
           startTime: "17:00",
           endTime: "18:00",
           status: "draft",
@@ -143,7 +159,7 @@ async function mockPartnerApi(page: Page, role: Role) {
           rank: 1,
           status: "proposed",
           lockVersion: 1,
-          date: "2026-07-20",
+          date: weekStart,
           startTime: "16:00",
           endTime: "18:00",
           locationId: "2",

@@ -2,26 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { GROUP_KEYS, SLOT_KEYS } from "@/lib/constants";
 import { addDays, isPreachingDay, isValidDate, todayLV } from "@/lib/dates";
+import { hasLegacyAdminSession } from "@/lib/legacy-auth";
+import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
-function isAdmin(req: NextRequest): boolean {
-  const passcode = process.env.ADMIN_PASSCODE;
-  if (!passcode) return false;
-  return req.headers.get("x-admin-passcode") === passcode;
-}
-
 export async function GET(req: NextRequest) {
   const date = req.nextUrl.searchParams.get("date");
-  const token = req.nextUrl.searchParams.get("token");
+  const token = req.headers.get("x-owner-token");
   const db = getDb();
   if (token) {
     return NextResponse.json({ signups: await db.getSignupsByToken(token, todayLV()) });
   }
   if (date && isValidDate(date)) {
-    return NextResponse.json({ signups: await db.getSignupsByDate(date) });
+    const signups = await db.getSignupsByDate(date);
+    if (req.nextUrl.searchParams.get("view") === "roster") {
+      if (!(await hasLegacyAdminSession(req))) {
+        return NextResponse.json({ error: "Coordinator sign-in required" }, { status: 401 });
+      }
+      return NextResponse.json({ signups });
+    }
+    return NextResponse.json({
+      signups: signups.map(({ slot, locationId }) => ({ slot, locationId })),
+    });
   }
-  return NextResponse.json({ error: "Provide ?date=YYYY-MM-DD or ?token=..." }, { status: 400 });
+  return NextResponse.json({ error: "Provide a valid date or owner token." }, { status: 400 });
 }
 
 export async function POST(req: NextRequest) {
@@ -67,6 +73,14 @@ export async function POST(req: NextRequest) {
   if (!token || typeof token !== "string" || token.length < 8 || token.length > 64) {
     return NextResponse.json({ error: "Missing device token" }, { status: 400 });
   }
+  try {
+    await enforceAuthRateLimit(req, "legacy_signup", { subject: token });
+  } catch (reason) {
+    if (reason instanceof PartnerError) {
+      return NextResponse.json({ error: reason.message }, { status: reason.status });
+    }
+    throw reason;
+  }
   const db = getDb();
   // locationId is optional: null/undefined means "available — coordinators
   // will assign me somewhere" (the availability pool).
@@ -88,16 +102,19 @@ export async function POST(req: NextRequest) {
     group,
     ownerToken: token,
   });
+  if (result.created === 0) {
+    return NextResponse.json({ error: "No sign-up was saved. Please try again." }, { status: 409 });
+  }
   return NextResponse.json({ ok: true, ...result });
 }
 
 export async function DELETE(req: NextRequest) {
   const id = Number(req.nextUrl.searchParams.get("id"));
-  const token = req.nextUrl.searchParams.get("token") ?? undefined;
+  const token = req.headers.get("x-owner-token") ?? undefined;
   if (!Number.isInteger(id) || id <= 0) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
-  const admin = isAdmin(req);
+  const admin = await hasLegacyAdminSession(req);
   if (!admin && !token) {
     return NextResponse.json({ error: "Not allowed" }, { status: 403 });
   }

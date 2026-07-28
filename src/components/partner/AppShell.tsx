@@ -63,6 +63,12 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-[#f6f3ef] text-[#2c3440]">
+      <a
+        href="#partner-main-content"
+        className="fixed left-3 top-3 z-[100] -translate-y-24 rounded-xl bg-[#80351f] px-4 py-3 font-semibold text-white shadow-lg transition-transform focus:translate-y-0"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-40 border-b border-[#ddd7cf] bg-[#fbfbfa]/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
           <Link href="/partner" className="flex min-h-11 items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a84f35]">
@@ -108,7 +114,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           </p>
         </aside>
 
-        <main className="min-w-0 flex-1 px-5 pb-28 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
+        <main id="partner-main-content" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-28 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
       </div>
 
       <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#d8d1c9] bg-[#fbfbfa]/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

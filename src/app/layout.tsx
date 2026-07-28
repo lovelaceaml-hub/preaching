@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import { AppFrame } from "@/components/AppFrame";
+import { connection } from "next/server";
 
 export const metadata: Metadata = {
   title: "LV Preaching",
@@ -27,11 +28,12 @@ export const viewport: Viewport = {
   themeColor: "#4f46e5",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  await connection();
   return (
     <html lang="en" className="h-full antialiased">
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">

@@ -1,6 +1,6 @@
 # Preaching Partner — Setup Guide
 
-Last updated: July 24, 2026
+Last updated: July 27, 2026
 
 This guide is for Anthony or a trusted technical operator. Members do not need to install software; when the pilot opens, they use the invitation link and create a passkey.
 
@@ -35,7 +35,7 @@ Required for production:
 | Name | Purpose |
 |---|---|
 | `DATABASE_URL` | Supabase Postgres connection string |
-| `ADMIN_PASSCODE` | One-time first-administrator bootstrap and legacy admin protection |
+| `ADMIN_PASSCODE` | One-time first-administrator bootstrap and legacy admin protection; use a unique random value of at least 12 characters |
 | `PARTNER_WEBAUTHN_ORIGIN` | Exact HTTPS production origin |
 | `PARTNER_WEBAUTHN_RP_ID` | Production hostname, without protocol or port |
 | `PARTNER_RECIPIENT_HASH_KEY` | Keyed invitation/recovery recipient hashing |
@@ -57,14 +57,15 @@ Use different database, origin, RP ID, secrets, and Twilio test configuration fo
 
 ## Safe migration procedure
 
-The partner migrations are `000` through `011` in `migrations/partner/`. The runner rejects missing files, changed checksums, or failed transactions.
+The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `012`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `012` adds the legacy coordinator-session store, removes the unsafe same-name uniqueness assumption, and reapplies server-only RLS/grants to legacy tables.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
-3. Record current table counts and test restore access.
+3. Record current table counts, the migration ledger, representative legacy-record checksums, and test restore access.
 4. Run the checks and rehearsal locally:
 
 ```bash
+npm run migrate:legacy:check
 npm run migrate:partner:check
 npm run migrate:partner:rehearse
 ```
@@ -72,13 +73,17 @@ npm run migrate:partner:rehearse
 5. Point `DATABASE_URL` at an isolated preview database and run:
 
 ```bash
+npm run migrate:legacy
 npm run migrate:partner
 ```
 
+On a new database, the first command creates the shared Prime Time tables that Partner assignment foreign keys require. On an existing Prime Time database, it uses `CREATE IF NOT EXISTS`, adds a protected checksum ledger, enables the server-only boundary, and preserves all existing rows; review before/after counts anyway.
+
 6. Deploy the branch preview with preview-only variables.
 7. Run the complete browser smoke test and inspect authorization/audit logs.
-8. Only after the preview passes, apply the same checked migrations to production.
-9. Smoke-test production before inviting anyone.
+8. Confirm existing same-name legacy records and all historical rows survive the upgrade.
+9. Only after the preview passes, apply the same checked migrations to production.
+10. Smoke-test the remediated Prime Time app before inviting anyone.
 
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 
@@ -103,6 +108,7 @@ The app exposes `/api/partner/reminders/process` for authenticated scheduled pro
 npm run lint
 npx tsc --noEmit --incremental false
 npm test
+npm run migrate:legacy:check
 npm run migrate:partner:check
 npm run migrate:partner:rehearse
 npm audit --omit=dev
@@ -118,6 +124,8 @@ Also verify on real iPhone and Android hardware:
 - phone verification and STOP,
 - location change and both reconfirmations,
 - and slow/error behavior.
+
+For the existing Prime Time app, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
 ## Rollback
 

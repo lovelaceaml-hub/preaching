@@ -47,6 +47,16 @@ if (!databaseUrl) throw new Error("DATABASE_URL is required to apply migrations.
 const db = postgres(databaseUrl, { max: 1, prepare: false });
 
 try {
+  const [legacyBoundary] = await db`
+    SELECT
+      to_regclass('public.clusters')::text AS clusters,
+      to_regclass('public.locations')::text AS locations,
+      to_regclass('public.signups')::text AS signups`;
+  if (!legacyBoundary?.clusters || !legacyBoundary.locations || !legacyBoundary.signups) {
+    throw new Error(
+      "Prime Time legacy base tables are required. Run npm run migrate:legacy before Partner migrations.",
+    );
+  }
   await db`SELECT pg_advisory_lock(hashtext('partner_ordered_migrations'))`;
   await db`
     CREATE TABLE IF NOT EXISTS partner_ordered_migrations (

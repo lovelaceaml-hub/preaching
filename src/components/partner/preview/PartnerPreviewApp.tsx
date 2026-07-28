@@ -104,10 +104,6 @@ export function PartnerPreviewApp() {
 
   return (
     <div className="min-h-dvh bg-[#f4f1ec] text-[#28313d]">
-      <a href="#preview-main" className="fixed left-3 top-3 z-[70] -translate-y-24 rounded-lg bg-[#28313d] px-4 py-3 text-sm font-bold text-white focus:translate-y-0">
-        Skip to main content
-      </a>
-
       <div role="region" aria-label="Sample preview notice" className="sticky top-0 z-50 border-b border-[#d9c8a6] bg-[#fff6dc] text-[#664b18]">
         <div className="mx-auto flex min-h-12 max-w-[1600px] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-sm sm:justify-between sm:text-left">
           <p className="flex items-center gap-2 font-semibold">
@@ -131,6 +127,9 @@ export function PartnerPreviewApp() {
       )}
 
       <header className="border-b border-[#d8d2ca] bg-[#fbfaf8]">
+        <a href="#preview-main" className="fixed left-3 top-3 z-[70] -translate-y-24 rounded-lg bg-[#28313d] px-4 py-3 text-sm font-bold text-white focus:translate-y-0">
+          Skip to main content
+        </a>
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:h-[76px] lg:flex-nowrap lg:px-8 lg:py-0">
           <button type="button" onClick={() => navigate("today")} className="flex min-h-11 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9f4a32]">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#a84f35] text-sm font-black tracking-tight text-white">PP</span>

@@ -1,6 +1,7 @@
 -- Partner Scheduling migration 006
--- Backfills canonical authority, prevents overlapping member assignments,
--- and blocks direct browser-role access to all Partner Scheduling tables.
+-- Backfills canonical authority, serializes and rejects overlapping member
+-- assignment writes, and blocks direct browser-role access to all Partner
+-- Scheduling tables.
 
 BEGIN;
 
@@ -92,6 +93,15 @@ BEGIN
   IF NEW.active <> 1 THEN
     RETURN NEW;
   END IF;
+
+  -- Every assignment writer, including a direct server-side SQL writer, uses
+  -- the same per-member transaction lock before checking for overlap.
+  PERFORM pg_advisory_xact_lock(
+    hashtext('partner-user-authority:' || NEW.user_id)
+  );
+  PERFORM pg_advisory_xact_lock(
+    hashtext('partner-assignment:' || NEW.assignment_id)
+  );
 
   SELECT * INTO candidate
   FROM partner_assignments
