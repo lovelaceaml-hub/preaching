@@ -31,6 +31,8 @@ Every private response is uncached. Sessions use secure `__Host-` cookies in pro
 
 Invitation delivery is deliberately channel-neutral. The server returns the private one-use path only when an invitation is created or replaced. The leader can open the device share menu or copy the link into a one-to-one text, Signal, WhatsApp, or another trusted message. The app does not require or automatically send email, and it does not persist the invitation token for later display. Replacing a link is explicitly confirmed because it revokes the existing link and cancels any incomplete passkey enrollment tied to it.
 
+Group-leader management exposes both safe paths in one place: an administrator may appoint an existing active group member immediately, or invite someone new using only a display label and private link. A replacement invitation carries the current leader appointment ID, so the server keeps the existing leader active until the invited replacement completes passkey enrollment and then performs the handoff atomically.
+
 ## Authorization and privacy
 
 The server derives capabilities from current canonical placements and appointments. It never accepts a client’s claimed age group, group, unit, or role as authority.

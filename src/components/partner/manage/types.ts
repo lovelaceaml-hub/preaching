@@ -15,6 +15,7 @@ export interface GroupRecord {
   name: string;
   memberCount: number;
   leaderName?: string;
+  leaderAppointmentId?: string;
   units: UnitRecord[];
   archived?: boolean;
 }
@@ -77,6 +78,7 @@ export interface NewInvitation {
   ageGroupId: string;
   groupId: string;
   unitId?: string;
+  replacementForAppointmentId?: string;
 }
 
 export interface PartnerManagementClient {

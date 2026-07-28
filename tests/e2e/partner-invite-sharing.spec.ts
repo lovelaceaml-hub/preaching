@@ -11,7 +11,7 @@ async function json(route: Route, value: unknown, status = 200) {
 
 async function mockManagementApi(
   page: Page,
-  options: { inviteStatus?: "pending" | "setting_up" } = {},
+  options: { inviteStatus?: "pending" | "setting_up"; existingLeader?: boolean; viewerHasUnit?: boolean } = {},
 ) {
   await page.route("**/api/partner/**", async (route) => {
     const request = route.request();
@@ -27,7 +27,7 @@ async function mockManagementApi(
           role: "group_leader",
           ageGroupId: "age_11111111111111111111111111111111",
           groupId: "grp_11111111111111111111111111111111",
-          unitId: null,
+          unitId: options.viewerHasUnit ? "unt_11111111111111111111111111111111" : null,
         }],
         globalRoles: ["app_admin"],
         scopes: {
@@ -49,7 +49,11 @@ async function mockManagementApi(
             id: "grp_11111111111111111111111111111111",
             name: "Group 1",
             archived: false,
-            leader: null,
+            leader: options.existingLeader ? {
+              id: "usr_22222222222222222222222222222222",
+              displayName: "Current Leader",
+              appointmentId: "apt_22222222222222222222222222222222",
+            } : null,
             units: [{
               id: "unt_11111111111111111111111111111111",
               name: "Unit A",
@@ -156,6 +160,73 @@ test("creates an invite without email and shares it through the device", async (
   const copied = await page.evaluate(() =>
     (window as typeof window & { __copiedInvite?: string }).__copiedInvite);
   expect(copied).toBe("http://localhost:3212/partner/join/private-test-token");
+});
+
+test("invites a new group leader by private link without email", async ({ page }) => {
+  await mockManagementApi(page, { viewerHasUnit: true });
+  await page.goto("/partner/manage");
+  await page
+    .getByRole("navigation", { name: "Organization sections" })
+    .getByRole("button", { name: "Structure" })
+    .click();
+  await page.getByRole("button", { name: "Add leader" }).click();
+
+  const leaderDialog = page.getByRole("dialog", { name: "Add group leader" });
+  await expect(leaderDialog).toContainText("There are no active members");
+  await leaderDialog.getByRole("button", { name: "Invite new leader" }).click();
+
+  const inviteDialog = page.getByRole("dialog", { name: "Invite group leader" });
+  await expect(inviteDialog).toContainText("No email address is needed");
+  await expect(inviteDialog.getByLabel(/email/i)).toHaveCount(0);
+  await inviteDialog.getByLabel("Recipient name").fill("Jordan Leader");
+
+  const requestPromise = page.waitForRequest((request) =>
+    request.url().endsWith("/api/partner/invitations") && request.method() === "POST");
+  await inviteDialog.getByRole("button", { name: "Create invite link" }).click();
+  const request = await requestPromise;
+  const body = request.postDataJSON();
+  expect(body).toMatchObject({
+    recipientLabel: "Jordan Leader",
+    role: "group_leader",
+    ageGroupId: "age_11111111111111111111111111111111",
+    groupId: "grp_11111111111111111111111111111111",
+  });
+  expect(body).not.toHaveProperty("email");
+  expect(body).not.toHaveProperty("intendedRecipient");
+  expect(body).not.toHaveProperty("unitId");
+
+  await expect(page.getByRole("dialog", { name: "Private invitation ready" })).toContainText(
+    "/partner/join/private-test-token",
+  );
+});
+
+test("keeps the current leader active while a no-email replacement invite is accepted", async ({ page }) => {
+  await mockManagementApi(page, { existingLeader: true });
+  await page.goto("/partner/manage");
+  await page
+    .getByRole("navigation", { name: "Organization sections" })
+    .getByRole("button", { name: "Structure" })
+    .click();
+  await page.getByRole("button", { name: "Manage leader" }).click();
+  await page.getByRole("dialog", { name: "Manage group leader" })
+    .getByRole("button", { name: "Invite new leader" })
+    .click();
+
+  const inviteDialog = page.getByRole("dialog", { name: "Invite group leader" });
+  await expect(inviteDialog).toContainText(
+    "Current Leader stays active until the invited replacement finishes secure setup",
+  );
+  await inviteDialog.getByLabel("Recipient name").fill("Replacement Leader");
+
+  const requestPromise = page.waitForRequest((request) =>
+    request.url().endsWith("/api/partner/invitations") && request.method() === "POST");
+  await inviteDialog.getByRole("button", { name: "Create invite link" }).click();
+  const request = await requestPromise;
+  expect(request.postDataJSON()).toMatchObject({
+    recipientLabel: "Replacement Leader",
+    role: "group_leader",
+    replacementForAppointmentId: "apt_22222222222222222222222222222222",
+  });
 });
 
 test("warns before replacing a link when passkey setup is in progress", async ({ page }) => {

@@ -580,7 +580,7 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
         : [];
       const leader = canSeePrivateStructure
         ? await db.get<Row>(
-          `SELECT p.id, p.display_name FROM partner_leader_appointments a
+          `SELECT a.id AS appointment_id, p.id, p.display_name FROM partner_leader_appointments a
            JOIN partner_profiles p ON p.id = a.user_id
            WHERE a.group_id = ? AND a.role = 'group_leader' AND a.ended_at IS NULL`,
           [group.id],
@@ -593,7 +593,7 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
         archived: Boolean(group.archived_at),
         ...(canSeePrivateStructure
           ? {
-            leader: leader ? { id: leader.id, displayName: leader.display_name } : null,
+            leader: leader ? { id: leader.id, displayName: leader.display_name, appointmentId: leader.appointment_id } : null,
             units: units.map((unit) => ({
               id: unit.id,
               name: unit.name,
@@ -825,6 +825,9 @@ async function validateInviteAuthority(
   if (placement.role === "unit_leader" && !placement.unitId) {
     throw new PartnerError("invalid_placement", "A unit leader invitation needs a unit.");
   }
+  if (placement.role === "group_leader" && placement.unitId) {
+    throw new PartnerError("invalid_placement", "A group leader invitation cannot include a unit.");
+  }
   if (actor.isAppAdmin) return;
   if (placement.role === "group_leader") throw new PartnerError("not_found", "Resource not found.", 404);
   if (actor.managedGroupIds.includes(placement.groupId!)) return;
@@ -862,7 +865,33 @@ async function createInvitationRecord(
     );
     const scopeColumn = placement.role === "group_leader" ? "group_id" : "unit_id";
     const scopeId = placement.role === "group_leader" ? placement.groupId : placement.unitId;
-    if (!replacementAppointmentId) {
+    if (replacementAppointmentId) {
+      const replacement = await db.get<Row>(
+        `SELECT id FROM partner_leader_appointments
+          WHERE id = ? AND role = ? AND age_group_id = ? AND group_id = ?
+            AND ${placement.role === "group_leader" ? "unit_id IS NULL" : "unit_id = ?"}
+            AND ended_at IS NULL`,
+        placement.role === "group_leader" ? [
+          replacementAppointmentId,
+          placement.role,
+          placement.ageGroupId,
+          placement.groupId,
+        ] : [
+          replacementAppointmentId,
+          placement.role,
+          placement.ageGroupId,
+          placement.groupId,
+          placement.unitId,
+        ],
+      );
+      if (!replacement) {
+        throw new PartnerError(
+          "leadership_conflict",
+          "This leadership assignment changed. Refresh the organization and create a new invitation.",
+          409,
+        );
+      }
+    } else {
       const active = await db.get<Row>(
         `SELECT id FROM partner_leader_appointments WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL`,
         [scopeId, placement.role],

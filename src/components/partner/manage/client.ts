@@ -29,6 +29,7 @@ export const partnerManagementClient: PartnerManagementClient = {
       groups: ((age.groups as Row[]) ?? []).map((group) => ({
         id: String(group.id), name: String(group.name), memberCount: 0, archived: Boolean(group.archived),
         leaderName: ((group.leader as Row | null)?.displayName as string | undefined),
+        leaderAppointmentId: ((group.leader as Row | null)?.appointmentId as string | undefined),
         units: ((group.units as Row[]) ?? []).map((unit) => ({ id: String(unit.id), name: String(unit.name), memberCount: 0, archived: Boolean(unit.archived) })),
       })),
     }));
@@ -62,7 +63,7 @@ export const partnerManagementClient: PartnerManagementClient = {
     return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope", groupId: primaryMembership?.groupId ?? undefined, unitId: primaryMembership?.unitId ?? undefined }, ageGroups, members, invitations };
   },
   async createInvitation(input: NewInvitation) {
-    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ recipientLabel: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, expiresInHours: 72 }) });
+    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ recipientLabel: input.recipient, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, replacementForAppointmentId: input.replacementForAppointmentId, expiresInHours: 72 }) });
     return { id: String(result.invitation.id), recipient: input.recipient, role: input.role, ageGroupId: input.ageGroupId, ageGroupName: "", groupId: input.groupId, groupName: "", unitId: input.unitId, status: "pending", sentAt: "Today", expiresAt: "In 72 hours", acceptPath: result.acceptPath };
   },
   async resendInvitation(id) {

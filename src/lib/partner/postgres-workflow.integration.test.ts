@@ -586,4 +586,86 @@ describe.sequential("Postgres pilot workflow", () => {
     expect(Number(webhookCount?.count)).toBe(2);
     expect(rolledBackWebhook).toBeUndefined();
   }, 30_000);
+
+  it("hands off group leadership through a name-only private invitation", async () => {
+    const leaderSession = await createSession(sql, ids.leader);
+    const leader = await actorFromSessionToken(leaderSession.token);
+    if (!leader) throw new Error("Leader session was not created.");
+
+    const organization = await getOrganization(leader, ids.ageGroup);
+    const currentLeader = organization.ageGroups[0].groups[0].leader;
+    expect(currentLeader).toMatchObject({
+      id: ids.leader,
+      appointmentId: "apt_11111111111111111111111111111111",
+    });
+
+    await expect(createInvitation(leader, {
+      recipientLabel: "Stale Replacement",
+      role: "group_leader",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      replacementForAppointmentId: "apt_22222222222222222222222222222222",
+      expiresInHours: 72,
+    })).rejects.toMatchObject({ code: "leadership_conflict" });
+
+    const invitation = await createInvitation(leader, {
+      recipientLabel: "Replacement Group Leader",
+      role: "group_leader",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      replacementForAppointmentId: currentLeader?.appointmentId,
+      expiresInHours: 72,
+    });
+    const storedInvitation = await sql.get<Row>(
+      "SELECT intended_recipient_hash, replacement_appointment_id FROM partner_invitations WHERE id = ?",
+      [invitation.invitation.id],
+    );
+    expect(storedInvitation?.intended_recipient_hash).toBeNull();
+    expect(storedInvitation?.replacement_appointment_id).toBe(currentLeader?.appointmentId);
+
+    const accepted = await acceptInvitation(invitation.token, {
+      displayName: "Replacement Group Leader",
+    });
+    const acceptedMembership = await sql.get<{ user_id: string }>(
+      "SELECT user_id FROM partner_memberships WHERE id = ?",
+      [accepted.membership.id],
+    );
+    const replacementUserId = String(acceptedMembership?.user_id);
+    await sql.run(
+      `INSERT INTO partner_webauthn_credentials
+        (id, user_id, credential_id, public_key, public_key_algorithm)
+       VALUES (?, ?, ?, ?, -7)`,
+      [
+        "wac_33333333333333333333333333333333",
+        replacementUserId,
+        Buffer.from("replacement-leader-credential"),
+        Buffer.from("replacement-leader-public-key"),
+      ],
+    );
+    await activateClaimedInvitation(sql, replacementUserId, String(invitation.invitation.id));
+
+    const formerLeaderAppointment = await sql.get<Row>(
+      "SELECT ended_at, replaced_by_id FROM partner_leader_appointments WHERE id = ?",
+      [currentLeader?.appointmentId],
+    );
+    const activeLeader = await sql.get<Row>(
+      `SELECT user_id, role FROM partner_leader_appointments
+        WHERE group_id = ? AND role = 'group_leader' AND ended_at IS NULL`,
+      [ids.group],
+    );
+    const formerMembership = await sql.get<Row>(
+      "SELECT role, active FROM partner_memberships WHERE user_id = ? AND active = 1",
+      [ids.leader],
+    );
+    const replacementMembership = await sql.get<Row>(
+      "SELECT role, active FROM partner_memberships WHERE user_id = ? AND active = 1",
+      [replacementUserId],
+    );
+
+    expect(formerLeaderAppointment?.ended_at).toBeTruthy();
+    expect(formerLeaderAppointment?.replaced_by_id).toBeTruthy();
+    expect(activeLeader).toMatchObject({ user_id: replacementUserId, role: "group_leader" });
+    expect(formerMembership).toMatchObject({ role: "member", active: 1 });
+    expect(replacementMembership).toMatchObject({ role: "group_leader", active: 1 });
+  }, 30_000);
 });

@@ -1,6 +1,6 @@
 import { ArchiveIcon, LayersIcon, PlusIcon, UserCogIcon, UsersIcon } from "./icons";
 import { buttonPrimary, buttonSecondary, EmptyState, ScopeCue } from "./ui";
-import type { AgeGroupRecord, MemberRecord } from "./types";
+import type { AgeGroupRecord } from "./types";
 
 export type ArchiveTarget = {
   kind: "age-group" | "group" | "unit";
@@ -11,10 +11,9 @@ export type ArchiveTarget = {
   leaderCount: number;
 };
 
-export function StructurePanel({ ageGroups, selectedAgeGroupId, members, viewerRole, viewerGroupId, onSelectAgeGroup, onAdd, onAppoint, onArchive }: {
+export function StructurePanel({ ageGroups, selectedAgeGroupId, viewerRole, viewerGroupId, onSelectAgeGroup, onAdd, onAppoint, onArchive }: {
   ageGroups: AgeGroupRecord[];
   selectedAgeGroupId: string;
-  members: MemberRecord[];
   viewerRole: "app_admin" | "group_leader" | "unit_leader";
   viewerGroupId?: string;
   onSelectAgeGroup: (id: string) => void;
@@ -50,12 +49,11 @@ export function StructurePanel({ ageGroups, selectedAgeGroupId, members, viewerR
 
         <div className="mt-4 space-y-3">
           {selected.groups.filter((group) => !group.archived).length === 0 ? <EmptyState title="This age group has no groups" body="Add the first group to begin placing members and assigning leaders." action={<button type="button" onClick={() => onAdd("group", { ageGroupId: selected.id, contextLabel: selected.name })} className={buttonPrimary}><PlusIcon className="h-4 w-4" />Add first group</button>} /> : selected.groups.filter((group) => !group.archived).map((group) => {
-            const eligibleLeaders = members.filter((member) => member.groupId === group.id && member.status === "active").length;
             return (
               <article key={group.id} className="rounded-[20px] border border-[#e6e7e4] bg-[#fbfbfa] p-4">
                 <div className="flex flex-col justify-between gap-3 md:flex-row md:items-start">
                   <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-[#2c3440]">{group.name}</h3>{!group.leaderName && <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">Leader needed</span>}</div><p className="mt-1 text-sm text-[#727984]">{group.memberCount} members · {group.units.filter((unit) => !unit.archived).length} units</p><p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#4e5661]"><UserCogIcon className="h-4 w-4 text-[#9a654f]" />{group.leaderName ?? "No group leader appointed"}</p></div>
-                  <div className="flex flex-wrap gap-2">{isAdmin && <button type="button" onClick={() => onAppoint(group.id)} disabled={eligibleLeaders === 0} className={buttonSecondary}><UserCogIcon className="h-4 w-4" />{group.leaderName ? "Replace leader" : "Appoint leader"}</button>}{canManageGroup(group.id) && <button type="button" onClick={() => onAdd("unit", { ageGroupId: selected.id, groupId: group.id, contextLabel: `${selected.name} · ${group.name}` })} className={buttonSecondary}><PlusIcon className="h-4 w-4" />Add unit</button>}{isAdmin && <button type="button" aria-label={`Archive ${group.name}`} onClick={() => onArchive({ kind: "group", id: group.id, name: group.name, context: selected.name, memberCount: group.memberCount, leaderCount: group.leaderName ? 1 : 0 })} className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" /></button>}</div>
+                  <div className="flex flex-wrap gap-2">{isAdmin && <button type="button" onClick={() => onAppoint(group.id)} className={buttonSecondary}><UserCogIcon className="h-4 w-4" />{group.leaderName ? "Manage leader" : "Add leader"}</button>}{canManageGroup(group.id) && <button type="button" onClick={() => onAdd("unit", { ageGroupId: selected.id, groupId: group.id, contextLabel: `${selected.name} · ${group.name}` })} className={buttonSecondary}><PlusIcon className="h-4 w-4" />Add unit</button>}{isAdmin && <button type="button" aria-label={`Archive ${group.name}`} onClick={() => onArchive({ kind: "group", id: group.id, name: group.name, context: selected.name, memberCount: group.memberCount, leaderCount: group.leaderName ? 1 : 0 })} className="flex h-11 w-11 items-center justify-center rounded-2xl text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" /></button>}</div>
                 </div>
                 <div className="mt-4 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                   {group.units.filter((unit) => !unit.archived).map((unit) => <div key={unit.id} className="flex min-h-[82px] items-center gap-3 rounded-2xl border border-[#e4e5e2] bg-white p-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f2f3f1] text-[#68717c]"><UsersIcon className="h-4 w-4" /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{unit.name}</p><p className="mt-0.5 truncate text-xs text-[#7a818a]">{unit.memberCount} members · {unit.leaderName ?? "Leader not assigned"}</p></div>{canManageGroup(group.id) && <button type="button" aria-label={`Archive ${unit.name}`} onClick={() => onArchive({ kind: "unit", id: unit.id, name: unit.name, context: `${selected.name} · ${group.name}`, memberCount: unit.memberCount, leaderCount: unit.leaderName ? 1 : 0 })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]"><ArchiveIcon className="h-4 w-4" /></button>}</div>)}

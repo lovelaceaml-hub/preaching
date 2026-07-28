@@ -16,6 +16,8 @@ The separate preview at https://lv-preaching-partner-preview.vercel.app contains
 
 The app does not automatically email the invitation. Leaders choose the trusted channel themselves. Send each invitation only to its named recipient, never to a group chat.
 
+To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Manage leader** when replacing someone), then choose **Invite new leader**. Enter the leader’s name and create the private link—an email address is never requested. When replacing a leader this way, the current leader stays active until the invited replacement finishes secure setup.
+
 If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started passkey setup, the app warns that replacement cancels that setup and the person must begin again with the new link.
 
 If you lose access to all of your passkeys, ask your group leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Completing recovery removes the old passkeys and sessions.
