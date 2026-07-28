@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BuildingIcon, LayersIcon, MailIcon, PlusIcon, ShieldIcon, UsersIcon } from "./icons";
+import { BuildingIcon, CopyIcon, LayersIcon, LinkIcon, PlusIcon, ShareIcon, ShieldIcon, UsersIcon } from "./icons";
 import { InvitationsPanel } from "./InvitationsPanel";
 import { OverviewPanel } from "./OverviewPanel";
 import { PeoplePanel } from "./PeoplePanel";
@@ -17,7 +17,7 @@ const TABS: { id: Tab; label: string; icon: typeof BuildingIcon }[] = [
   { id: "overview", label: "Overview", icon: BuildingIcon },
   { id: "structure", label: "Structure", icon: LayersIcon },
   { id: "people", label: "People", icon: UsersIcon },
-  { id: "invitations", label: "Invitations", icon: MailIcon },
+  { id: "invitations", label: "Invitations", icon: LinkIcon },
 ];
 
 export function ManagementApp({ client = partnerManagementClient }: { client?: PartnerManagementClient }) {
@@ -31,8 +31,9 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
   const [appointGroupId, setAppointGroupId] = useState<string | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [revokeInvite, setRevokeInvite] = useState<InviteRecord | null>(null);
+  const [replaceInvite, setReplaceInvite] = useState<InviteRecord | null>(null);
   const [busyId, setBusyId] = useState("");
-  const [createdInvitePath, setCreatedInvitePath] = useState("");
+  const [createdInvite, setCreatedInvite] = useState<{ path: string; recipient: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -91,15 +92,93 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
       {tab === "overview" && <OverviewPanel snapshot={snapshot} onNavigate={navigate} onSelectAgeGroup={setSelectedAgeGroupId} />}
       {tab === "structure" && <StructurePanel ageGroups={snapshot.ageGroups} selectedAgeGroupId={selectedAgeGroupId} members={snapshot.members} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} onSelectAgeGroup={setSelectedAgeGroupId} onAdd={(kind, context) => setAddTarget({ kind, ...context })} onAppoint={setAppointGroupId} onArchive={setArchiveTarget} />}
       {tab === "people" && <PeoplePanel members={snapshot.members} ageGroups={snapshot.ageGroups} viewerRole={snapshot.viewer.role} onInvite={() => setInviteOpen(true)} />}
-      {tab === "invitations" && <InvitationsPanel invitations={snapshot.invitations} onCreate={() => setInviteOpen(true)} onResend={async (invite) => { setBusyId(invite.id); let path = ""; await runAction(async () => { const fresh = await client.resendInvitation(invite.id); path = fresh.acceptPath ?? ""; }, `A fresh invitation link was created for ${invite.recipient}.`); setCreatedInvitePath(path); setBusyId(""); }} onRevoke={setRevokeInvite} busyId={busyId} />}
+      {tab === "invitations" && <InvitationsPanel invitations={snapshot.invitations} onCreate={() => setInviteOpen(true)} onResend={setReplaceInvite} onRevoke={setRevokeInvite} busyId={busyId} />}
 
       {addTarget && <AddNodeDialog key={`${addTarget.kind}-${addTarget.groupId ?? addTarget.ageGroupId ?? "root"}`} target={addTarget} onClose={() => setAddTarget(null)} onSubmit={async (name) => { const success = await runAction(() => client.createNode({ ...addTarget, name }), `${name} was added.`); if (success) setAddTarget(null); }} />}
       <ArchiveDialog target={archiveTarget} onClose={() => setArchiveTarget(null)} onConfirm={async () => { if (!archiveTarget) return; const success = await runAction(() => client.archiveNode({ kind: archiveTarget.kind, id: archiveTarget.id }), `${archiveTarget.name} was archived. Its history remains available.`); if (success) setArchiveTarget(null); }} />
       {appointGroupId && <LeaderDialog groupId={appointGroupId} snapshot={snapshot} onClose={() => setAppointGroupId(null)} onConfirm={async (memberId, replaceCurrent) => { const member = snapshot.members.find((item) => item.id === memberId); const success = await runAction(async () => { await client.appointLeader({ groupId: appointGroupId, memberId, replaceCurrent }); }, `${member?.name ?? "The selected member"} is now the group leader.`); if (success) setAppointGroupId(null); }} />}
-      {inviteOpen && <InviteDialog snapshot={snapshot} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} viewerUnitId={snapshot.viewer.unitId} onClose={() => setInviteOpen(false)} onConfirm={async (input) => { let path = ""; const success = await runAction(async () => { const invite = await client.createInvitation(input); path = invite.acceptPath ?? ""; }, `Invitation created for ${input.recipient}.`); if (success) { setInviteOpen(false); setCreatedInvitePath(path); setTab("invitations"); } }} />}
-      <Modal open={Boolean(createdInvitePath)} title="Invitation link ready" description="Copy this link now. For security, the full link is shown only when it is created or resent." onClose={() => setCreatedInvitePath("")}><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{typeof window !== "undefined" ? `${window.location.origin}${createdInvitePath}` : createdInvitePath}</div><div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setCreatedInvitePath("")} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${createdInvitePath}`)} className={buttonPrimary}>Copy invite link</button></div></Modal>
+      {inviteOpen && <InviteDialog snapshot={snapshot} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} viewerUnitId={snapshot.viewer.unitId} onClose={() => setInviteOpen(false)} onConfirm={async (input) => { let path = ""; const success = await runAction(async () => { const invite = await client.createInvitation(input); if (!invite.acceptPath) throw new Error("The invitation was created, but its private link was not returned."); path = invite.acceptPath; }, `Invitation created for ${input.recipient}.`); if (success) { setInviteOpen(false); setCreatedInvite({ path, recipient: input.recipient }); setTab("invitations"); } }} />}
+      <InviteLinkDialog key={createdInvite?.path ?? "closed"} invite={createdInvite} inviterName={snapshot.viewer.name} onClose={() => setCreatedInvite(null)} />
+      <Modal open={Boolean(replaceInvite)} title="Replace invitation link?" description="The existing link will stop working immediately." onClose={() => setReplaceInvite(null)}>{replaceInvite && <div><div className="rounded-2xl bg-[#f6f6f4] p-4"><p className="font-bold">{replaceInvite.recipient}</p><p className="mt-1 text-sm text-[#707782]">{replaceInvite.ageGroupName} · {replaceInvite.groupName}{replaceInvite.unitName ? ` · ${replaceInvite.unitName}` : ""}</p></div><p className="mt-4 text-sm leading-6 text-[#6d747e]">{replaceInvite.status === "setting_up" ? "This person has started passkey setup. Replacing the link cancels that setup, and they must begin again with the new link." : "Use this when the original link expired, was shared incorrectly, or should no longer be trusted."}</p><div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setReplaceInvite(null)} className={buttonSecondary}>Keep existing link</button><button type="button" disabled={busyId === replaceInvite.id} onClick={async () => { const invite = replaceInvite; setBusyId(invite.id); let path = ""; const success = await runAction(async () => { const fresh = await client.resendInvitation(invite.id); if (!fresh.acceptPath) throw new Error("The replacement invitation was created, but its private link was not returned."); path = fresh.acceptPath; }, `A replacement invitation link was created for ${invite.recipient}.`); setBusyId(""); if (success) { setReplaceInvite(null); setCreatedInvite({ path, recipient: invite.recipient }); } }} className={buttonPrimary}><LinkIcon className="h-4 w-4" />{busyId === replaceInvite.id ? "Replacing…" : "Replace link"}</button></div></div>}</Modal>
       <Modal open={Boolean(revokeInvite)} title="Revoke invitation?" description="The existing invitation link will stop working immediately." onClose={() => setRevokeInvite(null)}>{revokeInvite && <div><div className="rounded-2xl bg-[#f6f6f4] p-4"><p className="font-bold">{revokeInvite.recipient}</p><p className="mt-1 text-sm text-[#707782]">{revokeInvite.ageGroupName} · {revokeInvite.groupName}{revokeInvite.unitName ? ` · ${revokeInvite.unitName}` : ""}</p></div><p className="mt-4 text-sm leading-6 text-[#6d747e]">No accepted membership or history will be removed. You can create a corrected invitation later.</p><div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={() => setRevokeInvite(null)} className={buttonSecondary}>Keep invitation</button><button type="button" onClick={async () => { const invite = revokeInvite; setBusyId(invite.id); const success = await runAction(async () => { await client.revokeInvitation(invite.id); }, `Invitation to ${invite.recipient} was revoked.`); setBusyId(""); if (success) setRevokeInvite(null); }} className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-rose-700 px-4 py-2.5 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 focus-visible:ring-offset-2">Revoke invitation</button></div></div>}</Modal>
     </div>
+  );
+}
+
+function InviteLinkDialog({
+  invite,
+  inviterName,
+  onClose,
+}: {
+  invite: { path: string; recipient: string } | null;
+  inviterName: string;
+  onClose: () => void;
+}) {
+  const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const absoluteUrl = invite && typeof window !== "undefined"
+    ? `${window.location.origin}${invite.path}`
+    : invite?.path ?? "";
+  const shareText = invite
+    ? `${inviterName} created a private Preaching Partner invitation for ${invite.recipient}. Open this one-use link within 72 hours.`
+    : "";
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(absoluteUrl);
+      setFeedback({ kind: "success", text: "Invitation link copied. Paste it into a text or trusted messaging app." });
+    } catch {
+      setFeedback({ kind: "error", text: "The link could not be copied. Select the link above and copy it manually." });
+    }
+  }
+
+  async function shareLink() {
+    try {
+      await navigator.share({
+        title: "Preaching Partner invitation",
+        text: shareText,
+        url: absoluteUrl,
+      });
+      setFeedback({ kind: "success", text: "The invitation was handed to your device’s share menu." });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setFeedback({ kind: "error", text: "The share menu could not open. Copy the link and send it in your preferred app." });
+    }
+  }
+
+  return (
+    <Modal
+      open={Boolean(invite)}
+      title="Private invitation ready"
+      description="Send it by text, Signal, WhatsApp, or another trusted channel. Email is not required."
+      onClose={onClose}
+    >
+      {invite && (
+        <>
+          <div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4">
+            <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#7b5a4e]">For {invite.recipient}</p>
+            <p className="mt-2 break-all text-sm text-[#343a43]">{absoluteUrl}</p>
+          </div>
+          <p className="mt-3 text-xs leading-5 text-[#6d747e]">
+            This link works once and expires after 72 hours. Send it only to {invite.recipient}, not to a group chat.
+          </p>
+          {feedback && <div className="mt-4"><Feedback kind={feedback.kind}>{feedback.text}</Feedback></div>}
+          <div className="mt-5 grid gap-2 sm:grid-cols-[auto_1fr_1fr]">
+            <button type="button" onClick={onClose} className={buttonSecondary}>Done</button>
+            <button type="button" onClick={() => void copyLink()} className={buttonSecondary}>
+              <CopyIcon className="h-4 w-4" />
+              Copy link
+            </button>
+            {canShare && (
+              <button type="button" onClick={() => void shareLink()} className={buttonPrimary}>
+                <ShareIcon className="h-4 w-4" />
+                Share invitation
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }
 
@@ -133,5 +212,5 @@ function InviteDialog({ snapshot, viewerRole, viewerGroupId, viewerUnitId, onClo
   const group = groups.find((item) => item.id === groupId);
   const units = group?.units.filter((item) => !item.archived) ?? [];
   const valid = recipient.trim().length >= 2 && recipient.trim().length <= 80 && ageGroupId && groupId && (role !== "unit_leader" || unitId);
-  return <Modal open={open} title="Create invitation" description="Create a one-use link, then share it manually with the named person. The link expires after 72 hours." onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (valid) void onConfirm({ recipient: recipient.trim(), role, ageGroupId, groupId, unitId: unitId || undefined }); }} className="space-y-4"><div><label htmlFor="invite-name" className="text-sm font-bold">Recipient name</label><input id="invite-name" type="text" autoComplete="off" autoFocus minLength={2} maxLength={80} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="Member name" className={`${fieldClass} mt-2`} /><p className="mt-2 text-xs leading-5 text-[#7b5a4e]">This label helps leaders identify the link. It does not verify the person’s identity.</p></div><div><label htmlFor="invite-role" className="text-sm font-bold">Role</label><select id="invite-role" value={role} onChange={(event) => setRole(event.target.value as OrganizationRole)} className={`${fieldClass} mt-2`}><option value="member">Member</option><option value="unit_leader" disabled={viewerRole === "unit_leader"}>Unit leader</option><option value="group_leader" disabled={viewerRole !== "app_admin"}>Group leader</option></select>{role === "group_leader" && <p className="mt-2 text-xs leading-5 text-[#7c5a4d]">Group-leader invitations are app-admin only. If this group already has a leader, use Replace leader instead.</p>}</div><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-bold">Age group<select value={ageGroupId} onChange={(event) => { const nextAgeGroup = snapshot.ageGroups.find((item) => item.id === event.target.value); setAgeGroupId(event.target.value); setGroupId(nextAgeGroup?.groups.find((item) => !item.archived)?.id ?? ""); setUnitId(""); }} className={`${fieldClass} mt-2 font-normal`}><option value="">Choose age group</option>{snapshot.ageGroups.filter((item) => !item.archived).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-bold">Group<select value={groupId} onChange={(event) => { setGroupId(event.target.value); setUnitId(""); }} className={`${fieldClass} mt-2 font-normal`}><option value="">Choose group</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><div><label htmlFor="invite-unit" className="text-sm font-bold">Unit {role === "unit_leader" ? "(required)" : "(optional)"}</label><select id="invite-unit" value={unitId} onChange={(event) => setUnitId(event.target.value)} className={`${fieldClass} mt-2`}><option value="">No unit</option>{units.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="rounded-2xl border border-[#e4d2ca] bg-[#fff7f3] p-4"><p className="text-xs font-bold uppercase tracking-[0.08em] text-[#9a654f]">Placement carried by this invite</p><p className="mt-2 text-sm font-bold text-[#5c382b]">{ageGroup?.name ?? "Choose age group"} · {group?.name ?? "Choose group"}{unitId ? ` · ${units.find((unit) => unit.id === unitId)?.name}` : ""}</p><p className="mt-1 text-xs leading-5 text-[#7b5a4e]">Role: {role === "member" ? "Member" : role === "unit_leader" ? "Unit leader" : "Group leader"}. Link expires after 72 hours and can be revoked before acceptance.</p></div><div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} className={buttonSecondary}>Cancel</button><button type="submit" disabled={!valid} className={buttonPrimary}><MailIcon className="h-4 w-4" />Create invite link</button></div></form></Modal>;
+  return <Modal open={open} title="Create invitation" description="Create a private one-use link. No email address is needed; share it by text or another trusted app." onClose={onClose}><form onSubmit={(event) => { event.preventDefault(); if (valid) void onConfirm({ recipient: recipient.trim(), role, ageGroupId, groupId, unitId: unitId || undefined }); }} className="space-y-4"><div><label htmlFor="invite-name" className="text-sm font-bold">Recipient name</label><input id="invite-name" type="text" autoComplete="off" autoFocus minLength={2} maxLength={80} value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="Member name" className={`${fieldClass} mt-2`} /><p className="mt-2 text-xs leading-5 text-[#7b5a4e]">This label helps leaders identify the link. It does not verify the person’s identity.</p></div><div><label htmlFor="invite-role" className="text-sm font-bold">Role</label><select id="invite-role" value={role} onChange={(event) => setRole(event.target.value as OrganizationRole)} className={`${fieldClass} mt-2`}><option value="member">Member</option><option value="unit_leader" disabled={viewerRole === "unit_leader"}>Unit leader</option><option value="group_leader" disabled={viewerRole !== "app_admin"}>Group leader</option></select>{role === "group_leader" && <p className="mt-2 text-xs leading-5 text-[#7c5a4d]">Group-leader invitations are app-admin only. If this group already has a leader, use Replace leader instead.</p>}</div><div className="grid gap-3 sm:grid-cols-2"><label className="text-sm font-bold">Age group<select value={ageGroupId} onChange={(event) => { const nextAgeGroup = snapshot.ageGroups.find((item) => item.id === event.target.value); setAgeGroupId(event.target.value); setGroupId(nextAgeGroup?.groups.find((item) => !item.archived)?.id ?? ""); setUnitId(""); }} className={`${fieldClass} mt-2 font-normal`}><option value="">Choose age group</option>{snapshot.ageGroups.filter((item) => !item.archived).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-bold">Group<select value={groupId} onChange={(event) => { setGroupId(event.target.value); setUnitId(""); }} className={`${fieldClass} mt-2 font-normal`}><option value="">Choose group</option>{groups.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div><div><label htmlFor="invite-unit" className="text-sm font-bold">Unit {role === "unit_leader" ? "(required)" : "(optional)"}</label><select id="invite-unit" value={unitId} onChange={(event) => setUnitId(event.target.value)} className={`${fieldClass} mt-2`}><option value="">No unit</option>{units.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></div><div className="rounded-2xl border border-[#e4d2ca] bg-[#fff7f3] p-4"><p className="text-xs font-bold uppercase tracking-[0.08em] text-[#9a654f]">Placement carried by this invite</p><p className="mt-2 text-sm font-bold text-[#5c382b]">{ageGroup?.name ?? "Choose age group"} · {group?.name ?? "Choose group"}{unitId ? ` · ${units.find((unit) => unit.id === unitId)?.name}` : ""}</p><p className="mt-1 text-xs leading-5 text-[#7b5a4e]">Role: {role === "member" ? "Member" : role === "unit_leader" ? "Unit leader" : "Group leader"}. Link expires after 72 hours and can be revoked before acceptance.</p></div><div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} className={buttonSecondary}>Cancel</button><button type="submit" disabled={!valid} className={buttonPrimary}><LinkIcon className="h-4 w-4" />Create invite link</button></div></form></Modal>;
 }

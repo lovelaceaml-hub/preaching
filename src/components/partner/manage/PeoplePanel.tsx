@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MailIcon, SearchIcon, UsersIcon } from "./icons";
+import { LinkIcon, SearchIcon, UsersIcon } from "./icons";
 import { buttonPrimary, buttonSecondary, EmptyState, fieldClass, Modal, ScopeCue, StatusBadge } from "./ui";
 import type { AgeGroupRecord, ManagementSnapshot, MemberRecord } from "./types";
 
@@ -39,7 +39,7 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite }: { memb
   return (
     <div className="space-y-5">
       <section className="rounded-[22px] border border-[#e9e4e0] bg-[#fff8f4] p-5">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><ScopeCue>Display-safe organization roster</ScopeCue><h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">People and placement</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d747e]">Review each person’s age group, group, unit, role, and account status. Placement changes should be audited when the server workflow is connected.</p></div><button type="button" onClick={onInvite} className={buttonPrimary}><MailIcon className="h-4 w-4" />Invite person</button></div>
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><ScopeCue>Display-safe organization roster</ScopeCue><h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">People and placement</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d747e]">Review each person’s age group, group, unit, role, and account status. Placement changes should be audited when the server workflow is connected.</p></div><button type="button" onClick={onInvite} className={buttonPrimary}><LinkIcon className="h-4 w-4" />Invite person</button></div>
       </section>
 
       <section className="rounded-[22px] border border-[#e5e6e3] bg-white p-4 sm:p-5">

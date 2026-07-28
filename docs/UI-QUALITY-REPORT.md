@@ -19,6 +19,7 @@ The supplied redesign was applied as a visual language for `/partner`, not as a 
 | Availability completes on phone | Pass | Pixel-size Chromium; all 32 half-hours submitted. |
 | Leader publication review | Pass | Four-day review exposes revision, draft count, unresolved items, and requires a second explicit publish action. |
 | Suggestion rejection | Pass | Labeled native dialog records the reason; no browser prompt. |
+| Invitation sharing | Pass | Desktop and phone routes create a private link without email, hand it to the device share menu, copy it with announced feedback, and warn before replacing an in-progress setup. |
 | Hidden confirmation privacy | Pass | An ordinary-member test proves omitted private states do not render false “Awaiting” badges. |
 | Truthful readiness | Pass | Partner-needed counts derive from confirmed available members absent from current non-cancelled assignments; changing the visible group filter cannot create false exceptions. |
 | Loading, empty, success, info, and error states | Pass in automated Chromium | Mutation failures use `role=alert` and danger styling; pair-save errors remain inside the open dialog, while failed publish/reject dialogs close so their alerts are visible and announced. |
@@ -34,7 +35,7 @@ Fresh July 28 verification:
 - ESLint: pass
 - TypeScript: pass
 - Vitest: 41 passed
-- Playwright: 46 passed, 2 intentionally skipped duplicate project cases
+- Playwright: 50 passed, 2 intentionally skipped duplicate project cases
 - Next.js production build: pass
 - Legacy migration inventory: 1 ordered migration
 - Partner migration inventory: 13 ordered migrations

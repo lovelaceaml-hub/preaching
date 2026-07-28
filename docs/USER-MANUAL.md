@@ -8,10 +8,15 @@ The separate preview at https://lv-preaching-partner-preview.vercel.app contains
 
 ## Join and sign in
 
-1. A leader creates an invitation for your correct group or unit and sends the link manually.
-2. Open the link within 72 hours. It works once and can be revoked.
-3. Confirm the invitation and create a passkey using Face ID, fingerprint, or your device unlock. Your account and assigned placement do not become active until this finishes.
-4. On later visits, choose **Sign in with a passkey**. There is no password to remember.
+1. A leader creates an invitation for your correct group or unit. No email address is required.
+2. The leader chooses **Share invitation** to open the phone’s sharing menu, or **Copy link** to paste it into a text, Signal, WhatsApp, or another trusted one-to-one message.
+3. Open the link within 72 hours. It works once and can be revoked.
+4. Confirm the invitation and create a passkey using Face ID, fingerprint, or your device unlock. Your account and assigned placement do not become active until this finishes.
+5. On later visits, choose **Sign in with a passkey**. There is no password to remember.
+
+The app does not automatically email the invitation. Leaders choose the trusted channel themselves. Send each invitation only to its named recipient, never to a group chat.
+
+If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started passkey setup, the app warns that replacement cancels that setup and the person must begin again with the new link.
 
 If you lose access to all of your passkeys, ask your group leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Completing recovery removes the old passkeys and sessions.
 

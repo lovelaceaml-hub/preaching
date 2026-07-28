@@ -8,7 +8,7 @@ This document explains how the launch candidate is built and why its boundaries 
 
 The existing root app collects public Prime Time sign-ups. Partner Scheduling is a private, account-based workflow at `/partner`:
 
-1. An authorized leader sends a one-use placement-scoped invitation.
+1. An authorized leader creates a one-use placement-scoped invitation and shares it through a trusted channel.
 2. The member enrolls a passkey.
 3. The member confirms weekly availability.
 4. Leaders generate and review private suggestions.
@@ -28,6 +28,8 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 - **Vercel** hosts the app and invokes the reminder endpoint.
 
 Every private response is uncached. Sessions use secure `__Host-` cookies in production. Authentication operations are rate-limited.
+
+Invitation delivery is deliberately channel-neutral. The server returns the private one-use path only when an invitation is created or replaced. The leader can open the device share menu or copy the link into a one-to-one text, Signal, WhatsApp, or another trusted message. The app does not require or automatically send email, and it does not persist the invitation token for later display. Replacing a link is explicitly confirmed because it revokes the existing link and cancels any incomplete passkey enrollment tied to it.
 
 ## Authorization and privacy
 

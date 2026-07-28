@@ -1,4 +1,4 @@
-import { AlertIcon, ChevronRightIcon, LayersIcon, MailIcon, ShieldIcon, UsersIcon } from "./icons";
+import { AlertIcon, ChevronRightIcon, LayersIcon, LinkIcon, ShieldIcon, UsersIcon } from "./icons";
 import { ScopeCue } from "./ui";
 import type { ManagementSnapshot } from "./types";
 
@@ -18,7 +18,7 @@ export function OverviewPanel({ snapshot, onNavigate, onSelectAgeGroup }: { snap
             <h2 className="mt-1 max-w-2xl text-2xl font-bold tracking-[-0.03em] text-[#2c3440] sm:text-3xl">Keep every person, leader, and invitation in the right place.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-[#69717c]">Age groups are private boundaries. Leaders work only inside their assigned scope, while app admins can review the full organization.</p>
           </div>
-          <button type="button" onClick={() => onNavigate("invitations")} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-2xl bg-[#a84f35] px-4 py-2.5 text-sm font-bold text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#843a25] focus-visible:ring-offset-2 lg:self-auto"><MailIcon className="h-4 w-4" />Invite person</button>
+          <button type="button" onClick={() => onNavigate("invitations")} className="inline-flex min-h-11 items-center justify-center gap-2 self-start rounded-2xl bg-[#a84f35] px-4 py-2.5 text-sm font-bold text-white shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#843a25] focus-visible:ring-offset-2 lg:self-auto"><LinkIcon className="h-4 w-4" />Invite person</button>
         </div>
       </section>
 
@@ -30,7 +30,7 @@ export function OverviewPanel({ snapshot, onNavigate, onSelectAgeGroup }: { snap
           <ShieldIcon className="h-5 w-5 text-[#8e5a47]" /><strong className="mt-5 block text-3xl tracking-[-0.04em] text-[#2c3440]">{leaderOpenings}</strong><span className="mt-1 flex items-center justify-between text-sm font-semibold text-[#737a84]">Leader openings <ChevronRightIcon className="h-4 w-4" /></span>
         </button>
         <button type="button" onClick={() => onNavigate("invitations")} className="rounded-[20px] border border-[#ecece9] bg-white p-5 text-left shadow-[0_1px_3px_rgba(44,52,64,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">
-          <MailIcon className="h-5 w-5 text-[#8e5a47]" /><strong className="mt-5 block text-3xl tracking-[-0.04em] text-[#2c3440]">{pendingInvites}</strong><span className="mt-1 flex items-center justify-between text-sm font-semibold text-[#737a84]">Pending invitations <ChevronRightIcon className="h-4 w-4" /></span>
+          <LinkIcon className="h-5 w-5 text-[#8e5a47]" /><strong className="mt-5 block text-3xl tracking-[-0.04em] text-[#2c3440]">{pendingInvites}</strong><span className="mt-1 flex items-center justify-between text-sm font-semibold text-[#737a84]">Pending invitations <ChevronRightIcon className="h-4 w-4" /></span>
         </button>
       </section>
 
