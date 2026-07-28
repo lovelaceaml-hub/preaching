@@ -5,6 +5,7 @@ import { startRegistration } from "@simplewebauthn/browser";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TextingSettings } from "@/components/partner/TextingSettings";
+import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 
 type MemberTitle = "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister";
 type MeResponse = {
@@ -27,19 +28,18 @@ export default function PartnerProfilePage() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/partner/me", { cache: "no-store" }),
-      fetch("/api/partner/auth/pin/status", { cache: "no-store" }),
-    ]).then(async ([meResponse, pinResponse]) => {
-      if (meResponse.status === 401) {
+      partnerFetch<MeResponse>("/api/partner/me", {}, { fallbackMessage: "Your profile could not be loaded." }),
+      partnerFetch<{ hasPin: boolean }>("/api/partner/auth/pin/status", {}, { fallbackMessage: "PIN status could not be loaded." }),
+    ]).then(([meData, pinData]) => {
+      setMe(meData);
+      setHasPin(Boolean(pinData?.hasPin));
+    }).catch((reason) => {
+      if (reason instanceof PartnerHttpError && reason.status === 401) {
         router.replace("/partner/access");
         return;
       }
-      const meData = await meResponse.json();
-      const pinData = await pinResponse.json().catch(() => null);
-      if (!meResponse.ok) throw new Error(meData?.error?.message ?? "Your profile could not be loaded.");
-      setMe(meData);
-      setHasPin(Boolean(pinData?.hasPin));
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : "Your profile could not be loaded.")).finally(() => setLoading(false));
+      setError(reason instanceof Error ? reason.message : "Your profile could not be loaded.");
+    }).finally(() => setLoading(false));
   }, [router]);
 
   async function savePin(event: FormEvent<HTMLFormElement>) {
@@ -48,9 +48,10 @@ export default function PartnerProfilePage() {
     setError("");
     setMessage("");
     try {
-      const response = await fetch("/api/partner/auth/pin/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin, confirmPin }) });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error?.message ?? "Your PIN could not be saved.");
+      await partnerFetch("/api/partner/auth/pin/setup", {
+        method: "POST",
+        body: JSON.stringify({ pin, confirmPin }),
+      }, { fallbackMessage: "Your PIN could not be saved." });
       setHasPin(true);
       setPin("");
       setConfirmPin("");
@@ -67,16 +68,19 @@ export default function PartnerProfilePage() {
     setError("");
     setMessage("");
     try {
-      const enrollmentResponse = await fetch("/api/partner/auth/passkeys/enroll", { method: "POST" });
-      const enrollment = await enrollmentResponse.json().catch(() => null);
-      if (!enrollmentResponse.ok) throw new Error(enrollment?.error?.message ?? "Face ID/fingerprint setup could not start.");
-      const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", { method: "POST" });
-      const options = await optionsResponse.json().catch(() => null);
-      if (!optionsResponse.ok) throw new Error(options?.error?.message ?? "Face ID/fingerprint setup could not start.");
+      await partnerFetch("/api/partner/auth/passkeys/enroll", { method: "POST" }, {
+        fallbackMessage: "Face ID/fingerprint setup could not start.",
+      });
+      const options = await partnerFetch<Parameters<typeof startRegistration>[0]["optionsJSON"] & { challenge: string }>(
+        "/api/partner/auth/passkeys/register/options",
+        { method: "POST" },
+        { fallbackMessage: "Face ID/fingerprint setup could not start." },
+      );
       const credential = await startRegistration({ optionsJSON: options });
-      const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge: options.challenge, response: credential }) });
-      const verified = await verifyResponse.json().catch(() => null);
-      if (!verifyResponse.ok) throw new Error(verified?.error?.message ?? "Face ID/fingerprint could not be added.");
+      await partnerFetch("/api/partner/auth/passkeys/register/verify", {
+        method: "POST",
+        body: JSON.stringify({ challenge: options.challenge, response: credential }),
+      }, { fallbackMessage: "Face ID/fingerprint could not be added." });
       setMessage("Face ID/fingerprint was added. Your PIN still works.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Face ID/fingerprint setup did not finish. Your PIN still works.");
@@ -89,8 +93,9 @@ export default function PartnerProfilePage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/partner/auth/logout", { method: "POST" });
-      if (!response.ok) throw new Error("Sign out could not be completed.");
+      await partnerFetch("/api/partner/auth/logout", { method: "POST" }, {
+        fallbackMessage: "Sign out could not be completed.",
+      });
       router.replace("/partner/access");
       router.refresh();
     } catch (reason) {

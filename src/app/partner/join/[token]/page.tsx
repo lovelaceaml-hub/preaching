@@ -4,6 +4,7 @@ import { Check, LoaderCircle, ScanFace, ShieldCheck, UserRoundPlus } from "lucid
 import { startRegistration } from "@simplewebauthn/browser";
 import { FormEvent, use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 type InvitePreview = {
   invitation?: {
@@ -36,11 +37,13 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/partner/invitations/${encodeURIComponent(token)}`, { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.error?.message ?? "This invitation is no longer available.");
-        const invitation = data.invitation ?? data;
+    partnerFetch<InvitePreview>(`/api/partner/invitations/${encodeURIComponent(token)}`, { signal: controller.signal }, {
+      fallbackMessage: "This invitation is no longer available.",
+      redirectForStepUp: false,
+    })
+      .then((data) => {
+        const invitation = data.invitation;
+        if (!invitation) throw new Error("This invitation is no longer available.");
         setPreview(invitation);
         setClaimed(Boolean(invitation.setupInProgress));
       })
@@ -55,22 +58,16 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     setSubmitting(true);
     try {
       if (!claimed) {
-        const response = await fetch(`/api/partner/invitations/${encodeURIComponent(token)}/accept`, {
+        await partnerFetch(`/api/partner/invitations/${encodeURIComponent(token)}/accept`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ displayName, ...(preview?.recipientVerificationRequired ? { intendedRecipient } : {}) }),
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.error?.message ?? "We could not accept this invitation.");
+        }, { fallbackMessage: "We could not accept this invitation.", redirectForStepUp: false });
         setClaimed(true);
       }
-      const pinResponse = await fetch("/api/partner/auth/pin/setup", {
+      await partnerFetch("/api/partner/auth/pin/setup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin, confirmPin }),
-      });
-      const pinData = await pinResponse.json().catch(() => null);
-      if (!pinResponse.ok) throw new Error(pinData?.error?.message ?? "Your PIN could not be saved.");
+      }, { fallbackMessage: "Your PIN could not be saved.", redirectForStepUp: false });
       setComplete(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Setup could not finish.");
@@ -83,14 +80,20 @@ export default function JoinPage({ params }: { params: Promise<{ token: string }
     setSubmitting(true);
     setError("");
     try {
-      await fetch("/api/partner/auth/passkeys/enroll", { method: "POST" });
-      const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", { method: "POST" });
-      const options = await optionsResponse.json().catch(() => null);
-      if (!optionsResponse.ok) throw new Error(options?.error?.message ?? "Face ID/fingerprint setup could not start.");
+      await partnerFetch("/api/partner/auth/passkeys/enroll", { method: "POST" }, {
+        fallbackMessage: "Face ID/fingerprint setup could not start.",
+        redirectForStepUp: false,
+      });
+      const options = await partnerFetch<Parameters<typeof startRegistration>[0]["optionsJSON"] & { challenge: string }>(
+        "/api/partner/auth/passkeys/register/options",
+        { method: "POST" },
+        { fallbackMessage: "Face ID/fingerprint setup could not start.", redirectForStepUp: false },
+      );
       const credential = await startRegistration({ optionsJSON: options });
-      const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challenge: options.challenge, response: credential }) });
-      const verified = await verifyResponse.json().catch(() => null);
-      if (!verifyResponse.ok) throw new Error(verified?.error?.message ?? "Face ID/fingerprint could not be added.");
+      await partnerFetch("/api/partner/auth/passkeys/register/verify", {
+        method: "POST",
+        body: JSON.stringify({ challenge: options.challenge, response: credential }),
+      }, { fallbackMessage: "Face ID/fingerprint could not be added.", redirectForStepUp: false });
       router.replace("/partner");
       router.refresh();
     } catch (reason) {

@@ -2,6 +2,7 @@
 
 import { Check, Heart, MapPin, Plus, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 type DirectoryLocation = {
   id: number;
@@ -39,16 +40,7 @@ const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 ro
 const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 py-2.5 text-sm font-bold text-[#4e504e] disabled:opacity-55";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body
-      ? { "Content-Type": "application/json", ...init.headers }
-      : init?.headers,
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message ?? "The change could not be completed.");
-  return data as T;
+  return partnerFetch<T>(path, init, { fallbackMessage: "The change could not be completed." });
 }
 
 export default function PartnerPlacesPage() {

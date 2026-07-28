@@ -526,6 +526,14 @@ export async function revokeSession(sessionId: string): Promise<void> {
   await getPartnerDb().run("UPDATE partner_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", [now(), sessionId]);
 }
 
+export async function revokeSessionToken(token: string | undefined): Promise<void> {
+  if (!token) return;
+  await getPartnerDb().run(
+    "UPDATE partner_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+    [now(), hashSecret(token)],
+  );
+}
+
 function canSeeAgeGroup(actor: PartnerActor, ageGroupId: string): boolean {
   return scopeAllows(actor.capabilities.viewPublished, ageGroupId);
 }

@@ -1,5 +1,5 @@
-import postgres from "postgres";
 import seedData from "@/data/locations-seed.json";
+import { createServerlessPostgresClient } from "./connection";
 import type {
   ClusterRow,
   LocationRow,
@@ -12,7 +12,7 @@ import type {
 // Production driver: Supabase Postgres via the connection pooler.
 // Use the "Transaction pooler" URI from Supabase (port 6543) — prepare must
 // stay disabled for that mode.
-let sql: ReturnType<typeof postgres> | null = null;
+let sql: ReturnType<typeof createServerlessPostgresClient> | null = null;
 let ready: Promise<void> | null = null;
 
 // Arbitrary constant key for the advisory lock that serializes initial seeding
@@ -21,7 +21,7 @@ const SEED_LOCK_KEY = 728014520190;
 
 function client() {
   if (!sql) {
-    sql = postgres(process.env.DATABASE_URL!, { max: 1, prepare: false });
+    sql = createServerlessPostgresClient(process.env.DATABASE_URL!);
   }
   return sql;
 }

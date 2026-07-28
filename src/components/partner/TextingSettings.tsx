@@ -3,6 +3,7 @@
 import { BellRing, MessageSquareText, Phone, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 type ReminderPreferences = {
   availability: boolean;
@@ -32,16 +33,7 @@ const labels: Array<{ key: keyof ReminderPreferences; title: string; detail: str
 ];
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    cache: "no-store",
-    ...init,
-    headers: init?.body
-      ? { "Content-Type": "application/json", ...init.headers }
-      : init?.headers,
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error?.message ?? "Text settings could not be updated.");
-  return data as T;
+  return partnerFetch<T>(path, init, { fallbackMessage: "Text settings could not be updated." });
 }
 
 export function TextingSettings() {

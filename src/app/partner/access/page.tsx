@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowRight, KeyRound, ShieldCheck, ScanFace } from "lucide-react";
+import { ArrowRight, KeyRound, LoaderCircle, ShieldCheck, ScanFace } from "lucide-react";
 import { startAuthentication } from "@simplewebauthn/browser";
+import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
 
@@ -33,13 +35,13 @@ export default function PartnerAccessPage() {
     setError("");
     setSubmitting(true);
     try {
-      const response = await fetch("/api/partner/auth/pin/verify", {
+      await partnerFetch("/api/partner/auth/pin/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ displayName, pin }),
+      }, {
+        fallbackMessage: "We could not verify that sign-in.",
+        redirectForStepUp: false,
       });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error?.message ?? "We could not verify that sign-in.");
       finishSignIn();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "We could not verify that sign-in.");
@@ -52,17 +54,16 @@ export default function PartnerAccessPage() {
     setError("");
     setPasskeyBusy(true);
     try {
-      const optionsResponse = await fetch("/api/partner/auth/passkeys/options", { method: "POST" });
-      const options = await optionsResponse.json().catch(() => null);
-      if (!optionsResponse.ok) throw new Error(options?.error?.message ?? "Face ID/fingerprint sign-in could not start.");
+      const options = await partnerFetch<PublicKeyCredentialRequestOptionsJSON & { challenge: string }>(
+        "/api/partner/auth/passkeys/options",
+        { method: "POST" },
+        { fallbackMessage: "Face ID/fingerprint sign-in could not start.", redirectForStepUp: false },
+      );
       const credential = await startAuthentication({ optionsJSON: options });
-      const verifyResponse = await fetch("/api/partner/auth/passkeys/verify", {
+      await partnerFetch("/api/partner/auth/passkeys/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ challenge: options.challenge, response: credential }),
-      });
-      const verified = await verifyResponse.json().catch(() => null);
-      if (!verifyResponse.ok) throw new Error(verified?.error?.message ?? "We could not verify that sign-in.");
+      }, { fallbackMessage: "We could not verify that sign-in.", redirectForStepUp: false });
       finishSignIn();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Face ID/fingerprint sign-in did not finish.");
@@ -76,20 +77,14 @@ export default function PartnerAccessPage() {
     setError("");
     setSubmitting(true);
     try {
-      const response = await fetch("/api/partner/auth/bootstrap", {
+      await partnerFetch("/api/partner/auth/bootstrap", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ displayName: setupName, passcode }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error?.message ?? "The first-time passcode was not accepted.");
-      const pinResponse = await fetch("/api/partner/auth/pin/setup", {
+      }, { fallbackMessage: "The first-time passcode was not accepted.", redirectForStepUp: false });
+      await partnerFetch("/api/partner/auth/pin/setup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin: setupPin, confirmPin }),
-      });
-      const pinData = await pinResponse.json().catch(() => null);
-      if (!pinResponse.ok) throw new Error(pinData?.error?.message ?? "Your PIN could not be saved.");
+      }, { fallbackMessage: "Your PIN could not be saved.", redirectForStepUp: false });
       finishSignIn("/partner/manage");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "First-time setup could not finish.");
@@ -119,9 +114,9 @@ export default function PartnerAccessPage() {
           <label className="block text-sm font-semibold">Full name<input required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} className={inputClass} placeholder="First and last name" /></label>
           <label className="block text-sm font-semibold">Personal PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={`${inputClass} tracking-[0.35em]`} placeholder="••••••" /></label>
           {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
-          <button disabled={submitting || passkeyBusy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
+          <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
         </form>
-        <button type="button" onClick={() => void signInWithPasskey()} disabled={submitting || passkeyBusy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60"><ScanFace className="size-4" aria-hidden="true" />{passkeyBusy ? "Checking…" : "Use Face ID or fingerprint"}</button>
+        <button type="button" onClick={() => void signInWithPasskey()} disabled={submitting || passkeyBusy} aria-busy={passkeyBusy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60">{passkeyBusy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ScanFace className="size-4" aria-hidden="true" />}{passkeyBusy ? "Checking…" : "Use Face ID or fingerprint"}</button>
 
         {!stepUp && <details className="mt-7 border-t border-[#e2dcd5] pt-6">
           <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">First-time administrator setup</summary>

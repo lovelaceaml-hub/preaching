@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
+import { createServerlessPostgresClient } from "@/lib/db/connection";
 
 export interface SqlRunResult {
   changes: number;
@@ -453,7 +454,7 @@ let singleton: PartnerSql | null = null;
 export function getPartnerDb(): PartnerSql {
   if (singleton) return singleton;
   if (process.env.DATABASE_URL) {
-    singleton = new PostgresSql(postgres(process.env.DATABASE_URL, { max: 1, prepare: false }));
+    singleton = new PostgresSql(createServerlessPostgresClient(process.env.DATABASE_URL));
   } else {
     const filename = sqlitePath();
     fs.mkdirSync(path.dirname(filename), { recursive: true });

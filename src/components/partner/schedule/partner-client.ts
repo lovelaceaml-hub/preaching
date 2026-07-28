@@ -1,4 +1,5 @@
 import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerAssignment, PartnerSnapshot, SaveResult } from "./types";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 type Row = Record<string, unknown>;
 let activeSnapshot: PartnerSnapshot | null = null;
@@ -7,20 +8,7 @@ let activePlanningWeekId = "";
 let activePlanningRevision = 1;
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { cache: "no-store", ...init, headers: init?.body ? { "Content-Type": "application/json", ...init.headers } : init?.headers });
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = new Error(data?.error?.message ?? "The schedule could not be updated.") as Error & {
-      code?: string;
-    };
-    error.code = data?.error?.code;
-    if (error.code === "step_up_required" && typeof window !== "undefined") {
-      const returnTo = `${window.location.pathname}${window.location.search}`;
-      window.location.assign(`/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`);
-    }
-    throw error;
-  }
-  return data as T;
+  return partnerFetch<T>(path, init, { fallbackMessage: "The schedule could not be updated." });
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -274,20 +262,13 @@ export const partnerSchedulingClient = {
     assignmentId: string,
     input: { version: number; locationId: number; reason: string; capacityOverrideReason?: string },
   ) {
-    const response = await fetch(
+    return partnerFetch<{ id: string; version: number; locationId: number }>(
       `/api/partner/assignments/${encodeURIComponent(assignmentId)}/location`,
       {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       },
+      { fallbackMessage: "The location could not be changed." },
     );
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      const error = new Error(data?.error?.message ?? "The location could not be changed.") as Error & { code?: string };
-      error.code = data?.error?.code;
-      throw error;
-    }
-    return data as { id: string; version: number; locationId: number };
   },
 };

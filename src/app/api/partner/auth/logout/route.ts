@@ -1,12 +1,26 @@
-import { clearPartnerSessionCookie, json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { revokeSession } from "@/lib/partner/service";
+import { after } from "next/server";
+import {
+  clearPartnerSessionCookie,
+  json,
+  PARTNER_SESSION_COOKIE,
+  partnerRoute,
+} from "@/lib/partner/http";
+import { revokeSessionToken } from "@/lib/partner/service";
 
 export const dynamic = "force-dynamic";
 
-export const POST = partnerRoute(async (_req, nullableActor) => {
-  const actor = requireRouteActor(nullableActor);
-  await revokeSession(actor.sessionId);
+export const POST = partnerRoute(async (req) => {
+  const token = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
   const response = json({ ok: true });
   clearPartnerSessionCookie(response);
+  after(async () => {
+    try {
+      await revokeSessionToken(token);
+    } catch (error) {
+      console.warn("partner_logout_revocation_deferred_failed", {
+        name: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  });
   return response;
-}, { auth: true, write: true });
+}, { write: true, loadActor: false });

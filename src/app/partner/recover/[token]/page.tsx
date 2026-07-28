@@ -3,6 +3,7 @@
 import { KeyRound, LoaderCircle, ShieldCheck } from "lucide-react";
 import { FormEvent, use, useState } from "react";
 import { useRouter } from "next/navigation";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 export default function RecoverPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
@@ -17,14 +18,11 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
+      await partnerFetch(
         `/api/partner/recovery/${encodeURIComponent(token)}/accept`,
         { method: "POST" },
+        { fallbackMessage: "This recovery link is unavailable.", redirectForStepUp: false },
       );
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(data?.error?.message ?? "This recovery link is unavailable.");
-      }
       setReady(true);
     } catch (reason) {
       setError(
@@ -42,15 +40,10 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/partner/auth/pin/setup", {
+      await partnerFetch("/api/partner/auth/pin/setup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ pin, confirmPin }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(data?.error?.message ?? "Your new PIN could not be saved.");
-      }
+      }, { fallbackMessage: "Your new PIN could not be saved.", redirectForStepUp: false });
       router.replace("/partner/me");
       router.refresh();
     } catch (reason) {

@@ -5,6 +5,7 @@ import {
   ChevronDown,
   CircleUserRound,
   ClipboardCheck,
+  LoaderCircle,
   MapPin,
   Settings2,
   UsersRound,
@@ -13,13 +14,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 
 type SessionSummary = {
   user: { displayName: string; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
   scopes: { isAppAdmin: boolean; managedGroupIds: number[]; managedUnitIds: number[] };
 };
 
-const TITLE_LABELS = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
+const TITLE_LABELS = { pastor: "P.", elder: "E.", missionary: "M.", deacon: "D.", brother: "B.", sister: "S." };
 
 const mainItems = [
   { href: "/partner", label: "Today", icon: ClipboardCheck },
@@ -46,28 +48,62 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [session, setSession] = useState<SessionSummary | null | undefined>(undefined);
+  const [sessionError, setSessionError] = useState("");
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const publicRoute = pathname === "/partner/access" ||
     pathname.startsWith("/partner/join/") ||
     pathname.startsWith("/partner/recover/");
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/partner/me", { signal: controller.signal, cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
+    partnerFetch<SessionSummary>("/api/partner/me", { signal: controller.signal }, {
+      fallbackMessage: "Your private schedule could not be opened.",
+      redirectForStepUp: false,
+    })
       .then((data) => {
-        const validSession = isSessionSummary(data) ? data : null;
-        setSession(validSession);
-        if (!validSession && !publicRoute) router.replace("/partner/access");
+        if (!isSessionSummary(data)) throw new Error("The sign-in response was incomplete.");
+        setSession(data);
       })
-      .catch(() => {
-        setSession(null);
-        if (!publicRoute) router.replace("/partner/access");
+      .catch((reason: unknown) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof PartnerHttpError && reason.status === 401) {
+          setSession(null);
+          if (!publicRoute) router.replace("/partner/access");
+          return;
+        }
+        setSessionError(
+          reason instanceof Error ? reason.message : "Your private schedule could not be opened.",
+        );
       });
     return () => controller.abort();
-  }, [pathname, publicRoute, router]);
+  }, [pathname, publicRoute, router, sessionAttempt]);
 
-  if (!publicRoute && !session) {
-    return <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)]"><p className="text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your private schedule…</p></div>;
+  if (!publicRoute && session === undefined && !sessionError) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        <div className="text-center" role="status" aria-live="polite">
+          <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
+          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your private schedule…</p>
+          <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!publicRoute && session === undefined && sessionError) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        <section className="w-full max-w-md rounded-[24px] border border-[var(--pp-line)] bg-[var(--pp-paper)] p-6 text-center shadow-sm">
+          <h1 className="text-xl font-semibold">Schedule did not open</h1>
+          <p role="alert" className="mt-3 text-sm leading-6 text-[var(--pp-ink-muted)]">{sessionError}</p>
+          <div className="mt-6 grid gap-2 sm:grid-cols-2">
+            <button type="button" onClick={() => { setSessionError(""); setSessionAttempt((value) => value + 1); }} className="min-h-12 rounded-xl bg-[var(--pp-accent-strong)] px-4 text-sm font-semibold text-white">Try again</button>
+            <Link href="/partner/access" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[var(--pp-line)] bg-white px-4 text-sm font-semibold">Go to sign in</Link>
+          </div>
+          <button type="button" onClick={() => router.back()} className="mt-2 min-h-12 w-full rounded-xl px-4 text-sm font-semibold text-[var(--pp-ink-soft)] underline underline-offset-4">Go back</button>
+        </section>
+      </div>
+    );
   }
 
   const canManage = Boolean(

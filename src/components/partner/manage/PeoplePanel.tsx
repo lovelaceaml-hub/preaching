@@ -4,16 +4,10 @@ import { useMemo, useState } from "react";
 import { LinkIcon, SearchIcon, UsersIcon } from "./icons";
 import { buttonPrimary, buttonSecondary, EmptyState, fieldClass, Modal, ScopeCue, StatusBadge } from "./ui";
 import type { AgeGroupRecord, ManagementSnapshot, MemberRecord, MemberTitle } from "./types";
+import { partnerFetch } from "@/lib/partner/client-http";
 
 const ROLE_LABELS = { member: "Member", unit_leader: "Unit leader", group_leader: "Group leader" };
 const TITLE_LABELS: Record<MemberTitle, string> = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
-
-function redirectForStepUp(payload: { error?: { code?: string } } | null) {
-  if (payload?.error?.code !== "step_up_required") return false;
-  const returnTo = `${window.location.pathname}${window.location.search}`;
-  window.location.assign(`/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`);
-  return true;
-}
 
 export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }: { members: MemberRecord[]; ageGroups: AgeGroupRecord[]; viewerRole: ManagementSnapshot["viewer"]["role"]; viewerGroupId?: string; viewerUnitId?: string; onInvite: () => void; onEdit: (member: MemberRecord) => void }) {
   const [query, setQuery] = useState("");
@@ -57,7 +51,7 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }
             {filtered.map((member) => <article key={member.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(220px,1.1fr)_minmax(210px,1fr)_150px] sm:items-center">
               <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#dfe8f5] text-sm font-extrabold text-[#3f5e8c]">{member.initials}</span><div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#2c3440]">{member.title ? `${TITLE_LABELS[member.title]} ${member.name}` : member.name}</h3><p className={`mt-0.5 truncate text-xs ${member.title ? "text-[#767d87]" : "font-bold text-amber-700"}`}>{member.title ? member.email ?? "Account active" : "Title needed"}</p></div></div>
               <div><p className="text-sm font-semibold text-[#4d5560]">{member.ageGroupName} · {member.groupName}</p><p className="mt-1 text-xs text-[#7b828b]">{member.unitName ?? "No unit"} · {ROLE_LABELS[member.role]}</p></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end"><StatusBadge status={member.status} /><button type="button" onClick={() => onEdit(member)} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#75412e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Edit member</button>{viewerRole === "app_admin" && member.status === "active" && <button type="button" onClick={async () => { setGlobalTarget(member); setGlobalRole("app_admin"); setGlobalReason(""); setGlobalSupervisorId(""); setGlobalError(""); const response = await fetch("/api/partner/global-roles", { cache: "no-store" }); const payload = await response.json().catch(() => null); if (response.ok) { setGlobalAppointments(payload.appointments ?? []); setGlobalSupervisorId((payload.appointments ?? []).find((appointment: { role: string }) => appointment.role === "overseer")?.id ?? ""); } else if (!redirectForStepUp(payload)) setGlobalError(payload?.error?.message ?? "Global appointments could not be loaded."); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#536b8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536b8f]">Global role</button>}{viewerRole !== "unit_leader" && member.status === "active" && <button type="button" onClick={() => { setRecoveryTarget(member); setRecoveryReason(""); setRecoveryPath(""); setRecoveryError(""); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Recovery link</button>}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end"><StatusBadge status={member.status} /><button type="button" onClick={() => onEdit(member)} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#75412e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Edit member</button>{viewerRole === "app_admin" && member.status === "active" && <button type="button" onClick={async () => { setGlobalTarget(member); setGlobalRole("app_admin"); setGlobalReason(""); setGlobalSupervisorId(""); setGlobalError(""); try { const payload = await partnerFetch<{ appointments: Array<{ id: string; role: string; displayName: string }> }>("/api/partner/global-roles", {}, { fallbackMessage: "Global appointments could not be loaded." }); setGlobalAppointments(payload.appointments ?? []); setGlobalSupervisorId((payload.appointments ?? []).find((appointment) => appointment.role === "overseer")?.id ?? ""); } catch (reason) { setGlobalError(reason instanceof Error ? reason.message : "Global appointments could not be loaded."); } }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#536b8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536b8f]">Global role</button>}{viewerRole !== "unit_leader" && member.status === "active" && <button type="button" onClick={() => { setRecoveryTarget(member); setRecoveryReason(""); setRecoveryPath(""); setRecoveryError(""); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Recovery link</button>}</div>
             </article>)}
           </div>
         )}
@@ -73,12 +67,10 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }
           setGlobalError("");
           try {
             const supervisor = globalRole === "assistant_overseer" ? globalSupervisorId : undefined;
-            const response = await fetch("/api/partner/global-roles", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: globalTarget.id, role: globalRole, reason: globalReason, supervisorAppointmentId: supervisor }) });
-            const payload = await response.json().catch(() => null);
-            if (!response.ok) {
-              if (redirectForStepUp(payload)) return;
-              throw new Error(payload?.error?.message ?? "The global role could not be appointed.");
-            }
+            await partnerFetch("/api/partner/global-roles", {
+              method: "POST",
+              body: JSON.stringify({ userId: globalTarget.id, role: globalRole, reason: globalReason, supervisorAppointmentId: supervisor }),
+            }, { fallbackMessage: "The global role could not be appointed." });
             setGlobalMessage(`${globalTarget.name} is now ${globalRole.replaceAll("_", " ")}.`);
             setGlobalTarget(null);
           } catch (error) {
@@ -103,9 +95,10 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }
             setRecoveryBusy(true);
             setRecoveryError("");
             try {
-              const response = await fetch("/api/partner/recovery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: recoveryTarget.id, reason: recoveryReason }) });
-              const data = await response.json().catch(() => null);
-              if (!response.ok) throw new Error(data?.error?.message ?? "The recovery link could not be created.");
+              const data = await partnerFetch<{ acceptPath: string }>("/api/partner/recovery", {
+                method: "POST",
+                body: JSON.stringify({ userId: recoveryTarget.id, reason: recoveryReason }),
+              }, { fallbackMessage: "The recovery link could not be created." });
               setRecoveryPath(String(data.acceptPath));
             } catch (error) {
               setRecoveryError(error instanceof Error ? error.message : "The recovery link could not be created.");

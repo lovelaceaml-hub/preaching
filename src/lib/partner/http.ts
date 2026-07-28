@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { actorFromSessionToken } from "./service";
 import { PARTNER_SESSION_COOKIE_POLICY } from "./auth-policy";
 import { PartnerError, type PartnerActor } from "./types";
+import { isDatabaseUnavailable } from "@/lib/db/connection";
 
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
 export const PARTNER_ENROLLMENT_COOKIE = "__Host-preaching_partner_enrollment";
@@ -54,22 +55,80 @@ function assertSameOrigin(req: NextRequest) {
   }
 }
 
-export function partnerRoute(handler: PartnerHandler, options: { auth?: boolean; write?: boolean } = {}) {
+export function partnerRoute(
+  handler: PartnerHandler,
+  options: { auth?: boolean; write?: boolean; loadActor?: boolean } = {},
+) {
   return async (req: NextRequest): Promise<NextResponse> => {
+    const startedAt = performance.now();
+    const requestId =
+      req.headers.get("x-request-id")?.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) ||
+      crypto.randomUUID();
+    const context = {
+      requestId,
+      method: req.method,
+      route: req.nextUrl.pathname,
+    };
+    let stage = "request";
+    console.info("partner_request_started", context);
     try {
+      stage = "origin_check";
       if (options.write) assertSameOrigin(req);
+      stage = "session";
       const token = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
-      const actor = await actorFromSessionToken(token);
+      const actor = options.loadActor === false ? null : await actorFromSessionToken(token);
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
-      return await handler(req, actor);
+      stage = "handler";
+      const response = await handler(req, actor);
+      response.headers.set("X-Request-Id", requestId);
+      console.info("partner_request_completed", {
+        ...context,
+        status: response.status,
+        durationMs: Math.round(performance.now() - startedAt),
+      });
+      return response;
     } catch (error) {
-      if (error instanceof PartnerError) return json({ error: { code: error.code, message: error.message } }, error.status);
+      const normalized = isDatabaseUnavailable(error)
+        ? new PartnerError(
+          "database_unavailable",
+          "Preaching Partner is temporarily unavailable. Try again in a moment.",
+          503,
+        )
+        : error;
+      if (normalized instanceof PartnerError) {
+        const response = json(
+          { error: { code: normalized.code, message: normalized.message }, requestId },
+          normalized.status,
+        );
+        response.headers.set("X-Request-Id", requestId);
+        console.warn("partner_request_failed", {
+          ...context,
+          stage,
+          status: normalized.status,
+          code: normalized.code,
+          durationMs: Math.round(performance.now() - startedAt),
+        });
+        return response;
+      }
       // Provider errors can contain destinations or request details. Log only
       // the error class; operational specifics belong in sanitized status rows.
-      console.error("Partner API error", {
+      console.error("partner_request_failed", {
+        ...context,
+        stage,
+        status: 500,
+        code: "internal_error",
+        durationMs: Math.round(performance.now() - startedAt),
         name: error instanceof Error ? error.name : "UnknownError",
       });
-      return json({ error: { code: "internal_error", message: "The request could not be completed." } }, 500);
+      const response = json(
+        {
+          error: { code: "internal_error", message: "The request could not be completed." },
+          requestId,
+        },
+        500,
+      );
+      response.headers.set("X-Request-Id", requestId);
+      return response;
     }
   };
 }
