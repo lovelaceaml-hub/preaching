@@ -3,9 +3,10 @@
 import { useMemo, useState } from "react";
 import { LinkIcon, SearchIcon, UsersIcon } from "./icons";
 import { buttonPrimary, buttonSecondary, EmptyState, fieldClass, Modal, ScopeCue, StatusBadge } from "./ui";
-import type { AgeGroupRecord, ManagementSnapshot, MemberRecord } from "./types";
+import type { AgeGroupRecord, ManagementSnapshot, MemberRecord, MemberTitle } from "./types";
 
 const ROLE_LABELS = { member: "Member", unit_leader: "Unit leader", group_leader: "Group leader" };
+const TITLE_LABELS: Record<MemberTitle, string> = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
 
 function redirectForStepUp(payload: { error?: { code?: string } } | null) {
   if (payload?.error?.code !== "step_up_required") return false;
@@ -14,7 +15,7 @@ function redirectForStepUp(payload: { error?: { code?: string } } | null) {
   return true;
 }
 
-export function PeoplePanel({ members, ageGroups, viewerRole, onInvite }: { members: MemberRecord[]; ageGroups: AgeGroupRecord[]; viewerRole: ManagementSnapshot["viewer"]["role"]; onInvite: () => void }) {
+export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }: { members: MemberRecord[]; ageGroups: AgeGroupRecord[]; viewerRole: ManagementSnapshot["viewer"]["role"]; viewerGroupId?: string; viewerUnitId?: string; onInvite: () => void; onEdit: (member: MemberRecord) => void }) {
   const [query, setQuery] = useState("");
   const [ageGroupId, setAgeGroupId] = useState("all");
   const [status, setStatus] = useState("active");
@@ -54,9 +55,9 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite }: { memb
         {filtered.length === 0 ? <div className="mt-4"><EmptyState title="No people match these filters" body="Try a different age group, status, or search term. No placement has been changed." /></div> : (
           <div className="mt-2 divide-y divide-[#efefec]">
             {filtered.map((member) => <article key={member.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(220px,1.1fr)_minmax(210px,1fr)_150px] sm:items-center">
-              <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#dfe8f5] text-sm font-extrabold text-[#3f5e8c]">{member.initials}</span><div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#2c3440]">{member.name}</h3><p className="mt-0.5 truncate text-xs text-[#767d87]">{member.email ?? "No delivery address"}</p></div></div>
+              <div className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#dfe8f5] text-sm font-extrabold text-[#3f5e8c]">{member.initials}</span><div className="min-w-0"><h3 className="truncate text-sm font-bold text-[#2c3440]">{member.title ? `${TITLE_LABELS[member.title]} ${member.name}` : member.name}</h3><p className={`mt-0.5 truncate text-xs ${member.title ? "text-[#767d87]" : "font-bold text-amber-700"}`}>{member.title ? member.email ?? "Account active" : "Title needed"}</p></div></div>
               <div><p className="text-sm font-semibold text-[#4d5560]">{member.ageGroupName} · {member.groupName}</p><p className="mt-1 text-xs text-[#7b828b]">{member.unitName ?? "No unit"} · {ROLE_LABELS[member.role]}</p></div>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end"><StatusBadge status={member.status} />{viewerRole === "app_admin" && member.status === "active" && <button type="button" onClick={async () => { setGlobalTarget(member); setGlobalRole("app_admin"); setGlobalReason(""); setGlobalSupervisorId(""); setGlobalError(""); const response = await fetch("/api/partner/global-roles", { cache: "no-store" }); const payload = await response.json().catch(() => null); if (response.ok) { setGlobalAppointments(payload.appointments ?? []); setGlobalSupervisorId((payload.appointments ?? []).find((appointment: { role: string }) => appointment.role === "overseer")?.id ?? ""); } else if (!redirectForStepUp(payload)) setGlobalError(payload?.error?.message ?? "Global appointments could not be loaded."); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#536b8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536b8f]">Global role</button>}{viewerRole !== "unit_leader" && member.status === "active" && <button type="button" onClick={() => { setRecoveryTarget(member); setRecoveryReason(""); setRecoveryPath(""); setRecoveryError(""); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Recovery link</button>}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end"><StatusBadge status={member.status} /><button type="button" onClick={() => onEdit(member)} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#75412e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Edit member</button>{viewerRole === "app_admin" && member.status === "active" && <button type="button" onClick={async () => { setGlobalTarget(member); setGlobalRole("app_admin"); setGlobalReason(""); setGlobalSupervisorId(""); setGlobalError(""); const response = await fetch("/api/partner/global-roles", { cache: "no-store" }); const payload = await response.json().catch(() => null); if (response.ok) { setGlobalAppointments(payload.appointments ?? []); setGlobalSupervisorId((payload.appointments ?? []).find((appointment: { role: string }) => appointment.role === "overseer")?.id ?? ""); } else if (!redirectForStepUp(payload)) setGlobalError(payload?.error?.message ?? "Global appointments could not be loaded."); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#536b8f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#536b8f]">Global role</button>}{viewerRole !== "unit_leader" && member.status === "active" && <button type="button" onClick={() => { setRecoveryTarget(member); setRecoveryReason(""); setRecoveryPath(""); setRecoveryError(""); }} className="min-h-11 rounded-xl px-2 text-sm font-bold text-[#8a513c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844]">Recovery link</button>}</div>
             </article>)}
           </div>
         )}
@@ -94,10 +95,10 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite }: { memb
         </form>}
       </Modal>
 
-      <Modal open={Boolean(recoveryTarget)} title="Create recovery link" description={recoveryTarget ? `Help ${recoveryTarget.name} replace their passkey. The one-use link expires after 15 minutes.` : undefined} onClose={() => setRecoveryTarget(null)}>
+      <Modal open={Boolean(recoveryTarget)} title="Create recovery link" description={recoveryTarget ? `Help ${recoveryTarget.name} reset their personal PIN. The one-use link expires after 15 minutes.` : undefined} onClose={() => setRecoveryTarget(null)}>
         {recoveryTarget && <div>
           {recoveryError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">{recoveryError}</p>}
-          {recoveryPath ? <><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{`${window.location.origin}${recoveryPath}`}</div><p className="mt-3 text-xs leading-5 text-[#6d747e]">Share this only with {recoveryTarget.name}. Their old passkeys and sessions are revoked after the new passkey is enrolled.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${recoveryPath}`)} className={buttonPrimary}>Copy recovery link</button></div></> : <form onSubmit={async (event) => {
+          {recoveryPath ? <><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{`${window.location.origin}${recoveryPath}`}</div><p className="mt-3 text-xs leading-5 text-[#6d747e]">Share this only with {recoveryTarget.name}. Saving the new PIN revokes old sessions and removes old Face ID/fingerprint sign-ins.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${recoveryPath}`)} className={buttonPrimary}>Copy recovery link</button></div></> : <form onSubmit={async (event) => {
             event.preventDefault();
             setRecoveryBusy(true);
             setRecoveryError("");

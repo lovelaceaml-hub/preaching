@@ -40,6 +40,10 @@ export const planningWeekStart = (instant = new Date()) => {
   return date.toISOString().slice(0, 10);
 };
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+const titleLabel = (value: unknown) => typeof value === "string"
+  ? ({ pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" } as Record<string, string>)[value] ?? ""
+  : "";
+const titledName = (title: unknown, name: unknown) => `${titleLabel(title)} ${String(name)}`.trim();
 const dayName = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { timeZone: "UTC", ...options }).format(new Date(`${date}T12:00:00Z`));
 const formatTime = (value: string) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(new Date(`2000-01-01T${value}:00Z`));
 const to24Hour = (value: string) => {
@@ -57,7 +61,7 @@ const addHalfHour = (value: string) => {
 
 export const partnerSchedulingClient = {
   async loadSnapshot(): Promise<PartnerSnapshot> {
-    const me = await api<{ user: { id: string; displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[] } }>("/api/partner/me");
+    const me = await api<{ user: { id: string; displayName: string; memberTitle?: string | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[] } }>("/api/partner/me");
     const organization = await api<{ ageGroups: Row[] }>("/api/partner/organization");
     const membership = me.memberships.find((item) => item.ageGroupId);
     const savedAgeGroupId = typeof window !== "undefined" ? window.sessionStorage.getItem("partner.ageGroupId") : null;
@@ -100,9 +104,11 @@ export const partnerSchedulingClient = {
         const dailyStatus: AvailabilityStatus = daily.some((item) => item.status === "available") ? "available" : daily.some((item) => item.status === "unavailable") ? "unavailable" : daily.some((item) => item.status === "unsure") ? "unsure" : "unknown";
         return [date, dailyStatus];
       })) as Record<string, AvailabilityStatus>;
-      return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availabilityByDay, availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
+      const name = titledName(member.title, member.displayName);
+      return { id: String(member.id), name, initials: initials(name), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availabilityByDay, availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
     });
-    const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: me.user.displayName, initials: initials(me.user.displayName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
+    const currentName = titledName(me.user.memberTitle, me.user.displayName);
+    const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: currentName, initials: initials(currentName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
     const assignments = calendar.assignments.map((assignment) => ({
       id: String(assignment.id), version: Number(assignment.version ?? 1), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationId: assignment.location ? Number((assignment.location as Row).id) : undefined, locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled",
       members: ((assignment.members as Row[]) ?? []).map((member) => {
@@ -119,7 +125,8 @@ export const partnerSchedulingClient = {
             : confirmationStatus === "awaiting"
               ? "awaiting" as const
               : undefined;
-        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation, confirmationVersion: Number(member.confirmationVersion ?? 0) };
+        const name = titledName(member.title, member.displayName);
+        return { id: String(member.id), name, initials: initials(name), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation, confirmationVersion: Number(member.confirmationVersion ?? 0) };
       }),
       conflict: assignment.status === "changed" ? "A member reported a change. This pair needs attention." : undefined,
     }));

@@ -6,10 +6,19 @@ Last updated: July 28, 2026
 
 - **Partner Scheduling:** approved for the controlled production rollout at https://lv-preaching.vercel.app. The main address and installed app enter `/partner`; signed-out people are sent to `/partner/access`.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** current through Partner schema version `1012`, with 1 legacy and 13 Partner ledger entries. A private, access-revoked pre-release snapshot has matching legacy row counts.
+- **Production database:** current through Partner schema version `1013`, with 1 legacy and 14 Partner ledger entries. A private pre-release snapshot has matching legacy row counts.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 
 No real invitation or message was created during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
+
+## July 28 management and sign-in repair
+
+- Every manageable age group, group, unit, member, group leader, and unit leader has a text-labeled **Edit** action.
+- Member profiles carry a separately stored controlled title. Existing gaps show **Title needed**; new invitations require a title and transfer it into the activated profile.
+- Invitation creation can add and automatically select a new group/unit without discarding entered fields.
+- Archive previews active-member, leader, and invitation blockers inside its dialog, archives empty descendants transactionally, and exposes ordered restore actions.
+- Full name plus personal six-digit PIN is primary sign-in. Existing passkeys remain available and members can add Face ID/fingerprint after PIN access is working.
+- PINs use built-in scrypt, per-user salts, a Vercel-managed pepper, generic failures, audit outcome codes, and IP/name rate limits. Recovery revokes old sessions and passkeys.
 
 ## July 28 Partner design integration
 
@@ -17,9 +26,9 @@ The supplied mobile redesign now informs the real `/partner` interface without r
 
 The design review deliberately did not add the prototype’s public named board, anonymous self-join, shared-passcode dispatch, “Live” claim, Counter, Casting Lots, or nonfunctional Spanish control.
 
-Leaders can create an invitation without an email address and use the phone’s share menu or copy the private link into a trusted one-to-one message. Replacing a link requires confirmation and warns when it will cancel passkey setup already in progress. The release did not send a message or create a real invitation.
+Leaders can create an invitation without an email address and use the phone’s share menu or copy the private link into a trusted one-to-one message. Replacing a link requires confirmation and warns when it will cancel setup already in progress. The release did not send a message or create a real invitation.
 
-Fresh July 28 evidence: ESLint, TypeScript, 43 Vitest tests, the Next.js production build, 56 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
+Fresh July 28 evidence: ESLint, TypeScript, 49 Vitest tests, the Next.js production build, 66 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
 
 ## Confirmed defects corrected on the branch
 
@@ -29,10 +38,10 @@ Fresh July 28 evidence: ESLint, TypeScript, 43 Vitest tests, the Next.js product
 - Legacy coordinator access now uses a random, expiring, revocable `__Host-` cookie. The passcode is used only to establish the session and is no longer replayed from browser storage.
 - Owner tokens moved from URLs to a private request header, avoiding token leakage through history, logs, and referrers.
 - Legacy signup writes are owner-scoped and transactional. Same-name members no longer overwrite one another, and multi-slot writes cannot partially commit.
-- Partner invitations no longer activate a person, placement, or leadership appointment before passkey enrollment completes. An interrupted invite can safely resume enrollment.
+- Partner invitations no longer activate a person, placement, or leadership appointment before personal PIN setup completes. An interrupted invite can safely resume setup without consuming the one-use invitation twice.
 - Production passkey completion now persists PostgreSQL-native boolean flags and an explicitly typed transport array; a device can no longer finish its passkey prompt only to fail at the final database insert.
 - Protected Partner members cannot be deactivated while holding an active canonical leadership role. Last-administrator removal is serialized.
-- Global role changes and phone-number replacement require recent passkey authentication.
+- Global role changes and phone-number replacement require recent PIN or passkey authentication.
 - Confirmation writes now reject stale assignment or confirmation versions. A location change resets both partners and an old screen cannot silently reconfirm the replacement.
 - Retry processing will not automatically resend messages after an unknown provider result. Only explicitly retryable failures are reclaimed.
 
@@ -54,12 +63,12 @@ Fresh July 28 evidence: ESLint, TypeScript, 43 Vitest tests, the Next.js product
 The final release checks for this branch passed:
 
 - ESLint and TypeScript
-- 43 Vitest unit/service/integration tests, including invitation activation, PostgreSQL passkey metadata storage, protected roles, stale confirmation, and Los Angeles week boundaries
-- 1 legacy plus 13 Partner migration inventory
+- 49 Vitest unit/service/integration tests, including invitation/PIN activation, PostgreSQL credential storage, title ordering, archive blockers, protected roles, stale confirmation, and Los Angeles week boundaries
+- 1 legacy plus 14 Partner migration inventory
 - actually empty bootstrap and exact production-boundary upgrade rehearsal with legacy-record preservation and RLS assertions
 - zero known production dependency vulnerabilities
 - Next.js production build
-- 56 Playwright desktop/Pixel-size journeys, with two intentionally skipped duplicate phone-project cases
+- 66 Playwright desktop/Pixel-size journeys, with two intentionally skipped duplicate phone-project cases
 - public roster privacy, coordinator session revocation, role boundaries, keyboard/focus, long names, error recovery, and axe checks
 - isolated preview artifact build and route-isolation verification
 
@@ -67,7 +76,7 @@ Command output from July 28 is the evidence for these checks; do not substitute 
 
 ## Remaining rollout gates
 
-1. **Physical passkeys:** pass enrollment, sign-in, recent authentication, interrupted invitation resume, and recovery on real iPhone and Android devices before broad invitations.
+1. **Physical authentication:** verify PIN setup/sign-in/recovery plus optional Face ID/fingerprint on real iPhone and Android devices before broad invitations.
 2. **Real texting:** complete Twilio toll-free approval and verify consent, delivery, failure, retry, signed webhook replay, HELP, and STOP with real phones before enabling texts.
 3. **Reminder operations:** configure an authenticated scheduler at the required cadence and verify monitoring/alerts before enabling reminders.
 4. **People and training:** enroll Anthony plus a backup administrator and train the first group/unit leaders.
@@ -78,7 +87,7 @@ The required database command order is `npm run migrate:legacy` followed by `npm
 
 ## Controlled rollout sequence
 
-1. Complete first-administrator passkey setup on a physical device.
+1. Anthony signs in once with his existing passkey and creates his personal six-digit PIN under **Me**.
 2. Enroll a backup administrator and the first leaders.
 3. Create invitations individually through the protected app.
 4. Keep texting off until carrier and real-device checks pass.

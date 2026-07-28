@@ -22,14 +22,20 @@ import {
   listGlobalRoles,
   listInvitations,
   publishPlanningWeek,
+  previewInvitation,
+  previewOrganizationArchive,
+  resendInvitation,
   revokeInvitation,
   reviewSuggestion,
   setMembershipActive,
+  setOrganizationArchived,
 } from "./service";
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
 import { persistVerifiedCredential, registrationOptions } from "./passkeys";
 import { requireRecoveryAuthority } from "./recovery-authority";
+import { setPersonalPin, verifyPersonalPin } from "./pin-auth";
+import { hashSecret } from "./crypto";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -229,6 +235,7 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const reservedLeaderInvitation = await createInvitation(leader, {
       recipientLabel: "Prospective Unit Leader",
+      recipientTitle: "brother",
       role: "unit_leader",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
@@ -237,6 +244,7 @@ describe.sequential("Postgres pilot workflow", () => {
     });
     await expect(createInvitation(leader, {
       recipientLabel: "Competing Unit Leader",
+      recipientTitle: "brother",
       role: "unit_leader",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
@@ -247,13 +255,23 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const interruptedInvitation = await createInvitation(leader, {
       recipientLabel: "Interrupted Member",
+      recipientTitle: "brother",
       role: "member",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
       unitId: ids.unit,
       expiresInHours: 72,
     });
-    await acceptInvitation(interruptedInvitation.token, { displayName: "Interrupted Member" });
+    const interruptedClaim = await acceptInvitation(
+      interruptedInvitation.token,
+      { displayName: "Interrupted Member" },
+    );
+    await expect(previewInvitation(
+      interruptedInvitation.token,
+      interruptedClaim.enrollment.token,
+    )).resolves.toMatchObject({
+      invitation: { setupInProgress: true, recipientTitle: "brother" },
+    });
     expect((await listInvitations(leader, ids.ageGroup)).invitations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -274,6 +292,7 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const invitation = await createInvitation(leader, {
       recipientLabel: "Pilot Member",
+      recipientTitle: "brother",
       role: "member",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
@@ -293,6 +312,10 @@ describe.sequential("Postgres pilot workflow", () => {
       [accepted.membership.id],
     );
     const memberId = String(acceptedMembership?.user_id);
+    expect(await sql.get(
+      "SELECT member_title FROM partner_profiles WHERE id = ?",
+      [memberId],
+    )).toMatchObject({ member_title: "brother" });
     expect(await sql.get(
       "SELECT user_id FROM partner_identities WHERE user_id = ?",
       [memberId],
@@ -383,7 +406,7 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const memberDirectory = await getMembers(member, { ageGroupId: ids.ageGroup });
     expect(memberDirectory.members).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: memberId, displayName: "Pilot Member" }),
+      expect.objectContaining({ id: memberId, displayName: "Pilot Member", status: "active" }),
     ]));
     expect(memberDirectory.members.some((entry) => "role" in entry || "unit" in entry)).toBe(false);
     const attemptedUnitProbe = await getMembers(member, {
@@ -638,10 +661,11 @@ describe.sequential("Postgres pilot workflow", () => {
     expect(currentLeader).toMatchObject({
       id: ids.leader,
       appointmentId: "apt_11111111111111111111111111111111",
-    });
+  });
 
     await expect(createInvitation(leader, {
       recipientLabel: "Stale Replacement",
+      recipientTitle: "brother",
       role: "group_leader",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
@@ -651,6 +675,7 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const invitation = await createInvitation(leader, {
       recipientLabel: "Replacement Group Leader",
+      recipientTitle: "brother",
       role: "group_leader",
       ageGroupId: ids.ageGroup,
       groupId: ids.group,
@@ -708,5 +733,162 @@ describe.sequential("Postgres pilot workflow", () => {
     expect(activeLeader).toMatchObject({ user_id: replacementUserId, role: "group_leader" });
     expect(formerMembership).toMatchObject({ role: "member", active: 1 });
     expect(replacementMembership).toMatchObject({ role: "group_leader", active: 1 });
+  }, 30_000);
+
+  it("previews blockers, cascades empty children, and restores parents first", async () => {
+    const session = await createSession(sql, ids.leader);
+    const admin = await actorFromSessionToken(session.token);
+    if (!admin) throw new Error("Admin session was not created.");
+    const ageGroupId = "age_33333333333333333333333333333333";
+    const groupId = "grp_33333333333333333333333333333333";
+    const unitId = "unt_33333333333333333333333333333333";
+    await sql.run(
+      `INSERT INTO partner_age_groups(id, name, sort_order, created_at, updated_at)
+       VALUES (?, 'Archive Test', 9, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [ageGroupId],
+    );
+    await sql.run(
+      `INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, 'Empty Group', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [groupId, ageGroupId],
+    );
+    await sql.run(
+      `INSERT INTO partner_units(id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, 'Empty Unit', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [unitId, ageGroupId, groupId],
+    );
+    const inactiveUserId = "usr_33333333333333333333333333333333";
+    const inactiveMembershipId = "mem_33333333333333333333333333333333";
+    await sql.run(
+      `INSERT INTO partner_profiles
+        (id, display_name, member_title, login_name_normalized, active, created_at, updated_at)
+       VALUES (?, 'Archived Placement Member', 'brother', 'archived placement member', 0,
+               CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [inactiveUserId],
+    );
+    await sql.run(
+      `INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, ended_at, created_by)
+       VALUES (?, ?, 'member', ?, ?, ?, 0, CURRENT_TIMESTAMP::TEXT,
+               CURRENT_TIMESTAMP::TEXT, ?)`,
+      [inactiveMembershipId, inactiveUserId, ageGroupId, groupId, unitId, ids.leader],
+    );
+
+    expect(await previewOrganizationArchive(admin, { type: "group", id: groupId }))
+      .toMatchObject({
+        canArchive: true,
+        emptyDescendants: [expect.objectContaining({ id: unitId, type: "unit" })],
+      });
+    const invitation = await createInvitation(admin, {
+      recipientLabel: "Archive Blocker",
+      recipientTitle: "sister",
+      role: "member",
+      ageGroupId,
+      groupId,
+      unitId,
+    });
+    expect(await previewOrganizationArchive(admin, { type: "group", id: groupId }))
+      .toMatchObject({
+        canArchive: false,
+        blockers: [expect.objectContaining({ kind: "invitations", count: 1 })],
+      });
+    await acceptInvitation(invitation.token, { displayName: "Archive Blocker" });
+    await sql.run(
+      "UPDATE partner_invitations SET expires_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
+      [invitation.invitation.id],
+    );
+    expect(await previewOrganizationArchive(admin, { type: "group", id: groupId }))
+      .toMatchObject({
+        canArchive: false,
+        blockers: [expect.objectContaining({ kind: "invitations", count: 1 })],
+      });
+    await sql.run(
+      "UPDATE partner_invitations SET recipient_title = NULL WHERE id = ?",
+      [invitation.invitation.id],
+    );
+    const replacement = await resendInvitation(
+      admin,
+      invitation.invitation.id,
+      { recipientTitle: "sister" },
+    );
+    expect(replacement.invitation).toMatchObject({ recipientTitle: "sister" });
+    await revokeInvitation(admin, replacement.invitation.id);
+    await setOrganizationArchived(admin, { type: "group", id: groupId }, true);
+    expect(await sql.get<Row>(
+      "SELECT archived_at FROM partner_units WHERE id = ?",
+      [unitId],
+    )).toMatchObject({ archived_at: expect.anything() });
+    await expect(
+      setOrganizationArchived(admin, { type: "unit", id: unitId }, false),
+    ).rejects.toMatchObject({ code: "restore_blocked" });
+    await expect(
+      setMembershipActive(
+        admin,
+        inactiveMembershipId,
+        true,
+        "Restore archived placement test",
+        { ageGroupId, groupId, unitId },
+      ),
+    ).rejects.toMatchObject({ code: "restore_blocked" });
+    await setOrganizationArchived(admin, { type: "group", id: groupId }, false);
+    await expect(
+      setOrganizationArchived(admin, { type: "unit", id: unitId }, false),
+    ).resolves.toMatchObject({ archived: false });
+    await expect(
+      setMembershipActive(
+        admin,
+        inactiveMembershipId,
+        true,
+        "Restore active placement test",
+        { ageGroupId, groupId, unitId },
+      ),
+    ).resolves.toMatchObject({ active: true });
+    await expect(
+      setMembershipActive(
+        admin,
+        inactiveMembershipId,
+        true,
+        "Duplicate restore test",
+        { ageGroupId, groupId, unitId },
+      ),
+    ).rejects.toMatchObject({ code: "stale_membership" });
+  });
+
+  it("signs in duplicate display names by matching the correct PIN", async () => {
+    const session = await createSession(sql, ids.leader);
+    const firstActor = await actorFromSessionToken(session.token);
+    if (!firstActor) throw new Error("First account session was not created.");
+    await sql.run(
+      "UPDATE partner_profiles SET display_name = 'Same Name', login_name_normalized = 'same name' WHERE id = ?",
+      [ids.leader],
+    );
+    const secondUserId = "usr_44444444444444444444444444444444";
+    await sql.run(
+      `INSERT INTO partner_profiles
+        (id, display_name, login_name_normalized, created_at, updated_at)
+       VALUES (?, 'Same Name', 'same name', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [secondUserId],
+    );
+    await setPersonalPin(
+      { pin: "482951", confirmPin: "482951" },
+      firstActor,
+    );
+    await setPersonalPin(
+      { pin: "739284", confirmPin: "739284" },
+      { ...firstActor, user: { ...firstActor.user, id: secondUserId } },
+    );
+
+    const secondLogin = await verifyPersonalPin({
+      displayName: "  SAME   NAME ",
+      pin: "739284",
+    });
+    expect(await sql.get<Row>(
+      "SELECT user_id FROM partner_sessions WHERE token_hash = ?",
+      [hashSecret(secondLogin.session.token)],
+    )).toMatchObject({ user_id: secondUserId });
+    await expect(verifyPersonalPin({
+      displayName: "Same Name",
+      pin: "902834",
+    })).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
   }, 30_000);
 });

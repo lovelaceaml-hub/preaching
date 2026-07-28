@@ -62,6 +62,8 @@ export interface RateLimitRule {
   operation:
     | "passkey_options"
     | "passkey_verify"
+    | "pin_setup"
+    | "pin_verify"
     | "invite_accept"
     | "recovery_issue"
     | "recovery_accept"
@@ -78,6 +80,10 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "passkey_options", dimension: "ip", maxAttempts: 20, windowMs: 10 * MINUTE },
   { operation: "passkey_verify", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "passkey_verify", dimension: "credential", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "pin_setup", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "pin_setup", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "pin_verify", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
+  { operation: "pin_verify", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "invite_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "recovery_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "recovery_issue", dimension: "subject", maxAttempts: 3, windowMs: HOUR },

@@ -15,8 +15,8 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 4;
-const REQUIRED_POSTGRES_SCHEMA_VERSION = 1012;
+const MIGRATION_VERSION = 5;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1013;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -26,6 +26,11 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_profiles (
     id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
+    member_title TEXT CHECK (
+      member_title IS NULL
+      OR member_title IN ('pastor','elder','missionary','deacon','brother','sister')
+    ),
+    login_name_normalized TEXT,
     language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
     created_at TEXT NOT NULL,
@@ -122,6 +127,10 @@ const SCHEMA_STATEMENTS = [
       recipient_label IS NULL
       OR length(trim(recipient_label)) BETWEEN 2 AND 80
     ),
+    recipient_title TEXT CHECK (
+      recipient_title IS NULL
+      OR recipient_title IN ('pastor','elder','missionary','deacon','brother','sister')
+    ),
     inviter_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
     role TEXT NOT NULL CHECK (role IN ('group_leader','unit_leader','member')),
     age_group_id TEXT NOT NULL,
@@ -148,6 +157,15 @@ const SCHEMA_STATEMENTS = [
     last_seen_at TEXT NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS idx_partner_session_user ON partner_sessions(user_id, expires_at)`,
+  `CREATE TABLE IF NOT EXISTS partner_pin_credentials (
+    user_id TEXT PRIMARY KEY REFERENCES partner_profiles(id) ON DELETE CASCADE,
+    pin_salt BLOB NOT NULL CHECK (length(pin_salt) = 16),
+    pin_hash BLOB NOT NULL CHECK (length(pin_hash) = 64),
+    algorithm TEXT NOT NULL DEFAULT 'scrypt-v1' CHECK (algorithm = 'scrypt-v1'),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_used_at TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS partner_availability (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES partner_profiles(id),
@@ -318,6 +336,28 @@ class SqliteSql implements PartnerSql {
           "ALTER TABLE partner_invitations ADD COLUMN recipient_label TEXT CHECK (recipient_label IS NULL OR length(trim(recipient_label)) BETWEEN 2 AND 80)",
         );
       }
+      if (!invitationColumns.some((column) => column.name === "recipient_title")) {
+        this.db.exec(
+          "ALTER TABLE partner_invitations ADD COLUMN recipient_title TEXT CHECK (recipient_title IS NULL OR recipient_title IN ('pastor','elder','missionary','deacon','brother','sister'))",
+        );
+      }
+      const profileColumns = this.db
+        .prepare("PRAGMA table_info(partner_profiles)")
+        .all() as Array<{ name: string }>;
+      if (!profileColumns.some((column) => column.name === "member_title")) {
+        this.db.exec(
+          "ALTER TABLE partner_profiles ADD COLUMN member_title TEXT CHECK (member_title IS NULL OR member_title IN ('pastor','elder','missionary','deacon','brother','sister'))",
+        );
+      }
+      if (!profileColumns.some((column) => column.name === "login_name_normalized")) {
+        this.db.exec("ALTER TABLE partner_profiles ADD COLUMN login_name_normalized TEXT");
+      }
+      this.db.exec(
+        "UPDATE partner_profiles SET login_name_normalized = lower(trim(display_name)) WHERE login_name_normalized IS NULL",
+      );
+      this.db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_partner_active_login_name ON partner_profiles(login_name_normalized) WHERE active = 1",
+      );
       this.db
         .prepare("INSERT INTO partner_schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(MIGRATION_VERSION, new Date().toISOString());

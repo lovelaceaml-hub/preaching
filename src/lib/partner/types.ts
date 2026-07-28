@@ -10,6 +10,7 @@ export type ConfirmationStatus = (typeof CONFIRMATION_STATUSES)[number];
 export interface PartnerProfile {
   id: string;
   displayName: string;
+  memberTitle: import("./titles").MemberTitle | null;
   language: "en" | "es";
   active: boolean;
 }

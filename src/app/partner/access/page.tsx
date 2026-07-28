@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { ArrowRight, KeyRound, ShieldCheck, ScanFace } from "lucide-react";
+import { startAuthentication } from "@simplewebauthn/browser";
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+
+const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
 
 export default function PartnerAccessPage() {
   const router = useRouter();
@@ -12,62 +14,64 @@ export default function PartnerAccessPage() {
   const requestedReturnTo = searchParams.get("returnTo");
   const returnTo = requestedReturnTo?.startsWith("/partner") ? requestedReturnTo : "/partner";
   const [displayName, setDisplayName] = useState("");
+  const [pin, setPin] = useState("");
+  const [setupName, setSetupName] = useState("");
   const [passcode, setPasscode] = useState("");
+  const [setupPin, setSetupPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
-  async function registerPasskey() {
-    const optionsResponse = await fetch("/api/partner/auth/passkeys/register/options", {
-      method: "POST",
-    });
-    const options = await optionsResponse.json().catch(() => null);
-    if (!optionsResponse.ok) {
-      throw new Error(options?.error?.message ?? "Secure sign-in setup could not start.");
-    }
-    const passkeyResponse = await startRegistration({ optionsJSON: options });
-    const verifyResponse = await fetch("/api/partner/auth/passkeys/register/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ challenge: options.challenge, response: passkeyResponse }),
-    });
-    const verified = await verifyResponse.json().catch(() => null);
-    if (!verifyResponse.ok) {
-      throw new Error(verified?.error?.message ?? "Your passkey could not be verified.");
+  function finishSignIn(destination = returnTo) {
+    router.replace(destination);
+    router.refresh();
+  }
+
+  async function signInWithPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/partner/auth/pin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName, pin }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error?.message ?? "We could not verify that sign-in.");
+      finishSignIn();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "We could not verify that sign-in.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  async function signIn() {
+  async function signInWithPasskey() {
     setError("");
-    setSigningIn(true);
+    setPasskeyBusy(true);
     try {
-      const optionsResponse = await fetch("/api/partner/auth/passkeys/options", {
-        method: "POST",
-      });
+      const optionsResponse = await fetch("/api/partner/auth/passkeys/options", { method: "POST" });
       const options = await optionsResponse.json().catch(() => null);
-      if (!optionsResponse.ok) {
-        throw new Error(options?.error?.message ?? "Passkey sign-in could not start.");
-      }
-      const passkeyResponse = await startAuthentication({ optionsJSON: options });
+      if (!optionsResponse.ok) throw new Error(options?.error?.message ?? "Face ID/fingerprint sign-in could not start.");
+      const credential = await startAuthentication({ optionsJSON: options });
       const verifyResponse = await fetch("/api/partner/auth/passkeys/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challenge: options.challenge, response: passkeyResponse }),
+        body: JSON.stringify({ challenge: options.challenge, response: credential }),
       });
       const verified = await verifyResponse.json().catch(() => null);
-      if (!verifyResponse.ok) {
-        throw new Error(verified?.error?.message ?? "We could not verify that passkey.");
-      }
-      router.replace(returnTo);
-      router.refresh();
+      if (!verifyResponse.ok) throw new Error(verified?.error?.message ?? "We could not verify that sign-in.");
+      finishSignIn();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Passkey sign-in did not finish.");
+      setError(reason instanceof Error ? reason.message : "Face ID/fingerprint sign-in did not finish.");
     } finally {
-      setSigningIn(false);
+      setPasskeyBusy(false);
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function bootstrap(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
@@ -75,15 +79,20 @@ export default function PartnerAccessPage() {
       const response = await fetch("/api/partner/auth/bootstrap", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName, passcode }),
+        body: JSON.stringify({ displayName: setupName, passcode }),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.error?.message ?? "The passcode could not be verified.");
-      await registerPasskey();
-      router.replace("/partner/manage");
-      router.refresh();
+      if (!response.ok) throw new Error(data?.error?.message ?? "The first-time passcode was not accepted.");
+      const pinResponse = await fetch("/api/partner/auth/pin/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin: setupPin, confirmPin }),
+      });
+      const pinData = await pinResponse.json().catch(() => null);
+      if (!pinResponse.ok) throw new Error(pinData?.error?.message ?? "Your PIN could not be saved.");
+      finishSignIn("/partner/manage");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Something went wrong. Try again.");
+      setError(reason instanceof Error ? reason.message : "First-time setup could not finish.");
     } finally {
       setSubmitting(false);
     }
@@ -92,11 +101,9 @@ export default function PartnerAccessPage() {
   return (
     <div className="mx-auto grid max-w-5xl gap-6 py-4 lg:grid-cols-[1fr_420px] lg:items-start lg:py-12">
       <section className="rounded-[28px] bg-[#303941] p-7 text-white sm:p-10">
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]">
-          <ShieldCheck className="size-4" aria-hidden="true" /> Private by age group
-        </span>
+        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]"><ShieldCheck className="size-4" aria-hidden="true" />Private by age group</span>
         <h1 className="mt-8 max-w-lg text-3xl font-semibold tracking-[-0.03em] sm:text-5xl">Plan the week together. Know exactly what happens today.</h1>
-        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Members join through an invitation from their leader, so their age group, group, unit, and role are assigned correctly from the beginning.</p>
+        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Your personal PIN works on any device. Face ID or fingerprint can be added afterward as an optional shortcut.</p>
         <div className="mt-10 grid gap-3 text-sm text-[#e7e9e9] sm:grid-cols-3">
           <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Saturday</strong>Pair people, choose times, and set locations.</p>
           <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">During the week</strong>Confirm the pair is still available and going.</p>
@@ -106,32 +113,26 @@ export default function PartnerAccessPage() {
 
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
-        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "App admin access"}</h2>
-        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "This sensitive change requires a fresh passkey check. Sign in again, then you’ll return to what you were doing." : "Return with Face ID, your fingerprint, or device unlock. The administrator passcode is only for first-time setup."}</p>
-
-        <button type="button" onClick={signIn} disabled={signingIn || submitting} className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white transition-colors hover:bg-[#823923] disabled:cursor-wait disabled:opacity-60">
-          <KeyRound className="size-4" aria-hidden="true" />
-          {signingIn ? "Checking passkey…" : "Sign in with a passkey"}
-        </button>
-
-        <form onSubmit={submit} className="mt-7 space-y-5 border-t border-[#e2dcd5] pt-6">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#817a70]">First-time administrator setup</p>
-          <label className="block text-sm font-semibold">
-            Your name
-            <input required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20" placeholder="First and last name" />
-          </label>
-          <label className="block text-sm font-semibold">
-            Administrator passcode
-            <input required type="password" autoComplete="current-password" value={passcode} onChange={(event) => setPasscode(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20" />
-          </label>
+        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to Preaching Partner"}</h2>
+        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "Enter your current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "Enter the same full name shown in your profile and your personal six-digit PIN."}</p>
+        <form onSubmit={signInWithPin} className="mt-6 space-y-4">
+          <label className="block text-sm font-semibold">Full name<input required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} className={inputClass} placeholder="First and last name" /></label>
+          <label className="block text-sm font-semibold">Personal PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={`${inputClass} tracking-[0.35em]`} placeholder="••••••" /></label>
           {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
-          <button disabled={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white transition-colors hover:bg-[#823923] disabled:cursor-wait disabled:opacity-60">
-            {submitting ? "Setting up passkey…" : "Set up administrator"}
-            {!submitting && <ArrowRight className="size-4" aria-hidden="true" />}
-          </button>
+          <button disabled={submitting || passkeyBusy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
         </form>
+        <button type="button" onClick={() => void signInWithPasskey()} disabled={submitting || passkeyBusy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60"><ScanFace className="size-4" aria-hidden="true" />{passkeyBusy ? "Checking…" : "Use Face ID or fingerprint"}</button>
 
-        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Need an account? Ask your group or unit leader for an invitation. The invitation places you in the right group automatically.</p>
+        {!stepUp && <details className="mt-7 border-t border-[#e2dcd5] pt-6">
+          <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">First-time administrator setup</summary>
+          <form onSubmit={bootstrap} className="mt-5 space-y-4">
+            <label className="block text-sm font-semibold">Your full name<input required autoComplete="name" value={setupName} onChange={(event) => setSetupName(event.target.value)} className={inputClass} /></label>
+            <label className="block text-sm font-semibold">One-time administrator passcode<input required type="password" autoComplete="current-password" value={passcode} onChange={(event) => setPasscode(event.target.value)} className={inputClass} /></label>
+            <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Choose PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={setupPin} onChange={(event) => setSetupPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={inputClass} /></label><label className="block text-sm font-semibold">Confirm PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={inputClass} /></label></div>
+            <button disabled={submitting || setupPin.length !== 6 || confirmPin.length !== 6} className="min-h-12 w-full rounded-xl bg-[#303941] px-4 font-semibold text-white disabled:opacity-60">{submitting ? "Setting up…" : "Set up administrator"}</button>
+          </form>
+        </details>}
+        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Need an account or a PIN reset? Ask your group or unit leader for a private 15-minute setup link.</p>
       </section>
     </div>
   );

@@ -15,9 +15,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type SessionSummary = {
-  user: { displayName: string };
+  user: { displayName: string; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
   scopes: { isAppAdmin: boolean; managedGroupIds: number[]; managedUnitIds: number[] };
 };
+
+const TITLE_LABELS = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
 
 const mainItems = [
   { href: "/partner", label: "Today", icon: ClipboardCheck },
@@ -26,6 +28,19 @@ const mainItems = [
   { href: "/partner/places", label: "Places", icon: MapPin },
   { href: "/partner/me", label: "Me", icon: CircleUserRound },
 ] as const;
+
+function isSessionSummary(value: unknown): value is SessionSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<SessionSummary>;
+  return Boolean(
+    candidate.user &&
+      typeof candidate.user.displayName === "string" &&
+      candidate.scopes &&
+      typeof candidate.scopes.isAppAdmin === "boolean" &&
+      Array.isArray(candidate.scopes.managedGroupIds) &&
+      Array.isArray(candidate.scopes.managedUnitIds),
+  );
+}
 
 export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -40,8 +55,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     fetch("/api/partner/me", { signal: controller.signal, cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
-        setSession(data);
-        if (!data && !publicRoute) router.replace("/partner/access");
+        const validSession = isSessionSummary(data) ? data : null;
+        setSession(validSession);
+        if (!validSession && !publicRoute) router.replace("/partner/access");
       })
       .catch(() => {
         setSession(null);
@@ -88,7 +104,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
                 <span className="grid size-8 place-items-center rounded-full bg-[var(--pp-accent-tint)] text-xs text-[var(--pp-accent-deep)]">
                   {session.user.displayName.slice(0, 1).toUpperCase()}
                 </span>
-                <span className="max-w-40 truncate">{session.user.displayName}</span>
+                <span className="max-w-40 truncate">{session.user.memberTitle ? `${TITLE_LABELS[session.user.memberTitle]} ${session.user.displayName}` : session.user.displayName}</span>
                 <ChevronDown className="size-4 text-[var(--pp-ink-muted)]" aria-hidden="true" />
               </Link>
             ) : (

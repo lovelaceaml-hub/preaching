@@ -1,21 +1,21 @@
 # Preaching Partner — Launch User Journeys
 
-Last updated: July 24, 2026
+Last updated: July 28, 2026
 
 ## Administrator builds the pilot organization
 
 - **Start:** No authoritative roster is imported.
-- **Journey:** Create Male Young Adults groups, appoint group leaders, and enroll Anthony plus a backup administrator.
+- **Journey:** Create/edit Male Young Adults groups, appoint/edit group and unit leaders, and enroll Anthony plus a backup administrator.
 - **Success:** Every appointment and placement is explicit, scoped, historical, and recoverable without exposing another age group.
-- **Failure handling:** Archiving is blocked while active members/leaders remain. Stale or conflicting changes fail visibly.
+- **Failure handling:** Archive previews active people, leaders, and invitations inside the dialog; empty children cascade transactionally. Stale or conflicting changes fail visibly, and archived parents are restored before children.
 
 ## Leader invites a person
 
 - **Start:** The leader has an active canonical group or unit appointment.
-- **Journey:** Enter a private recipient label, confirm the fixed role/placement, create a 72-hour one-use link, then manually share or copy it.
-- **Recipient:** Open the link, review placement, enter the display name, accept, and create a passkey with device unlock.
-- **Success:** The member never selects a different scope and receives no full session before passkey enrollment.
-- **Recovery:** The leader can revoke or resend a pending link. A lost passkey uses a separate 15-minute recovery link.
+- **Journey:** Choose the recipient title/name and fixed role/placement, optionally create a missing group/unit in place, create a 72-hour one-use link, then manually share or copy it.
+- **Recipient:** Open the link, review title and placement, accept, and create/confirm a personal six-digit PIN. Face ID/fingerprint is offered afterward.
+- **Success:** The member never selects a different scope and receives no full session before PIN setup.
+- **Recovery:** The leader can revoke or resend a pending link. A forgotten PIN uses a separate 15-minute recovery link that revokes old sessions and passkeys.
 
 ## Member confirms weekly availability
 

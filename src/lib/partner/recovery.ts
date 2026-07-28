@@ -61,7 +61,7 @@ export async function issueRecoveryLink(actor: PartnerActor, input: Row) {
     if (Date.now() - authenticatedAt > AUTH_POLICY.recentStepUpTtlMs) {
       throw new PartnerError(
         "step_up_required",
-        "Sign in with your passkey again before recovering a protected account.",
+        "Confirm your PIN or use Face ID/fingerprint again before recovering a protected account.",
         403,
       );
     }

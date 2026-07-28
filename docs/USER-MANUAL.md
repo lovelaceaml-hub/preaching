@@ -2,29 +2,41 @@
 
 Last updated: July 28, 2026
 
-Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. The first administrator must complete passkey setup before leaders create member invitations.
+Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. Sign-in uses a personal six-digit PIN; Face ID or fingerprint can be added afterward as an optional convenience.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
 ## Join and sign in
 
-1. A leader creates an invitation for your correct group or unit. No email address is required.
+1. A leader creates an invitation with your correct title, group, and unit. No email address is required.
 2. The leader chooses **Share invitation** to open the phone’s sharing menu, or **Copy link** to paste it into a text, Signal, WhatsApp, or another trusted one-to-one message.
 3. Open the link within 72 hours. It works once and can be revoked.
-4. Confirm the invitation and create a passkey using Face ID, fingerprint, or your device unlock. Your account and assigned placement do not become active until this finishes.
-5. On later visits, choose **Sign in with a passkey**. There is no password to remember.
+4. Confirm the invitation, then create and confirm your personal six-digit PIN. Your account and assigned placement become active when the PIN is saved.
+5. On later visits, enter your full name and PIN. The app does not reveal whether a name exists, and people with the same name can still sign in with their own PIN.
+6. If you want, choose **Add Face ID/fingerprint** after joining or later from **Me**. Cancelling that optional setup does not block access.
 
 The app does not automatically email the invitation. Leaders choose the trusted channel themselves. Send each invitation only to its named recipient, never to a group chat.
 
-To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Manage leader** when replacing someone), then choose **Invite new leader**. Enter the leader’s name and create the private link—an email address is never requested. When replacing a leader this way, the current leader stays active until the invited replacement finishes secure setup.
+To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Edit leader** when replacing someone), then choose **Invite new leader**. Choose the leader’s title and name, then create the private link—an email address is never requested. When replacing a leader this way, the current leader stays active until the invited replacement finishes PIN setup.
 
-If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started passkey setup, the app warns that replacement cancels that setup and the person must begin again with the new link.
+If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started setup, the person must begin again with the new link.
 
-If you lose access to all of your passkeys, ask your group leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Completing recovery removes the old passkeys and sessions.
+If you forget your PIN, ask your authorized leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Saving a replacement PIN signs out old sessions and removes old passkeys; you may add a fresh passkey afterward.
 
 Do not forward an invitation or recovery link. It grants access to the person for whom it was created.
 
-If passkey setup is interrupted after you accept an invitation, reopen the invitation page on the same browser and choose **Continue passkey setup**.
+Existing members who do not have a PIN can sign in with an existing passkey, open **Me**, and create their PIN. The initial administrator may use the bootstrap passcode once if no PIN exists.
+
+## Manage people and structure
+
+Open **Organization**. Clear **Edit** actions are available beside every record you are allowed to manage.
+
+- **People:** edit title, full name, age group, group, unit, and account status. A leader must be replaced or have the leadership role ended before moving.
+- **Leaders:** appoint an existing member, invite a new leader, replace the current leader, or end the role.
+- **Structure:** rename age groups, groups, and units. While creating an invitation, administrators can create a group and administrators/group leaders can create a unit without losing the unfinished form.
+- **Archive:** review active-person, leader, and invitation blockers inside the dialog. Empty child units/groups are archived together. Use **Archived records** to restore parents before their children.
+
+Existing people without a reviewed title show **Title needed**. New invitations require one of Pastor, Elder, Missionary, Deacon, Brother, or Sister.
 
 ## Set weekly availability
 

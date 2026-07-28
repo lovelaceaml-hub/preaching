@@ -2,7 +2,7 @@
 
 Last updated: July 28, 2026
 
-This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a passkey.
+This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a personal six-digit PIN.
 
 ## Current release boundary
 
@@ -11,7 +11,7 @@ This guide is for Anthony or a trusted technical operator. Members do not need t
 - Fictional preview: https://lv-preaching-partner-preview.vercel.app — contains no real accounts, contacts, database, or secrets.
 - Production branch: `main`.
 
-The production schema is current through Partner migration `012`. Do not create real invitations until the first administrator completes and verifies passkey enrollment on a physical device.
+The production schema is current through Partner migration `013`. Do not create real invitations until the first administrator creates a personal PIN and verifies sign-in on a physical device.
 
 ## Local setup
 
@@ -24,7 +24,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Local development can use `SQLITE_PATH` and a temporary `ADMIN_PASSCODE`. Never reuse the production passcode. The first Partner Scheduling administrator is created through the bootstrap screen; after that, normal access uses passkeys.
+Local development can use `SQLITE_PATH` and a temporary `ADMIN_PASSCODE`. Never reuse the production passcode. The first Partner Scheduling administrator is created through the bootstrap screen; after that, normal access uses full name plus PIN or an optional passkey.
 
 ## Environment variables
 
@@ -40,6 +40,7 @@ Required for production:
 | `PARTNER_WEBAUTHN_RP_ID` | Production hostname, without protocol or port |
 | `PARTNER_RECIPIENT_HASH_KEY` | Keyed invitation/recovery recipient hashing |
 | `PARTNER_RATE_LIMIT_KEY` | Authentication rate-limit hashing |
+| `PARTNER_PIN_PEPPER` | Vercel-managed secret mixed into every per-user salted PIN hash; production PIN operations fail closed when absent |
 | `PARTNER_PHONE_ENCRYPTION_KEY_V1` | Versioned phone-number encryption key |
 | `PARTNER_PHONE_LOOKUP_KEY` | Phone lookup HMAC key |
 | `CRON_SECRET` | Protects reminder processing |
@@ -57,7 +58,7 @@ Use different database, origin, RP ID, secrets, and Twilio test configuration fo
 
 ## Safe migration procedure
 
-The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `012`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `012` adds the legacy coordinator-session store, removes the unsafe same-name uniqueness assumption, and reapplies server-only RLS/grants to legacy tables.
+The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `013`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `013` adds reviewed member/invitation titles, normalized login names, salted PIN credentials, PIN audit/rate-limit operations, and PIN-authenticated sessions while preserving existing passkeys.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -89,7 +90,7 @@ Never convert legacy typed names into authenticated member identities. Placement
 
 ### July 28 production migration record
 
-Before migration, a private Supabase schema snapshot copied all legacy tables and revoked access from `PUBLIC`, `anon`, and `authenticated`. The checked legacy migration and Partner migrations `000`–`012` were then applied in order and recorded in both ledgers. Post-migration verification found schema version `1012`, 1 legacy ledger entry, 13 Partner ledger entries, RLS enabled on all 57 public tables, no direct `anon` or `authenticated` table grants, and unchanged counts of 134 clusters, 290 locations, and 18 sign-ups.
+Before migration, a private production snapshot was verified. The checked legacy migration and Partner migrations through `013` were then recorded in the ledgers. Post-migration verification found schema version `1013`, 1 legacy ledger entry, 14 Partner ledger entries, server-only table access intact, and unchanged legacy record counts.
 
 ## Twilio setup
 
@@ -122,9 +123,9 @@ npm run test:e2e
 
 Also verify on real iPhone and Android hardware:
 
-- first passkey enrollment,
-- sign-out and passkey sign-in,
-- leader-assisted recovery,
+- invitation PIN setup and sign-in, including two people with the same display name,
+- optional Face ID/fingerprint enrollment and sign-in,
+- leader-assisted PIN recovery and old-session/passkey revocation,
 - phone verification and STOP,
 - location change and both reconfirmations,
 - and slow/error behavior.

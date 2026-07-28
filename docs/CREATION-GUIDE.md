@@ -9,7 +9,7 @@ This document explains how the launch candidate is built and why its boundaries 
 The main address and installed app enter Partner Scheduling at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. Partner Scheduling is a private, account-based workflow:
 
 1. An authorized leader creates a one-use placement-scoped invitation and shares it through a trusted channel.
-2. The member enrolls a passkey.
+2. The member creates a personal six-digit PIN and may optionally add a passkey.
 3. The member confirms weekly availability.
 4. Leaders generate and review private suggestions.
 5. An authorized publisher releases the schedule.
@@ -23,17 +23,22 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 - **Postgres/Supabase** is authoritative in production.
 - **SQLite** supports the existing local app and light local development.
 - **Checked SQL migrations** create and upgrade the Partner Scheduling schema.
-- **SimpleWebAuthn** provides passkey registration and authentication.
+- **Node’s built-in scrypt** protects PIN credentials with per-user salts and a Vercel-managed pepper.
+- **SimpleWebAuthn** provides optional Face ID/fingerprint registration and authentication.
 - **Twilio Verify and Messaging Services** provide optional ownership verification and reminders.
 - **Vercel** hosts the app and invokes the reminder endpoint.
 
-Every private response is uncached. Sessions use secure `__Host-` cookies in production. Authentication operations are rate-limited.
+Every private response is uncached. Sessions use secure `__Host-` cookies in production. PIN and passkey operations are rate-limited by IP and privacy-preserving name key, and audit only sanitized outcome codes.
 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 
 Invitation delivery is deliberately channel-neutral. The server returns the private one-use path only when an invitation is created or replaced. The leader can open the device share menu or copy the link into a one-to-one text, Signal, WhatsApp, or another trusted message. The app does not require or automatically send email, and it does not persist the invitation token for later display. Replacing a link is explicitly confirmed because it revokes the existing link and cancels any incomplete passkey enrollment tied to it.
 
-Group-leader management exposes both safe paths in one place: an administrator may appoint an existing active group member immediately, or invite someone new using only a display label and private link. A replacement invitation carries the current leader appointment ID, so the server keeps the existing leader active until the invited replacement completes passkey enrollment and then performs the handoff atomically.
+Group- and unit-leader management exposes both safe paths in one place: an authorized leader may appoint an eligible active member immediately or invite someone new with a reviewed title and private link. A replacement invitation carries the current appointment ID, so the server keeps the existing leader active until the invited replacement completes PIN setup and then performs the handoff atomically.
+
+Titles are stored independently from names and use a fixed domain: Pastor, Elder, Missionary, Deacon, Brother, and Sister. Roster queries apply the same ministry-title sort order, and pre-migration members remain explicitly marked **Title needed** until an authorized leader reviews them.
+
+Archive is a preview-and-commit workflow. The preview returns structured blockers and empty descendants; commit locks the target, rechecks current state, and transactionally archives only the approved parent plus empty children. Restore validates the parent chain before reactivating a child.
 
 ## Authorization and privacy
 
@@ -61,6 +66,7 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
 - `007`–`010` add phone verification, manual invitation labels, new-place request details, and region favorites.
 - `011` reapplies server-only database access after every launch table exists and closes final authorization, confirmation, and schedule-overlap races.
 - `012` adds the legacy coordinator-session store and applies the server-only database boundary to legacy tables.
+- `013` adds member/invitation titles, normalized login names, salted PIN credentials, PIN authentication operations, and PIN-authenticated sessions.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -122,7 +128,8 @@ The automated suite includes:
 - a production-schema PGlite check for native passkey boolean and transport storage,
 - production dependency audit, lint, TypeScript, and Next production build,
 - desktop and Pixel browser journeys for every role,
-- Chrome virtual-authenticator passkey enrollment/sign-in,
+- duplicate-name PIN setup/sign-in, rate limiting, recovery revocation, and missing-pepper fail-closed checks,
+- Chrome virtual-authenticator optional passkey enrollment/sign-in,
 - accessibility, keyboard/focus, long-name, slow, and error-state checks.
 
 Virtual authenticators and Twilio mocks do not replace the required real-device and real-message tests.

@@ -14,6 +14,7 @@ import {
 } from "./capabilities";
 import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
 import { requireRecentPasskey } from "./reauth";
+import { cleanMemberTitle, normalizeLoginName } from "./titles";
 import {
   AVAILABILITY_STATUSES,
   CONFIRMATION_STATUSES,
@@ -54,10 +55,32 @@ function requiredId(value: unknown, label: string): string {
   return value;
 }
 
+async function organizationWrite(
+  operation: () => Promise<{ changes: number }>,
+  type: "age_group" | "group" | "unit",
+  name: string,
+) {
+  try {
+    return await operation();
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (message.includes("unique") || message.includes("duplicate")) {
+      const label = type === "age_group" ? "Age group" : type === "group" ? "Group" : "Unit";
+      throw new PartnerError(
+        "duplicate_name",
+        `${label} ${name} already exists.`,
+        409,
+      );
+    }
+    throw error;
+  }
+}
+
 function mapProfile(row: Row): PartnerProfile {
   return {
     id: String(row.id),
     displayName: String(row.display_name),
+    memberTitle: cleanMemberTitle(row.member_title, false),
     language: row.language === "es" ? "es" : "en",
     active: truthy(row.active),
   };
@@ -453,9 +476,10 @@ export async function bootstrapAdmin(displayNameValue: unknown): Promise<{
       const createdAt = now();
       const userId = newId("usr");
       await tx.run(
-        `INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at)
-         VALUES (?, ?, 'en', 1, ?, ?)`,
-        [userId, displayName, createdAt, createdAt]
+        `INSERT INTO partner_profiles
+          (id, display_name, login_name_normalized, language, active, created_at, updated_at)
+         VALUES (?, ?, ?, 'en', 1, ?, ?)`,
+        [userId, displayName, normalizeLoginName(displayName), createdAt, createdAt]
       );
       await tx.run(
         `INSERT INTO partner_memberships
@@ -476,13 +500,13 @@ export async function bootstrapAdmin(displayNameValue: unknown): Promise<{
     }
     if (!admin) throw new PartnerError("bootstrap_failed", "Could not create the administrator.", 500);
     const credential = await tx.get<Row>(
-      "SELECT id FROM partner_webauthn_credentials WHERE user_id = ? AND revoked_at IS NULL",
+      "SELECT user_id FROM partner_pin_credentials WHERE user_id = ?",
       [admin.id],
     );
     if (credential) {
       throw new PartnerError(
-        "passkey_required",
-        "This administrator is already set up. Use the passkey sign-in button.",
+        "pin_required",
+        "This administrator is already set up. Sign in with your name and PIN.",
         409,
       );
     }
@@ -546,6 +570,25 @@ async function getUnit(db: PartnerSql, unitId: string, includeArchived = false):
   return row;
 }
 
+async function lockOrganizationScopes(
+  db: PartnerSql,
+  scopes: Array<{ ageGroupId: string; groupId?: string | null; unitId?: string | null }>,
+): Promise<void> {
+  if (db.dialect !== "postgres") return;
+  const keys = new Set<string>();
+  for (const scope of scopes) {
+    keys.add(`age-group:${scope.ageGroupId}`);
+    if (scope.groupId) keys.add(`group:${scope.groupId}`);
+    if (scope.unitId) keys.add(`unit:${scope.unitId}`);
+  }
+  for (const key of [...keys].sort()) {
+    await db.run(
+      "SELECT pg_advisory_xact_lock(hashtext(?))",
+      [`partner-organization:${key}`],
+    );
+  }
+}
+
 export async function getOrganization(actor: PartnerActor, ageGroupId?: string, includeArchived = false) {
   const db = getPartnerDb();
   const ids = ageGroupId ? [ageGroupId] : actor.isAppAdmin ? [] : actor.ageGroupIds;
@@ -580,12 +623,37 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
         : [];
       const leader = canSeePrivateStructure
         ? await db.get<Row>(
-          `SELECT a.id AS appointment_id, p.id, p.display_name FROM partner_leader_appointments a
+          `SELECT a.id AS appointment_id, p.id, p.display_name, p.member_title
+             FROM partner_leader_appointments a
            JOIN partner_profiles p ON p.id = a.user_id
            WHERE a.group_id = ? AND a.role = 'group_leader' AND a.ended_at IS NULL`,
           [group.id],
         )
         : undefined;
+      const unitDtos = [];
+      for (const unit of units) {
+        const unitLeader = await db.get<Row>(
+          `SELECT a.id AS appointment_id, p.id, p.display_name, p.member_title
+             FROM partner_leader_appointments a
+             JOIN partner_profiles p ON p.id = a.user_id
+            WHERE a.unit_id = ? AND a.role = 'unit_leader' AND a.ended_at IS NULL`,
+          [unit.id],
+        );
+        unitDtos.push({
+          id: unit.id,
+          name: unit.name,
+          sortOrder: unit.sort_order,
+          archived: Boolean(unit.archived_at),
+          leader: unitLeader
+            ? {
+              id: unitLeader.id,
+              displayName: unitLeader.display_name,
+              title: cleanMemberTitle(unitLeader.member_title, false),
+              appointmentId: unitLeader.appointment_id,
+            }
+            : null,
+        });
+      }
       groupDtos.push({
         id: group.id,
         name: group.name,
@@ -593,13 +661,13 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
         archived: Boolean(group.archived_at),
         ...(canSeePrivateStructure
           ? {
-            leader: leader ? { id: leader.id, displayName: leader.display_name, appointmentId: leader.appointment_id } : null,
-            units: units.map((unit) => ({
-              id: unit.id,
-              name: unit.name,
-              sortOrder: unit.sort_order,
-              archived: Boolean(unit.archived_at),
-            })),
+            leader: leader ? {
+              id: leader.id,
+              displayName: leader.display_name,
+              title: cleanMemberTitle(leader.member_title, false),
+              appointmentId: leader.appointment_id,
+            } : null,
+            units: unitDtos,
           }
           : {}),
       });
@@ -627,26 +695,29 @@ export async function createOrganization(
   if (type === "age_group") {
     requireAdmin(actor);
     const id = newId("age");
-    await db.run(
+    await organizationWrite(() => db.run(
       `INSERT INTO partner_age_groups(id, name, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
       [id, name, sortOrder, createdAt, createdAt]
-    );
+    ), "age_group", name);
     await audit(db, actor.user.id, id, "organization.create", "age_group", id, null, { name, sortOrder });
     return { id, type, name, sortOrder };
   }
   if (type === "group") {
     requireAdmin(actor);
     const ageGroupId = requiredId(input.ageGroupId, "age group");
-    const parent = await db.get<Row>("SELECT id FROM partner_age_groups WHERE id = ? AND archived_at IS NULL", [ageGroupId]);
-    if (!parent) throw new PartnerError("not_found", "Resource not found.", 404);
-    const id = newId("grp");
-    await db.run(
-      `INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [id, ageGroupId, name, sortOrder, createdAt, createdAt]
-    );
-    await audit(db, actor.user.id, ageGroupId, "organization.create", "group", id, null, { name, sortOrder });
-    return { id, type, ageGroupId, name, sortOrder };
+    return db.transaction(async (tx) => {
+      await lockOrganizationScopes(tx, [{ ageGroupId }]);
+      const parent = await tx.get<Row>("SELECT id FROM partner_age_groups WHERE id = ? AND archived_at IS NULL", [ageGroupId]);
+      if (!parent) throw new PartnerError("not_found", "Resource not found.", 404);
+      const id = newId("grp");
+      await organizationWrite(() => tx.run(
+        `INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, ageGroupId, name, sortOrder, createdAt, createdAt]
+      ), "group", name);
+      await audit(tx, actor.user.id, ageGroupId, "organization.create", "group", id, null, { name, sortOrder });
+      return { id, type, ageGroupId, name, sortOrder };
+    });
   }
   if (type === "unit") {
     const groupId = requiredId(input.groupId, "group");
@@ -654,18 +725,23 @@ export async function createOrganization(
     if (!actor.isAppAdmin && !actor.managedGroupIds.includes(groupId)) {
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
-    const id = newId("unt");
-    await db.run(
-      `INSERT INTO partner_units(id, age_group_id, group_id, name, sort_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [id, group.age_group_id, groupId, name, sortOrder, createdAt, createdAt]
-    );
-    await audit(db, actor.user.id, String(group.age_group_id), "organization.create", "unit", id, null, {
-      name,
-      sortOrder,
-      groupId,
+    return db.transaction(async (tx) => {
+      const ageGroupId = String(group.age_group_id);
+      await lockOrganizationScopes(tx, [{ ageGroupId, groupId }]);
+      await getGroup(tx, groupId);
+      const id = newId("unt");
+      await organizationWrite(() => tx.run(
+        `INSERT INTO partner_units(id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [id, ageGroupId, groupId, name, sortOrder, createdAt, createdAt]
+      ), "unit", name);
+      await audit(tx, actor.user.id, ageGroupId, "organization.create", "unit", id, null, {
+        name,
+        sortOrder,
+        groupId,
+      });
+      return { id, type, ageGroupId, groupId, name, sortOrder };
     });
-    return { id, type, ageGroupId: group.age_group_id, groupId, name, sortOrder };
   }
   throw new PartnerError("invalid_request", "Unknown organization type.");
 }
@@ -688,7 +764,14 @@ export async function updateOrganization(
   const name = input.name === undefined ? String(existing.name) : cleanName(input.name);
   const sortOrder = input.sortOrder === undefined ? Number(existing.sort_order) : Number(input.sortOrder);
   if (!Number.isInteger(sortOrder)) throw new PartnerError("invalid_request", "Sort order must be a whole number.");
-  await db.run(`UPDATE ${table} SET name = ?, sort_order = ?, updated_at = ? WHERE id = ?`, [name, sortOrder, now(), id]);
+  await organizationWrite(
+    () => db.run(
+      `UPDATE ${table} SET name = ?, sort_order = ?, updated_at = ? WHERE id = ?`,
+      [name, sortOrder, now(), id],
+    ),
+    type as "age_group" | "group" | "unit",
+    name,
+  );
   const ageGroupId = type === "age_group" ? id : String(existing.age_group_id);
   await audit(db, actor.user.id, ageGroupId, "organization.update", String(type), id, {
     name: existing.name,
@@ -697,12 +780,14 @@ export async function updateOrganization(
   return { id, type, name, sortOrder };
 }
 
-export async function setOrganizationArchived(
+type OrganizationKind = "age_group" | "group" | "unit";
+type ArchiveBlockerKind = "people" | "leaders" | "invitations";
+
+async function organizationArchivePreview(
+  db: PartnerSql,
   actor: PartnerActor,
   input: { type?: unknown; id?: unknown },
-  archived: boolean
 ) {
-  const db = getPartnerDb();
   const id = requiredId(input.id, "organization id");
   const type = input.type;
   const table = type === "age_group" ? "partner_age_groups" : type === "group" ? "partner_groups" : type === "unit" ? "partner_units" : null;
@@ -714,78 +799,293 @@ export async function setOrganizationArchived(
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
   const ageGroupId = type === "age_group" ? id : String(row.age_group_id);
-  if (archived) {
-    const conditions: Array<[string, unknown[]]> =
-      type === "age_group"
-        ? [
-            ["SELECT id FROM partner_groups WHERE age_group_id = ? AND archived_at IS NULL LIMIT 1", [id]],
-            ["SELECT id FROM partner_memberships WHERE age_group_id = ? AND active = 1 LIMIT 1", [id]],
-          ]
-        : type === "group"
-          ? [
-              ["SELECT id FROM partner_units WHERE group_id = ? AND archived_at IS NULL LIMIT 1", [id]],
-              ["SELECT id FROM partner_memberships WHERE group_id = ? AND active = 1 LIMIT 1", [id]],
-              ["SELECT id FROM partner_leader_appointments WHERE group_id = ? AND ended_at IS NULL LIMIT 1", [id]],
-            ]
-          : [
-              ["SELECT id FROM partner_memberships WHERE unit_id = ? AND active = 1 LIMIT 1", [id]],
-              ["SELECT id FROM partner_leader_appointments WHERE unit_id = ? AND ended_at IS NULL LIMIT 1", [id]],
-            ];
-    for (const [query, params] of conditions) {
-      if (await db.get<Row>(query, params)) {
-        throw new PartnerError("archive_blocked", "Move active members and leaders before archiving.", 409);
-      }
+  const scopeColumn = type === "age_group"
+    ? "age_group_id"
+    : type === "group"
+      ? "group_id"
+      : "unit_id";
+  const blockerQueries: Array<{
+    kind: ArchiveBlockerKind;
+    query: string;
+    message: string;
+    action: "review_people" | "edit_leader" | "review_invitations";
+  }> = [
+    {
+      kind: "people",
+      query: `SELECT COUNT(*) AS count FROM partner_memberships WHERE ${scopeColumn} = ? AND active = 1`,
+      message: "Move or deactivate the active people placed here.",
+      action: "review_people",
+    },
+    {
+      kind: "leaders",
+      query: `SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE ${scopeColumn} = ? AND ended_at IS NULL`,
+      message: "End or replace active leadership assignments first.",
+      action: "edit_leader",
+    },
+    {
+      kind: "invitations",
+      query: `SELECT COUNT(*) AS count FROM partner_invitations
+        WHERE ${scopeColumn} = ? AND accepted_at IS NULL AND revoked_at IS NULL
+          AND (accepted_by_user_id IS NOT NULL OR expires_at > ?)`,
+      message: "Revoke or complete pending invitations first.",
+      action: "review_invitations",
+    },
+  ];
+  const blockers = [];
+  for (const blocker of blockerQueries) {
+    const params = blocker.kind === "invitations" ? [id, now()] : [id];
+    const result = await db.get<Row>(blocker.query, params);
+    const count = Number(result?.count ?? 0);
+    if (count > 0) {
+      blockers.push({
+        kind: blocker.kind,
+        count,
+        message: blocker.message,
+        action: blocker.action,
+      });
     }
-  } else {
+  }
+  const emptyDescendants: Array<{ type: "group" | "unit"; id: string; name: string }> = [];
+  if (type === "age_group") {
+    const groups = await db.all<Row>(
+      "SELECT id, name FROM partner_groups WHERE age_group_id = ? AND archived_at IS NULL",
+      [id],
+    );
+    for (const group of groups) {
+      const units = await db.all<Row>(
+        "SELECT id, name FROM partner_units WHERE group_id = ? AND archived_at IS NULL",
+        [group.id],
+      );
+      for (const unit of units) {
+        emptyDescendants.push({ type: "unit", id: String(unit.id), name: String(unit.name) });
+      }
+      emptyDescendants.push({ type: "group", id: String(group.id), name: String(group.name) });
+    }
+  } else if (type === "group") {
+    const units = await db.all<Row>(
+      "SELECT id, name FROM partner_units WHERE group_id = ? AND archived_at IS NULL",
+      [id],
+    );
+    emptyDescendants.push(...units.map((unit) => ({
+      type: "unit" as const,
+      id: String(unit.id),
+      name: String(unit.name),
+    })));
+  }
+  return {
+    id,
+    type: type as OrganizationKind,
+    name: String(row.name),
+    ageGroupId,
+    canArchive: blockers.length === 0,
+    emptyDescendants,
+    blockers,
+  };
+}
+
+export async function previewOrganizationArchive(
+  actor: PartnerActor,
+  input: { type?: unknown; id?: unknown },
+) {
+  return organizationArchivePreview(getPartnerDb(), actor, input);
+}
+
+export async function setOrganizationArchived(
+  actor: PartnerActor,
+  input: { type?: unknown; id?: unknown },
+  archived: boolean,
+) {
+  const db = getPartnerDb();
+  if (archived) {
+    return db.transaction(async (tx) => {
+      const id = requiredId(input.id, "organization id");
+      const type = input.type;
+      const targetTable = type === "age_group"
+        ? "partner_age_groups"
+        : type === "group"
+          ? "partner_groups"
+          : type === "unit"
+            ? "partner_units"
+            : null;
+      if (!targetTable) throw new PartnerError("invalid_request", "Unknown organization type.");
+      const target = await tx.get<Row>(`SELECT * FROM ${targetTable} WHERE id = ?`, [id]);
+      if (!target) throw new PartnerError("not_found", "Resource not found.", 404);
+      await lockOrganizationScopes(tx, [{
+        ageGroupId: type === "age_group" ? id : String(target.age_group_id),
+        groupId: type === "group" ? id : type === "unit" ? String(target.group_id) : null,
+        unitId: type === "unit" ? id : null,
+      }]);
+      const preview = await organizationArchivePreview(tx, actor, input);
+      if (!preview.canArchive) {
+        throw new PartnerError(
+          "archive_blocked",
+          "Review the people, leaders, or invitations shown before archiving.",
+          409,
+        );
+      }
+      const archivedAt = now();
+      if (preview.type === "age_group") {
+        await tx.run(
+          "UPDATE partner_units SET archived_at = ?, updated_at = ? WHERE age_group_id = ? AND archived_at IS NULL",
+          [archivedAt, archivedAt, preview.id],
+        );
+        await tx.run(
+          "UPDATE partner_groups SET archived_at = ?, updated_at = ? WHERE age_group_id = ? AND archived_at IS NULL",
+          [archivedAt, archivedAt, preview.id],
+        );
+      } else if (preview.type === "group") {
+        await tx.run(
+          "UPDATE partner_units SET archived_at = ?, updated_at = ? WHERE group_id = ? AND archived_at IS NULL",
+          [archivedAt, archivedAt, preview.id],
+        );
+      }
+      const table = preview.type === "age_group"
+        ? "partner_age_groups"
+        : preview.type === "group"
+          ? "partner_groups"
+          : "partner_units";
+      const changed = await tx.run(
+        `UPDATE ${table} SET archived_at = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL`,
+        [archivedAt, archivedAt, preview.id],
+      );
+      if (changed.changes !== 1) {
+        throw new PartnerError("stale_organization", "This record changed. Refresh and try again.", 409);
+      }
+      await audit(
+        tx,
+        actor.user.id,
+        preview.ageGroupId,
+        "organization.archive",
+        preview.type,
+        preview.id,
+        null,
+        { emptyDescendants: preview.emptyDescendants },
+      );
+      return {
+        ...preview,
+        archived: true,
+      };
+    });
+  }
+  return db.transaction(async (tx) => {
+    const id = requiredId(input.id, "organization id");
+    const type = input.type;
+    const table = type === "age_group"
+      ? "partner_age_groups"
+      : type === "group"
+        ? "partner_groups"
+        : type === "unit"
+          ? "partner_units"
+          : null;
+    if (!table) throw new PartnerError("invalid_request", "Unknown organization type.");
+    const row = await tx.get<Row>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+    if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (type !== "unit") requireAdmin(actor);
+    if (type === "unit" && !actor.isAppAdmin && !actor.managedGroupIds.includes(String(row.group_id))) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    await lockOrganizationScopes(tx, [{
+      ageGroupId: type === "age_group" ? id : String(row.age_group_id),
+      groupId: type === "group" ? id : type === "unit" ? String(row.group_id) : null,
+      unitId: type === "unit" ? id : null,
+    }]);
+    const lockedRow = await tx.get<Row>(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+    if (!lockedRow) throw new PartnerError("not_found", "Resource not found.", 404);
     if (type === "group") {
-      const parent = await db.get<Row>("SELECT id FROM partner_age_groups WHERE id = ? AND archived_at IS NULL", [row.age_group_id]);
+      const parent = await tx.get<Row>("SELECT id FROM partner_age_groups WHERE id = ? AND archived_at IS NULL", [lockedRow.age_group_id]);
       if (!parent) throw new PartnerError("restore_blocked", "Restore the parent age group first.", 409);
     }
     if (type === "unit") {
-      const parent = await db.get<Row>("SELECT id FROM partner_groups WHERE id = ? AND archived_at IS NULL", [row.group_id]);
+      const parent = await tx.get<Row>("SELECT id FROM partner_groups WHERE id = ? AND archived_at IS NULL", [lockedRow.group_id]);
       if (!parent) throw new PartnerError("restore_blocked", "Restore the parent group first.", 409);
     }
-  }
-  const value = archived ? now() : null;
-  await db.run(`UPDATE ${table} SET archived_at = ?, updated_at = ? WHERE id = ?`, [value, now(), id]);
-  await audit(db, actor.user.id, ageGroupId, archived ? "organization.archive" : "organization.restore", String(type), id);
-  return { id, type, archived };
+    const restoredAt = now();
+    const changed = await tx.run(
+      `UPDATE ${table} SET archived_at = NULL, updated_at = ? WHERE id = ? AND archived_at IS NOT NULL`,
+      [restoredAt, id],
+    );
+    if (changed.changes !== 1) {
+      throw new PartnerError("stale_organization", "This record changed. Refresh and try again.", 409);
+    }
+    const ageGroupId = type === "age_group" ? id : String(lockedRow.age_group_id);
+    await audit(tx, actor.user.id, ageGroupId, "organization.restore", String(type), id);
+    return { id, type, archived: false };
+  });
 }
 
 export async function getMembers(
   actor: PartnerActor,
-  filters: { ageGroupId: string; groupId?: string; unitId?: string }
+  filters: { ageGroupId: string; groupId?: string; unitId?: string; includeInactive?: boolean }
 ) {
   requireAgeGroup(actor, filters.ageGroupId);
   const db = getPartnerDb();
   const leaderPlanning = canSchedule(actor, filters.ageGroupId);
+  const canManagePeople = leaderPlanning || actor.managedUnitIds.length > 0;
   const params: unknown[] = [filters.ageGroupId];
   let where = "m.age_group_id = ? AND m.active = 1 AND p.active = 1";
+  if (filters.includeInactive && canManagePeople) {
+    if (actor.isAppAdmin) {
+      where = "m.age_group_id = ?";
+    } else {
+      const manageableScopes: string[] = [];
+      if (actor.managedGroupIds.length > 0) {
+        manageableScopes.push(
+          `(m.group_id IN (${actor.managedGroupIds.map(() => "?").join(",")})
+            AND m.role IN ('member', 'unit_leader'))`,
+        );
+        params.push(...actor.managedGroupIds);
+      }
+      if (actor.managedUnitIds.length > 0) {
+        manageableScopes.push(
+          `(m.unit_id IN (${actor.managedUnitIds.map(() => "?").join(",")})
+            AND m.role = 'member')`,
+        );
+        params.push(...actor.managedUnitIds);
+      }
+      if (manageableScopes.length > 0) {
+        where = `m.age_group_id = ?
+          AND ((m.active = 1 AND p.active = 1)
+            OR (m.active = 0 AND (${manageableScopes.join(" OR ")})))`;
+      }
+    }
+  }
   if (filters.groupId) {
     where += " AND m.group_id = ?";
     params.push(filters.groupId);
   }
-  if (filters.unitId && leaderPlanning) {
+  if (filters.unitId && canManagePeople) {
     where += " AND m.unit_id = ?";
     params.push(filters.unitId);
   }
   const rows = await db.all<Row>(
-    `SELECT m.id AS membership_id, m.user_id, m.role, m.age_group_id, m.group_id, m.unit_id,
-            p.display_name, p.language, g.name AS group_name, u.name AS unit_name
+    `SELECT m.id AS membership_id, m.user_id, m.role, m.age_group_id, m.group_id, m.unit_id, m.active,
+            p.display_name, p.member_title, p.language, g.name AS group_name, u.name AS unit_name
        FROM partner_memberships m
        JOIN partner_profiles p ON p.id = m.user_id
        JOIN partner_groups g ON g.id = m.group_id
        LEFT JOIN partner_units u ON u.id = m.unit_id
       WHERE ${where}
-      ORDER BY g.sort_order, u.sort_order, p.display_name`,
+      ORDER BY g.sort_order, u.sort_order,
+        CASE p.member_title
+          WHEN 'pastor' THEN 0
+          WHEN 'elder' THEN 1
+          WHEN 'missionary' THEN 2
+          WHEN 'deacon' THEN 3
+          WHEN 'brother' THEN 4
+          WHEN 'sister' THEN 4
+          ELSE 99
+        END,
+        p.display_name`,
     params
   );
   return {
     members: rows.map((row) => ({
       id: row.user_id,
       displayName: row.display_name,
+      title: cleanMemberTitle(row.member_title, false),
+      status: truthy(row.active) ? "active" : "inactive",
       group: { id: row.group_id, name: row.group_name },
-      ...(leaderPlanning
+      ...(canManagePeople
         ? {
           membershipId: row.membership_id,
           role: row.role,
@@ -845,9 +1145,15 @@ async function createInvitationRecord(
   actor: PartnerActor,
   placement: InvitationPlacement,
   recipientLabel: string | null,
+  recipientTitle: ReturnType<typeof cleanMemberTitle>,
   expiresInHours: number,
   replacementAppointmentId: string | null
 ) {
+  await lockOrganizationScopes(db, [{
+    ageGroupId: String(placement.ageGroupId),
+    groupId: placement.groupId,
+    unitId: placement.unitId,
+  }]);
   await validateInviteAuthority(db, actor, placement, replacementAppointmentId);
   if (expiresInHours < 1 || expiresInHours > DEFAULT_INVITE_HOURS) {
     throw new PartnerError("invalid_expiry", "Invitation expiry must be between 1 and 72 hours.");
@@ -918,14 +1224,15 @@ async function createInvitationRecord(
   const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000).toISOString();
   await db.run(
     `INSERT INTO partner_invitations
-      (id, token_hash, intended_recipient_hash, recipient_label, inviter_user_id, role, age_group_id, group_id, unit_id,
+      (id, token_hash, intended_recipient_hash, recipient_label, recipient_title, inviter_user_id, role, age_group_id, group_id, unit_id,
        replacement_appointment_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       hashSecret(token),
       null,
       normalizedLabel,
+      recipientTitle,
       actor.user.id,
       placement.role,
       placement.ageGroupId,
@@ -953,6 +1260,7 @@ async function createInvitationRecord(
       expiresAt,
       status: "pending",
       recipientLabel: normalizedLabel,
+      recipientTitle,
     },
     token,
     acceptPath: `/partner/join/${token}`,
@@ -961,6 +1269,7 @@ async function createInvitationRecord(
 
 export async function createInvitation(actor: PartnerActor, input: Row) {
   const placement = invitationPlacementFromInput(input);
+  const recipientTitle = cleanMemberTitle(input.recipientTitle);
   const recipientLabel = typeof input.recipientLabel === "string" && input.recipientLabel.trim()
     ? input.recipientLabel
     : null;
@@ -982,6 +1291,7 @@ export async function createInvitation(actor: PartnerActor, input: Row) {
     actor,
     placement,
     recipientLabel,
+    recipientTitle,
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
     replacement,
   ));
@@ -1012,7 +1322,7 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
   const rows = await db.all<Row>(
     `SELECT i.id, i.role, i.age_group_id, i.group_id, i.unit_id, i.expires_at, i.created_at,
             i.accepted_at, i.accepted_by_user_id, i.revoked_at, i.intended_recipient_hash,
-            i.recipient_label,
+            i.recipient_label, i.recipient_title,
             ag.name AS age_group_name, g.name AS group_name, u.name AS unit_name,
             p.display_name AS inviter_name
        FROM partner_invitations i
@@ -1037,6 +1347,7 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
       inviterDisplayName: row.inviter_name,
       recipientVerificationRequired: Boolean(row.intended_recipient_hash),
       recipientLabel: row.recipient_label ?? null,
+      recipientTitle: cleanMemberTitle(row.recipient_title, false),
       expiresAt: row.expires_at,
       createdAt: row.created_at,
       status: row.accepted_at
@@ -1068,6 +1379,38 @@ async function invitationPreviewRow(db: PartnerSql, tokenHash: string): Promise<
   );
 }
 
+async function claimedInvitationPreviewRow(
+  db: PartnerSql,
+  invitationTokenHash: string,
+  enrollmentToken: string,
+): Promise<Row | undefined> {
+  return db.get<Row>(
+    `SELECT i.*, ag.name AS age_group_name, g.name AS group_name, u.name AS unit_name,
+            p.display_name AS inviter_name
+       FROM partner_invitations i
+       JOIN partner_restricted_enrollment_sessions enrollment
+         ON enrollment.invitation_id = i.id
+        AND enrollment.user_id = i.accepted_by_user_id
+        AND enrollment.purpose = 'invitation'
+       JOIN partner_age_groups ag ON ag.id = i.age_group_id AND ag.archived_at IS NULL
+       JOIN partner_groups g ON g.id = i.group_id AND g.archived_at IS NULL
+       LEFT JOIN partner_units u ON u.id = i.unit_id AND u.archived_at IS NULL
+       JOIN partner_profiles p ON p.id = i.inviter_user_id AND p.active = 1
+      WHERE i.token_hash = ?
+        AND enrollment.token_hash = ?
+        AND enrollment.consumed_at IS NULL
+        AND enrollment.expires_at > ?
+        AND i.accepted_at IS NULL
+        AND i.accepted_by_user_id IS NOT NULL
+        AND i.revoked_at IS NULL`,
+    [
+      invitationTokenHash,
+      createHash("sha256").update(enrollmentToken, "utf8").digest(),
+      now(),
+    ],
+  );
+}
+
 async function requireInvitationStillAuthorized(db: PartnerSql, invite: Row): Promise<void> {
   const inviter = await actorForUser(db, String(invite.inviter_user_id));
   if (!inviter) throw new PartnerError("not_found", "Invitation not found.", 404);
@@ -1084,11 +1427,16 @@ async function requireInvitationStillAuthorized(db: PartnerSql, invite: Row): Pr
   );
 }
 
-export async function previewInvitation(token: string) {
+export async function previewInvitation(token: string, enrollmentToken?: string) {
   if (token.length < 32 || token.length > 100) throw new PartnerError("not_found", "Invitation not found.", 404);
-  const row = await invitationPreviewRow(getPartnerDb(), hashSecret(token));
+  const db = getPartnerDb();
+  const invitationTokenHash = hashSecret(token);
+  const row = await invitationPreviewRow(db, invitationTokenHash)
+    ?? (enrollmentToken
+      ? await claimedInvitationPreviewRow(db, invitationTokenHash, enrollmentToken)
+      : undefined);
   if (!row || (row.unit_id && !row.unit_name)) throw new PartnerError("not_found", "Invitation not found.", 404);
-  await requireInvitationStillAuthorized(getPartnerDb(), row);
+  await requireInvitationStillAuthorized(db, row);
   return {
     invitation: {
       role: row.role,
@@ -1097,6 +1445,7 @@ export async function previewInvitation(token: string) {
       unitName: row.unit_name ?? null,
       inviterName: row.inviter_name,
       inviterDisplayName: row.inviter_name,
+      recipientTitle: cleanMemberTitle(row.recipient_title, false),
       placement: {
         ageGroup: { id: row.age_group_id, name: row.age_group_name },
         group: { id: row.group_id, name: row.group_name },
@@ -1104,6 +1453,7 @@ export async function previewInvitation(token: string) {
       },
       expiresAt: row.expires_at,
       recipientVerificationRequired: Boolean(row.intended_recipient_hash),
+      setupInProgress: Boolean(row.accepted_by_user_id),
     },
   };
 }
@@ -1136,9 +1486,17 @@ export async function acceptInvitation(token: string, input: Row) {
     const membershipId = newId("mem");
     const appointmentId: string | null = null;
     await tx.run(
-      `INSERT INTO partner_profiles(id, display_name, language, active, created_at, updated_at)
-       VALUES (?, ?, 'en', 0, ?, ?)`,
-      [userId, displayName, claimedAt, claimedAt],
+      `INSERT INTO partner_profiles
+        (id, display_name, member_title, login_name_normalized, language, active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'en', 0, ?, ?)`,
+      [
+        userId,
+        displayName,
+        cleanMemberTitle(invite.recipient_title),
+        normalizeLoginName(displayName),
+        claimedAt,
+        claimedAt,
+      ],
     );
     if (identityHash) {
       await tx.run(
@@ -1162,7 +1520,7 @@ export async function acceptInvitation(token: string, input: Row) {
     await audit(tx, userId, String(invite.age_group_id), "invitation.claim", "invitation", String(invite.id), null, {
       membershipId,
       appointmentId,
-      pendingPasskey: true,
+      pendingPin: true,
     });
     const enrollment = await createRestrictedEnrollment(
       tx,
@@ -1309,7 +1667,7 @@ export async function activateClaimedInvitation(
       if (tx.dialect === "postgres") {
         await tx.run(
           `UPDATE partner_scoped_role_appointments
-              SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Replaced after passkey enrollment'
+              SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Replaced after PIN setup'
             WHERE user_id = ? AND role = ? AND group_id = ?
               AND unit_id IS NOT DISTINCT FROM ? AND ended_at IS NULL`,
           [
@@ -1339,7 +1697,7 @@ export async function activateClaimedInvitation(
           invite.unit_id,
           activatedAt,
           invite.inviter_user_id,
-          "Activated after passkey enrollment",
+          "Activated after PIN setup",
           activatedAt,
         ],
       );
@@ -1426,10 +1784,15 @@ export async function revokeInvitation(actor: PartnerActor, invitationIdValue: u
   return { id: invitationId, status: "revoked" };
 }
 
-export async function resendInvitation(actor: PartnerActor, invitationIdValue: unknown) {
+export async function resendInvitation(
+  actor: PartnerActor,
+  invitationIdValue: unknown,
+  input: Row = {},
+) {
   const invitationId = requiredId(invitationIdValue, "invitation");
   const row = await invitationForManagement(actor, invitationId);
   if (row.accepted_at || row.revoked_at) throw new PartnerError("invite_not_pending", "Invitation is no longer pending.", 409);
+  const recipientTitle = cleanMemberTitle(input.recipientTitle ?? row.recipient_title);
   return getPartnerDb().transaction(async (tx) => {
     const revokedAt = now();
     const revoked = await tx.run(
@@ -1455,6 +1818,7 @@ export async function resendInvitation(actor: PartnerActor, invitationIdValue: u
         unitId: row.unit_id ? String(row.unit_id) : null,
       },
       row.recipient_label ? String(row.recipient_label) : null,
+      recipientTitle,
       DEFAULT_INVITE_HOURS,
       row.replacement_appointment_id ? String(row.replacement_appointment_id) : null
     );
@@ -1489,6 +1853,7 @@ export async function replaceLeader(actor: PartnerActor, input: Row) {
       unitId: appointment.unit_id ? String(appointment.unit_id) : null,
     },
     typeof input.recipientLabel === "string" ? input.recipientLabel : null,
+    cleanMemberTitle(input.recipientTitle),
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
     appointmentId,
   ));
@@ -1634,21 +1999,20 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
   const replaceCurrent = input.replaceCurrent === true;
   const db = getPartnerDb();
   const group = await getGroup(db, groupId);
-  const membership = await db.get<Row>(
-    `SELECT * FROM partner_memberships
-      WHERE user_id = ? AND group_id = ? AND age_group_id = ? AND active = 1`,
-    [userId, groupId, group.age_group_id]
-  );
-  if (!membership || membership.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
 
   return db.transaction(async (tx) => {
+    await lockOrganizationScopes(tx, [{
+      ageGroupId: String(group.age_group_id),
+      groupId,
+    }]);
+    const lockedGroup = await getGroup(tx, groupId);
     await lockUserAuthority(tx, userId);
     await lockLeadershipScope(tx, "group_leader", groupId, null);
     const lockedMembership = await tx.get<Row>(
       `SELECT * FROM partner_memberships
         WHERE user_id = ? AND group_id = ? AND age_group_id = ? AND active = 1
         FOR UPDATE`,
-      [userId, groupId, group.age_group_id],
+      [userId, groupId, lockedGroup.age_group_id],
     );
     if (!lockedMembership || lockedMembership.role === "app_admin") {
       throw new PartnerError("not_found", "Resource not found.", 404);
@@ -1680,7 +2044,7 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
       `INSERT INTO partner_leader_appointments
         (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
        VALUES (?, ?, ?, 'group_leader', ?, ?, NULL, ?)`,
-      [appointmentId, lockedMembership.id, userId, group.age_group_id, groupId, startedAt]
+      [appointmentId, lockedMembership.id, userId, lockedGroup.age_group_id, groupId, startedAt]
     );
     if (tx.dialect === "postgres") {
       const placement = await tx.get<Row>(
@@ -1697,7 +2061,7 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
           newId("sra"),
           userId,
           placement.id,
-          group.age_group_id,
+          lockedGroup.age_group_id,
           groupId,
           startedAt,
           actor.user.id,
@@ -1705,8 +2069,139 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
       );
     }
     if (current) await tx.run("UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?", [appointmentId, current.id]);
-    await audit(tx, actor.user.id, String(group.age_group_id), current ? "leader.replace_direct" : "leader.appoint", "leader_appointment", appointmentId, current ? { appointmentId: current.id, userId: current.user_id } : null, { userId, groupId });
+    await audit(tx, actor.user.id, String(lockedGroup.age_group_id), current ? "leader.replace_direct" : "leader.appoint", "leader_appointment", appointmentId, current ? { appointmentId: current.id, userId: current.user_id } : null, { userId, groupId });
     return { id: appointmentId, userId, groupId, replacedAppointmentId: current?.id ?? null };
+  });
+}
+
+export async function appointUnitLeader(actor: PartnerActor, input: Row) {
+  const unitId = requiredId(input.unitId, "unit");
+  const userId = requiredId(input.memberId, "member");
+  const replaceCurrent = input.replaceCurrent === true;
+  const db = getPartnerDb();
+  const unit = await getUnit(db, unitId);
+  const groupId = String(unit.group_id);
+  if (!actor.isAppAdmin && !actor.managedGroupIds.includes(groupId)) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  return db.transaction(async (tx) => {
+    await lockOrganizationScopes(tx, [{
+      ageGroupId: String(unit.age_group_id),
+      groupId,
+      unitId,
+    }]);
+    const lockedUnit = await getUnit(tx, unitId);
+    const lockedGroup = await getGroup(tx, groupId);
+    if (
+      String(lockedUnit.group_id) !== groupId ||
+      String(lockedUnit.age_group_id) !== String(lockedGroup.age_group_id)
+    ) {
+      throw new PartnerError("invalid_placement", "Unit is outside the group.");
+    }
+    await lockUserAuthority(tx, userId);
+    await lockLeadershipScope(tx, "unit_leader", groupId, unitId);
+    const lockedMembership = await tx.get<Row>(
+      `SELECT * FROM partner_memberships
+        WHERE user_id = ? AND group_id = ? AND unit_id = ? AND age_group_id = ? AND active = 1
+        FOR UPDATE`,
+      [userId, groupId, unitId, lockedUnit.age_group_id],
+    );
+    if (
+      !lockedMembership ||
+      lockedMembership.role === "app_admin" ||
+      lockedMembership.role === "group_leader"
+    ) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    const current = await tx.get<Row>(
+      `SELECT * FROM partner_leader_appointments
+        WHERE unit_id = ? AND role = 'unit_leader' AND ended_at IS NULL`,
+      [unitId],
+    );
+    if (current?.user_id === userId) {
+      return { id: current.id, userId, groupId, unitId, unchanged: true };
+    }
+    if (current && !replaceCurrent) {
+      throw new PartnerError("leader_exists", "Confirm that you want to replace the current unit leader.", 409);
+    }
+    const startedAt = now();
+    if (current) {
+      await tx.run(
+        "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
+        [startedAt, actor.user.id, current.id],
+      );
+      await tx.run(
+        "UPDATE partner_memberships SET role = 'member' WHERE id = ? AND active = 1",
+        [current.membership_id],
+      );
+      if (tx.dialect === "postgres") {
+        await tx.run(
+          `UPDATE partner_scoped_role_appointments
+              SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Direct leader replacement'
+            WHERE user_id = ? AND role = 'unit_leader' AND unit_id = ? AND ended_at IS NULL`,
+          [startedAt, actor.user.id, current.user_id, unitId],
+        );
+      }
+    }
+    await tx.run(
+      "UPDATE partner_memberships SET role = 'unit_leader' WHERE id = ? AND active = 1",
+      [lockedMembership.id],
+    );
+    const appointmentId = newId("apt");
+    await tx.run(
+      `INSERT INTO partner_leader_appointments
+        (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
+       VALUES (?, ?, ?, 'unit_leader', ?, ?, ?, ?)`,
+      [appointmentId, lockedMembership.id, userId, lockedUnit.age_group_id, groupId, unitId, startedAt],
+    );
+    if (tx.dialect === "postgres") {
+      const placement = await tx.get<Row>(
+        "SELECT id FROM partner_roster_placements WHERE user_id = ? AND ended_at IS NULL",
+        [userId],
+      );
+      if (!placement) {
+        throw new PartnerError("invalid_placement", "The member does not have an active roster placement.", 409);
+      }
+      await tx.run(
+        `INSERT INTO partner_scoped_role_appointments
+          (id, user_id, roster_placement_id, role, age_group_id, group_id, unit_id,
+           started_at, appointed_by_user_id, appointment_reason)
+         VALUES (?, ?, ?, 'unit_leader', ?, ?, ?, ?, ?, 'Direct unit leader appointment')`,
+        [
+          newId("sra"),
+          userId,
+          placement.id,
+          lockedUnit.age_group_id,
+          groupId,
+          unitId,
+          startedAt,
+          actor.user.id,
+        ],
+      );
+    }
+    if (current) {
+      await tx.run(
+        "UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?",
+        [appointmentId, current.id],
+      );
+    }
+    await audit(
+      tx,
+      actor.user.id,
+      String(lockedUnit.age_group_id),
+      current ? "leader.replace_direct" : "leader.appoint",
+      "leader_appointment",
+      appointmentId,
+      current ? { appointmentId: current.id, userId: current.user_id } : null,
+      { userId, groupId, unitId },
+    );
+    return {
+      id: appointmentId,
+      userId,
+      groupId,
+      unitId,
+      replacedAppointmentId: current?.id ?? null,
+    };
   });
 }
 
@@ -1756,7 +2251,7 @@ async function membershipForManagement(actor: PartnerActor, membershipId: string
   const db = getPartnerDb();
   const row = db.dialect === "postgres"
     ? await db.get<Row>(
-      `SELECT m.*, p.display_name,
+      `SELECT m.*, p.display_name, p.member_title,
               EXISTS (
                 SELECT 1 FROM partner_global_role_appointments global_role
                  WHERE global_role.user_id = m.user_id AND global_role.ended_at IS NULL
@@ -1771,19 +2266,73 @@ async function membershipForManagement(actor: PartnerActor, membershipId: string
       [membershipId],
     )
     : await db.get<Row>(
-      `SELECT m.*, p.display_name, 0 AS has_global_role, 0 AS has_scoped_role
+      `SELECT m.*, p.display_name, p.member_title, 0 AS has_global_role, 0 AS has_scoped_role
          FROM partner_memberships m
          JOIN partner_profiles p ON p.id = m.user_id
         WHERE m.id = ?`,
       [membershipId],
     );
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
-  const protectedTarget = truthy(row.has_global_role) || truthy(row.has_scoped_role);
+  const hasGlobalRole = truthy(row.has_global_role);
   const allowed = actor.isAppAdmin ||
-    (!protectedTarget && actor.managedGroupIds.includes(String(row.group_id)) && (row.role === "member" || row.role === "unit_leader")) ||
-    (!protectedTarget && row.role === "member" && row.unit_id && actor.managedUnitIds.includes(String(row.unit_id)));
+    (!hasGlobalRole &&
+      actor.managedGroupIds.includes(String(row.group_id)) &&
+      (row.role === "member" || row.role === "unit_leader")) ||
+    (!hasGlobalRole &&
+      row.role === "member" &&
+      row.unit_id &&
+      actor.managedUnitIds.includes(String(row.unit_id)));
   if (!allowed || row.role === "app_admin") throw new PartnerError("not_found", "Resource not found.", 404);
   return row;
+}
+
+export async function updateMemberProfile(
+  actor: PartnerActor,
+  membershipIdValue: unknown,
+  input: Row,
+) {
+  const membershipId = requiredId(membershipIdValue, "membership");
+  const current = await membershipForManagement(actor, membershipId);
+  const displayName = cleanName(input.displayName);
+  const memberTitle = cleanMemberTitle(input.title);
+  const db = getPartnerDb();
+  await db.transaction(async (tx) => {
+    const updatedAt = now();
+    const changed = await tx.run(
+      `UPDATE partner_profiles
+          SET display_name = ?, member_title = ?, login_name_normalized = ?, updated_at = ?
+        WHERE id = ?`,
+      [
+        displayName,
+        memberTitle,
+        normalizeLoginName(displayName),
+        updatedAt,
+        current.user_id,
+      ],
+    );
+    if (changed.changes !== 1) {
+      throw new PartnerError("stale_member", "This member changed. Refresh and try again.", 409);
+    }
+    await audit(
+      tx,
+      actor.user.id,
+      String(current.age_group_id),
+      "member.update",
+      "profile",
+      String(current.user_id),
+      {
+        displayName: current.display_name,
+        title: cleanMemberTitle(current.member_title, false),
+      },
+      { displayName, title: memberTitle },
+    );
+  });
+  return {
+    id: current.user_id,
+    membershipId,
+    displayName,
+    title: memberTitle,
+  };
 }
 
 export async function moveMembership(actor: PartnerActor, membershipIdValue: unknown, input: Row) {
@@ -1800,7 +2349,16 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
     if (unit.group_id !== groupId) throw new PartnerError("invalid_placement", "Unit is outside the group.");
   }
   const crossGroup = current.group_id !== groupId || current.age_group_id !== ageGroupId;
-  if (!actor.isAppAdmin && (crossGroup || !actor.managedGroupIds.includes(groupId))) {
+  const sameUnitManager =
+    current.role === "member" &&
+    current.unit_id &&
+    actor.managedUnitIds.includes(String(current.unit_id)) &&
+    !crossGroup &&
+    unitId === current.unit_id;
+  if (
+    !actor.isAppAdmin &&
+    (crossGroup || (!actor.managedGroupIds.includes(groupId) && !sameUnitManager))
+  ) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
   const future = await db.all<Row>(
@@ -1820,7 +2378,25 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
     throw new PartnerError("move_blocked", "Resolve future assignments before moving to another age group.", 409);
   }
   await db.transaction(async (tx) => {
+    await lockOrganizationScopes(tx, [
+      {
+        ageGroupId: String(current.age_group_id),
+        groupId: String(current.group_id),
+        unitId: current.unit_id ? String(current.unit_id) : null,
+      },
+      { ageGroupId, groupId, unitId },
+    ]);
     await lockUserAuthority(tx, String(current.user_id));
+    const destinationGroup = await getGroup(tx, groupId);
+    if (String(destinationGroup.age_group_id) !== ageGroupId) {
+      throw new PartnerError("invalid_placement", "Group is outside the age group.");
+    }
+    if (unitId) {
+      const destinationUnit = await getUnit(tx, unitId);
+      if (String(destinationUnit.group_id) !== groupId) {
+        throw new PartnerError("invalid_placement", "Unit is outside the group.");
+      }
+    }
     const lockedCurrent = await tx.get<Row>(
       tx.dialect === "postgres"
         ? "SELECT * FROM partner_memberships WHERE id = ? AND active = 1 FOR UPDATE"
@@ -1903,12 +2479,84 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
   return { id: membershipId, ageGroupId, groupId, unitId, impact };
 }
 
-export async function setMembershipActive(actor: PartnerActor, membershipIdValue: unknown, active: boolean, reason?: unknown) {
+export async function setMembershipActive(
+  actor: PartnerActor,
+  membershipIdValue: unknown,
+  active: boolean,
+  reason?: unknown,
+  placementInput: Row = {},
+) {
   const membershipId = requiredId(membershipIdValue, "membership");
   const current = await membershipForManagement(actor, membershipId);
+  const ageGroupId = active && placementInput.ageGroupId
+    ? requiredId(placementInput.ageGroupId, "age group")
+    : String(current.age_group_id);
+  const groupId = active && placementInput.groupId
+    ? requiredId(placementInput.groupId, "group")
+    : String(current.group_id);
+  const unitId = active && placementInput.unitId
+    ? requiredId(placementInput.unitId, "unit")
+    : active && "unitId" in placementInput
+      ? null
+      : current.unit_id
+        ? String(current.unit_id)
+        : null;
+  const crossGroup = String(current.age_group_id) !== ageGroupId || String(current.group_id) !== groupId;
+  const sameUnitManager =
+    current.role === "member" &&
+    current.unit_id &&
+    actor.managedUnitIds.includes(String(current.unit_id)) &&
+    !crossGroup &&
+    unitId === String(current.unit_id);
+  if (
+    active &&
+    !actor.isAppAdmin &&
+    (crossGroup || (!actor.managedGroupIds.includes(groupId) && !sameUnitManager))
+  ) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
   const db = getPartnerDb();
   const changedAt = now();
   await db.transaction(async (tx) => {
+    await lockOrganizationScopes(tx, [
+      {
+        ageGroupId: String(current.age_group_id),
+        groupId: String(current.group_id),
+        unitId: current.unit_id ? String(current.unit_id) : null,
+      },
+      { ageGroupId, groupId, unitId },
+    ]);
+    if (active) {
+      const destinationGroup = await tx.get<Row>(
+        `SELECT groups.id
+           FROM partner_groups groups
+           JOIN partner_age_groups age_group ON age_group.id = groups.age_group_id
+          WHERE groups.id = ? AND groups.age_group_id = ?
+            AND groups.archived_at IS NULL AND age_group.archived_at IS NULL`,
+        [groupId, ageGroupId],
+      );
+      if (!destinationGroup) {
+        throw new PartnerError(
+          "restore_blocked",
+          "Restore the destination age group and group before restoring this person.",
+          409,
+        );
+      }
+      if (unitId) {
+        const destinationUnit = await tx.get<Row>(
+          `SELECT id FROM partner_units
+            WHERE id = ? AND group_id = ? AND age_group_id = ? AND archived_at IS NULL`,
+          [unitId, groupId, ageGroupId],
+        );
+        if (!destinationUnit) {
+          throw new PartnerError(
+            "restore_blocked",
+            "Restore the destination unit before restoring this person.",
+            409,
+          );
+        }
+      }
+    }
     await lockUserAuthority(tx, String(current.user_id));
     const lockedMembership = await tx.get<Row>(
       tx.dialect === "postgres"
@@ -1917,6 +2565,13 @@ export async function setMembershipActive(actor: PartnerActor, membershipIdValue
       [membershipId],
     );
     if (!lockedMembership) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (active && Boolean(lockedMembership.active)) {
+      throw new PartnerError(
+        "stale_membership",
+        "This account is already active. Refresh before updating it.",
+        409,
+      );
+    }
     if (!active && tx.dialect === "postgres") {
       const globalRoles = await tx.all<Row>(
         `SELECT id, role FROM partner_global_role_appointments
@@ -1936,10 +2591,17 @@ export async function setMembershipActive(actor: PartnerActor, membershipIdValue
         );
       }
     }
-    const membershipUpdate = await tx.run(
-      "UPDATE partner_memberships SET active = ?, ended_at = ? WHERE id = ?",
-      [active ? 1 : 0, active ? null : changedAt, membershipId],
-    );
+    const membershipUpdate = active
+      ? await tx.run(
+        `UPDATE partner_memberships
+            SET active = 1, ended_at = NULL, age_group_id = ?, group_id = ?, unit_id = ?
+          WHERE id = ? AND active = 0`,
+        [ageGroupId, groupId, unitId, membershipId],
+      )
+      : await tx.run(
+        "UPDATE partner_memberships SET active = 0, ended_at = ? WHERE id = ?",
+        [changedAt, membershipId],
+      );
     if (membershipUpdate.changes !== 1) {
       throw new PartnerError("stale_membership", "This membership changed. Refresh before updating it.", 409);
     }
@@ -2006,17 +2668,18 @@ export async function setMembershipActive(actor: PartnerActor, membershipIdValue
           [
             newId("plc"),
             current.user_id,
-            lockedMembership.age_group_id,
-            lockedMembership.group_id,
-            lockedMembership.unit_id ?? null,
+            ageGroupId,
+            groupId,
+            unitId,
             changedAt,
             actor.user.id,
           ],
         );
       }
     }
-    await audit(tx, actor.user.id, String(lockedMembership.age_group_id), active ? "membership.restore" : "membership.deactivate", "membership", membershipId, null, {
+    await audit(tx, actor.user.id, active ? ageGroupId : String(lockedMembership.age_group_id), active ? "membership.restore" : "membership.deactivate", "membership", membershipId, null, {
       reason: typeof reason === "string" ? reason.slice(0, 300) : null,
+      ...(active ? { ageGroupId, groupId, unitId } : {}),
     });
   });
   return { id: membershipId, active };
@@ -4112,7 +4775,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
     const seatRows = await db.all<Row>(
       `SELECT am.user_id, am.seat_number, am.group_id_snapshot, am.unit_id_snapshot,
               am.id AS assignment_member_id, am.confirmation_status, am.confirmation_version,
-              p.display_name, g.name AS group_name, u.name AS unit_name
+              p.display_name, p.member_title, g.name AS group_name, u.name AS unit_name
        FROM partner_assignment_members am
        JOIN partner_profiles p ON p.id = am.user_id
        JOIN partner_groups g ON g.id = am.group_id_snapshot
@@ -4149,6 +4812,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       members: seats.map((seat) => ({
         id: seat.user_id,
         displayName: seat.display_name,
+        title: cleanMemberTitle(seat.member_title, false),
         group: { id: seat.group_id_snapshot, name: seat.group_name },
         ...(leader ? {
           unit: seat.unit_id_snapshot ? { id: seat.unit_id_snapshot, name: seat.unit_name } : null,

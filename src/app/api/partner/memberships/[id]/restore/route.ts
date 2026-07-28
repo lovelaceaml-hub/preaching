@@ -8,6 +8,14 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
   const { id } = await context.params;
   return partnerRoute(async (request, nullableActor) => {
     const input = await bodyObject(request);
-    return json(await setMembershipActive(requireRouteActor(nullableActor), id, true, input.reason));
+    return json(
+      await setMembershipActive(
+        requireRouteActor(nullableActor),
+        id,
+        true,
+        input.reason,
+        input,
+      ),
+    );
   }, { auth: true, write: true })(req);
 }

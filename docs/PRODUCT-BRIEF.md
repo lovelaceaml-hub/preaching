@@ -1,6 +1,6 @@
 # Preaching Partner — Product Brief
 
-Last updated: July 24, 2026
+Last updated: July 28, 2026
 
 ## Product
 
@@ -10,9 +10,9 @@ Last updated: July 24, 2026
 
 ## Main tasks
 
-1. Administrators create Male Young Adults groups and appoint group leaders.
-2. Group leaders create/archive units. Group and unit leaders invite only within their assigned scope.
-3. Invitees accept a one-use manual link and create a passkey.
+1. Administrators edit Male Young Adults structure and appoint group leaders.
+2. Group leaders edit/archive units. Group and unit leaders invite and manage people only within their assigned scope.
+3. Invitees accept a titled one-use link, create a personal PIN, and may add Face ID/fingerprint.
 4. Members confirm weekly availability from a reusable template.
 5. Leaders generate, edit, approve, reject, lock, and apply private deterministic suggestions.
 6. Authorized publishers release the schedule.
@@ -43,7 +43,7 @@ Last updated: July 24, 2026
 
 ## Quality bar
 
-The pilot requires WCAG-conscious phone/desktop journeys, secure passkeys and recovery, checked Postgres migrations, no cross-age leakage, stale-write rejection, overlap prevention, verified backups/rollback, real-device tests, approved texting operations, and one successful real Monday–Thursday week.
+The pilot requires WCAG-conscious phone/desktop journeys, salted/peppered PINs, optional passkeys, secure recovery, checked Postgres migrations, no cross-age leakage, stale-write rejection, overlap prevention, verified backups/rollback, real-device tests, approved texting operations, and one successful real Monday–Thursday week.
 
 ## Out of scope for this pilot
 

@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { AUTH_RATE_LIMITS, type RateLimitRule } from "./auth-policy";
+import { newId } from "./crypto";
 import { getPartnerDb } from "./db";
 import { PartnerError } from "./types";
 
@@ -27,6 +28,45 @@ function bucketKey(
   return createHmac("sha256", secret || "local-partner-rate-limit-key")
     .update(`${operation}:${dimension}:${value}`, "utf8")
     .digest();
+}
+
+function auditHash(label: string, value: string): Buffer {
+  const secret = process.env.PARTNER_RATE_LIMIT_KEY || process.env.ADMIN_PASSCODE;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("PARTNER_RATE_LIMIT_KEY is required in production.");
+  }
+  return createHmac("sha256", secret || "local-partner-rate-limit-key")
+    .update(`${label}:${value}`, "utf8")
+    .digest();
+}
+
+export async function recordAuthOutcome(
+  request: NextRequest,
+  operation: RateLimitRule["operation"],
+  outcomeCode: string,
+  options: { succeeded: boolean; userId?: string; subject?: string } = { succeeded: false },
+): Promise<void> {
+  const db = getPartnerDb();
+  const safeOutcome = /^[a-z0-9_]{1,80}$/.test(outcomeCode) ? outcomeCode : "unknown";
+  console.info("Partner authentication outcome", { operation, outcome: safeOutcome });
+  if (db.dialect !== "postgres") return;
+  await db.run(
+    `INSERT INTO partner_auth_attempts
+      (id, operation, user_id, subject_hash, ip_hash, user_agent_hash, succeeded, outcome_code)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newId("atm"),
+      operation,
+      options.userId ?? null,
+      options.subject ? auditHash("subject", options.subject) : null,
+      auditHash("ip", clientAddress(request)),
+      request.headers.get("user-agent")
+        ? auditHash("user-agent", request.headers.get("user-agent") as string)
+        : null,
+      options.succeeded,
+      safeOutcome,
+    ],
+  );
 }
 
 export async function enforceAuthRateLimit(

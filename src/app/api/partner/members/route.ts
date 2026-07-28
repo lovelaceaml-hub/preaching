@@ -11,5 +11,6 @@ export const GET = partnerRoute(async (req, nullableActor) => {
     ageGroupId,
     groupId: req.nextUrl.searchParams.get("groupId") ?? undefined,
     unitId: req.nextUrl.searchParams.get("unitId") ?? undefined,
+    includeInactive: req.nextUrl.searchParams.get("includeInactive") === "1",
   }));
 }, { auth: true });

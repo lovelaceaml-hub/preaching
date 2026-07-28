@@ -11,7 +11,7 @@ Last updated: July 28, 2026
 
 ## July 28 visual integration evidence
 
-The supplied redesign was applied as a visual language for `/partner`, not as a replacement product model. The production Partner routes now use the warm/slate/terracotta system, Instrument Sans, 48-pixel repeated controls, a safe-area-aware floating phone navigation bar, explicit Yes/Maybe/No availability rows, typed feedback, a four-day publication review, and an accessible suggestion-rejection dialog.
+The supplied redesign was applied as a visual language for `/partner`, not as a replacement product model. The production Partner routes now use the warm/slate/terracotta system, Instrument Sans, 48-pixel repeated controls, a safe-area-aware floating phone navigation bar, explicit Yes/Maybe/No availability rows, typed feedback, a four-day publication review, and accessible management dialogs.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
@@ -20,6 +20,9 @@ The supplied redesign was applied as a visual language for `/partner`, not as a 
 | Leader publication review | Pass | Four-day review exposes revision, draft count, unresolved items, and requires a second explicit publish action. |
 | Suggestion rejection | Pass | Labeled native dialog records the reason; no browser prompt. |
 | Invitation sharing | Pass | Desktop and phone routes create a private link without email, hand it to the device share menu, copy it with announced feedback, and warn before replacing an in-progress setup. |
+| Management discoverability | Pass | Structure, member, and leader records use text-labeled Edit actions; invitations can create/select a group or unit without losing entered fields. |
+| Archive feedback | Pass | Preview progress, structured blockers, direct review actions, empty-child cascade, success/error, and ordered restore are visible in the dialog. |
+| PIN-first access | Pass | Full name and six-digit PIN are primary; optional Face ID/fingerprint is visually secondary and cancelling it does not block access. |
 | Hidden confirmation privacy | Pass | An ordinary-member test proves omitted private states do not render false “Awaiting” badges. |
 | Truthful readiness | Pass | Partner-needed counts derive from confirmed available members absent from current non-cancelled assignments; changing the visible group filter cannot create false exceptions. |
 | Loading, empty, success, info, and error states | Pass in automated Chromium | Mutation failures use `role=alert` and danger styling; pair-save errors remain inside the open dialog, while failed publish/reject dialogs close so their alerts are visible and announced. |
@@ -34,11 +37,11 @@ Fresh July 28 verification:
 
 - ESLint: pass
 - TypeScript: pass
-- Vitest: 41 passed
-- Playwright: 50 passed, 2 intentionally skipped duplicate project cases
+- Vitest: 49 passed
+- Playwright: 66 passed, 2 intentionally skipped duplicate project cases
 - Next.js production build: pass
 - Legacy migration inventory: 1 ordered migration
-- Partner migration inventory: 13 ordered migrations
+- Partner migration inventory: 14 ordered migrations
 - Preview artifact isolation: pass; preview root 200, production APIs and `/partner` 404
 - Production dependency audit: 0 known vulnerabilities
 
@@ -62,7 +65,7 @@ Corrections include:
 
 ## Automated evidence
 
-The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, private-draft boundaries, publishing boundaries, passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
+The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, management/archive feedback, PIN-first access, private-draft boundaries, publishing boundaries, optional passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
 
 The production build, lint, TypeScript, unit/integration suite, dependency audit, migration checks, and preview isolation check must all pass in the same release verification run. See [HANDOFF.md](HANDOFF.md) for the authoritative release state.
 
@@ -71,7 +74,7 @@ The production build, lint, TypeScript, unit/integration suite, dependency audit
 Automated Chromium and simulated viewports cannot close these gates:
 
 - VoiceOver/TalkBack reading order and announcements on real phones;
-- Face ID, fingerprint, synced-passkey, and recovery behavior on real devices;
+- PIN setup/sign-in/recovery and optional Face ID, fingerprint, and synced-passkey behavior on real devices;
 - 200% browser zoom and 320-pixel reflow in the target users’ actual browsers;
 - reduced-motion and high-text-size comfort on physical devices;
 - coached-free first-use by representative members and leaders;

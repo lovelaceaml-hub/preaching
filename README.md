@@ -9,7 +9,7 @@ A mobile-friendly app for organizing Las Vegas preaching work.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 28 production release closes the audit’s confirmed legacy privacy/session defects and launches Partner Scheduling with protected invitations, role boundaries, stale-write protection, retry safeguards, and phone/desktop accessibility. The production database is current through Partner migration `012`; all 134 clusters, 290 locations, and 18 legacy sign-ups matched the private pre-release snapshot after migration. Texting remains off until carrier approval and real-device delivery checks pass.
+The July 28 production release includes clear editing for structure, people, and leaders; required member titles; in-invitation group/unit creation; actionable archive/restore; and PIN-first sign-in with optional Face ID/fingerprint. The production database is current through Partner migration `013`; all legacy records were checked against the private pre-release snapshot. Texting remains off until carrier approval and real-device delivery checks pass.
 
 ## Documentation
 
@@ -25,9 +25,11 @@ The July 28 production release closes the audit’s confirmed legacy privacy/ses
 
 ## Partner Scheduling behavior
 
-- Administrators create Male Young Adults groups. Group leaders create and archive units.
-- One-use invitation links expire after 72 hours. The intended placement becomes active only after passkey enrollment succeeds.
-- Members finish enrollment with Face ID, fingerprint, or device unlock. Recovery links last 15 minutes.
+- Administrators edit age groups, groups, people, and leaders. Group leaders edit units, unit leaders, and people in their group; unit leaders manage ordinary members in their unit.
+- Invitations require Pastor, Elder, Missionary, Deacon, Brother, or Sister. Administrators can create a group and authorized leaders can create a unit without losing the invitation in progress.
+- One-use invitation links expire after 72 hours. The intended placement becomes active only after the member creates a personal six-digit PIN.
+- Members sign in with normalized full name plus PIN. Face ID/fingerprint remains an optional convenience, and recovery links last 15 minutes.
+- Archive shows its impact and blockers before confirmation, cascades only through empty child records, and keeps archived records restorable.
 - A saved availability template pre-fills Monday–Thursday, 4–8 PM in 30-minute blocks. It does not count until the member confirms that week.
 - The deterministic solver prefers the same group, requires one shared continuous hour, may use a three-person team only to avoid leaving someone unmatched, and never creates bridge handoffs.
 - Suggestions remain private until reviewed. Group leaders, overseers, or assistant overseers publish.
@@ -65,7 +67,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `012_legacy_security_boundary.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
+The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `013_management_titles_and_pin_access.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
 

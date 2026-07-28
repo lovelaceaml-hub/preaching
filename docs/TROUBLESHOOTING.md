@@ -8,16 +8,26 @@ The main address is https://lv-preaching.vercel.app. Signed-out people are sent 
 
 Invitation links work once, expire after 72 hours, and can be revoked. Ask the leader who invited you to create a new link. Do not use someone else’s invitation; it carries an assigned group or unit placement.
 
-## Passkey enrollment or sign-in fails
+## PIN sign-in fails
 
-- Open the real HTTPS site, not a copied development address.
-- Confirm Face ID, fingerprint, Windows Hello, or device unlock is enabled.
-- Try the same browser/device where the passkey was created, or choose another synced passkey provider.
-- If every passkey is lost, ask your group leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
+- Enter the same full name used on the invitation and your personal six-digit PIN.
+- After repeated failures, wait 15 minutes before trying again. The message intentionally does not reveal whether the name exists.
+- If the PIN is forgotten, ask your authorized leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
+- Existing members without a PIN can use an existing passkey, open **Me**, and create one.
 
-An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname.
+An operator should verify `PARTNER_PIN_PEPPER` exists in the production environment. Never print or log its value. PIN operations deliberately fail closed when it is absent.
 
-If the device reports that the passkey was saved but the page says the request could not be completed, inspect both the application runtime log and the PostgreSQL log for the final registration verification request. Do not repeatedly recreate the administrator: the bootstrap flow safely resumes the existing credential-free administrator once the server-side failure is corrected.
+## Optional Face ID/fingerprint fails
+
+PIN access still works. Confirm the real HTTPS site is open and the device has Face ID, fingerprint, Windows Hello, or device unlock enabled. An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname. Cancelling optional passkey setup never deactivates the account.
+
+## Archive appears blocked
+
+The archive dialog now shows why it cannot continue. Use **Edit leader**, **Review people**, or **Review invitations** inside that dialog, resolve every active leader/member/setup invitation, then open Archive again. Empty child units/groups are included automatically. Nothing is deleted; restore the parent before restoring a child from **Archived records**.
+
+## A group or unit name already exists
+
+The invitation’s unfinished name, title, role, and placement remain in place. Correct the highlighted group/unit name (for example, “Group 2 already exists”) and create it again.
 
 ## My saved availability is missing
 
@@ -69,7 +79,7 @@ An operator should inspect the delivery event and retry queue without exposing t
 
 ## The app says the partner database is not ready
 
-The server fails closed when required ordered migrations are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+The server fails closed when required ordered migrations through `013` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
 
 ## A migration fails
 
