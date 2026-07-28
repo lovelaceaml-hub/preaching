@@ -112,16 +112,41 @@ export const partnerSchedulingClient = {
           ? member.dayOfConfirmationStatus
           : member.publicationConfirmationStatus;
         const confirmationStatus = detailedStatus ?? member.confirmationStatus;
-        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation: confirmationStatus === "plans_changed" ? "changed" as const : confirmationStatus === "confirmed" ? "confirmed" as const : "awaiting" as const, confirmationVersion: Number(member.confirmationVersion ?? 0) };
+        const confirmation = confirmationStatus === "plans_changed"
+          ? "changed" as const
+          : confirmationStatus === "confirmed"
+            ? "confirmed" as const
+            : confirmationStatus === "awaiting"
+              ? "awaiting" as const
+              : undefined;
+        return { id: String(member.id), name: String(member.displayName), initials: initials(String(member.displayName)), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: "available" as const, confirmation, confirmationVersion: Number(member.confirmationVersion ?? 0) };
       }),
       conflict: assignment.status === "changed" ? "A member reported a change. This pair needs attention." : undefined,
     }));
     const allLocations = directory.clusters.flatMap((cluster) => cluster.locations.filter((location) => location.active).map((location) => ({ id: location.id, name: location.name, detail: location.address, label: `${location.name} · ${location.address}` })));
     const snapshot: PartnerSnapshot = {
       currentUser: { ...current, role: (me.globalRoles.find((role) => role.role === "overseer" || role.role === "assistant_overseer")?.role ?? membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
-      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday,
+      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday, planningRevision: leader ? activePlanningRevision : undefined,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
-      days: dates.map((date) => ({ id: date, shortLabel: dayName(date, { weekday: "short" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }), missingAvailability: members.filter((member) => member.availabilityByDay?.[date] === "unknown").length, needsPartner: 0, needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length, conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length })),
+      days: dates.map((date) => {
+        const scheduledMemberIds = new Set(
+          assignments
+            .filter((assignment) => assignment.dayId === date && assignment.status !== "cancelled")
+            .flatMap((assignment) => assignment.members.map((member) => member.id)),
+        );
+        return {
+          id: date,
+          shortLabel: dayName(date, { weekday: "short" }),
+          dateLabel: dayName(date, { month: "short", day: "numeric" }),
+          fullDateLabel: dayName(date, { weekday: "long", month: "long", day: "numeric" }),
+          missingAvailability: members.filter((member) => member.availabilityByDay?.[date] === "unknown").length,
+          needsPartner: members.filter(
+            (member) => member.availabilityByDay?.[date] === "available" && !scheduledMemberIds.has(member.id),
+          ).length,
+          needsLocation: assignments.filter((item) => item.dayId === date && item.location === "Location needed").length,
+          conflicts: assignments.filter((item) => item.dayId === date && item.status === "changed").length,
+        };
+      }),
       members, assignments,
       availability: dates.map((date, index) => {
         const weekRows = availabilityRows.filter((item) => item.memberId === me.user.id && item.date === date);

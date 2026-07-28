@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ConfirmationStatus, PartnerAssignment, PlanningDay } from "./types";
 
 export type IconName = "arrow" | "calendar" | "check" | "clock" | "location" | "people" | "plus" | "refresh" | "warning";
+export type Notice = { tone: "success" | "error" | "info"; text: string };
 
 export function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
@@ -21,12 +22,12 @@ export function Icon({ name, className = "h-5 w-5" }: { name: IconName; classNam
 
 export function PartnerPageShell({ children, eyebrow, title, description, action }: { children: ReactNode; eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return (
-    <div className="-mx-4 -mt-4 min-h-[calc(100vh-8rem)] bg-[#f7f4ef] px-4 pb-12 pt-6 text-[#292d32] sm:mx-0 sm:mt-0 sm:min-h-0 sm:rounded-[2rem] sm:px-7 sm:pt-7">
+    <div className="-mx-4 -mt-4 min-h-[calc(100vh-8rem)] bg-[var(--pp-canvas)] px-4 pb-12 pt-6 text-[var(--pp-ink)] sm:mx-0 sm:mt-0 sm:min-h-0 sm:rounded-[2rem] sm:px-7 sm:pt-7">
       <header className="mx-auto mb-6 flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
-          <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.2em] text-[#a5533d]">{eyebrow}</p>
-          <h1 className="text-pretty text-3xl font-semibold tracking-[-0.035em] text-[#24282d] sm:text-4xl">{title}</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[#666b70] sm:text-base">{description}</p>
+          <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.2em] text-[var(--pp-accent-deep)]">{eyebrow}</p>
+          <h1 className="text-pretty text-3xl font-bold tracking-[-0.035em] text-[var(--pp-ink)] sm:text-4xl">{title}</h1>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--pp-ink-soft)] sm:text-base">{description}</p>
         </div>
         {action}
       </header>
@@ -36,7 +37,7 @@ export function PartnerPageShell({ children, eyebrow, title, description, action
 }
 
 export function Surface({ children, className = "", as: Tag = "section" }: { children: ReactNode; className?: string; as?: "section" | "article" | "div" }) {
-  return <Tag className={`rounded-[1.4rem] border border-[#ded8cf] bg-[#fffdf9] shadow-[0_1px_0_rgba(46,39,31,0.03)] ${className}`}>{children}</Tag>;
+  return <Tag className={`rounded-[1.4rem] border border-[var(--pp-line)] bg-[var(--pp-surface)] shadow-[0_1px_3px_rgba(44,52,64,0.04)] ${className}`}>{children}</Tag>;
 }
 
 export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAssignment["status"] | "partner-needed" | "conflict" | "ready" | "proposed" | "approved" | "rejected" | "locked" | "applied" }) {
@@ -90,7 +91,7 @@ export function AssignmentCard({ assignment, currentUserId, compact = false, act
                 <p className="truncate text-sm font-semibold">{member.id === currentUserId ? "You" : member.name}</p>
                 <p className="truncate text-xs text-[#74746f]">{member.groupName}{member.unitName ? ` · ${member.unitName}` : ""}</p>
               </div>
-              <StatusBadge status={member.confirmation} />
+              {member.confirmation && <StatusBadge status={member.confirmation} />}
             </div>
           ))}
         </div>
@@ -131,6 +132,26 @@ export function StatePanel({ state, title, description, action }: { state: "load
   );
 }
 
+export function StatusMessage({ notice }: { notice: Notice }) {
+  const error = notice.tone === "error";
+  const info = notice.tone === "info";
+  return (
+    <div
+      role={error ? "alert" : "status"}
+      className={`mb-5 flex items-start gap-3 rounded-2xl border p-4 text-sm font-medium ${
+        error
+          ? "border-[var(--pp-danger-line)] bg-[var(--pp-danger-bg)] text-[var(--pp-danger)]"
+          : info
+            ? "border-[var(--pp-warning-line)] bg-[var(--pp-warning-bg)] text-[var(--pp-warning)]"
+            : "border-[var(--pp-success-line)] bg-[var(--pp-success-bg)] text-[var(--pp-success)]"
+      }`}
+    >
+      <Icon name={error ? "warning" : info ? "clock" : "check"} className="mt-0.5 h-5 w-5 shrink-0" />
+      <span>{notice.text}</span>
+    </div>
+  );
+}
+
 export function PartnerSubnav({ active }: { active: "today" | "schedule" | "availability" }) {
   const items = [
     { id: "today", label: "Today", href: "/partner" },
@@ -138,11 +159,11 @@ export function PartnerSubnav({ active }: { active: "today" | "schedule" | "avai
     { id: "availability", label: "Availability", href: "/partner/availability" },
   ] as const;
   return (
-    <nav aria-label="Partner scheduling" className="mb-6 flex w-full gap-1 rounded-2xl border border-[#ddd6cc] bg-[#ede8e1] p-1 sm:w-fit">
+    <nav aria-label="Partner scheduling" className="partner-subnav mb-6 flex w-full gap-1 rounded-2xl border border-[#ddd6cc] bg-[#ede8e1] p-1 sm:w-fit">
       {items.map((item) => <Link key={item.id} href={item.href} aria-current={active === item.id ? "page" : undefined} className={`flex min-h-10 flex-1 items-center justify-center rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] ${active === item.id ? "bg-[#fffdf9] text-[#8d4634] shadow-sm" : "text-[#66635e] hover:text-[#393a38]"}`}>{item.label}</Link>)}
     </nav>
   );
 }
 
-export const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#9f4f39] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_14px_rgba(122,61,44,0.18)] transition hover:bg-[#893f2c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55";
-export const secondaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-[#fffdf9] px-4 py-2.5 text-sm font-bold text-[#4e504e] transition hover:border-[#b98372] hover:bg-[#fcf6f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55";
+export const primaryButton = "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[var(--pp-accent-strong)] px-4 py-2.5 text-sm font-bold text-white shadow-[0_5px_14px_rgba(122,61,44,0.18)] transition hover:bg-[var(--pp-accent-deep)] disabled:cursor-not-allowed disabled:opacity-55";
+export const secondaryButton = "inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-4 py-2.5 text-sm font-bold text-[#4e504e] transition hover:border-[var(--pp-accent)] hover:bg-[var(--pp-accent-tint)] disabled:cursor-not-allowed disabled:opacity-55";

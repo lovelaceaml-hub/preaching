@@ -30,7 +30,7 @@ export interface LocationSummary {
 }
 
 export interface AssignmentMember extends MemberSummary {
-  confirmation: ConfirmationStatus;
+  confirmation?: ConfirmationStatus;
   confirmationVersion: number;
 }
 
@@ -76,6 +76,7 @@ export interface PartnerSnapshot {
   availableAgeGroups: GroupSummary[];
   weekLabel: string;
   weekStart: string;
+  planningRevision?: number;
   groups: GroupSummary[];
   days: PlanningDay[];
   members: MemberSummary[];

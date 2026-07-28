@@ -1,7 +1,33 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --font-sans: var(--font-instrument-sans), "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+}
+
+:root {
+  --pp-canvas: #f6f3ef;
+  --pp-paper: #fbfbfa;
+  --pp-surface: #fffdf9;
+  --pp-surface-cool: #f3f6fa;
+  --pp-surface-muted: #f1ede8;
+  --pp-ink: #2c3440;
+  --pp-ink-soft: #656b72;
+  --pp-ink-muted: #77736d;
+  --pp-line: #ddd6cc;
+  --pp-accent: #c9856b;
+  --pp-accent-strong: #9f4f39;
+  --pp-accent-deep: #803e2d;
+  --pp-accent-tint: #f6eae5;
+  --pp-focus: #8f422f;
+  --pp-success: #315f43;
+  --pp-success-bg: #edf7f0;
+  --pp-success-line: #b8d2c0;
+  --pp-warning: #73570f;
+  --pp-warning-bg: #fff8e4;
+  --pp-warning-line: #e6cf91;
+  --pp-danger: #8f3526;
+  --pp-danger-bg: #fff1ed;
+  --pp-danger-line: #e2bcb0;
 }
 
 body {
@@ -19,6 +45,41 @@ input,
 select,
 textarea {
   -webkit-tap-highlight-color: transparent;
+}
+
+.partner-app {
+  font-family: var(--font-instrument-sans), "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+}
+
+.partner-app :where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--pp-focus);
+  outline-offset: 3px;
+}
+
+html {
+  scroll-padding-bottom: 7rem;
+}
+
+@media (max-width: 20rem) {
+  .partner-subnav {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .availability-day-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .availability-slot-row {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.5rem;
+  }
+
+  .availability-slot-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -20,6 +20,7 @@ The branch closes the audit’s confirmed legacy privacy/session defects and har
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
+- [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 
 ## Partner Scheduling behavior

@@ -51,7 +51,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   }, [pathname, publicRoute, router]);
 
   if (!publicRoute && !session) {
-    return <div className="grid min-h-dvh place-items-center bg-[#f6f3ef]"><p className="text-sm font-semibold text-[#716b63]">Opening your private schedule…</p></div>;
+    return <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)]"><p className="text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your private schedule…</p></div>;
   }
 
   const canManage = Boolean(
@@ -62,40 +62,44 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const displayItems = canManage ? mainItems : mainItems.filter((item) => item.href !== "/partner/manage");
 
   return (
-    <div className="min-h-dvh bg-[#f6f3ef] text-[#2c3440]">
+    <div className="partner-app min-h-dvh bg-[var(--pp-canvas)] text-[var(--pp-ink)]">
       <a
         href="#partner-main-content"
-        className="fixed left-3 top-3 z-[100] -translate-y-24 rounded-xl bg-[#80351f] px-4 py-3 font-semibold text-white shadow-lg transition-transform focus:translate-y-0"
+        className="fixed left-3 top-3 z-[100] -translate-y-24 rounded-xl bg-[var(--pp-accent-deep)] px-4 py-3 font-semibold text-white shadow-lg transition-transform focus:translate-y-0"
       >
         Skip to main content
       </a>
-      <header className="sticky top-0 z-40 border-b border-[#ddd7cf] bg-[#fbfbfa]/95 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-paper)_95%,transparent)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
-          <Link href="/partner" className="flex min-h-11 items-center gap-3 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a84f35]">
-            <span className="grid size-9 place-items-center rounded-xl bg-[#a84f35] text-sm font-bold tracking-tight text-white">PP</span>
+          <Link href="/partner" className="flex min-h-12 items-center gap-3 rounded-xl">
+            <span className="grid size-9 place-items-center rounded-xl bg-[#dfe8f5] text-[13px] font-extrabold tracking-tight text-[#3f5e8c]">LV</span>
             <span>
               <span className="block text-sm font-semibold leading-tight">Preaching Partner</span>
-              <span className="block text-[11px] font-medium text-[#777066]">Prime Time scheduling</span>
+              <span className="block text-[11px] font-medium text-[var(--pp-ink-muted)]">Prime Time scheduling</span>
             </span>
           </Link>
 
           <div className="flex items-center gap-2">
+            <span className="hidden min-h-8 items-center rounded-full bg-[var(--pp-accent-tint)] px-3 text-[11px] font-bold text-[var(--pp-accent-deep)] sm:inline-flex">
+              Private pilot
+            </span>
             {session ? (
-              <Link href="/partner/me" className="hidden min-h-11 items-center gap-2 rounded-xl border border-[#ddd7cf] bg-white px-3 text-sm font-semibold sm:flex">
-                <span className="grid size-7 place-items-center rounded-full bg-[#ece3db] text-xs text-[#7b3e2c]">
+              <Link href="/partner/me" className="hidden min-h-12 items-center gap-2 rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-3 text-sm font-semibold shadow-[0_1px_2px_rgba(44,52,64,0.05)] sm:flex">
+                <span className="grid size-8 place-items-center rounded-full bg-[var(--pp-accent-tint)] text-xs text-[var(--pp-accent-deep)]">
                   {session.user.displayName.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="max-w-40 truncate">{session.user.displayName}</span>
-                <ChevronDown className="size-4 text-[#777066]" aria-hidden="true" />
+                <ChevronDown className="size-4 text-[var(--pp-ink-muted)]" aria-hidden="true" />
               </Link>
             ) : (
-              <Link href="/partner/access" className="inline-flex min-h-11 items-center rounded-xl border border-[#cfc7bd] bg-white px-4 text-sm font-semibold hover:border-[#a84f35]">
+              <Link href="/partner/access" className="inline-flex min-h-12 items-center rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-4 text-sm font-semibold hover:border-[var(--pp-accent)]">
                 Sign in
               </Link>
             )}
             {session?.scopes.isAppAdmin && (
-              <Link href="/partner/manage" aria-label="Organization settings" className="grid size-11 place-items-center rounded-xl text-[#625d56] hover:bg-[#eee9e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a84f35]">
+              <Link href="/partner/manage" aria-label="Organization settings" className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]">
                 <Settings2 className="size-5" aria-hidden="true" />
+                <span className="hidden xl:inline">Admin</span>
               </Link>
             )}
           </div>
@@ -103,27 +107,27 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="mx-auto flex max-w-[1440px]">
-        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-56 shrink-0 border-r border-[#ddd7cf] bg-[#fbfbfa] px-4 py-6 lg:block">
+        <aside aria-label="Primary navigation" className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-56 shrink-0 border-r border-[var(--pp-line)] bg-[var(--pp-paper)] px-4 py-6 lg:block">
           <nav aria-label="Primary" className="space-y-1">
             {displayItems.map((item) => (
               <ShellLink key={item.href} item={item} pathname={pathname} />
             ))}
           </nav>
-          <p className="absolute bottom-6 left-5 right-5 text-xs leading-5 text-[#817a70]">
+          <p className="absolute bottom-6 left-5 right-5 text-xs leading-5 text-[var(--pp-ink-muted)]">
             Your age group is the private visibility boundary.
           </p>
         </aside>
 
-        <main id="partner-main-content" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-28 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
+        <main id="partner-main-content" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-32 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
       </div>
 
-      <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-[#d8d1c9] bg-[#fbfbfa]/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        <div className={`mx-auto grid max-w-xl ${displayItems.length === 4 ? "grid-cols-4" : "grid-cols-5"}`}>
+      <nav aria-label="Primary" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-xl rounded-[1.4rem] border border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-surface)_96%,transparent)] p-1.5 shadow-[0_12px_32px_rgba(44,52,64,0.14)] backdrop-blur lg:hidden">
+        <div className={`grid ${displayItems.length === 4 ? "grid-cols-4" : "grid-cols-5"}`}>
           {displayItems.map((item) => {
             const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;
             return (
-              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-16 flex-col items-center justify-center gap-1 px-2 text-xs font-semibold ${active ? "text-[#9b472f]" : "text-[#69635c]"}`}>
+              <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[1rem] px-1 text-[11px] font-semibold transition-colors ${active ? "bg-[var(--pp-accent-strong)] text-white shadow-sm" : "text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]"}`}>
                 <Icon className="size-5" strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                 {item.label}
               </Link>
@@ -139,7 +143,7 @@ function ShellLink({ item, pathname }: { item: (typeof mainItems)[number]; pathn
   const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
   const Icon = item.icon;
   return (
-    <Link href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a84f35] ${active ? "bg-[#eee3dc] text-[#8c3f2a]" : "text-[#615c55] hover:bg-[#f0ece7]"}`}>
+    <Link href={item.href} aria-current={active ? "page" : undefined} className={`flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-semibold transition-colors ${active ? "bg-[var(--pp-accent-tint)] text-[var(--pp-accent-deep)]" : "text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]"}`}>
       <Icon className="size-5" strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
       {item.label}
     </Link>

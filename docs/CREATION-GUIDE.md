@@ -1,6 +1,6 @@
 # Preaching Partner — Creation Guide
 
-Last updated: July 27, 2026
+Last updated: July 28, 2026
 
 This document explains how the launch candidate is built and why its boundaries matter.
 
@@ -66,6 +66,8 @@ Legacy free-text sign-ups remain historical records. A matching typed name never
 
 Availability is stored as half-hour blocks from Monday through Thursday, 4–8 PM. The reusable template is separate from a confirmed weekly response.
 
+The interface presents each block as an explicit Yes / Maybe / No segmented choice with a 48-pixel repeated hit target. A typed feedback component keeps errors, warnings/information, and successes visually and programmatically distinct.
+
 The deterministic solver:
 
 - requires at least 60 continuous shared minutes,
@@ -76,7 +78,21 @@ The deterministic solver:
 - never creates bridge handoffs,
 - and may produce multiple non-overlapping daily assignments with workload/travel warnings.
 
-Generation saves an input snapshot and creates private draft suggestions. Leaders may approve, edit, reject, or lock them. Applying and publishing use optimistic revision checks and short transactions so concurrent edits fail visibly instead of silently overwriting one another.
+Generation saves an input snapshot and creates private draft suggestions. Leaders may approve, edit, reject, or lock them. Rejection uses a labeled dialog and requires an audit reason. Applying and publishing use optimistic revision checks and short transactions so concurrent edits fail visibly instead of silently overwriting one another.
+
+Publishing is deliberately two-step. **Review & publish** opens a four-day summary with the current revision, draft count, and unresolved readiness items. Only **Publish next week** calls the publication endpoint.
+
+## Visual system
+
+The July 28 design pass adapts the supplied prototype’s visual language without importing its legacy behavior:
+
+- Instrument Sans is served through `next/font`.
+- Semantic tokens in `src/app/globals.css` define the warm canvas, paper/card surfaces, slate text, terracotta accent, focus, success, warning, and danger colors.
+- Light terracotta is decorative; darker terracotta is used for small text and primary controls to preserve contrast.
+- Phone navigation floats above the safe area; desktop retains the role-aware planning rail.
+- Missing confirmation data is represented as absent, not converted to “Awaiting.”
+
+The complete reasoning and source record are in [DESIGN-RESEARCH-2026-07-28.md](DESIGN-RESEARCH-2026-07-28.md).
 
 ## Location and confirmation design
 

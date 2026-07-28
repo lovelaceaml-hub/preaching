@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { partnerSchedulingClient } from "./partner-client";
-import { AssignmentCard, Icon, PartnerPageShell, PartnerSubnav, StatePanel, Surface, primaryButton, secondaryButton } from "./ui";
+import { AssignmentCard, Icon, PartnerPageShell, PartnerSubnav, StatePanel, StatusMessage, Surface, primaryButton, secondaryButton, type Notice } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 import type { ConfirmationStatus } from "./types";
 import { AssignmentLocationEditor } from "./assignment-location-editor";
@@ -12,7 +12,7 @@ export function TodayDashboard() {
   const { data, error, loading, reload, setData } = usePartnerSnapshot();
   const [groupId, setGroupId] = useState("all");
   const [saving, setSaving] = useState<ConfirmationStatus | "">("");
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [editingLocationId, setEditingLocationId] = useState("");
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
@@ -30,7 +30,7 @@ export function TodayDashboard() {
   async function confirm(assignment: NonNullable<typeof myAssignment>, status: ConfirmationStatus) {
     if (!data) return;
     setSaving(status);
-    setMessage("");
+    setNotice(null);
     try {
       const result = await partnerSchedulingClient.confirmAssignment(
         assignment,
@@ -39,9 +39,12 @@ export function TodayDashboard() {
         assignment.dayId === today ? "day_of" : "publication",
       );
       setData({ ...data, assignments: data.assignments.map((item) => item.id === assignment.id ? { ...item, members: item.members.map((member) => member.id === data.currentUser.id ? { ...member, confirmation: status } : member) } : item) });
-      setMessage(result.message);
+      setNotice({ tone: "success", text: result.message });
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : "Your response could not be saved. Try again.");
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error ? reason.message : "Your response could not be saved. Try again.",
+      });
     } finally {
       setSaving("");
     }
@@ -59,7 +62,7 @@ export function TodayDashboard() {
     >
       <PartnerSubnav active="today" />
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">View age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
+      {notice && <StatusMessage notice={notice} />}
       {awaitingPartners.length > 0 && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#e6cf91] bg-[#fff8e4] p-4 text-sm font-medium text-[#73570f]"><Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />{awaitingPartners.map((member) => member.name).join(" and ")} {awaitingPartners.length === 1 ? "has" : "have"} not completed today’s confirmation yet. The assignment remains active.</div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,.85fr)]">
         <div>
@@ -79,7 +82,7 @@ export function TodayDashboard() {
                   <button type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
                 </>
               } />
-              {editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setMessage("Location changed. Both partners need to confirm again."); await reload(); }} />}</div>
+              {editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setNotice({ tone: "success", text: "Location changed. Both partners need to confirm again." }); await reload(); }} />}</div>
             ))}</div>
           ) : <StatePanel state="empty" title="No assignment today" description="You are not scheduled today. Published assignments for your age group are still shown below." />}
         </div>

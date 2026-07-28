@@ -1,5 +1,7 @@
 # Preaching Partner Scheduling — Design Direction
 
+Last updated: July 28, 2026
+
 > Historical design record for the fictional preview. The launch candidate evolved this direction with passkeys, automatic reviewed suggestions, partner-selected locations, two confirmation stages, and optional texting. [Product Brief](PRODUCT-BRIEF.md) and [User Manual](USER-MANUAL.md) are authoritative for launch behavior.
 
 ## Direction exploration
@@ -37,6 +39,21 @@
 - **Visual motif:** Monday–Thursday day strip plus explicit two-seat pair cards and an exception rail.
 - **Why this supports the audience and first successful moment:** Week Command Board provides the Saturday planning foundation, Pairing Studio contributes the guided same-group-first/cross-group-allowed pair flow, and Readiness Pulse contributes weekday confirmation states. Leaders see unfinished work before detail, members see one unambiguous next assignment, and the existing high-fidelity design is evolved instead of discarded.
 - **Reference files:** `Preaching app UI redesign.zip` (July 11 prototype and screenshots). It is visual reference only, never production code.
+
+## July 28 visual integration
+
+The supplied direction is now applied to the real `/partner` shell and the highest-frequency member/leader journeys:
+
+- Instrument Sans is self-hosted by Next.js.
+- Warm paper, slate text, quiet blue identity, darker accessible terracotta actions, restrained borders, and 16–22px shapes are centralized as semantic tokens.
+- The phone navigation is a safe-area-aware floating bar with labeled icons. Desktop retains the planning rail.
+- Availability uses visible **Yes / Maybe / No** choices for every half-hour.
+- Success, information, and failure feedback are visually and semantically distinct.
+- Publication now has a four-day review showing revision, drafts, and unresolved items before the final action.
+- Suggestion rejection uses a labeled recorded-reason dialog.
+- Confirmation badges appear only when the server supplies a real state; private omission is never presented as “Awaiting.”
+
+The prototype’s Counter, Casting Lots, public named board, anonymous member workflow, “Live,” and Spanish control remain excluded from Partner Scheduling. See [Agentic Design Research](DESIGN-RESEARCH-2026-07-28.md) and its [source ledger](DESIGN-RESEARCH-SOURCES.md).
 
 ## Hierarchy and content
 

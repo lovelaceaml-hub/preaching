@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { partnerSchedulingClient } from "./partner-client";
-import type { LocationSummary, MemberSummary, NewPairInput } from "./types";
-import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton } from "./ui";
+import type { LocationSummary, MemberSummary, NewPairInput, PartnerSnapshot } from "./types";
+import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, StatusMessage, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton, type Notice } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 import { AssignmentLocationEditor } from "./assignment-location-editor";
 
@@ -34,8 +34,10 @@ export function PlanningWorkspace() {
   const [locationId, setLocationId] = useState("");
   const [step, setStep] = useState(1);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [editingLocationId, setEditingLocationId] = useState("");
+  const [publishReviewOpen, setPublishReviewOpen] = useState(false);
+  const [rejectingSuggestion, setRejectingSuggestion] = useState<Suggestion | null>(null);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [suggestionRun, setSuggestionRun] = useState<{
     version: number;
@@ -43,7 +45,16 @@ export function PlanningWorkspace() {
   } | null>(null);
   const selectedDay = data?.days.find((day) => day.id === selectedDayId) ?? data?.days[0];
   const planningMembers = useMemo(() => data?.members.map((member) => ({ ...member, availability: selectedDay ? member.availabilityByDay?.[selectedDay.id] ?? member.availability : member.availability })) ?? [], [data, selectedDay]);
-  const selectedAssignments = useMemo(() => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id && (groupId === "all" || assignment.members.some((member) => member.groupId === groupId))) ?? [], [data, selectedDay?.id, groupId]);
+  const dayAssignments = useMemo(
+    () => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id) ?? [],
+    [data, selectedDay?.id],
+  );
+  const selectedAssignments = useMemo(
+    () => dayAssignments.filter(
+      (assignment) => groupId === "all" || assignment.members.some((member) => member.groupId === groupId),
+    ),
+    [dayAssignments, groupId],
+  );
   const firstMember = planningMembers.find((member) => member.id === firstId);
   const selectedPartner = planningMembers.find((member) => member.id === partnerId);
   const selectedLocation = data?.locations.find((location) => String(location.id) === locationId) ?? data?.locations[0];
@@ -58,6 +69,7 @@ export function PlanningWorkspace() {
   }, [data, firstMember, planningMembers]);
 
   function openPairBuilder(memberId?: string) {
+    setNotice(null);
     setFirstId(memberId ?? planningMembers.find((member) => member.availability === "available")?.id ?? "");
     setPartnerId("");
     setStep(1);
@@ -72,15 +84,18 @@ export function PlanningWorkspace() {
   async function savePair() {
     if (!data || !selectedDay || !firstMember || !selectedPartner || !selectedLocation) return;
     setBusy(true);
-    setMessage("");
+    setNotice(null);
     try {
       const input: NewPairInput = { dayId: selectedDay.id, firstMemberId: firstMember.id, partnerId: selectedPartner.id, time, location: selectedLocation.label, locationId: selectedLocation.id };
       const result = await partnerSchedulingClient.saveDraftPair(input);
       await reload();
-      setMessage(result.message);
+      setNotice({ tone: "success", text: result.message });
       closePairBuilder();
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : "The pair could not be saved. Try again.");
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error ? reason.message : "The pair could not be saved. Try again.",
+      });
     } finally {
       setBusy(false);
     }
@@ -89,13 +104,18 @@ export function PlanningWorkspace() {
   async function publish() {
     if (!data) return;
     setBusy(true);
-    setMessage("");
+    setNotice(null);
     try {
       const result = await partnerSchedulingClient.publishWeek(data.weekStart);
       await reload();
-      setMessage(result.message);
+      setNotice({ tone: "success", text: result.message });
+      setPublishReviewOpen(false);
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : "The week could not be published. Try again.");
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error ? reason.message : "The week could not be published. Try again.",
+      });
+      setPublishReviewOpen(false);
     } finally {
       setBusy(false);
     }
@@ -103,7 +123,7 @@ export function PlanningWorkspace() {
 
   async function generate() {
     setBusy(true);
-    setMessage("");
+    setNotice(null);
     try {
       const result = await partnerSchedulingClient.generateSuggestions();
       setSuggestions(result.suggestions.map((suggestion) => ({
@@ -114,13 +134,17 @@ export function PlanningWorkspace() {
         version: result.run.version,
         planningWeekRevision: result.run.planningWeekRevision,
       });
-      setMessage(
-        result.suggestions.length
+      setNotice({
+        tone: result.suggestions.length ? "success" : "info",
+        text: result.suggestions.length
           ? `${result.suggestions.length} private suggestion${result.suggestions.length === 1 ? "" : "s"} ready for review.`
           : "No one-hour matches were available from confirmed availability.",
-      );
+      });
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : "Suggestions could not be generated.");
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error ? reason.message : "Suggestions could not be generated.",
+      });
     } finally {
       setBusy(false);
     }
@@ -129,14 +153,15 @@ export function PlanningWorkspace() {
   async function decide(
     suggestion: Suggestion,
     action: "approve" | "reject" | "lock" | "unlock" | "apply",
+    rejectionReason?: string,
   ) {
     if (!suggestionRun) return;
-    const reason = action === "reject"
-      ? window.prompt("Why are you rejecting this suggestion?")
-      : undefined;
-    if (action === "reject" && !reason) return;
+    if (action === "reject" && !rejectionReason) {
+      setRejectingSuggestion(suggestion);
+      return;
+    }
     setBusy(true);
-    setMessage("");
+    setNotice(null);
     try {
       const result = await partnerSchedulingClient.reviewSuggestion(
         suggestion.id,
@@ -146,7 +171,7 @@ export function PlanningWorkspace() {
           lockVersion: suggestion.lockVersion ?? 1,
           planningWeekRevision: suggestionRun.planningWeekRevision,
         },
-        reason ?? undefined,
+        rejectionReason,
       );
       setSuggestions((current) => current.map((item) =>
         item.id === suggestion.id
@@ -162,13 +187,19 @@ export function PlanningWorkspace() {
           : current);
         await reload();
       }
-      setMessage(
-        action === "apply"
+      setNotice({
+        tone: "success",
+        text: action === "apply"
           ? "Suggestion applied as a private draft."
           : `Suggestion ${result.status}.`,
-      );
+      });
+      if (action === "reject") setRejectingSuggestion(null);
     } catch (reasonValue) {
-      setMessage(reasonValue instanceof Error ? reasonValue.message : "The suggestion could not be updated.");
+      setNotice({
+        tone: "error",
+        text: reasonValue instanceof Error ? reasonValue.message : "The suggestion could not be updated.",
+      });
+      if (action === "reject") setRejectingSuggestion(null);
     } finally {
       setBusy(false);
     }
@@ -177,7 +208,7 @@ export function PlanningWorkspace() {
   async function editSuggestionAsDraft(suggestion: Suggestion) {
     if (!suggestionRun) return;
     setBusy(true);
-    setMessage("");
+    setNotice(null);
     try {
       const result = await partnerSchedulingClient.reviewSuggestion(
         suggestion.id,
@@ -204,11 +235,17 @@ export function PlanningWorkspace() {
       setLocationId(String(suggestion.locationId));
       setStep(3);
       setPairing(true);
-      setMessage(suggestion.kind === "triple"
-        ? "The suggestion was set aside. The editor starts with its first two people; adjust the replacement draft and handle the unmatched person before publishing."
-        : "The suggestion was set aside with its people, time, and location prefilled. Adjust and save the replacement draft.");
+      setNotice({
+        tone: "info",
+        text: suggestion.kind === "triple"
+          ? "The suggestion was set aside. The editor starts with its first two people; adjust the replacement draft and handle the unmatched person before publishing."
+          : "The suggestion was set aside with its people, time, and location prefilled. Adjust and save the replacement draft.",
+      });
     } catch (reasonValue) {
-      setMessage(reasonValue instanceof Error ? reasonValue.message : "The suggestion could not be opened for editing.");
+      setNotice({
+        tone: "error",
+        text: reasonValue instanceof Error ? reasonValue.message : "The suggestion could not be opened for editing.",
+      });
     } finally {
       setBusy(false);
     }
@@ -221,16 +258,16 @@ export function PlanningWorkspace() {
   const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
   const canPlan = ["group_leader", "unit_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
   const canPublish = ["group_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
-  const scheduledMemberIds = new Set(selectedAssignments.flatMap((assignment) => assignment.members.map((member) => member.id)));
+  const scheduledMemberIds = new Set(dayAssignments.flatMap((assignment) => assignment.members.map((member) => member.id)));
   const needsPartner = planningMembers.filter((member) => member.availability === "available" && !scheduledMemberIds.has(member.id));
   const missingAvailability = planningMembers.filter((member) => member.availability === "unknown");
   const attentionMembers = [...needsPartner.map((member) => ({ member, label: "Partner needed", pair: true })), ...missingAvailability.map((member) => ({ member, label: "Availability unknown", pair: false }))].slice(0, 4);
 
   return (
-    <PartnerPageShell eyebrow={`${data.ageGroupName} · ${data.weekLabel}`} title={canPlan ? "Plan next week" : "Published schedule"} description={canPlan ? `Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.` : `View every published ${data.ageGroupName} assignment. Your unit and everyone’s availability stay private.`} action={canPublish ? <button type="button" disabled={!draftCount || busy} onClick={() => void publish()} className={primaryButton}><Icon name="check" />{busy ? "Working…" : `Review & publish (${draftCount})`}</button> : undefined}>
+    <PartnerPageShell eyebrow={`${data.ageGroupName} · ${data.weekLabel}`} title={canPlan ? "Plan next week" : "Published schedule"} description={canPlan ? `Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.` : `View every published ${data.ageGroupName} assignment. Your unit and everyone’s availability stay private.`} action={canPublish ? <button type="button" disabled={!draftCount || busy} onClick={() => setPublishReviewOpen(true)} className={primaryButton}><Icon name="check" />{`Review & publish (${draftCount})`}</button> : undefined}>
       <PartnerSubnav active="schedule" />
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">Planning age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
-      {message && <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#b8d2c0] bg-[#edf7f0] p-4 text-sm font-medium text-[#315f43]"><Icon name="check" className="mt-0.5 h-5 w-5 shrink-0" />{message}</div>}
+      {notice && !pairing && <StatusMessage notice={notice} />}
       <div className={`grid gap-5 ${canPlan ? "xl:grid-cols-[12rem_minmax(0,1fr)_17rem]" : "xl:grid-cols-[12rem_minmax(0,1fr)]"}`}>
         <aside aria-label="Week and group filters" className="space-y-4">
           <Surface className="p-3 xl:p-4">
@@ -275,7 +312,7 @@ export function PlanningWorkspace() {
                 assignment.status !== "draft" &&
                 assignment.members.some((member) => member.id === data.currentUser.id)
               );
-              return <div key={assignment.id}><AssignmentCard assignment={assignment} compact currentUserId={data.currentUser.id} actions={canChangeLocation ? <button type="button" onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={secondaryButton}><Icon name="location" />Change location</button> : undefined} />{editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setMessage(assignment.status === "draft" ? "Draft location saved with its recorded reason." : "Location changed. Both partners need to confirm again."); await reload(); }} />}</div>;
+              return <div key={assignment.id}><AssignmentCard assignment={assignment} compact currentUserId={data.currentUser.id} actions={canChangeLocation ? <button type="button" onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={secondaryButton}><Icon name="location" />Change location</button> : undefined} />{editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setNotice({ tone: "success", text: assignment.status === "draft" ? "Draft location saved with its recorded reason." : "Location changed. Both partners need to confirm again." }); await reload(); }} />}</div>;
             })}</div> : <StatePanel state="empty" title={canPlan ? "No pairs on this day yet" : "No published pairs on this day"} description={canPlan ? "Choose Pair people to create the first draft. Members will not see it until the week is published." : "Choose another day to see the rest of the published week."} action={canPlan ? <button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Create a pair</button> : undefined} />}
           </section>
         </section>
@@ -292,13 +329,226 @@ export function PlanningWorkspace() {
         </aside>}
       </div>
 
-      {canPlan && pairing && <PairBuilderDialog step={step} setStep={setStep} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} />}
+      {canPlan && pairing && <PairBuilderDialog step={step} setStep={setStep} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} notice={notice?.tone === "error" ? notice : null} />}
+      {canPublish && publishReviewOpen && (
+        <PublishReviewDialog
+          data={data}
+          draftCount={draftCount}
+          busy={busy}
+          close={() => setPublishReviewOpen(false)}
+          publish={publish}
+        />
+      )}
+      {rejectingSuggestion && (
+        <RejectSuggestionDialog
+          busy={busy}
+          close={() => setRejectingSuggestion(null)}
+          reject={(reason) => decide(rejectingSuggestion, "reject", reason)}
+        />
+      )}
     </PartnerPageShell>
   );
 }
 
 function Metric({ label, value, danger = false }: { label: string; value: number; danger?: boolean }) {
   return <Surface className="p-3"><p className={`text-2xl font-semibold ${danger ? "text-[#a44731]" : "text-[#343735]"}`}>{value}</p><p className="mt-1 text-xs leading-4 text-[#77746e]">{label}</p></Surface>;
+}
+
+function PublishReviewDialog({
+  data,
+  draftCount,
+  busy,
+  close,
+  publish,
+}: {
+  data: PartnerSnapshot;
+  draftCount: number;
+  busy: boolean;
+  close: () => void;
+  publish: () => Promise<void>;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    if (dialog && !dialog.open) dialog.showModal();
+    headingRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      requestAnimationFrame(() => previousFocus?.focus());
+    };
+  }, []);
+  const unresolved = data.days.reduce(
+    (total, day) => total + day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts,
+    0,
+  );
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="publish-review-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      className="m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[1.75rem] border-0 bg-[var(--pp-surface)] p-5 text-[var(--pp-ink)] shadow-2xl backdrop:bg-[#2f2924]/45 sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--pp-accent-deep)]">
+            Final review
+          </p>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            id="publish-review-title"
+            className="mt-1 text-2xl font-bold tracking-[-0.03em] outline-none"
+          >
+            Publish week of {data.weekLabel}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--pp-ink-soft)]">
+            {data.ageGroupName} · Revision {data.planningRevision ?? 1}
+          </p>
+        </div>
+        <button type="button" onClick={close} className={secondaryButton}>
+          Close
+        </button>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        <Surface className="p-4">
+          <p className="text-3xl font-bold tracking-[-0.04em]">{draftCount}</p>
+          <p className="mt-1 text-sm text-[var(--pp-ink-soft)]">draft {draftCount === 1 ? "assignment" : "assignments"}</p>
+        </Surface>
+        <Surface className="p-4">
+          <p className={`text-3xl font-bold tracking-[-0.04em] ${unresolved ? "text-[var(--pp-danger)]" : "text-[var(--pp-success)]"}`}>{unresolved}</p>
+          <p className="mt-1 text-sm text-[var(--pp-ink-soft)]">items to review</p>
+        </Surface>
+      </div>
+
+      {unresolved > 0 && (
+        <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl border border-[var(--pp-warning-line)] bg-[var(--pp-warning-bg)] p-4 text-sm font-medium text-[var(--pp-warning)]">
+          <Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />
+          Review unresolved availability, partner, location, or conflict items below. The server will still prevent an invalid publication.
+        </div>
+      )}
+
+      <div className="mt-5 space-y-2" aria-label="Four-day publication summary">
+        {data.days.map((day) => {
+          const dayDrafts = data.assignments.filter(
+            (assignment) => assignment.dayId === day.id && assignment.status === "draft",
+          ).length;
+          const issues = day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts;
+          return (
+            <div key={day.id} className="flex min-h-14 items-center justify-between gap-4 rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-paper)] px-4 py-3">
+              <div>
+                <p className="font-semibold">{day.fullDateLabel}</p>
+                <p className="mt-0.5 text-xs text-[var(--pp-ink-muted)]">
+                  {dayDrafts} draft {dayDrafts === 1 ? "assignment" : "assignments"}
+                </p>
+              </div>
+              <span className={`rounded-full px-3 py-1 text-xs font-bold ${issues ? "bg-[var(--pp-warning-bg)] text-[var(--pp-warning)]" : "bg-[var(--pp-success-bg)] text-[var(--pp-success)]"}`}>
+                {issues ? `${issues} to review` : "Ready"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-5 text-sm leading-6 text-[var(--pp-ink-soft)]">
+        Publishing makes the current assignments visible to members in this age group and starts their publication confirmations.
+      </p>
+      <div className="mt-6 flex flex-col-reverse gap-2 border-t border-[var(--pp-line)] pt-4 sm:flex-row sm:justify-end">
+        <button type="button" onClick={close} disabled={busy} className={secondaryButton}>
+          Keep editing
+        </button>
+        <button type="button" onClick={() => void publish()} disabled={busy || draftCount === 0} className={primaryButton}>
+          <Icon name="check" />
+          {busy ? "Publishing…" : "Publish next week"}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function RejectSuggestionDialog({
+  busy,
+  close,
+  reject,
+}: {
+  busy: boolean;
+  close: () => void;
+  reject: (reason: string) => Promise<void>;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [reason, setReason] = useState("");
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    if (dialog && !dialog.open) dialog.showModal();
+    headingRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      requestAnimationFrame(() => previousFocus?.focus());
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="reject-suggestion-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[1.75rem] border-0 bg-[var(--pp-surface)] p-5 text-[var(--pp-ink)] shadow-2xl backdrop:bg-[#2f2924]/45 sm:p-6"
+    >
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        id="reject-suggestion-title"
+        className="text-2xl font-bold tracking-[-0.03em] outline-none"
+      >
+        Reject this suggestion?
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-[var(--pp-ink-soft)]">
+        Record why it should not be used. This stays in the planning audit history.
+      </p>
+      <form
+        className="mt-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void reject(reason.trim());
+        }}
+      >
+        <label className="block text-sm font-semibold" htmlFor="suggestion-rejection-reason">
+          Reason
+        </label>
+        <textarea
+          id="suggestion-rejection-reason"
+          autoFocus
+          required
+          minLength={2}
+          maxLength={500}
+          rows={4}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          className="mt-2 w-full rounded-2xl border border-[var(--pp-line)] bg-white px-4 py-3 text-sm"
+          placeholder="Example: Travel time is too long for this pair."
+        />
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={close} disabled={busy} className={secondaryButton}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy || reason.trim().length < 2} className={primaryButton}>
+            {busy ? "Saving…" : "Reject suggestion"}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
 }
 
 function AttentionRow({ member, label, action }: { member: MemberSummary; label: string; action?: () => void }) {
@@ -311,11 +561,11 @@ interface PairDialogProps {
   candidates: { same: MemberSummary[]; other: MemberSummary[]; unavailable: MemberSummary[] };
   partnerId: string; setPartnerId: (id: string) => void; selectedPartner?: MemberSummary;
   time: string; setTime: (value: string) => void; locations: LocationSummary[]; locationId: string; setLocationId: (value: string) => void;
-  save: () => Promise<void>; busy: boolean;
+  save: () => Promise<void>; busy: boolean; notice: Notice | null;
 }
 
 function PairBuilderDialog(props: PairDialogProps) {
-  const { step, setStep, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, locations, locationId, setLocationId, save, busy } = props;
+  const { step, setStep, close, firstMember, setFirstId, members, candidates, partnerId, setPartnerId, selectedPartner, time, setTime, locations, locationId, setLocationId, save, busy, notice } = props;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -332,6 +582,7 @@ function PairBuilderDialog(props: PairDialogProps) {
   const canContinue = step === 1 ? Boolean(firstMember) : step === 2 ? Boolean(partnerId) : step === 3 ? Boolean(selectedLocation) : true;
   return <dialog ref={dialogRef} aria-labelledby="pair-dialog-title" onCancel={(event) => { event.preventDefault(); close(); }} onClick={(event) => { if (event.target === event.currentTarget) close(); }} className="m-auto max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[1.75rem] border-0 bg-[#fffdf9] p-5 text-[#2c3440] shadow-2xl backdrop:bg-[#2f2924]/45 sm:p-6">
       <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.12em] text-[#a04d36]">Step {step} of 4</p><h2 ref={headingRef} tabIndex={-1} id="pair-dialog-title" className="mt-1 text-2xl font-semibold tracking-[-0.03em] outline-none">{["Choose first member", "Choose a partner", "Set time and place", "Review draft"][step - 1]}</h2></div><button type="button" onClick={close} aria-label="Close pair builder" className="grid h-11 w-11 place-items-center rounded-full border border-[#d8d0c6] text-xl text-[#655f58] hover:bg-[#f5eee7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">×</button></div>
+      {notice && <div className="mt-4"><StatusMessage notice={notice} /></div>}
       <div className="mt-6">
         {step === 1 && <div className="space-y-2">{members.filter((m) => m.availability === "available").map((member) => <MemberChoice key={member.id} member={member} selected={firstMember?.id === member.id} onSelect={() => setFirstId(member.id)} />)}</div>}
         {step === 2 && <div className="space-y-5"><CandidateGroup title="Same group · preferred" members={candidates.same} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Other groups in this age group" members={candidates.other} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Not available" members={candidates.unavailable} selectedId={partnerId} onSelect={setPartnerId} disabled /></div>}

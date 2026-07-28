@@ -1,6 +1,6 @@
 # Preaching Partner — User Manual
 
-Last updated: July 27, 2026
+Last updated: July 28, 2026
 
 Partner Scheduling is being prepared first for Male Young Adults. Until the pilot is formally opened, members should keep using the current Prime Time website at https://lv-preaching.vercel.app.
 
@@ -21,9 +21,9 @@ If passkey setup is interrupted after you accept an invitation, reopen the invit
 
 ## Set weekly availability
 
-Open **Weekly Preparation**.
+Open **Schedule**, then **Availability**.
 
-- Select the 30-minute blocks when you are available Monday through Thursday, from 4–8 PM.
+- For each 30-minute block from Monday through Thursday, 4–8 PM, choose **Yes**, **Maybe**, or **No**.
 - Keep at least two adjacent blocks if you can; every assignment requires one continuous shared hour.
 - Select **Use these times as my weekly default** if this is your usual schedule.
 - Confirm the week.
@@ -34,7 +34,7 @@ Your saved default only pre-fills the form. It never counts as this week’s res
 
 The app first creates private suggestions for leaders to review. It prefers partners from the same group, then another Male Young Adults group. It does not penalize repeat partners. A three-person team is suggested only when it prevents someone from being left unmatched. Bridge handoffs are not used.
 
-Only a group leader, overseer, or assistant overseer can publish. After publication:
+Only a group leader, overseer, or assistant overseer can publish. Before the final action, the app shows all four days, the planning revision, draft assignments, and unresolved availability, partner, location, or conflict items. After publication:
 
 - **Today** shows your current assignment and actions.
 - **Schedule** shows all published Male Young Adults assignments.

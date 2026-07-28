@@ -1,6 +1,6 @@
 # Preaching App — Remediation and Release Handoff
 
-Last updated: July 27, 2026
+Last updated: July 28, 2026
 
 ## Release decisions
 
@@ -10,6 +10,14 @@ Last updated: July 27, 2026
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 
 No database migration, production-data change, message, invitation, deployment, or root cutover was performed during this remediation.
+
+## July 28 Partner design integration
+
+The supplied mobile redesign now informs the real `/partner` interface without replacing the secure Partner product model. The branch adds a coherent warm/slate/terracotta visual system, Instrument Sans, explicit half-hour availability controls, truthful readiness and confirmation states, typed mutation feedback, a four-day publication review, and a recorded-reason rejection dialog.
+
+The design review deliberately did not add the prototype’s public named board, anonymous self-join, shared-passcode dispatch, “Live” claim, Counter, Casting Lots, or nonfunctional Spanish control. Production, data, invitations, and texting remain unchanged.
+
+Fresh July 28 evidence: ESLint, TypeScript, 41 Vitest tests, the Next.js production build, 46 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
 
 ## Confirmed defects corrected on the branch
 
@@ -48,11 +56,11 @@ The final release checks for this branch passed:
 - actually empty bootstrap and exact production-boundary upgrade rehearsal with legacy-record preservation and RLS assertions
 - zero known production dependency vulnerabilities
 - Next.js production build
-- 33 Playwright desktop/Pixel-size journeys, with one intentionally skipped duplicate phone-project passkey case
+- 46 Playwright desktop/Pixel-size journeys, with two intentionally skipped duplicate phone-project cases
 - public roster privacy, coordinator session revocation, role boundaries, keyboard/focus, long names, error recovery, and axe checks
 - isolated preview artifact build and route-isolation verification
 
-Command output from July 27 is the evidence for these checks; do not substitute older documentation claims for a fresh release run.
+Command output from July 28 is the evidence for these checks; do not substitute older documentation claims for a fresh release run.
 
 ## External launch gates
 

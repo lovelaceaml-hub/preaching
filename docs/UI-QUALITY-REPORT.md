@@ -1,13 +1,45 @@
 # UI Quality Report — Preaching App
 
-Last updated: July 27, 2026
+Last updated: July 28, 2026
 
 ## Decision
 
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Partner Scheduling UI:** suitable for an internal leader/admin preview, but not a real-member pilot until physical-device, SMS, restoration, and pilot-week gates pass.
+- **Partner Scheduling UI:** the July 28 visual integration is suitable for a protected internal preview, but not a real-member pilot until physical-device, representative-user, SMS, restoration, and pilot-week gates pass.
 - **Fictional preview:** sample-only and safe to explore.
+
+## July 28 visual integration evidence
+
+The supplied redesign was applied as a visual language for `/partner`, not as a replacement product model. The production Partner routes now use the warm/slate/terracotta system, Instrument Sans, 48-pixel repeated controls, a safe-area-aware floating phone navigation bar, explicit Yes/Maybe/No availability rows, typed feedback, a four-day publication review, and an accessible suggestion-rejection dialog.
+
+| Check | Result | Evidence / limitation |
+| --- | --- | --- |
+| Availability completes on desktop | Pass | Real production route with mocked private APIs; all 32 half-hours submitted. |
+| Availability completes on phone | Pass | Pixel-size Chromium; all 32 half-hours submitted. |
+| Leader publication review | Pass | Four-day review exposes revision, draft count, unresolved items, and requires a second explicit publish action. |
+| Suggestion rejection | Pass | Labeled native dialog records the reason; no browser prompt. |
+| Hidden confirmation privacy | Pass | An ordinary-member test proves omitted private states do not render false “Awaiting” badges. |
+| Truthful readiness | Pass | Partner-needed counts derive from confirmed available members absent from current non-cancelled assignments; changing the visible group filter cannot create false exceptions. |
+| Loading, empty, success, info, and error states | Pass in automated Chromium | Mutation failures use `role=alert` and danger styling; pair-save errors remain inside the open dialog, while failed publish/reject dialogs close so their alerts are visible and announced. |
+| Keyboard focus and dialogs | Pass in automated Chromium | Publication heading receives focus; native dialogs support Escape/inert background/focus return; existing pair-builder checks remain green. |
+| Automated axe scan | Pass | Real availability and publication-review routes pass in desktop and phone Chromium. One low-contrast label and duplicate complementary landmark found during the pass were corrected. |
+| 320 CSS-pixel reflow | Pass | No meaningful horizontal overflow; one browser rounding pixel is tolerated. |
+| 200% text | Pass | 1280-pixel viewport with 200% root text has no horizontal overflow. |
+| Visual screenshots | Pass for implementation review | Full-page availability and publication-review captures were inspected in desktop and Pixel viewports from Playwright output. |
+| Production build | Pass | Next.js 16 optimized build completed with all routes. |
+
+Fresh July 28 verification:
+
+- ESLint: pass
+- TypeScript: pass
+- Vitest: 41 passed
+- Playwright: 46 passed, 2 intentionally skipped duplicate project cases
+- Next.js production build: pass
+- Legacy migration inventory: 1 ordered migration
+- Partner migration inventory: 13 ordered migrations
+- Preview artifact isolation: pass; preview root 200, production APIs and `/partner` 404
+- Production dependency audit: 0 known vulnerabilities
 
 ## What was reviewed and corrected
 
@@ -44,4 +76,4 @@ Automated Chromium and simulated viewports cannot close these gates:
 - coached-free first-use by representative members and leaders;
 - real SMS consent, STOP, HELP, delivery, and failure behavior.
 
-Record those results before calling the Partner pilot ready.
+The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Partner pilot ready.
