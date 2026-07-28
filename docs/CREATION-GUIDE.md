@@ -6,7 +6,7 @@ This document explains how the launch candidate is built and why its boundaries 
 
 ## Product shape
 
-The existing root app collects public Prime Time sign-ups. Partner Scheduling is a private, account-based workflow at `/partner`:
+The main address and installed app enter Partner Scheduling at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. Partner Scheduling is a private, account-based workflow:
 
 1. An authorized leader creates a one-use placement-scoped invitation and shares it through a trusted channel.
 2. The member enrolls a passkey.

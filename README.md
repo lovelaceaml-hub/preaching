@@ -4,12 +4,12 @@ A mobile-friendly app for organizing Las Vegas preaching work.
 
 ## Quick links and release status
 
-- **Current member website:** https://lv-preaching.vercel.app — the existing Prime Time sign-up app remains public at the root.
-- **Partner Scheduling pilot entrance:** https://lv-preaching.vercel.app/partner — do not invite members yet. The remediated candidate is on `codex/partner-scheduling-app`; its database migration and deployment are still gated.
+- **Preaching Partner:** https://lv-preaching.vercel.app — the main address and installed app open the private Partner experience.
+- **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The branch closes the audit’s confirmed legacy privacy/session defects and hardens Partner Scheduling’s invitations, protected roles, stale confirmations, retry behavior, migrations, and phone/desktop accessibility. It is not yet a live member release: production was intentionally left unchanged, and the Supabase backup/restore, isolated upgrade, Twilio approval, real-device checks, and one complete Monday–Thursday pilot remain gates.
+The July 28 production release closes the audit’s confirmed legacy privacy/session defects and launches Partner Scheduling with protected invitations, role boundaries, stale-write protection, retry safeguards, and phone/desktop accessibility. The production database is current through Partner migration `012`; all 134 clusters, 290 locations, and 18 legacy sign-ups matched the private pre-release snapshot after migration. Texting remains off until carrier approval and real-device delivery checks pass.
 
 ## Documentation
 
@@ -63,9 +63,9 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 ## Hosting and data
 
-The current production app runs on Vercel and stores live data in Supabase. A push to `main` can deploy publicly, so launch work stays on the `codex/partner-scheduling-app` branch until the release gates pass.
+The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `012_legacy_security_boundary.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production migration must happen only after a verified Supabase backup and isolated rehearsal. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
+The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `012_legacy_security_boundary.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
 

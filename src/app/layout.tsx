@@ -13,19 +13,19 @@ const instrumentSans = Instrument_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "LV Preaching",
+  title: "LV Preaching Partner",
   description:
-    "Las Vegas preaching locations and Prime Time (4–8 PM) sign-ups for church members.",
+    "Private partner scheduling, availability, assignments, and preaching locations.",
   openGraph: {
-    title: "LV Preaching",
+    title: "LV Preaching Partner",
     description:
-      "Las Vegas preaching locations and Prime Time (4–8 PM) sign-ups for church members.",
-    siteName: "LV Preaching",
+      "Private partner scheduling, availability, assignments, and preaching locations.",
+    siteName: "LV Preaching Partner",
     locale: "en_US",
     type: "website",
   },
   appleWebApp: {
-    title: "LV Preaching",
+    title: "Preaching Partner",
     statusBarStyle: "default",
   },
 };
@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#4f46e5",
+  themeColor: "#303941",
 };
 
 export default async function RootLayout({

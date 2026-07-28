@@ -2,7 +2,7 @@
 
 Last updated: July 28, 2026
 
-Partner Scheduling is being prepared first for Male Young Adults. Until the pilot is formally opened, members should keep using the current Prime Time website at https://lv-preaching.vercel.app.
+Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. The first administrator must complete passkey setup before leaders create member invitations.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
@@ -95,6 +95,6 @@ Text messages will not be enabled for the pilot until the toll-free sender has b
 - **Overseer or assistant overseer:** schedule and publish across the pilot.
 - **App administrator:** create groups, appoint leaders, manage identities and protected recovery. An administrator does not receive scheduling powers unless separately appointed.
 
-## Current legacy website
+## Legacy Prime Time fallback
 
-The existing root website still accepts Prime Time sign-ups and retains its board and location administration. In the remediated build, the public board shows occupancy totals only; names and groups are available only after coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. It remains the public member experience until one real Partner Scheduling Monday–Thursday cycle completes without serious privacy or security defects. At cutover, the legacy data remains private/read-only rather than being reinterpreted as member accounts.
+The previous Prime Time home remains temporarily available at https://lv-preaching.vercel.app/prime-time for controlled fallback and historical sign-ups. Its public board shows occupancy totals only; names and groups require coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. Legacy typed names are never reinterpreted as Partner member accounts.

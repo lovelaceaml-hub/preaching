@@ -2,14 +2,16 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "LV Preaching",
-    short_name: "Preaching",
+    id: "/",
+    name: "LV Preaching Partner",
+    short_name: "Preaching Partner",
     description:
-      "Las Vegas preaching locations and Prime Time (4–8 PM) sign-ups for church members.",
-    start_url: "/",
+      "Private partner scheduling, availability, assignments, and preaching locations.",
+    start_url: "/partner",
+    scope: "/",
     display: "standalone",
-    background_color: "#f9fafb",
-    theme_color: "#4f46e5",
+    background_color: "#fbfbfa",
+    theme_color: "#303941",
     icons: [
       {
         src: "/icon-192.png",

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useLang } from "@/lib/i18n";
 
 const TABS = [
-  { href: "/", key: "navHome", icon: "🏠" },
+  { href: "/prime-time", key: "navHome", icon: "🏠" },
   { href: "/signup", key: "navSignup", icon: "✍️" },
   { href: "/board", key: "navBoard", icon: "📋" },
   { href: "/locations", key: "navLocations", icon: "📍" },
@@ -17,7 +17,7 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-gray-200 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-2.5">
-        <Link href="/" className="flex items-center gap-2 font-bold text-indigo-900">
+        <Link href="/prime-time" className="flex items-center gap-2 font-bold text-indigo-900">
           <span className="text-lg">📣</span>
           <span>{t("appName")}</span>
         </Link>

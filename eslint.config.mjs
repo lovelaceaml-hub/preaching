@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
       "src/app/board/page.tsx",
       "src/app/dispatch/page.tsx",
       "src/app/me/page.tsx",
-      "src/app/page.tsx",
+      "src/app/prime-time/page.tsx",
       "src/app/signup/page.tsx",
       "src/lib/i18n.tsx",
     ],

@@ -1,17 +1,17 @@
 # Preaching Partner — Setup Guide
 
-Last updated: July 27, 2026
+Last updated: July 28, 2026
 
-This guide is for Anthony or a trusted technical operator. Members do not need to install software; when the pilot opens, they use the invitation link and create a passkey.
+This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a passkey.
 
 ## Current release boundary
 
-- Public production: https://lv-preaching.vercel.app — keep the legacy root working.
-- Partner entrance: https://lv-preaching.vercel.app/partner — not yet open for member invitations.
+- Public production: https://lv-preaching.vercel.app — opens Partner Scheduling.
+- Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Fictional preview: https://lv-preaching-partner-preview.vercel.app — contains no real accounts, contacts, database, or secrets.
-- Release branch: `codex/partner-scheduling-app`.
+- Production branch: `main`.
 
-Do not merge to `main`, apply production migrations, or invite members until the corresponding launch gates in [HANDOFF.md](HANDOFF.md) are complete.
+The production schema is current through Partner migration `012`. Do not create real invitations until the first administrator completes and verifies passkey enrollment on a physical device.
 
 ## Local setup
 
@@ -87,6 +87,10 @@ On a new database, the first command creates the shared Prime Time tables that P
 
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 
+### July 28 production migration record
+
+Before migration, a private Supabase schema snapshot copied all legacy tables and revoked access from `PUBLIC`, `anon`, and `authenticated`. The checked legacy migration and Partner migrations `000`–`012` were then applied in order and recorded in both ledgers. Post-migration verification found schema version `1012`, 1 legacy ledger entry, 13 Partner ledger entries, RLS enabled on all 57 public tables, no direct `anon` or `authenticated` table grants, and unchanged counts of 134 clusters, 290 locations, and 18 sign-ups.
+
 ## Twilio setup
 
 Anthony owns the Twilio account.
@@ -125,7 +129,7 @@ Also verify on real iPhone and Android hardware:
 - location change and both reconfirmations,
 - and slow/error behavior.
 
-For the existing Prime Time app, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
+For the legacy Prime Time fallback, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
 ## Rollback
 
