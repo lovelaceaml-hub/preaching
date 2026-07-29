@@ -124,10 +124,10 @@ export async function deliverInvitation(
           body: JSON.stringify({
             sender: {
               email: senderEmail,
-              name: process.env.PARTNER_EMAIL_FROM_NAME ?? "Preaching Partner",
+              name: process.env.PARTNER_EMAIL_FROM_NAME ?? "Preaching Companion",
             },
             to: [{ email: contacts.email }],
-            subject: "Your private Preaching Partner invitation",
+            subject: "Your private Preaching Companion invitation",
             textContent: `Open your private invitation: ${url}\n\nThis link expires and can be used only once.`,
           }),
           signal: AbortSignal.timeout(8_000),
@@ -148,7 +148,7 @@ export async function deliverInvitation(
         await twilio(accountSid, authToken).messages.create({
           messagingServiceSid,
           to: contacts.phone,
-          body: `Your private Preaching Partner invitation: ${url}`,
+          body: `Your private Preaching Companion invitation: ${url}`,
         });
         attempted.push(true);
       } catch {

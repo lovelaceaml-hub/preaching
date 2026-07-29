@@ -1,21 +1,25 @@
-# LV Preaching
+# Preaching Companion
 
-A mobile-friendly app for organizing Las Vegas preaching work.
+One private, installable app for the complete Las Vegas preaching workflow: availability, partner/place assignment, results, contacts, follow-up, and Bible studies.
 
 ## Quick links and release status
 
-- **Preaching Partner:** https://lv-preaching.vercel.app — the main address and installed app open the private Partner experience.
+- **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 28 upgrade adds bounded loading and retry states, username-and-PIN access, long-lived device sessions, compact private names, overlapping admin/group/unit leadership, bulk group/unit creation, admin invitations, optional encrypted invitation contacts, permanent deletion with tombstones, organized Places, in-app support, and a corrected LV app icon. The production database is current through Partner migration `015`. Texting remains off until carrier approval and real-device delivery checks pass.
+The July 29 Companion implementation adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, shared assignment reports, encrypted private contacts, collaborator and optional group sharing, seven-day follow-up, studies, DNC, complete curriculum subjects, append-only history, and a rollback feature flag. The production database has a verified protected pre-Companion snapshot and is current through additive security-hardening migration `017`, with zero contacts or assignment reports. The feature remains disabled; protected preview, first-time-user testing, and one real pilot week are still release gates.
 
 ## Documentation
 
 - [User Manual](docs/USER-MANUAL.md) — what members and leaders do
 - [Setup Guide](docs/SETUP-GUIDE.md) — safe setup, secrets, migrations, and deployment
 - [Creation Guide](docs/CREATION-GUIDE.md) — architecture and design decisions
+- [Product Brief](docs/PRODUCT-BRIEF.md) — Companion scope, privacy, and pilot boundaries
+- [User Journeys](docs/USER-JOURNEYS.md) — assignment-to-follow-up flows and system states
+- [Design Direction](docs/DESIGN.md) — Companion Path approval and responsive visual rules
+- [UI Quality Report](docs/UI-QUALITY-REPORT.md) — automated evidence and human gates
 - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — launch gates and current status
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
@@ -24,6 +28,15 @@ The July 28 upgrade adds bounded loading and retry states, username-and-PIN acce
 - [All documents](docs/)
 
 ## Partner Scheduling behavior
+
+Preaching Companion preserves all scheduling behavior below and adds:
+
+- Today joins preparation, the next assignment, Record results, overdue follow-ups, and upcoming studies.
+- A shared assignment report carries the date, place, and preaching team into new or existing contact activity.
+- Contacts default to the owner and named partners; the owner may explicitly give the owner’s current group read-only access.
+- Leaders and administrators have no automatic access to private contact details.
+- Names, phone numbers, meeting details, and free-text notes are encrypted with a versioned key and excluded from audits, URLs, and notification payloads.
+- Activity/study history is append-only, retries are idempotent, and stale owner edits are rejected.
 
 - Administrators edit age groups, groups, people, and leaders. Group leaders edit units, unit leaders, and people in their group; unit leaders manage ordinary members in their unit.
 - Invitations require Pastor, Elder, Missionary, Deacon, Brother, or Sister. Administrators can invite another administrator, and authorized leaders can create multiple groups/units without losing an invitation in progress.
@@ -73,7 +86,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `015_support_deletion_and_tombstones.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
+The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `017_preaching_companion_security_hardening.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
 

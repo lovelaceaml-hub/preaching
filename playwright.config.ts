@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
+  workers: 2,
+  timeout: 60_000,
   retries: 0,
   reporter: "list",
   use: {
@@ -26,6 +28,8 @@ export default defineConfig({
       PARTNER_PIN_PEPPER: "local-e2e-only-pin-pepper",
       PARTNER_WEBAUTHN_ORIGIN: "http://localhost:3212",
       PARTNER_WEBAUTHN_RP_ID: "localhost",
+      PREACHING_COMPANION_ENABLED: "true",
+      PREACHING_COMPANION_PILOT_AGE_GROUP_ID: "age_11111111111111111111111111111111",
     },
   },
 });

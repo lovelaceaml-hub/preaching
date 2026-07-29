@@ -8,6 +8,7 @@ function exampleSlots(status: Exclude<AvailabilityStatus, "unknown">) {
 }
 
 export const partnerMockSnapshot: PartnerSnapshot = {
+  companionEnabled: true,
   currentUser: {
     id: "ruth",
     name: "Ruth M.",

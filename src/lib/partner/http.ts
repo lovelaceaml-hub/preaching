@@ -76,6 +76,10 @@ export function partnerRoute(
     };
     let stage = "request";
     let mutationReservationId: string | null = null;
+    const encryptIdempotencyResponse =
+      req.nextUrl.pathname.startsWith("/api/partner/contacts") ||
+      req.nextUrl.pathname.startsWith("/api/partner/ministry") ||
+      /\/api\/partner\/assignments\/[^/]+\/report$/.test(req.nextUrl.pathname);
     let handlerCompleted = false;
     console.info("partner_request_started", context);
     try {
@@ -116,11 +120,15 @@ export function partnerRoute(
         }
         let completionConfirmed = false;
         try {
-          await completeIdempotentMutation(mutationReservationId, responseBody);
+          await completeIdempotentMutation(mutationReservationId, responseBody, {
+            encryptResponse: encryptIdempotencyResponse,
+          });
           completionConfirmed = true;
         } catch {
           try {
-            await completeIdempotentMutation(mutationReservationId, responseBody);
+            await completeIdempotentMutation(mutationReservationId, responseBody, {
+              encryptResponse: encryptIdempotencyResponse,
+            });
             completionConfirmed = true;
           } catch {
             // The handler already completed successfully. Returning that success
@@ -161,7 +169,7 @@ export function partnerRoute(
       const normalized = isDatabaseUnavailable(error)
         ? new PartnerError(
           "database_unavailable",
-          "Preaching Partner is temporarily unavailable. Try again in a moment.",
+          "Preaching Companion is temporarily unavailable. Try again in a moment.",
           503,
         )
         : error;

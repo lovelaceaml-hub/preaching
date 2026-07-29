@@ -118,7 +118,7 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
   return (
     <div className="mx-auto max-w-[1180px] space-y-5 pb-8 text-[#2c3440]">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-        <div><p className="text-sm font-semibold text-[#8f5a45]">Preaching Partner Scheduling</p><h1 className="mt-1 text-2xl font-bold tracking-[-0.03em] sm:text-3xl">Organization</h1><p className="mt-1 text-sm text-[#777e88]">Signed in as {snapshot.viewer.name} · {roleLabel}</p></div>
+        <div><p className="text-sm font-semibold text-[#8f5a45]">Preaching Companion</p><h1 className="mt-1 text-2xl font-bold tracking-[-0.03em] sm:text-3xl">Organization</h1><p className="mt-1 text-sm text-[#777e88]">Signed in as {snapshot.viewer.name} · {roleLabel}</p></div>
         <div className="inline-flex items-center gap-2 self-start rounded-2xl border border-[#e4e5e2] bg-white px-3 py-2 text-sm font-bold text-[#535b66]"><ShieldIcon className="h-4 w-4 text-[#9b624c]" />{snapshot.viewer.scopeLabel}</div>
       </header>
 
@@ -252,7 +252,7 @@ function InviteLinkDialog({
     ? `${window.location.origin}${invite.path}`
     : invite?.path ?? "";
   const shareText = invite
-    ? `${inviterName} created a private Preaching Partner invitation for ${invite.recipient}. Open this one-use link within 72 hours.`
+    ? `${inviterName} created a private Preaching Companion invitation for ${invite.recipient}. Open this one-use link within 72 hours.`
     : "";
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
@@ -268,7 +268,7 @@ function InviteLinkDialog({
   async function shareLink() {
     try {
       await navigator.share({
-        title: "Preaching Partner invitation",
+        title: "Preaching Companion invitation",
         text: shareText,
         url: absoluteUrl,
       });

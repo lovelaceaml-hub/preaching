@@ -110,9 +110,9 @@ async function notifyAdmins(): Promise<void> {
       method: "POST",
       headers: { "api-key": apiKey, "content-type": "application/json" },
       body: JSON.stringify({
-        sender: { email: senderEmail, name: "Preaching Partner" },
+        sender: { email: senderEmail, name: "Preaching Companion" },
         to: recipients.map((email) => ({ email })),
-        subject: "New Preaching Partner support request",
+        subject: "New Preaching Companion support request",
         textContent: `A new support request is waiting. Open the secure admin inbox: ${origin}/partner/manage?tab=support`,
       }),
       signal: AbortSignal.timeout(8_000),

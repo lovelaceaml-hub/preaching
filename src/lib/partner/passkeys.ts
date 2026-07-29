@@ -198,7 +198,7 @@ export async function registrationOptions(
     [enrollment.user_id],
   );
   const options = await generateRegistrationOptions({
-    rpName: "Preaching Partner",
+    rpName: "Preaching Companion",
     rpID: context.rpId,
     userID: new Uint8Array(digest(String(enrollment.user_id))),
     userName: String(enrollment.user_id),

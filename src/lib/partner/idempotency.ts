@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { newId } from "./crypto";
 import { getPartnerDb } from "./db";
 import { PartnerError } from "./types";
+import {
+  decryptMinistryReplay,
+  encryptMinistryReplay,
+  type EncryptedMinistryReplay,
+} from "./ministry-crypto";
 
 type Row = Record<string, unknown>;
 
@@ -26,6 +31,11 @@ export async function beginIdempotentMutation(
   const id = newId("mut");
   const createdAt = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  await db.run(
+    `DELETE FROM partner_mutation_requests
+      WHERE expires_at <= ? AND state IN ('completed', 'failed')`,
+    [createdAt],
+  );
   const inserted = await db.run(
     `INSERT INTO partner_mutation_requests
       (id, actor_user_id, operation, idempotency_key_hash, state,
@@ -44,9 +54,18 @@ export async function beginIdempotentMutation(
   if (!existing) throw new PartnerError("mutation_retry", "Retry the change.", 409);
   if (existing.state === "completed") {
     const value = existing.response_json;
+    const parsed = typeof value === "string" ? JSON.parse(value) : value;
     return {
       kind: "completed",
-      response: typeof value === "string" ? JSON.parse(value) : value,
+      response:
+        parsed &&
+        typeof parsed === "object" &&
+        (parsed as { _encryptedMinistryReplay?: unknown })._encryptedMinistryReplay === 1
+          ? decryptMinistryReplay(
+            parsed as EncryptedMinistryReplay,
+            `idempotency:${String(existing.id)}`,
+          )
+          : parsed,
     };
   }
   if (existing.state === "failed") {
@@ -78,12 +97,19 @@ export async function beginIdempotentMutation(
   );
 }
 
-export async function completeIdempotentMutation(id: string, response: unknown): Promise<void> {
+export async function completeIdempotentMutation(
+  id: string,
+  response: unknown,
+  options: { encryptResponse?: boolean } = {},
+): Promise<void> {
+  const storedResponse = options.encryptResponse
+    ? encryptMinistryReplay(response, `idempotency:${id}`)
+    : response;
   const completed = await getPartnerDb().run(
     `UPDATE partner_mutation_requests
         SET state = 'completed', response_json = ?, updated_at = ?
       WHERE id = ? AND state = 'processing'`,
-    [JSON.stringify(response), new Date().toISOString(), id],
+    [JSON.stringify(storedResponse), new Date().toISOString(), id],
   );
   if (completed.changes !== 1) {
     throw new Error("Mutation completion reservation was unavailable.");

@@ -1,12 +1,12 @@
-# Preaching Partner — Creation Guide
+# Preaching Companion — Creation Guide
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
 This document explains how the launch candidate is built and why its boundaries matter.
 
 ## Product shape
 
-The main address and installed app enter Partner Scheduling at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. Partner Scheduling is a private, account-based workflow:
+The main address and installed app enter Preaching Companion at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. The same private account now supports one complete workflow:
 
 1. An authorized leader creates a one-use placement-and-role invitation. Optional email/SMS delivery always falls back to Copy/Share.
 2. The member chooses a unique username and personal six-digit PIN and may optionally add a passkey.
@@ -14,6 +14,9 @@ The main address and installed app enter Partner Scheduling at `/partner`. The p
 4. Leaders generate and review private suggestions.
 5. An authorized publisher releases the schedule.
 6. Partners choose a location and confirm after publication and on the preaching day.
+7. The team records one shared assignment report.
+8. New or existing contacts carry the assignment date, place, and partners into private follow-up.
+9. Members log append-only activity, schedule follow-ups/studies, and complete curriculum subjects.
 
 Male Young Adults is the only launch scope. Other age groups are neither visible nor matchable.
 
@@ -29,6 +32,8 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 - **Vercel** hosts the app and invokes the reminder endpoint.
 
 Every private response is uncached. Renewable secure `__Host-` cookies keep a device signed in until manual logout or a credential/account boundary; sensitive changes still require recent PIN/passkey proof. PIN and passkey operations are rate-limited by IP and privacy-preserving identity key, and audit only sanitized outcome codes.
+
+Contact data uses a separate versioned AES-256-GCM utility. Names, phone numbers, meeting details, and free-text notes are ciphertext at rest; production fails closed without `PARTNER_MINISTRY_ENCRYPTION_KEY_V1`. Audit records contain only action names, opaque IDs, and safe counts/status facts. Contact values never enter URLs or notification payloads.
 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 
@@ -49,6 +54,8 @@ The server derives capabilities from current canonical placements and appointmen
 - Group leaders, overseers, and assistant overseers can publish.
 - App administrators manage organization and identity; they schedule only if separately appointed.
 - Ordinary members receive only active names, group names, and published schedules inside Male Young Adults.
+- Contact access is separate from organization authority: owner, named collaborator, or read-only access for a current member of the owner’s group when the owner explicitly chooses group sharing.
+- Leaders and app administrators receive no automatic contact access. The owner alone changes identity fields, visibility, and collaborator membership; collaborators may append activity or remove themselves.
 
 The database removes direct public, anonymous, and authenticated access to partner tables. Server-side code is the only application access path.
 
@@ -69,10 +76,14 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
 - `013` adds member/invitation titles, normalized login names, salted PIN credentials, PIN authentication operations, and PIN-authenticated sessions.
 - `014` adds case-insensitive usernames, renewable persistent sessions, encrypted/masked invitation delivery contacts, admin invitation grants, and mutation-idempotency records.
 - `015` adds support inbox records, encrypted active-administrator notification preferences, soft-deletion metadata, and immutable anonymous tombstones for historical references.
+- `016` adds encrypted ministry contacts, collaborator membership, shared assignment reports, append-only ministry events, completed curriculum subjects, and report-to-contact links.
+- `017` pins the append-only ministry trigger function to a safe, explicit schema search path.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
 Important constraints cover active placement scope, one response revision per week, serialized non-overlapping member assignments, assignment versions, confirmation versions, reminder uniqueness, and atomic webhook idempotency/side effects.
+
+Assignment reports are locked to the published assignment and created once inside a transaction. The report snapshots the assignment date, location, and team membership, while contact creation automatically grants those partners collaborator access. Event rows and completed-subject rows reject update/delete operations. Contact/report mutations use idempotency keys and contact identity/settings updates require the current record version, so safe retries cannot duplicate work and stale screens cannot silently overwrite the owner’s changes.
 
 Legacy free-text sign-ups remain historical records. A matching typed name never becomes proof of identity.
 

@@ -5,7 +5,7 @@ import { BottomNav, TopBar } from "@/components/Nav";
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isPartnerApp = pathname.startsWith("/partner");
+  const isPartnerApp = pathname.startsWith("/partner") || pathname.startsWith("/companion-directions");
 
   if (isPartnerApp) {
     return <>{children}</>;

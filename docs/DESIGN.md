@@ -1,8 +1,66 @@
-# Preaching Partner Scheduling — Design Direction
+# Preaching Companion — Design Direction
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
-> Historical design record for the fictional preview. The launch candidate evolved this direction with passkeys, automatic reviewed suggestions, partner-selected locations, two confirmation stages, and optional texting. [Product Brief](PRODUCT-BRIEF.md) and [User Manual](USER-MANUAL.md) are authoritative for launch behavior.
+> Anthony approved **Companion Path** on July 29, 2026. The three fictional phone-and-desktop directions remain available at `/companion-directions` as the decision record. The existing scheduling design record remains below as historical context.
+
+## Preaching Companion direction brief
+
+- **Audience:** Male Young Adults members and the leaders who prepare their schedule.
+- **First successful moment:** A member records the result of a published assignment and sees the resulting private contact/follow-up already connected to the correct partner, place, and date.
+- **Primary task:** Move from today’s assignment to the next ministry action with minimal re-entry.
+- **Constraints:** Phone-first, installable, English-only pilot, WCAG 2.2 AA, private contacts, no church/cross imagery, no emoji, one Lucide icon family, and the current secure role model.
+- **Realistic content:** Monday 5:30–6:30 PM at Boca Park with Br. Samuel and Br. Mateo; new contact Jordan; follow up after seven days; Staff of Moses study scheduled Tuesday at 6 PM.
+
+## Approved Companion art direction
+
+- **Audience truth:** Male Young Adults members are usually checking the app between other responsibilities. They need the next clear action and enough context to trust it, not a dense contact-management system.
+- **Moment:** A partner finishes preaching, records the result once, and immediately sees that the place, team, contact, next follow-up, and study progress stayed connected.
+- **Concept sentence:** Preaching Companion is one calm path from weekly preparation to faithful follow-up.
+- **Three adjectives:** connected, composed, encouraging.
+- **Signature move:** A slim terracotta route visually joins **Prepare → Assigned → Report → Follow up**. The active step, not decoration, receives the strongest emphasis.
+- **Composition rule:** Phone uses one action-led stream. Desktop keeps the same stream as the wide main column and places upcoming studies/follow-ups in one narrow right rail.
+- **Type voice:** Instrument Sans, direct sentence-case labels, strong action verbs, short supportive explanations, and restrained uppercase only for small orientation labels.
+- **Color and material logic:** Warm paper and quiet borders feel private and human; slate carries identity and sensitive report surfaces; terracotta identifies the next action; sage confirms completion. Color always accompanies text or an icon.
+- **References:** The existing calm Preaching Partner system and the July 11 internal prototype provide continuity. The approved result evolves them; it does not import prototype behavior.
+- **Anti-goals:** No CRM dashboard, public leaderboard, church/cross motif, gamified score, drag-only workflow, emoji, leader surveillance, or decorative animation.
+- **Phone translation:** Today opens on the path, next assignment, **Record results**, overdue follow-ups, and upcoming studies. Bottom navigation is Today, Schedule, Contacts, Places, Me.
+- **Desktop translation:** The path and assignment occupy the main column; the right rail contains only time-sensitive contact care. Organization tools remain separate.
+
+## Companion direction exploration
+
+### A. Companion Path — recommended
+
+- **Adjectives:** connected, composed, encouraging
+- **Motif:** One continuous route from Assignment to Result to Follow-up.
+- **Hierarchy:** Next action → assignment context → shared result → upcoming follow-up.
+- **Phone:** A single action-led stream with a narrow progress path and one prominent **Record results** button.
+- **Desktop:** A calm main journey with today/assignment at left-center and follow-up/study commitments in a narrow right rail.
+- **Why:** It best explains that scheduling and contact care are one workflow while preserving the current warm, trusted visual system.
+
+### B. Field Notes
+
+- **Adjectives:** grounded, personal, attentive
+- **Motif:** A structured field notebook with dated entries and labeled sections.
+- **Hierarchy:** People and notes → today’s appointment → activity log → study progress.
+- **Phone:** Contact-forward cards with a compact assignment bookmark and a persistent **Log activity** action.
+- **Desktop:** Contact index on the left, active contact journal in the center, next actions on the right.
+- **Tradeoff:** Best for ongoing ministry care, but weekly scheduling feels more like supporting context.
+
+### C. Ready Board
+
+- **Adjectives:** clear, efficient, accountable
+- **Motif:** A four-lane readiness board: Prepare, Assigned, Report, Follow up.
+- **Hierarchy:** Action queue → current lane → exceptions → completed work.
+- **Phone:** Stacked readiness lanes showing only items that need the member now.
+- **Desktop:** Operational board with counts, assignment/report status, and compact follow-up cards.
+- **Tradeoff:** Best for leader oversight and high-volume use, but feels less personal for contact care.
+
+## Companion approval status
+
+- **Selected direction:** Companion Path, approved by Anthony on July 29, 2026.
+- **Implementation:** The member shell, Today, Contacts, contact detail, and assignment-report journeys now follow this direction.
+- **Release instruction:** Preserve the complete journey, all privacy states, and the quality gate in `UI-QUALITY-REPORT.md`; the design decision does not waive the preview, first-time-user, physical-device, or pilot-week gates.
 
 ## Direction exploration
 

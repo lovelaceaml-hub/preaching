@@ -5,10 +5,10 @@ import {
   ChevronDown,
   CircleUserRound,
   ClipboardCheck,
+  ContactRound,
   LoaderCircle,
   MapPin,
   Settings2,
-  UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -20,7 +20,7 @@ import { SupportButton } from "./SupportButton";
 
 type SessionSummary = {
   user: { displayName: string; compactDisplayName?: string; username?: string | null; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
-  scopes: { isAppAdmin: boolean; managedGroupIds: number[]; managedUnitIds: number[] };
+  scopes: { isAppAdmin: boolean; managedGroupIds: string[]; managedUnitIds: string[]; companionEnabled?: boolean };
 };
 
 const TITLE_LABELS = { pastor: "P.", elder: "E.", missionary: "M.", deacon: "D.", brother: "B.", sister: "S." };
@@ -28,7 +28,7 @@ const TITLE_LABELS = { pastor: "P.", elder: "E.", missionary: "M.", deacon: "D."
 const mainItems = [
   { href: "/partner", label: "Today", icon: ClipboardCheck },
   { href: "/partner/schedule", label: "Schedule", icon: CalendarDays },
-  { href: "/partner/manage", label: "People", icon: UsersRound },
+  { href: "/partner/contacts", label: "Contacts", icon: ContactRound },
   { href: "/partner/places", label: "Places", icon: MapPin },
   { href: "/partner/me", label: "Me", icon: CircleUserRound },
 ] as const;
@@ -118,10 +118,10 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       session?.scopes.managedGroupIds.length ||
       session?.scopes.managedUnitIds.length,
   );
-  const displayItems = canManage ? mainItems : mainItems.filter((item) => item.href !== "/partner/manage");
-  const compactUserName = session?.user.compactDisplayName
-    ?? session?.user.displayName.trim().split(/\s+/)[0]
-    ?? "";
+  const displayItems = session?.scopes.companionEnabled === false
+    ? mainItems.filter((item) => item.href !== "/partner/contacts")
+    : mainItems;
+  const compactUserName = session?.user.displayName ?? "";
 
   return (
     <div className="partner-app min-h-dvh bg-[var(--pp-canvas)] text-[var(--pp-ink)]">
@@ -136,8 +136,8 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           <Link href="/partner" className="flex min-h-12 items-center gap-3 rounded-xl">
             <Image src="/app-icon.svg" alt="" width={36} height={36} className="size-9 rounded-xl" priority />
             <span>
-              <span className="block text-sm font-semibold leading-tight">Preaching Partner</span>
-              <span className="block text-[11px] font-medium text-[var(--pp-ink-muted)]">Prime Time scheduling</span>
+              <span className="block text-sm font-semibold leading-tight">Preaching Companion</span>
+              <span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">Assignment to follow-up</span>
             </span>
           </Link>
 
@@ -158,10 +158,10 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
                 Sign in
               </Link>
             )}
-            {session?.scopes.isAppAdmin && (
+            {canManage && (
               <Link href="/partner/manage" aria-label="Organization settings" className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]">
                 <Settings2 className="size-5" aria-hidden="true" />
-                <span className="hidden xl:inline">Admin</span>
+                <span className="hidden lg:inline">Organization</span>
               </Link>
             )}
           </div>
@@ -176,7 +176,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
           <p className="absolute bottom-6 left-5 right-5 text-xs leading-5 text-[var(--pp-ink-muted)]">
-            Your age group is the private visibility boundary.
+            Contact details stay with owners, named partners, or an owner’s shared group.
           </p>
         </aside>
 
@@ -184,7 +184,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav aria-label="Primary" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-xl rounded-[1.4rem] border border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-surface)_96%,transparent)] p-1.5 shadow-[0_12px_32px_rgba(44,52,64,0.14)] backdrop-blur lg:hidden">
-        <div className={`grid ${displayItems.length === 4 ? "grid-cols-4" : "grid-cols-5"}`}>
+        <div className={`grid ${session?.scopes.companionEnabled === false ? "grid-cols-4" : "grid-cols-5"}`}>
           {displayItems.map((item) => {
             const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;

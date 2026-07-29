@@ -112,6 +112,10 @@ export async function actorDto(actor: PartnerActor) {
   const primaryAgeGroupId = actor.memberships.find(
     (membership) => membership.active && membership.ageGroupId,
   )?.ageGroupId;
+  const companionEnabled =
+    process.env.PREACHING_COMPANION_ENABLED === "true" &&
+    Boolean(primaryAgeGroupId) &&
+    primaryAgeGroupId === process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim();
   const compactDisplayName = primaryAgeGroupId
     ? await compactNameWithinAgeGroup(
       getPartnerDb(),
@@ -142,6 +146,7 @@ export async function actorDto(actor: PartnerActor) {
       ageGroupIds: actor.ageGroupIds,
       managedGroupIds: actor.managedGroupIds,
       managedUnitIds: actor.managedUnitIds,
+      companionEnabled,
       canPublishAgeGroupIds: actor.capabilities.publish.all
         ? ["*"]
         : actor.capabilities.publish.ageGroupIds,

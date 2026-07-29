@@ -85,6 +85,7 @@ export interface PartnerSnapshot {
   availabilityConfirmed: boolean;
   locations: LocationSummary[];
   lastUpdatedLabel: string;
+  companionEnabled: boolean;
 }
 
 export interface NewPairInput {

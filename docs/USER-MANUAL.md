@@ -1,8 +1,8 @@
-# Preaching Partner — User Manual
+# Preaching Companion — User Manual
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
-Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. Sign-in uses a username and personal six-digit PIN; Face ID or fingerprint is an optional username-free shortcut.
+Preaching Companion is the next version of the private app at https://lv-preaching.vercel.app. Its protected database foundation is ready, but contact features remain disabled until the Male Young Adults preview, first-time-user test, and pilot-week checks are complete. Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
@@ -28,6 +28,18 @@ Do not forward an invitation or recovery link. It grants access to the person fo
 Existing members who do not have a PIN can sign in with an existing passkey, open **Me**, and create their PIN and username. The initial administrator may use the bootstrap passcode once if no PIN exists.
 
 Full titles and names appear in identity editing and member-selection controls. Other screens abbreviate titles (for example, Elder becomes **E.**) and show first names only. A last initial appears only for matching first names; a full surname appears only if the initial still collides.
+
+## Use Today
+
+**Today** joins the whole path in one place:
+
+- prepare or confirm this week’s availability;
+- see the next published assignment, place, and partners;
+- choose **Record results** after the assignment;
+- open overdue follow-ups;
+- and see upcoming Bible studies.
+
+The progress path shows where you are: **Prepare → Assigned → Report → Follow up**. Schedule, Contacts, Places, and Me remain available in the phone navigation. Leaders and administrators open organization tools through **Organization**; private contact information is not shown there.
 
 ## Manage people and structure
 
@@ -86,6 +98,41 @@ Each partner confirms separately:
 A missing day-of confirmation does not cancel the assignment. The assignment stays active while the partner and leaders receive an action-needed alert.
 
 Any schedule or location revision may require both partners to reconfirm the new version.
+
+## Record assignment results
+
+After a published assignment, choose **Record results** on Today. The shared team report already contains the assignment date, place, and preaching partners.
+
+1. Choose **No new contact** when the team did not meet a new contact.
+2. Use **Add contact** once or several times when the team met new contacts.
+3. Use **Log existing contact** when the activity belongs to someone already in Contacts.
+4. Review the report totals, then choose **Complete report**.
+
+Every assigned partner can use the same report. Safe retries do not create a second report or duplicate the same saved action.
+
+## Care for contacts
+
+Open **Contacts** to switch between **Follow up**, **All contacts**, and **Studies**.
+
+- Add a name and, if available, a phone number, meeting details, and private notes.
+- Use **Call** or **Text**, then record what happened.
+- Add a quick activity, schedule a follow-up or Bible study, rate the response from 1–5, or mark **Do not contact**.
+- A normal activity can create a follow-up seven days later. Today and Contacts bring overdue follow-ups forward.
+- For a study, choose the completed subject by its real title in Elohim Academy, Staff of Moses, or Preaching Academy. Progress remains in the append-only history.
+
+Contact names, phone numbers, meeting details, and free-text notes are encrypted. They are never placed in audit details, URLs, reminder payloads, or ordinary server logs.
+
+## Understand contact privacy
+
+The person who creates a contact is its owner. By default, only that owner and named preaching partners can open it. Assigned partners are added automatically when a contact is created from their shared assignment report.
+
+- The owner controls the contact’s name, phone, visibility, and partner list.
+- A named partner may view the contact, record activity or study progress, and remove themselves.
+- The owner may optionally share a read-only view with the owner’s current group. A group member must be added as a named partner before recording activity or changing status. Moving groups changes which group can see that shared view.
+- Group leaders, overseers, and app administrators receive **no automatic access** to private contact details.
+- Members in another age group cannot open the pilot or its contacts.
+
+If the owner marks a contact **Do not contact**, treat that as the current instruction and do not call or text.
 
 ## Optional text reminders
 

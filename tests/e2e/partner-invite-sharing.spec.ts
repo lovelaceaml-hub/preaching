@@ -227,7 +227,7 @@ test("creates an invite without email and shares it through the device", async (
   const shared = await page.evaluate(() =>
     (window as typeof window & { __sharedInvite?: ShareData }).__sharedInvite);
   expect(shared).toMatchObject({
-    title: "Preaching Partner invitation",
+    title: "Preaching Companion invitation",
     url: "http://localhost:3212/partner/join/private-test-token",
   });
   expect(shared?.text).toContain("Jordan Member");

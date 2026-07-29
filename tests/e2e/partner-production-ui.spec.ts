@@ -112,6 +112,7 @@ async function mockPartnerApi(
       managedUnitIds: role === "unit_leader" ? ["unt_11111111111111111111111111111111"] : [],
       canScheduleAgeGroupIds: role === "member" ? [] : ["age_11111111111111111111111111111111"],
       canPublishAgeGroupIds: role === "group_leader" ? ["age_11111111111111111111111111111111"] : [],
+      companionEnabled: true,
     },
   };
 
@@ -223,6 +224,12 @@ async function mockPartnerApi(
     }
     if (path === "/api/partner/availability/confirm" && request.method() === "GET") {
       return json(route, { confirmed: false, slots: templateSlots });
+    }
+    if (path === "/api/partner/ministry/dashboard") {
+      return json(route, { overdueFollowUps: [], upcomingStudies: [] });
+    }
+    if (path === "/api/partner/contacts" && request.method() === "GET") {
+      return json(route, { contacts: [] });
     }
     if (path === "/api/partner/availability/confirm" && request.method() === "POST") {
       return json(route, { confirmed: true, weekStart });

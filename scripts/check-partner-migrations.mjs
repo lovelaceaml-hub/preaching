@@ -107,10 +107,72 @@ if (
 ) {
   throw new Error("Legacy tables and migration ledger are not protected by row-level security.");
 }
+const companionTables = [
+  "partner_ministry_contacts",
+  "partner_ministry_contact_collaborators",
+  "partner_assignment_reports",
+  "partner_assignment_report_members",
+  "partner_ministry_events",
+  "partner_ministry_event_subjects",
+  "partner_assignment_report_contacts",
+];
+const companionSecurity = await clean.query(`
+  SELECT class.relname, class.relrowsecurity AS rls_enabled
+    FROM pg_class class
+    JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+   WHERE namespace.nspname = 'public'
+     AND class.relname = ANY($1)
+`, [companionTables]);
+if (
+  companionSecurity.rows.length !== companionTables.length ||
+  companionSecurity.rows.some((row) => row.rls_enabled !== true)
+) {
+  throw new Error("Preaching Companion tables are not protected by row-level security.");
+}
+const companionPublicGrants = await clean.query(`
+  SELECT COUNT(*)::INTEGER AS count
+    FROM information_schema.role_table_grants
+   WHERE table_schema = 'public'
+     AND grantee = 'PUBLIC'
+     AND table_name = ANY($1)
+`, [companionTables]);
+if (Number(companionPublicGrants.rows[0]?.count) !== 0) {
+  throw new Error("Preaching Companion tables still grant direct PUBLIC access.");
+}
+const companionAppendOnlyTriggers = await clean.query(`
+  SELECT COUNT(*)::INTEGER AS count
+    FROM pg_trigger trigger
+    JOIN pg_class class ON class.oid = trigger.tgrelid
+   WHERE NOT trigger.tgisinternal
+     AND trigger.tgname IN (
+       'partner_ministry_events_append_only',
+       'partner_ministry_event_subjects_append_only'
+     )
+`);
+if (Number(companionAppendOnlyTriggers.rows[0]?.count) !== 2) {
+  throw new Error("Preaching Companion append-only triggers are missing.");
+}
+const companionTriggerFunction = await clean.query(`
+  SELECT settings
+    FROM (
+      SELECT unnest(COALESCE(proconfig, ARRAY[]::TEXT[])) AS settings
+        FROM pg_proc
+       WHERE oid = 'public.partner_reject_ministry_event_mutation()'::regprocedure
+    ) AS function_settings
+   WHERE settings = 'search_path=public, pg_temp'
+`);
+if (companionTriggerFunction.rows.length !== 1) {
+  throw new Error("Preaching Companion append-only trigger function has an unsafe search path.");
+}
 await clean.close();
 
 const upgrade = await databaseWithLegacyData();
-const currentProductionBoundary = 3;
+const currentProductionBoundary = migrations.findIndex(
+  (migration) => migration.filename === "016_preaching_companion.sql",
+);
+if (currentProductionBoundary < 1) {
+  throw new Error("The documented production boundary before migration 016 is unavailable.");
+}
 await applyMigrations(upgrade, migrations.slice(0, currentProductionBoundary));
 await upgrade.exec(`
   INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
@@ -152,5 +214,5 @@ await upgrade.exec(`
 await upgrade.close();
 
 console.log(
-  `Rehearsed ${legacyMigrations.length} legacy and ${migrations.length} Partner Scheduling migrations from an empty database, plus the documented production boundary through 002.`,
+  `Rehearsed ${legacyMigrations.length} legacy and ${migrations.length} Partner Scheduling migrations from an empty database, plus the documented production boundary through ${migrations[currentProductionBoundary - 1].filename.slice(0, 3)}.`,
 );

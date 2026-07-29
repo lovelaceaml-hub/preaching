@@ -1,6 +1,51 @@
-# Preaching Partner — Launch User Journeys
+# Preaching Companion — Launch User Journeys
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
+
+## Member completes the preaching-to-follow-up loop
+
+- **User:** A Male Young Adults member with a published assignment.
+- **Starting situation:** The member and assigned partner have confirmed a date, time, and place.
+- **Goal:** Record what happened without re-entering the assignment context, then know the next ministry action.
+- **Success is observable when:** The shared assignment report is complete and any new or existing contacts show the correct partner, place, date, activity, and next follow-up.
+- **Steps the product must make clear:**
+  1. Open **Record results** from the assignment.
+  2. Choose **No new contact**, **Add new contact**, or **Update existing contact**; repeat contact actions when the team met more than one person.
+  3. Review the shared report and finish it once.
+- **Empty / loading / error / success behavior:** No-contact is a valid completed result. Saving shows bounded progress, failed items retain entered content, and success links directly to the contact or Today.
+- **Recovery or Undo:** A team member can reopen an unfinished report. Duplicate taps reuse one idempotency key. A completed report can receive additional append-only contact activity without rewriting history.
+- **Phone-specific consideration:** The journey is one column with one dominant action and no side-by-side form.
+- **Keyboard / assistive-technology consideration:** Every choice has a text label; step changes move focus to the new heading and announce save/error status.
+
+## Member follows up with a private contact
+
+- **User:** A contact owner or named collaborator.
+- **Starting situation:** A contact was created from an assignment or manually.
+- **Goal:** Call, text, schedule a study, record an interaction, or update study progress.
+- **Success is observable when:** The append-only history identifies the actor and activity, the seven-day follow-up calculation changes, and completed subjects appear in course progress.
+- **Steps the product must make clear:**
+  1. Open the contact from **Follow up today**, **Upcoming studies**, or **Contacts**.
+  2. Choose Call, Text, Log activity, or Schedule study.
+  3. Record outcome, optional response score, subjects, and an optional note.
+- **Empty / loading / error / success behavior:** First-contact and no-phone states explain the next available action; private data never appears in an error message.
+- **Recovery or Undo:** Draft input stays in place after a recoverable error. DNC removes reminders but preserves history.
+- **Phone-specific consideration:** Call and Text use native phone links, followed by a visible **Log what happened** prompt.
+- **Keyboard / assistive-technology consideration:** Course/subject choices are labeled checkboxes or buttons with pressed state, never color-only chips.
+
+## Owner controls contact sharing
+
+- **User:** The member who owns a contact.
+- **Starting situation:** The contact is private to the owner and collaborators.
+- **Goal:** Add/remove a preaching partner or optionally share with the current group.
+- **Success is observable when:** The sharing summary names exactly who can see the contact and the server returns it only to that scope.
+- **Steps the product must make clear:**
+  1. Open **Privacy & partners** from the contact.
+  2. Add an active Male Young Adults member or turn on **Share with my group**.
+  3. Review and save the exact visibility change.
+- **Empty / loading / error / success behavior:** No eligible partners is a valid empty state. Group moves immediately follow the owner’s current group.
+- **Recovery or Undo:** The owner can remove a collaborator; a collaborator can remove themself. Other collaborators cannot broaden access.
+- **Phone-specific consideration:** Privacy changes use a focused page, not an icon-only popover.
+- **Keyboard / assistive-technology consideration:** The visibility sentence updates in a polite live region.
 
 ## Administrator builds the pilot organization
 
@@ -66,4 +111,4 @@ Last updated: July 28, 2026
 - **Start:** Legacy root remains public.
 - **Journey:** Back up Supabase, rehearse migration in an isolated preview, pass real-device/Twilio tests, train leaders, and invite one group at a time.
 - **Go-live:** Complete one Monday–Thursday cycle without a serious privacy/security defect.
-- **Cutover:** Make Partner Scheduling the root only after the gate. Preserve legacy rows as private/read-only history; never infer identities from typed names.
+- **Cutover:** Keep Preaching Companion at the existing root only after the gate. Preserve legacy rows as private/read-only history; never infer identities from typed names. Retire the empty contact tracker with a link, not deletion.

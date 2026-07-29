@@ -1,13 +1,43 @@
-# UI Quality Report — Preaching App
+# UI Quality Report — Preaching Companion
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
 ## Decision
 
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Partner Scheduling UI:** the July 28 visual integration is suitable for a protected internal preview, but not a real-member pilot until physical-device, representative-user, SMS, restoration, and pilot-week gates pass.
+- **Preaching Companion UI:** Anthony approved Companion Path. The implementation and additive database foundation are suitable for a protected fictional preview, but not production contact use until physical-device, representative-user, restoration, and pilot-week gates pass.
 - **Fictional preview:** sample-only and safe to explore.
+
+## July 29 Companion Path evidence
+
+The approved direction connects weekly preparation, assignment, report, follow-up, and Bible-study care without turning Today into a leader dashboard. Phone navigation is **Today, Schedule, Contacts, Places, Me**; organization tools remain separate. Private contact care uses action-led cards and the desktop right rail only for overdue follow-ups and upcoming studies.
+
+| Check | Result | Evidence / limitation |
+| --- | --- | --- |
+| Three phone/desktop directions | Pass | Companion Path, Field Notes, and Ready Board remain at `/companion-directions` with fictional data; Anthony selected Companion Path. |
+| New private contact journey | Pass | Desktop and Pixel Chromium: add a private contact, open it, record a completed study subject, then add a named partner using the keyboard. Scheduled-study behavior is covered at the service/API level and remains a human preview walkthrough item. |
+| Shared assignment report | Pass | Desktop and Pixel Chromium: published assignment context, new contact creation, shared team totals, and completion. |
+| Authorization matrix | Pass in integration tests | Owner, named partner, unrelated group member, explicitly group-shared member, leader, administrator, and cross-age denial. Leaders/admins have no authority-derived contact access. |
+| Encryption round trip | Pass in integration tests | Name, phone, meeting details, and notes round-trip while plaintext is absent from stored contact/event rows. |
+| Append-only, stale-write, and retry behavior | Pass | Event history and subjects are append-only in migration; service tests cover stale versions and idempotent report opening. |
+| Accessibility | Pass in focused Chromium | Companion journeys pass axe, keyboard use, focus, progressbar naming, minimum route reflow, and desktop/Pixel checks. Contrast defects found on the dark report surface were corrected. |
+| Existing passkey journey | Pass | Username/PIN and optional passkey enrollment/sign-in still complete after the shell rename. |
+| Existing phone scheduling journey | Pass | Planning/publishing separation and suggestion editing still complete on Pixel Chromium. |
+| Production build | Pass | Next.js 16.2.11 optimized build completed with the Companion pages and APIs. |
+
+Fresh final branch evidence on July 29:
+
+- ESLint and TypeScript: passed
+- Vitest: 63 passed, including the ministry authorization/encryption/report suite and PostgreSQL completion-versus-write race
+- Legacy migration inventory: 1
+- Partner migration inventory and rehearsal: 18 migrations through `017`, including an exact `015` → `016` → `017` upgrade, RLS, direct-grant, append-only-trigger, and safe-function-search-path assertions
+- Playwright: 81 passed across desktop and Pixel-size Chromium; 5 intentional duplicate-phone cases skipped
+- Next.js production build: passed
+- Production dependency audit: 0 known vulnerabilities
+- Fresh independent review: all original P1/P2 findings corrected and re-reviewed; the remaining concurrency-evidence request was added and passed
+
+These checks verify the branch; they do not grant permission to enable production contact data. The protected pre-Companion snapshot and additive schema are verified. Protected-preview, physical-device, representative-user, restoration-rehearsal, and pilot-week gates remain open.
 
 ## July 28 visual integration evidence
 
@@ -80,4 +110,4 @@ Automated Chromium and simulated viewports cannot close these gates:
 - coached-free first-use by representative members and leaders;
 - real SMS consent, STOP, HELP, delivery, and failure behavior.
 
-The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Partner pilot ready.
+The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Thursday pilot week is also required before the old tracker is changed to its read-only retirement notice.

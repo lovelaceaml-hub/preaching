@@ -46,7 +46,7 @@ const addHalfHour = (value: string) => {
 
 export const partnerSchedulingClient = {
   async loadSnapshot(): Promise<PartnerSnapshot> {
-    const me = await api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[] } }>("/api/partner/me");
+    const me = await api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[]; companionEnabled?: boolean } }>("/api/partner/me");
     const organization = await api<{ ageGroups: Row[] }>("/api/partner/organization");
     const membership = me.memberships.find((item) => item.ageGroupId);
     const savedAgeGroupId = typeof window !== "undefined" ? window.sessionStorage.getItem("partner.ageGroupId") : null;
@@ -164,6 +164,7 @@ export const partnerSchedulingClient = {
       availabilityConfirmed: availabilityTemplate.confirmed,
       locations: allLocations,
       lastUpdatedLabel: "Updated just now",
+      companionEnabled: me.scopes.companionEnabled !== false,
     };
     activeSnapshot = snapshot;
     return structuredClone(snapshot);

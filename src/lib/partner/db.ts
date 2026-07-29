@@ -16,8 +16,8 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 8;
-const REQUIRED_POSTGRES_SCHEMA_VERSION = 1015;
+const MIGRATION_VERSION = 9;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1017;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -390,6 +390,125 @@ const SCHEMA_STATEMENTS = [
   `CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_support_request_key
     ON partner_support_requests(request_id)
     WHERE request_id IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_ministry_contacts (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    age_group_id TEXT NOT NULL REFERENCES partner_age_groups(id),
+    initial_assignment_id TEXT REFERENCES partner_assignments(id),
+    initial_location_id INTEGER REFERENCES locations(id),
+    visibility TEXT NOT NULL DEFAULT 'collaborators' CHECK (visibility IN ('collaborators','group')),
+    status TEXT NOT NULL DEFAULT 'follow_up' CHECK (status IN ('follow_up','studying','active','dnc','closed')),
+    response_rating INTEGER CHECK (response_rating BETWEEN 1 AND 5),
+    follow_up_due_at TEXT,
+    last_activity_at TEXT NOT NULL,
+    encrypted_payload BLOB NOT NULL,
+    encryption_iv BLOB NOT NULL,
+    encryption_auth_tag BLOB NOT NULL,
+    encryption_key_version INTEGER NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    archived_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_contacts_owner
+    ON partner_ministry_contacts(owner_user_id, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_contacts_scope
+    ON partner_ministry_contacts(age_group_id, visibility, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_contacts_follow_up
+    ON partner_ministry_contacts(follow_up_due_at)`,
+  `CREATE TABLE IF NOT EXISTS partner_ministry_contact_collaborators (
+    contact_id TEXT NOT NULL REFERENCES partner_ministry_contacts(id),
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    source TEXT NOT NULL CHECK (source IN ('assignment','manual')),
+    added_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    added_at TEXT NOT NULL,
+    removed_at TEXT,
+    PRIMARY KEY (contact_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_collaborator_user
+    ON partner_ministry_contact_collaborators(user_id, contact_id)`,
+  `CREATE TABLE IF NOT EXISTS partner_assignment_reports (
+    id TEXT PRIMARY KEY,
+    assignment_id TEXT NOT NULL UNIQUE REFERENCES partner_assignments(id),
+    age_group_id TEXT NOT NULL REFERENCES partner_age_groups(id),
+    location_id INTEGER REFERENCES locations(id),
+    created_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','completed')),
+    outcome TEXT CHECK (outcome IN ('no_new_contact','contact_activity','mixed')),
+    contact_count INTEGER NOT NULL DEFAULT 0 CHECK (contact_count >= 0),
+    activity_count INTEGER NOT NULL DEFAULT 0 CHECK (activity_count >= 0),
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    completed_at TEXT,
+    completed_by_user_id TEXT REFERENCES partner_profiles(id),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_assignment_report_members (
+    report_id TEXT NOT NULL REFERENCES partner_assignment_reports(id),
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (report_id, user_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_assignment_report_member
+    ON partner_assignment_report_members(user_id, report_id)`,
+  `CREATE TABLE IF NOT EXISTS partner_ministry_events (
+    id TEXT PRIMARY KEY,
+    contact_id TEXT NOT NULL REFERENCES partner_ministry_contacts(id),
+    report_id TEXT REFERENCES partner_assignment_reports(id),
+    actor_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    event_type TEXT NOT NULL CHECK (
+      event_type IN (
+        'contact_created','call','text','visit','study','study_scheduled',
+        'church_visit','follow_up_scheduled','status_changed'
+      )
+    ),
+    occurred_at TEXT NOT NULL,
+    scheduled_for TEXT,
+    response_rating INTEGER CHECK (response_rating BETWEEN 1 AND 5),
+    encrypted_payload BLOB NOT NULL,
+    encryption_iv BLOB NOT NULL,
+    encryption_auth_tag BLOB NOT NULL,
+    encryption_key_version INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_events_contact
+    ON partner_ministry_events(contact_id, occurred_at DESC, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_ministry_events_schedule
+    ON partner_ministry_events(scheduled_for)`,
+  `CREATE TABLE IF NOT EXISTS partner_ministry_event_subjects (
+    event_id TEXT NOT NULL REFERENCES partner_ministry_events(id),
+    curriculum_key TEXT NOT NULL CHECK (curriculum_key IN ('ea','som','pa')),
+    subject_number INTEGER NOT NULL CHECK (subject_number > 0),
+    PRIMARY KEY (event_id, curriculum_key, subject_number)
+  )`,
+  `CREATE TRIGGER IF NOT EXISTS partner_ministry_events_no_update
+    BEFORE UPDATE ON partner_ministry_events
+    BEGIN
+      SELECT RAISE(ABORT, 'partner ministry events are append-only');
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS partner_ministry_events_no_delete
+    BEFORE DELETE ON partner_ministry_events
+    BEGIN
+      SELECT RAISE(ABORT, 'partner ministry events are append-only');
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS partner_ministry_event_subjects_no_update
+    BEFORE UPDATE ON partner_ministry_event_subjects
+    BEGIN
+      SELECT RAISE(ABORT, 'partner ministry event subjects are append-only');
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS partner_ministry_event_subjects_no_delete
+    BEFORE DELETE ON partner_ministry_event_subjects
+    BEGIN
+      SELECT RAISE(ABORT, 'partner ministry event subjects are append-only');
+    END`,
+  `CREATE TABLE IF NOT EXISTS partner_assignment_report_contacts (
+    report_id TEXT NOT NULL REFERENCES partner_assignment_reports(id),
+    contact_id TEXT NOT NULL REFERENCES partner_ministry_contacts(id),
+    link_type TEXT NOT NULL CHECK (link_type IN ('new','existing')),
+    linked_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    linked_at TEXT NOT NULL,
+    PRIMARY KEY (report_id, contact_id)
+  )`,
 ];
 
 function sqlitePath(): string {

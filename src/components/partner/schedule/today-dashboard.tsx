@@ -3,10 +3,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { partnerSchedulingClient } from "./partner-client";
-import { AssignmentCard, Icon, PartnerPageShell, PartnerSubnav, StatePanel, StatusMessage, Surface, primaryButton, secondaryButton, type Notice } from "./ui";
+import { AssignmentCard, Icon, PartnerPageShell, PartnerSubnav, StatePanel, StatusMessage, primaryButton, secondaryButton, type Notice } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
 import type { ConfirmationStatus } from "./types";
 import { AssignmentLocationEditor } from "./assignment-location-editor";
+import { CompanionTodayRail } from "../ministry/CompanionTodayRail";
 
 export function TodayDashboard() {
   const { data, error, loading, reload, setData } = usePartnerSnapshot();
@@ -50,17 +51,27 @@ export function TodayDashboard() {
     }
   }
 
-  if (loading) return <PartnerPageShell eyebrow="Prime Time" title="Loading today’s schedule" description="Checking assignments and partner responses."><StatePanel state="loading" title="Loading your schedule" description="This should only take a moment." /></PartnerPageShell>;
-  if (error || !data) return <PartnerPageShell eyebrow="Prime Time" title="Today" description="Your daily preaching schedule."><StatePanel state="error" title="We couldn’t load the schedule" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
+  if (loading) return <PartnerPageShell eyebrow="Preaching Companion" title="Loading today" description="Checking preparation, assignments, follow-ups, and studies."><StatePanel state="loading" title="Loading your day" description="This should only take a moment." /></PartnerPageShell>;
+  if (error || !data) return <PartnerPageShell eyebrow="Preaching Companion" title="Today" description="Your complete preaching day."><StatePanel state="error" title="We couldn’t load Today" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
 
   return (
     <PartnerPageShell
       eyebrow={`${data.ageGroupName} · ${data.weekLabel}`}
-      title="Ready for tonight?"
-      description={myAssignment?.dayId === today ? "Confirm again for today, then see every published assignment in your age group." : "Confirm after publication. You’ll confirm once more on the preaching day."}
+      title="One clear next step"
+      description={myAssignment?.dayId === today ? "Confirm for today, preach with your team, then record the shared result." : "Prepare your availability now. Your next assignment, follow-ups, and studies stay together here."}
       action={<Link href="/partner/availability" className={secondaryButton}><Icon name="calendar" />Update availability</Link>}
     >
       <PartnerSubnav active="today" />
+      <ol className="mb-6 grid grid-cols-4 gap-2" aria-label="Preaching Companion journey">
+        {["Assignment", "Record result", "Contact saved", "Follow up"].map((step, index) => (
+          <li key={step} className="min-w-0">
+            <div className="mb-2 h-1.5 rounded-full bg-[#dfd6cc]">
+              <div className={`h-full rounded-full bg-[var(--pp-accent-strong)] ${index === 0 && myAssignment ? "w-full" : "w-1/3 opacity-50"}`} />
+            </div>
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--pp-ink-soft)]">{step}</p>
+          </li>
+        ))}
+      </ol>
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">View age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {notice && <StatusMessage notice={notice} />}
       {awaitingPartners.length > 0 && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#e6cf91] bg-[#fff8e4] p-4 text-sm font-medium text-[#73570f]"><Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />{awaitingPartners.map((member) => member.name).join(" and ")} {awaitingPartners.length === 1 ? "has" : "have"} not completed today’s confirmation yet. The assignment remains active.</div>}
@@ -80,26 +91,20 @@ export function TodayDashboard() {
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "confirmed")} className={`${primaryButton} flex-1`}><Icon name="check" />{saving === "confirmed" ? "Saving…" : assignment.dayId === today ? "Confirm for today" : "Confirm published assignment"}</button>
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "changed")} className={`${secondaryButton} flex-1`}>{saving === "changed" ? "Saving…" : "Plans changed"}</button>
                   <button type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
+                  {data.companionEnabled && assignment.dayId <= today && (
+                    <Link href={`/partner/assignments/${encodeURIComponent(assignment.id)}/report`} className={`${primaryButton} flex-1`}>
+                      <Icon name="arrow" />Record results
+                    </Link>
+                  )}
                 </>
               } />
               {editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setNotice({ tone: "success", text: "Location changed. Both partners need to confirm again." }); await reload(); }} />}</div>
             ))}</div>
           ) : <StatePanel state="empty" title="No assignment today" description="You are not scheduled today. Published assignments for your age group are still shown below." />}
         </div>
-        <Surface className="h-fit p-5">
-          <div className="flex items-start gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#efe1db] text-[#9f4f39]"><Icon name="people" /></span>
-            <div>
-              <h2 className="font-semibold">Your age group</h2>
-              <p className="mt-1 text-sm leading-5 text-[#6d6e6a]">You can see all {data.groups.length} groups in {data.ageGroupName}. Other age groups stay private.</p>
-            </div>
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-[#e7e0d7] pt-5">
-            <div><dt className="text-xs font-bold uppercase tracking-[0.08em] text-[#8a867f]">Published tonight</dt><dd className="mt-1 text-2xl font-semibold">{assignments.length}</dd></div>
-            <div><dt className="text-xs font-bold uppercase tracking-[0.08em] text-[#8a867f]">Awaiting</dt><dd className="mt-1 text-2xl font-semibold">{assignments.flatMap((a) => a.members).filter((m) => m.confirmation === "awaiting").length}</dd></div>
-          </dl>
-          <Link href="/partner/schedule" className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#934833] hover:underline">Open the full week <Icon name="arrow" className="h-4 w-4" /></Link>
-        </Surface>
+        {data.companionEnabled ? <CompanionTodayRail /> : (
+          <StatePanel state="empty" title="Scheduling pilot" description="Contact follow-up tools are currently limited to the Male Young Adults pilot." />
+        )}
       </div>
 
       <section className="mt-8" aria-labelledby="age-group-schedule">

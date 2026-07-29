@@ -1,15 +1,56 @@
-# Preaching App — Remediation and Release Handoff
+# Preaching Companion — Implementation and Release Handoff
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
 ## Release decisions
 
-- **Partner Scheduling:** approved for the controlled production rollout at https://lv-preaching.vercel.app. The main address and installed app enter `/partner`; signed-out people are sent to `/partner/access`.
+- **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
+- **Companion implementation:** lives on `codex/preaching-companion`; Anthony approved Companion Path for the final member UI.
+- **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** current through Partner schema version `1015`, with 1 legacy and 16 Partner ledger entries. A private pre-release backup preserves the pre-upgrade boundary.
+- **Production database:** a protected pre-Companion logical snapshot was verified before the additive change. Production is current through schema version `1017`; both Partner migration ledgers contain 18 matching entries, all seven Companion tables have RLS, browser roles have zero direct grants, and the tables contain zero contacts or reports.
+- **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 
 Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
+
+## July 29 Companion implementation
+
+- Today now carries the Companion Path from weekly preparation to assignment, shared results, overdue follow-ups, and upcoming studies.
+- Assignment reports attach the published date, place, and team; partners can record no new contact, several new contacts, or activity on an existing contact.
+- Contacts retain call/text actions, quick logs, seven-day reminders, scheduled studies, DNC, response ratings, history, and the complete named subjects for Elohim Academy, Staff of Moses, and Preaching Academy.
+- Contacts default to owner plus named partners. Optional group sharing follows the owner’s current group. Organization authority never grants contact access.
+- Sensitive contact identity and free text use versioned AES-256-GCM encryption. Audits and notifications keep plaintext out.
+- Migration `016` retains RLS and removes browser-role table access, while server permissions derive from the signed-in actor. Migration `017` pins the append-only trigger function to a safe search path.
+- Append-only events, idempotent mutations, assignment/report transaction locks, and stale version checks protect history and concurrent use.
+
+## Companion release gates
+
+1. **Done:** complete the independent code/privacy review and correct accepted findings.
+2. **Done:** verify the protected pre-Companion production snapshot, then apply additive migrations `016` and `017` with the feature disabled.
+3. Deploy a protected preview with fictional data and complete the full automated plus physical-phone journey.
+4. Conduct no-instructions testing with 5–8 representative members and correct blocking usability findings.
+5. Enable only the Male Young Adults pilot and complete one real Monday–Thursday week successfully.
+
+Production release, old-tracker retirement, other age groups, analytics, transfer, added curricula, and expanded texting remain deliberately deferred.
+
+## July 29 branch verification
+
+- ESLint and TypeScript passed.
+- All 63 unit/service/integration tests passed, including owner/collaborator/group/leader/admin/cross-age boundaries, encrypted retry storage, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a PostgreSQL report completion-versus-write race.
+- The 1 legacy and 18 Partner migrations passed inventory and rehearsal from empty plus the exact production `015` boundary; the rehearsal asserts RLS, no PUBLIC grants, append-only triggers, and the hardened trigger-function search path.
+- The production build passed, with zero known production dependency vulnerabilities.
+- All 81 applicable Playwright journeys passed on desktop and Pixel-size Chromium; 5 duplicate phone-project checks were intentionally skipped.
+- A fresh independent reviewer’s original P1/P2 findings were corrected and re-reviewed.
+
+The source, protected pre-Companion database snapshot, and additive production schema are verified. The feature remains disabled; protected preview, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
+
+### July 29 production database record
+
+- Before migration `016`, schema `private_backup_pre_016_20260729` copied all 61 public tables. Its manifest and every source/backup row count matched; `anon` and `authenticated` cannot use the backup schema.
+- Additive migrations `016` and `017` completed with the Companion feature disabled. No contact key was added to the deployed app and no contact/report record was created.
+- Production reports schema version `1017`, 18 ordered migration checksums, 18 schema-ledger versions, seven of seven Companion tables under RLS, and zero browser-role grants.
+- The Supabase security advisor no longer reports a mutable search path for `partner_reject_ministry_event_mutation`. Its seven Companion notices are informational because these server-only tables deliberately use deny-all RLS with no browser policies.
 
 ## July 28 reliability and organization upgrade
 
@@ -59,9 +100,9 @@ Fresh July 28 evidence: ESLint, TypeScript, 58 Vitest tests, the Next.js product
 - Empty, loading, retry, mutation-error, keyboard, focus, dialog, language, control-label, contrast, and touch-target behavior was strengthened across legacy and Partner screens.
 - The deployable fictional preview uses the same patched Next.js dependency line and has a clean production dependency audit.
 
-## Verification
+## July 28 scheduling baseline verification (historical)
 
-The final release checks for this branch passed:
+These checks describe the scheduling release before the July 29 Companion work. Use **July 29 branch verification** above for the current branch:
 
 - ESLint and TypeScript
 - 58 Vitest unit/service/integration tests, including username normalization, compact-name collisions, overlapping roles, atomic bulk creation, admin invitations, optional delivery fallback, idempotent retries, deletion/tombstones, support inbox, and SQLite/Postgres PIN enrollment

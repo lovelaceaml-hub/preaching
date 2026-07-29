@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "LV Preaching Partner",
-    short_name: "Preaching Partner",
+    name: "Preaching Companion",
+    short_name: "Companion",
     description:
-      "Private partner scheduling, availability, assignments, and preaching locations.",
+      "Private preaching assignments, contacts, follow-ups, and Bible studies.",
     start_url: "/partner",
     scope: "/",
     display: "standalone",

@@ -1,4 +1,4 @@
-# Preaching Partner — Troubleshooting
+# Preaching Companion — Troubleshooting
 
 Last updated: July 28, 2026
 
@@ -86,7 +86,19 @@ An operator should inspect the delivery event and retry queue without exposing t
 
 ## The app says the partner database is not ready
 
-The server fails closed when required ordered migrations through `015` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+The server fails closed when required ordered migrations through `017` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+
+## Contacts does not appear
+
+This is normally the pilot safeguard. Contacts appears only when `PREACHING_COMPANION_ENABLED=true`, `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` matches the signed-in member’s stable age-group ID, migrations through `017` are present, and the ministry encryption key is configured. Do not enable the flag to diagnose production. Omitting or disabling it safely hides Companion screens without deleting data.
+
+## A group-shared member cannot record activity
+
+This is intentional. Whole-group sharing is read-only. The contact owner must add that person as a named partner before they can append activity, study progress, follow-ups, ratings, or DNC status.
+
+## A completed assignment report rejects another result
+
+This protects the shared team record. Refresh the report first. If it is complete, do not reopen or edit its history; record later contact care directly on the contact without linking it back to the completed report.
 
 ## A migration fails
 

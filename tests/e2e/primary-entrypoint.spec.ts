@@ -21,7 +21,7 @@ test("the installed app launches Partner", async ({ request }) => {
   const manifest = await response.json();
   expect(manifest).toMatchObject({
     id: "/",
-    name: "LV Preaching Partner",
+    name: "Preaching Companion",
     start_url: "/partner",
   });
 });

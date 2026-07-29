@@ -109,7 +109,7 @@ export default function PartnerAccessPage() {
 
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
-        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to Preaching Partner"}</h2>
+        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to Preaching Companion"}</h2>
         <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "Enter your username and personal six-digit PIN. If you have not chosen a username yet, use your full name once."}</p>
         <form onSubmit={signInWithPin} className="mt-6 space-y-4">
           <label className="block text-sm font-semibold">Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={inputClass} placeholder="Your username" /></label>

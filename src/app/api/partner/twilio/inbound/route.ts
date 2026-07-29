@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
   await recordTwilioWebhook(parameters);
   const command = (parameters.Body ?? "").trim().toUpperCase();
   const responseBody = command === "HELP"
-    ? "<Response><Message>Preaching Partner reminders. Reply STOP to opt out. Manage preferences in your Preaching Partner profile.</Message></Response>"
+    ? "<Response><Message>Preaching Companion reminders. Reply STOP to opt out. Manage preferences in your Preaching Companion profile.</Message></Response>"
     : "<Response></Response>";
   return new NextResponse(responseBody, {
     status: 200,

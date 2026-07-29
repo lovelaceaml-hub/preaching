@@ -1,17 +1,18 @@
-# Preaching Partner — Setup Guide
+# Preaching Companion — Setup Guide
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
 This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a personal six-digit PIN.
 
 ## Current release boundary
 
-- Public production: https://lv-preaching.vercel.app — opens Partner Scheduling.
+- Public production: https://lv-preaching.vercel.app — currently opens the verified scheduling release.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
-- Fictional preview: https://lv-preaching-partner-preview.vercel.app — contains no real accounts, contacts, database, or secrets.
+- Companion direction gallery: `/companion-directions` in the branch build — fictional data only.
 - Production branch: `main`.
+- Companion implementation branch: `codex/preaching-companion`.
 
-The production schema is current through Partner migration `015`. Do not create real invitations until an administrator verifies username/PIN, passkey, Schedule recovery, logout, and support on a physical device.
+Production is current through Partner migration `017`. A protected pre-Companion logical snapshot was verified before migrations `016` and `017`; the Companion feature remains disabled. Do not enable contact screens in production before the protected preview and pilot release decision.
 
 ## Local setup
 
@@ -43,7 +44,15 @@ Required for production:
 | `PARTNER_PIN_PEPPER` | Vercel-managed secret mixed into every per-user salted PIN hash; production PIN operations fail closed when absent |
 | `PARTNER_PHONE_ENCRYPTION_KEY_V1` | Versioned phone-number encryption key |
 | `PARTNER_PHONE_LOOKUP_KEY` | Phone lookup HMAC key |
+| `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` | Versioned AES-256-GCM key for contact identity, meeting details, and free-text ministry notes |
 | `CRON_SECRET` | Protects reminder processing |
+
+Companion rollout controls:
+
+| Name | Purpose |
+|---|---|
+| `PREACHING_COMPANION_ENABLED` | Must be exactly `true` to show contact/report screens; omitted or `false` hides them without deleting recorded data |
+| `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | Stable database ID of the Male Young Adults age group; names are never used as an authorization boundary |
 
 Required for stored invitation contacts and support replies:
 
@@ -69,7 +78,7 @@ Use different database, origin, RP ID, secrets, and Twilio test configuration fo
 
 ## Safe migration procedure
 
-The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `015`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `014` adds usernames, renewable long-lived sessions, invitation delivery/contact fields, and mutation idempotency. Migration `015` adds support requests, deletion markers, and anonymous historical tombstones.
+The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `017`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `014` adds usernames, renewable long-lived sessions, invitation delivery/contact fields, and mutation idempotency. Migration `015` adds support requests, deletion markers, and anonymous historical tombstones. Migration `016` adds encrypted ministry contacts, collaborators, append-only activity/study history, completed subjects, and shared assignment reports. Migration `017` pins the append-only trigger function to a safe search path.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -97,11 +106,17 @@ On a new database, the first command creates the shared Prime Time tables that P
 9. Only after the preview passes, apply the same checked migrations to production.
 10. Smoke-test the remediated Prime Time app before inviting anyone.
 
+Before applying `016`, verify the backup boundary, record schema `1015`, and keep `PREACHING_COMPANION_ENABLED=false`. After migrations `016` and `017` report schema `1017`, verify the existing scheduling and Prime Time journeys before enabling the Male Young Adults pilot.
+
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 
 ### July 28 production migration record
 
 Before migration, a private production backup was verified. The checked legacy migration and Partner migrations through `015` were then recorded in the ledgers. Post-migration verification found schema version `1015`, 1 legacy ledger entry, 16 Partner ledger entries, server-only table access intact, and unchanged legacy record counts.
+
+### July 29 Companion production migration record
+
+Before migration `016`, protected schema `private_backup_pre_016_20260729` copied all 61 public tables. Its manifest and every row count matched the source, and browser roles have no access to it. Migrations `016` and `017` were then applied with the feature disabled. Production verification found schema version `1017`, 18 exact ordered checksums, 18 schema-ledger versions, seven of seven Companion tables under RLS, zero browser-role grants, zero contacts, and zero reports. The server-only deny-all tables intentionally produce informational “RLS enabled, no policy” advisor notices.
 
 ## Twilio setup
 
@@ -145,12 +160,13 @@ Also verify on real iPhone and Android hardware:
 - phone verification and STOP,
 - location change and both reconfirmations,
 - and slow/error behavior.
+- the full Companion path: assignment report, multiple/new/existing contacts, seven-day follow-up, scheduled study, completed subject, DNC, owner-only privacy, named partner access, and optional group sharing.
 
 For the legacy Prime Time fallback, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
 ## Rollback
 
-Do not roll back to an older build that exposes partner tables. If a serious issue appears:
+The preferred Companion rollback is to set `PREACHING_COMPANION_ENABLED=false` and redeploy. This hides the new screens while preserving contacts, reports, and append-only history. Do not drop migration `016` tables, undo migration `017`, or roll back to an older build that exposes partner tables. If a serious issue appears:
 
 1. Stop new invitations, publications, reminder processing, and legacy public writes as appropriate.
 2. Redeploy the last security-compatible release in read-only maintenance mode.

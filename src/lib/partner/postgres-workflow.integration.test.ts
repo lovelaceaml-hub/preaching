@@ -53,6 +53,16 @@ import { persistVerifiedCredential, registrationOptions } from "./passkeys";
 import { requireRecoveryAuthority } from "./recovery-authority";
 import { setPersonalPin, verifyPersonalPin } from "./pin-auth";
 import { hashSecret } from "./crypto";
+import {
+  completeAssignmentReport,
+  createMinistryContact,
+  getAssignmentReport,
+  openAssignmentReport,
+} from "./ministry-service";
+
+process.env.PREACHING_COMPANION_ENABLED = "true";
+process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID =
+  "age_11111111111111111111111111111111";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -1420,5 +1430,99 @@ describe.sequential("Postgres pilot workflow", () => {
       email: "",
     })).resolves.toMatchObject({ notificationEmailMasked: null });
     vi.unstubAllEnvs();
+  }, 30_000);
+
+  it("serializes concurrent report writes and completion on Postgres", async () => {
+    const partnerId = "usr_88888888888888888888888888888888";
+    const weekId = "wek_88888888888888888888888888888888";
+    const assignmentId = "asn_88888888888888888888888888888888";
+    await database.exec(`
+      INSERT INTO partner_profiles(id, display_name, active, created_at, updated_at)
+      VALUES ('${partnerId}', 'Race Partner', 1, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, active, started_at, created_by)
+      VALUES
+        ('mem_88888888888888888888888888888888', '${partnerId}', 'member',
+         '${ids.ageGroup}', '${ids.group}', 1, CURRENT_TIMESTAMP::TEXT, '${ids.leader}');
+      INSERT INTO partner_roster_placements
+        (id, user_id, age_group_id, group_id, started_at, created_by_user_id)
+      VALUES
+        ('plc_88888888888888888888888888888888', '${partnerId}',
+         '${ids.ageGroup}', '${ids.group}', CURRENT_TIMESTAMP, '${ids.leader}');
+      INSERT INTO partner_planning_weeks
+        (id, age_group_id, week_start, state, revision, published_revision,
+         published_at, published_by_user_id, created_at, updated_at)
+      VALUES
+        ('${weekId}', '${ids.ageGroup}', '2026-08-03', 'published', 1, 1,
+         CURRENT_TIMESTAMP::TEXT, '${ids.leader}', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_assignments
+        (id, planning_week_id, age_group_id, date, start_time, end_time,
+         location_id, status, version, created_by_user_id, published_at,
+         created_at, updated_at)
+      VALUES
+        ('${assignmentId}', '${weekId}', '${ids.ageGroup}', '2026-08-03',
+         '17:30', '18:30', 1, 'published', 1, '${ids.leader}',
+         CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_assignment_members
+        (id, assignment_id, user_id, seat_number, group_id_snapshot,
+         active, confirmation_status, confirmation_version, created_at)
+      VALUES
+        ('asm_88888888888888888888888888888881', '${assignmentId}', '${ids.leader}',
+         1, '${ids.group}', 1, 'confirmed', 1, CURRENT_TIMESTAMP::TEXT),
+        ('asm_88888888888888888888888888888882', '${assignmentId}', '${partnerId}',
+         2, '${ids.group}', 1, 'confirmed', 1, CURRENT_TIMESTAMP::TEXT);
+    `);
+    const leaderSession = await createSession(sql, ids.leader);
+    const partnerSession = await createSession(sql, partnerId);
+    const leader = await actorFromSessionToken(leaderSession.token);
+    const partner = await actorFromSessionToken(partnerSession.token);
+    if (!leader || !partner) throw new Error("Concurrency actors were not created.");
+
+    const opened = await openAssignmentReport(leader, assignmentId);
+    const concurrentWrites = await Promise.all([
+      createMinistryContact(leader, {
+        reportId: opened.report.id,
+        name: "Race Contact One",
+      }),
+      createMinistryContact(partner, {
+        reportId: opened.report.id,
+        name: "Race Contact Two",
+      }),
+    ]);
+    expect(concurrentWrites).toHaveLength(2);
+    const beforeRace = await getAssignmentReport(leader, assignmentId);
+    expect(beforeRace.report).toMatchObject({
+      status: "open",
+      contactCount: 2,
+      version: 3,
+    });
+
+    const race = await Promise.allSettled([
+      createMinistryContact(partner, {
+        reportId: opened.report.id,
+        name: "Race Contact Three",
+      }),
+      completeAssignmentReport(leader, assignmentId, {
+        version: 3,
+        outcome: "contact_activity",
+      }),
+    ]);
+    expect(race.some((result) => result.status === "fulfilled")).toBe(true);
+    let final = await getAssignmentReport(leader, assignmentId);
+    if (final.report?.status === "open") {
+      expect(final.report).toMatchObject({ contactCount: 3, version: 4 });
+      await completeAssignmentReport(leader, assignmentId, {
+        version: 4,
+        outcome: "contact_activity",
+      });
+      final = await getAssignmentReport(leader, assignmentId);
+    }
+    expect(final.report?.status).toBe("completed");
+    expect(final.report?.contactCount).toBeGreaterThanOrEqual(2);
+    expect(final.report?.version).toBe((final.report?.contactCount ?? 0) + 2);
+    await expect(createMinistryContact(partner, {
+      reportId: opened.report.id,
+      name: "Post-completion contact",
+    })).rejects.toMatchObject({ code: "report_completed" });
   }, 30_000);
 });

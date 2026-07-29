@@ -13,19 +13,19 @@ const instrumentSans = Instrument_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "LV Preaching Partner",
+  title: "Preaching Companion",
   description:
-    "Private partner scheduling, availability, assignments, and preaching locations.",
+    "Private preaching assignments, contacts, follow-ups, and Bible studies.",
   openGraph: {
-    title: "LV Preaching Partner",
+    title: "Preaching Companion",
     description:
-      "Private partner scheduling, availability, assignments, and preaching locations.",
-    siteName: "LV Preaching Partner",
+      "Private preaching assignments, contacts, follow-ups, and Bible studies.",
+    siteName: "Preaching Companion",
     locale: "en_US",
     type: "website",
   },
   appleWebApp: {
-    title: "Preaching Partner",
+    title: "Preaching Companion",
     statusBarStyle: "default",
   },
 };

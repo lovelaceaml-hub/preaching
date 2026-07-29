@@ -134,7 +134,7 @@ export function PartnerPreviewApp() {
           <button type="button" onClick={() => navigate("today")} className="flex min-h-11 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9f4a32]">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#a84f35] text-sm font-black tracking-tight text-white">PP</span>
             <span>
-              <span className="block text-sm font-bold leading-tight">Preaching Partner</span>
+              <span className="block text-sm font-bold leading-tight">Preaching Companion</span>
               <span className="block text-xs font-medium text-[#766f66]">Week Command Board</span>
             </span>
           </button>
