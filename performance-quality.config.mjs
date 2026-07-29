@@ -1,4 +1,24 @@
-import { installCompanionFixture } from "./tests/design-fidelity/companion-fixture.mjs";
+function requiredTestCookie() {
+  const cookie = process.env.PERFORMANCE_TEST_COOKIE;
+  if (!cookie || !cookie.includes("=")) {
+    throw new Error(
+      "PERFORMANCE_TEST_COOKIE is required for a privacy-safe authenticated test account.",
+    );
+  }
+  return cookie;
+}
+
+async function authenticate({ page, baseURL }) {
+  const [name, ...valueParts] = requiredTestCookie().split("=");
+  await page.context().addCookies([{
+    name,
+    value: valueParts.join("="),
+    url: baseURL,
+    httpOnly: true,
+    secure: baseURL.startsWith("https:"),
+    sameSite: "Lax",
+  }]);
+}
 
 const performanceQualityConfig = {
   version: 1,
@@ -9,36 +29,39 @@ const performanceQualityConfig = {
     {
       id: "companion-path-phone",
       kind: "dynamic",
-      path: "/companion-directions/companion-path?screen=today",
+      path: "/partner",
       viewport: { width: 390, height: 844 },
       networkProfile: "mobile-fast-4g",
       testRepeatVisit: true,
       readySelector: "[data-design-ready]",
-      primaryDataSelector: "[data-design-ready]",
-      primaryActionSelector: "button",
-      beforeNavigate: async ({ page }) => installCompanionFixture(page),
+      primaryDataSelector: "[data-performance-primary-data-ready]",
+      primaryActionSelector: "[data-performance-primary-action]",
+      beforeNavigate: authenticate,
     },
     {
       id: "companion-path-desktop",
       kind: "dynamic",
-      path: "/companion-directions/companion-path?screen=today",
+      path: "/partner",
       viewport: { width: 1440, height: 900 },
       networkProfile: "desktop",
       testRepeatVisit: true,
       readySelector: "[data-design-ready]",
-      primaryDataSelector: "[data-design-ready]",
-      primaryActionSelector: "button",
-      beforeNavigate: async ({ page }) => installCompanionFixture(page),
+      primaryDataSelector: "[data-performance-primary-data-ready]",
+      primaryActionSelector: "[data-performance-primary-action]",
+      beforeNavigate: authenticate,
     },
   ],
   loadTest: {
-    path: "/companion-directions/companion-path?screen=today",
+    path: "/api/partner/me",
     concurrentUsers: 50,
     timeoutMs: 15000,
+    beforeRequest: async () => ({
+      headers: { Cookie: requiredTestCookie() },
+    }),
   },
   coldStart: {
     strategy: "provider-monitoring",
-    evidence: "Review the protected Vercel preview first-request measurement; production remains unchanged.",
+    evidence: "Pending: attach the dated protected-preview provider chart and measured p95 before this gate can run.",
     maxMs: 1500,
   },
   approvedExceptions: [],

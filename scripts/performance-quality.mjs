@@ -176,8 +176,8 @@ export function normalizePerformanceConfig(input, configPath = "performance-qual
   }
   invariant(isObject(config.coldStart), "coldStart evidence is required.");
   invariant(
-    ["live-first-request", "provider-monitoring", "not-applicable-static"].includes(config.coldStart.strategy),
-    "coldStart.strategy must be live-first-request, provider-monitoring, or not-applicable-static.",
+    ["measured-samples", "provider-monitoring", "not-applicable-static"].includes(config.coldStart.strategy),
+    "coldStart.strategy must be measured-samples, provider-monitoring, or not-applicable-static.",
   );
   invariant(
     typeof config.coldStart.evidence === "string" && config.coldStart.evidence.trim().length >= 20,
@@ -187,6 +187,27 @@ export function normalizePerformanceConfig(input, configPath = "performance-qual
     ...config.coldStart,
     maxMs: Number(config.coldStart.maxMs ?? 1500),
   };
+  if (config.coldStart.strategy !== "not-applicable-static") {
+    invariant(
+      /^\d{4}-\d{2}-\d{2}$/.test(config.coldStart.measuredOn) &&
+        !Number.isNaN(Date.parse(`${config.coldStart.measuredOn}T00:00:00Z`)),
+      "coldStart.measuredOn must be a real YYYY-MM-DD measurement date.",
+    );
+    config.coldStart.evidenceFile = safeRelativePath(
+      config.coldStart.evidenceFile,
+      "coldStart.evidenceFile",
+    );
+    config.coldStart.__evidencePath = path.resolve(
+      config.__configDir,
+      config.coldStart.evidenceFile,
+    );
+    if (config.coldStart.strategy === "provider-monitoring") {
+      config.coldStart.observedP95Ms = finite(
+        config.coldStart.observedP95Ms,
+        "coldStart.observedP95Ms",
+      );
+    }
+  }
   if (config.webServer !== undefined) {
     invariant(isObject(config.webServer), "webServer must be an object.");
     invariant(typeof config.webServer.command === "string" && config.webServer.command.trim(), "webServer.command is required.");
@@ -364,12 +385,25 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
   checkResult(checks, "load", "errorCount", load.errorCount, 0);
   checkResult(checks, "load", "loadP95Ms", load.p95Ms, config.budgets.loadP95Ms);
   checkResult(checks, "load", "slowdownRatio", slowdownRatio, config.budgets.maxLoadSlowdownRatio);
-  if (Array.isArray(rawMeasurements.coldStartSamplesMs) && rawMeasurements.coldStartSamplesMs.length) {
+  if (config.coldStart.strategy === "measured-samples") {
+    invariant(
+      Array.isArray(rawMeasurements.coldStartSamplesMs) &&
+        rawMeasurements.coldStartSamplesMs.length >= 4,
+      "Measured cold-start evidence requires at least four genuinely cold samples.",
+    );
     const coldP95 = percentile(
       rawMeasurements.coldStartSamplesMs.map((value) => finite(value, "coldStartSamplesMs")),
       0.95,
     );
     checkResult(checks, "cold-start", "coldStartP95Ms", coldP95, config.coldStart.maxMs);
+  } else if (config.coldStart.strategy === "provider-monitoring") {
+    checkResult(
+      checks,
+      "cold-start",
+      "coldStartP95Ms",
+      config.coldStart.observedP95Ms,
+      config.coldStart.maxMs,
+    );
   }
   return {
     version: 1,
@@ -380,6 +414,8 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
     coldStart: {
       strategy: config.coldStart.strategy,
       evidence: config.coldStart.evidence,
+      measuredOn: config.coldStart.measuredOn ?? null,
+      evidenceFile: config.coldStart.evidenceFile ?? null,
       samplesMs: rawMeasurements.coldStartSamplesMs ?? [],
     },
     checks,
@@ -513,13 +549,15 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
         // Missing observer support fails later through absent metrics rather than hiding the result.
       }
     });
-    if (route.beforeNavigate) await route.beforeNavigate({ page, sampleIndex });
-    const captureVisit = async (visit) => {
+    if (route.beforeNavigate) {
+      await route.beforeNavigate({ page, sampleIndex, baseURL });
+    }
+    const captureVisit = async () => {
       const url = new URL(route.path, baseURL);
       url.searchParams.set("__performance_sample", String(sampleIndex));
-      url.searchParams.set("__performance_visit", visit);
       await page.goto(url.toString(), { waitUntil: "networkidle" });
       await page.locator(route.readySelector).first().waitFor({ state: "visible" });
+      await page.locator(route.primaryDataSelector).first().waitFor({ state: "visible" });
       const primaryDataMs = await page.evaluate(
         (selector) => {
           const element = document.querySelector(selector);
@@ -553,8 +591,8 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
         };
       }, { primaryDataMs });
     };
-    const first = await captureVisit("first");
-    const repeat = await captureVisit("repeat");
+    const first = await captureVisit();
+    const repeat = await captureVisit();
     return { first, repeat };
   } finally {
     await context.close();
@@ -611,21 +649,11 @@ async function collectMeasurements(config, targetBaseURL) {
       }
       routes.push({ id: route.id, samples, repeatSamples });
     }
-    const coldStartSamplesMs = [];
-    if (config.coldStart.strategy === "live-first-request") {
-      for (let index = 0; index < 4; index += 1) {
-        const url = new URL(config.loadTest.path, targetBaseURL);
-        url.searchParams.set("__cold_start_probe", `${Date.now()}-${index}`);
-        coldStartSamplesMs.push(
-          (await timedFetch(url.toString(), config.loadTest.timeoutMs)).durationMs,
-        );
-      }
-    }
     return {
       measuredAt: new Date().toISOString(),
       routes,
       load: await measureLoad(config, targetBaseURL),
-      coldStartSamplesMs,
+      coldStartSamplesMs: [],
     };
   } finally {
     await browser.close();
@@ -643,6 +671,8 @@ function renderReport(record, targetBaseURL) {
 - **Target:** ${targetBaseURL}
 - **Cold-start strategy:** ${record.coldStart.strategy}
 - **Cold-start evidence:** ${record.coldStart.evidence}
+- **Cold-start measured on:** ${record.coldStart.measuredOn ?? "Not applicable"}
+- **Cold-start evidence file:** ${record.coldStart.evidenceFile ?? "Not applicable"}
 
 | Route | Metric | Actual | Limit | Result |
 | --- | --- | ---: | ---: | --- |
@@ -691,6 +721,12 @@ async function main() {
     "target base URL",
   );
   const run = async () => {
+    if (config.coldStart.__evidencePath) {
+      invariant(
+        await pathExists(config.coldStart.__evidencePath),
+        `Cold-start evidence file not found: ${config.coldStart.__evidencePath}`,
+      );
+    }
     const measurements = options.measurementsPath
       ? JSON.parse(await readFile(options.measurementsPath, "utf8"))
       : await collectMeasurements(config, targetBaseURL);

@@ -61,7 +61,7 @@ export function TodayDashboard() {
       description={myAssignment?.dayId === today ? "Confirm for today, preach with your team, then record the shared result." : "Prepare your availability now. Your next assignment, follow-ups, and studies stay together here."}
       action={<Link href="/partner/availability" className={secondaryButton}><Icon name="calendar" />Update availability</Link>}
     >
-      <PartnerSubnav active="today" />
+      <div data-performance-primary-data-ready><PartnerSubnav active="today" /></div>
       <ol className="mb-6 grid grid-cols-4 gap-2" aria-label="Preaching Companion journey">
         {["Assignment", "Record result", "Contact saved", "Follow up"].map((step, index) => (
           <li key={step} className="min-w-0">
@@ -90,7 +90,7 @@ export function TodayDashboard() {
                 <>
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "confirmed")} className={`${primaryButton} flex-1`}><Icon name="check" />{saving === "confirmed" ? "Saving…" : assignment.dayId === today ? "Confirm for today" : "Confirm published assignment"}</button>
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "changed")} className={`${secondaryButton} flex-1`}>{saving === "changed" ? "Saving…" : "Plans changed"}</button>
-                  <button type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
+                  <button data-performance-primary-action type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
                   {data.companionEnabled && assignment.dayId <= today && (
                     <Link href={`/partner/assignments/${encodeURIComponent(assignment.id)}/report`} className={`${primaryButton} flex-1`}>
                       <Icon name="arrow" />Record results

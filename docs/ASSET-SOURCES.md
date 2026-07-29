@@ -4,6 +4,8 @@ Last reviewed: July 29, 2026
 
 No external imagery is planned. The interface uses original layouts and text, one open-source icon family, and one open-source typeface.
 
+The two required suggestion rounds, exact candidate links, license links, performance notes, responsive behavior, and the one-to-three auditioned finalists per relevant category are recorded in [`DESIGN-CANDIDATES.json`](DESIGN-CANDIDATES.json). `npm run design:contract` validates that record before an approved reference can be frozen.
+
 | Asset | Source URL | Creator | License / terms checked | Download date | In-app use | Attribution required / supplied |
 | --- | --- | --- | --- | --- | --- | --- |
 | Lucide icons (planned) | https://lucide.dev/license | Lucide contributors | ISC license; recheck before implementation | Not downloaded | Single UI icon family | Preserve license notice as required |

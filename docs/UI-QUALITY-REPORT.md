@@ -6,7 +6,7 @@ Last updated: July 29, 2026
 
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Preaching Companion UI:** Anthony approved Companion Path. The protected fictional direction preview is live, and the implementation plus additive database foundation are ready for isolated journey testing. Production contact use still waits on physical-device, representative-user, restoration, and pilot-week gates.
+- **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Production remains unchanged and waits on isolated browser/physical-device, representative-user, restoration, and pilot-week gates.
 - **Fictional preview:** sample-only and safe to explore.
 
 ## July 29 Companion Path evidence
@@ -16,25 +16,26 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 ### Permanent prototype, fidelity, hosting, and performance gate
 
 - All three design directions now have clickable key moments. Companion Path has the complete primary journey plus empty, loading, error, and success states at `/companion-directions/companion-path`.
+- `design:contract` mechanically activates all three directions and all four selected-journey transitions at phone and desktop sizes, proves each outcome was absent before activation, checks a unique visible selector for every important state at both sizes, and requires five exact candidates for every relevant asset category. The design manifest is `DESIGN-CANDIDATES.json`.
 - `design:approve`, `design:verify`, and `design:review` are installed with deterministic fictional fixtures and the canonical 390 × 844 and 1440 × 900 viewports.
 - The configured real targets include Today, assignment report, contacts, contact detail, follow-up, and important states. A mismatch above 1% blocks completion.
-- `performance:verify` is installed for phone/desktop Core Web Vitals, transfer size, response time, cold-start evidence, and 50 simultaneous requests.
+- `performance:verify` is installed for the authenticated production-build `/partner` experience, phone/desktop Core Web Vitals, same-URL repeat visits, transfer size, response time, dated provider cold-start evidence, and 50 simultaneous authenticated API requests. It intentionally fails closed until a privacy-safe test cookie and dated protected-preview evidence are supplied.
 - [Hosting Decision](HOSTING-DECISION.md) preserves the existing protected Vercel + Supabase architecture because migration has no documented benefit. Production remains unchanged.
 - **Completion status:** The gate is active and correctly blocking the current implementation. The approved references were committed before verification; all nine real-route comparisons exceeded the 1% limit. The local difference gallery is at `test-results/design-fidelity/local/report.html`.
 
 | Screen | Viewport | Changed pixels | Gate result |
 | --- | --- | ---: | --- |
-| Today | 390 × 844 | 28.799% | Fail — correct implementation |
-| Today | 1440 × 900 | 15.228% | Fail — correct implementation |
-| Assignment report | 390 × 844 | 10.220% | Fail — correct implementation |
-| Contacts empty | 390 × 844 | 14.076% | Fail — correct implementation |
+| Today | 390 × 844 | 31.123% | Fail — correct implementation |
+| Today | 1440 × 900 | 15.072% | Fail — correct implementation |
+| Assignment report | 390 × 844 | 8.140% | Fail — correct implementation |
+| Contacts empty | 390 × 844 | 11.954% | Fail — correct implementation |
 | Contacts loading | 390 × 844 | 3.120% | Fail — correct implementation |
-| Contacts error | 390 × 844 | 14.028% | Fail — correct implementation |
-| Report success | 390 × 844 | 10.563% | Fail — correct implementation |
-| Contact | 390 × 844 | 10.779% | Fail — correct implementation |
-| Follow-up | 1440 × 900 | 3.562% | Fail — correct implementation |
+| Contacts error | 390 × 844 | 11.905% | Fail — correct implementation |
+| Report success | 390 × 844 | 8.440% | Fail — correct implementation |
+| Contact | 390 × 844 | 8.693% | Fail — correct implementation |
+| Follow-up | 1440 × 900 | 3.027% | Fail — correct implementation |
 
-The production-build performance run remains blocked by unrelated in-progress scheduling/profile work in the same branch: TypeScript currently fails in `src/app/partner/places/page.tsx`, and three existing integration tests fail around ministry group visibility and the expanded availability window. Those files were not changed or reset by the gate work. Production and contact-data rollout remain unchanged.
+The current branch contains broader schedule, count, compact-contact, and Me work, but those additions do not authorize replacing the Companion Path references. The real screens must be corrected to the approved composition, or a materially revised direction must be shown to and approved by Anthony before a new reference revision is frozen. Production and contact-data rollout remain unchanged.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
@@ -48,13 +49,17 @@ The production-build performance run remains blocked by unrelated in-progress sc
 | Existing passkey journey | Pass | Username/PIN and optional passkey enrollment/sign-in still complete after the shell rename. |
 | Existing phone scheduling journey | Pass | Planning/publishing separation and suggestion editing still complete on Pixel Chromium. |
 | Production build | Pass | Next.js 16.2.11 optimized build completed with the Companion pages and APIs. |
+| Exact preaching categories | Pass in policy/service tests | Male/Female Adult 20s–70s; Young Adult Office Worker/Univ. Student M/F; Student High/Middle School M/F. |
+| Member schedule and calendar lifecycle | Pass in PostgreSQL service test | Confirmed availability → active member schedule → leader review → calendar version update → cancellation → revoked private feed. |
+| Reusable join approval | Pass in SQLite service test | One link accepts multiple applications; each approval is scoped, encrypted, transactional, and stale-review protected. |
+| Compact mobile density | Pass in desktop and Pixel Chromium | Contact cards are three compact information lines with slim call/text controls; Support is a small icon instead of a floating text pill. |
 
 Fresh final branch evidence on July 29:
 
 - ESLint and TypeScript: passed
-- Vitest: 63 passed, including the ministry authorization/encryption/report suite and PostgreSQL completion-versus-write race
+- Vitest: 71 passed, including the ministry authorization/encryption/report suite and PostgreSQL completion-versus-write race
 - Legacy migration inventory: 1
-- Partner migration inventory and rehearsal: 18 migrations through `017`, including an exact `015` → `016` → `017` upgrade, RLS, direct-grant, append-only-trigger, and safe-function-search-path assertions
+- Partner migration inventory and rehearsal: 22 migrations through `021`, including an exact production `017` → `018` → `019` → `020` → `021` upgrade, RLS, direct-grant, append-only-trigger, and safe-function-search-path assertions
 - Playwright: 81 passed across desktop and Pixel-size Chromium; 5 intentional duplicate-phone cases skipped
 - Next.js production build: passed
 - Production dependency audit: 0 known vulnerabilities
@@ -65,7 +70,7 @@ These checks verify the branch; they do not grant permission to enable productio
 
 ## July 28 visual integration evidence
 
-The supplied redesign was applied as a visual language for `/partner`, not as a replacement product model. The production Partner routes now use the warm/slate/terracotta system, Instrument Sans, 48-pixel repeated controls, a safe-area-aware floating phone navigation bar, explicit Yes/Maybe/No availability rows, typed feedback, a four-day publication review, and accessible management dialogs.
+The supplied redesign was applied as a visual language for `/partner`, not as a replacement product model. The Partner routes use the warm/slate/terracotta system, Instrument Sans, accessible repeated controls, a safe-area-aware floating phone navigation bar, seven-day availability windows, typed feedback, a seven-day publication review, and accessible management dialogs.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
@@ -134,4 +139,4 @@ Automated Chromium and simulated viewports cannot close these gates:
 - coached-free first-use by representative members and leaders;
 - real SMS consent, STOP, HELP, delivery, and failure behavior.
 
-The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Thursday pilot week is also required before the old tracker is changed to its read-only retirement notice.
+The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Sunday pilot week is also required before the old tracker is changed to its read-only retirement notice.

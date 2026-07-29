@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "layout-templates",
+      "relevant": true,
+      "referenceCandidates": [
+        {
+          "name": "USWDS step indicator",
+          "url": "https://designsystem.digital.gov/components/step-indicator/",
+          "purpose": "Makes the four-moment ministry journey visible without a dashboard grid."
+        },
+        {
+          "name": "Material navigation rail",
+          "url": "https://m3.material.io/components/navigation-rail/overview",
+          "purpose": "Shows how a stable desktop journey rail can coexist with focused content."
+        },
+        {
+          "name": "Carbon UI shell",
+          "url": "https://carbondesignsystem.com/components/UI-shell/usage/",
+          "purpose": "Provides a restrained application shell reference for repeated organizational use."
+        },
+        {
+          "name": "Atlassian side navigation",
+          "url": "https://atlassian.design/components/side-navigation/",
+          "purpose": "Demonstrates accessible hierarchy for related workflow destinations."
+        },
+        {
+          "name": "Polaris tabs",
+          "url": "https://polaris.shopify.com/components/navigation/tabs",
+          "purpose": "Shows a compact responsive model for nearby workflow moments."
+        }
+      ],
+      "adoptionCandidates": [
+        {
+          "name": "USWDS step indicator",
+          "url": "https://designsystem.digital.gov/components/step-indicator/",
+          "purpose": "Audition the visible journey line as a product-specific progress landmark.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/uswds/uswds/blob/develop/LICENSE.md",
+          "performanceImpact": "Small CSS-only pattern with no additional runtime dependency.",
+          "phoneBehavior": "Four labels compress above the focused task and retain current-step meaning.",
+          "desktopBehavior": "The journey line spans the work area beside the persistent navigation rail."
+        },
+        {
+          "name": "Material navigation rail",
+          "url": "https://m3.material.io/components/navigation-rail/overview",
+          "purpose": "Evaluate the desktop rail proportions without importing Material styling.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/material-components/material-components-android/blob/master/LICENSE",
+          "performanceImpact": "Reference-only composition adds no package or JavaScript.",
+          "phoneBehavior": "The rail becomes a native select so the working area remains dominant.",
+          "desktopBehavior": "A narrow persistent rail provides direct access to journey and state screens."
+        },
+        {
+          "name": "Carbon UI shell",
+          "url": "https://carbondesignsystem.com/components/UI-shell/usage/",
+          "purpose": "Evaluate predictable application landmarks for frequent organization members.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/carbon-design-system/carbon/blob/main/LICENSE",
+          "performanceImpact": "Reference-only structure adds no Carbon bundle to the application.",
+          "phoneBehavior": "Landmarks simplify to header, journey selector, and one focused task.",
+          "desktopBehavior": "Header, rail, work area, and contextual note maintain clear hierarchy."
+        },
+        {
+          "name": "Atlassian side navigation",
+          "url": "https://atlassian.design/components/side-navigation/",
+          "purpose": "Evaluate keyboard-friendly destination grouping for a long-lived internal app.",
+          "cost": "Free reference",
+          "licenseUrl": "https://github.com/pioug/atlassian-frontend-mirror/blob/master/LICENSE",
+          "performanceImpact": "Reference-only pattern adds no component dependency.",
+          "phoneBehavior": "Destinations move into the compact prototype screen control.",
+          "desktopBehavior": "Destinations remain visible with a strong selected state and short labels."
+        },
+        {
+          "name": "Polaris tabs",
+          "url": "https://polaris.shopify.com/components/navigation/tabs",
+          "purpose": "Evaluate a compact alternative for closely related report moments.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/Shopify/polaris/blob/main/LICENSE.md",
+          "performanceImpact": "Reference-only pattern adds no Polaris runtime.",
+          "phoneBehavior": "Nearby moments can scroll or collapse without shrinking tap targets.",
+          "desktopBehavior": "Related moments stay on one line above the content when appropriate."
+        }
+      ],
+      "auditionedCandidateUrls": [
+        "https://designsystem.digital.gov/components/step-indicator/",
+        "https://m3.material.io/components/navigation-rail/overview"
+      ]
+    },
+    {
+      "id": "components",
+      "relevant": false,
+      "reason": "The pilot uses bespoke semantic controls; no external component kit improves the approved direction."
+    },
+    {
+      "id": "icons",
+      "relevant": true,
+      "referenceCandidates": [
+        {
+          "name": "Lucide Route",
+          "url": "https://lucide.dev/icons/route",
+          "purpose": "Represents the companion journey as a connected path rather than a metric."
+        },
+        {
+          "name": "Lucide Map Pin",
+          "url": "https://lucide.dev/icons/map-pin",
+          "purpose": "Identifies the assignment location with a familiar quiet symbol."
+        },
+        {
+          "name": "Lucide Users Round",
+          "url": "https://lucide.dev/icons/users-round",
+          "purpose": "Represents the preaching partnership without using profile photography."
+        },
+        {
+          "name": "Lucide Notebook Pen",
+          "url": "https://lucide.dev/icons/notebook-pen",
+          "purpose": "Signals private note entry within the contact journey."
+        },
+        {
+          "name": "Lucide Circle Check Big",
+          "url": "https://lucide.dev/icons/circle-check-big",
+          "purpose": "Provides an unambiguous completion cue for decisive actions."
+        }
+      ],
+      "adoptionCandidates": [
+        {
+          "name": "Lucide Route",
+          "url": "https://lucide.dev/icons/route",
+          "purpose": "Use selectively for the signature journey concept.",
+          "cost": "Free",
+          "licenseUrl": "https://lucide.dev/license",
+          "performanceImpact": "Tree-shaken SVG component; only the imported icon is bundled.",
+          "phoneBehavior": "Renders at a legible 16 to 20 pixel size beside short labels.",
+          "desktopBehavior": "Supports the wider journey label without becoming decorative artwork."
+        },
+        {
+          "name": "Lucide Map Pin",
+          "url": "https://lucide.dev/icons/map-pin",
+          "purpose": "Pair the place name with a universally recognized location cue.",
+          "cost": "Free",
+          "licenseUrl": "https://lucide.dev/license",
+          "performanceImpact": "Tree-shaken inline SVG has negligible transfer impact.",
+          "phoneBehavior": "Stays adjacent to the place name inside the assignment summary.",
+          "desktopBehavior": "Aligns with the partner detail in the two-column assignment row."
+        },
+        {
+          "name": "Lucide Users Round",
+          "url": "https://lucide.dev/icons/users-round",
+          "purpose": "Clarify the shared-partner context while protecting fictional identities.",
+          "cost": "Free",
+          "licenseUrl": "https://lucide.dev/license",
+          "performanceImpact": "Tree-shaken inline SVG has negligible transfer impact.",
+          "phoneBehavior": "Precedes partner names without taking a separate visual block.",
+          "desktopBehavior": "Balances the location icon across the assignment summary."
+        },
+        {
+          "name": "Lucide Notebook Pen",
+          "url": "https://lucide.dev/icons/notebook-pen",
+          "purpose": "Make the secondary note action recognizable without adding a card.",
+          "cost": "Free",
+          "licenseUrl": "https://lucide.dev/license",
+          "performanceImpact": "Tree-shaken inline SVG has negligible transfer impact.",
+          "phoneBehavior": "Remains inside a full-height accessible secondary button.",
+          "desktopBehavior": "Sits beside the note label in the compact action row."
+        },
+        {
+          "name": "Lucide Circle Check Big",
+          "url": "https://lucide.dev/icons/circle-check-big",
+          "purpose": "Reinforce success without relying on green color alone.",
+          "cost": "Free",
+          "licenseUrl": "https://lucide.dev/license",
+          "performanceImpact": "Tree-shaken inline SVG has negligible transfer impact.",
+          "phoneBehavior": "Centers above the success heading with ample readable spacing.",
+          "desktopBehavior": "Remains restrained inside the focused success composition."
+        }
+      ],
+      "auditionedCandidateUrls": [
+        "https://lucide.dev/icons/route",
+        "https://lucide.dev/icons/map-pin",
+        "https://lucide.dev/icons/users-round"
+      ]
+    },
+    {
+      "id": "typography",
+      "relevant": true,
+      "referenceCandidates": [
+        {
+          "name": "Instrument Sans",
+          "url": "https://fonts.google.com/specimen/Instrument+Sans",
+          "purpose": "Provides a human editorial voice with compact headings and readable body text."
+        },
+        {
+          "name": "Inter",
+          "url": "https://fonts.google.com/specimen/Inter",
+          "purpose": "Provides a neutral high-legibility baseline for dense application controls."
+        },
+        {
+          "name": "Source Sans 3",
+          "url": "https://fonts.google.com/specimen/Source+Sans+3",
+          "purpose": "Offers open forms and comfortable reading for member-facing instructions."
+        },
+        {
+          "name": "IBM Plex Sans",
+          "url": "https://fonts.google.com/specimen/IBM+Plex+Sans",
+          "purpose": "Offers a structured institutional voice without looking like a component default."
+        },
+        {
+          "name": "Atkinson Hyperlegible",
+          "url": "https://fonts.google.com/specimen/Atkinson+Hyperlegible",
+          "purpose": "Provides a strong accessibility-oriented option for important task text."
+        }
+      ],
+      "adoptionCandidates": [
+        {
+          "name": "Instrument Sans",
+          "url": "https://fonts.google.com/specimen/Instrument+Sans",
+          "purpose": "Use the approved warm editorial voice throughout Companion Path.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/Instrument/instrument-sans/blob/main/OFL.txt",
+          "performanceImpact": "Self-hosted selected weights avoid a third-party runtime request.",
+          "phoneBehavior": "Large compact headings preserve character without overflowing narrow screens.",
+          "desktopBehavior": "Tighter display tracking creates hierarchy across the wider work area."
+        },
+        {
+          "name": "Inter",
+          "url": "https://fonts.google.com/specimen/Inter",
+          "purpose": "Retain as the neutral fallback when a system-oriented treatment is needed.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/rsms/inter/blob/master/LICENSE.txt",
+          "performanceImpact": "Variable font can replace several files when self-hosted and subset.",
+          "phoneBehavior": "Maintains clear controls and small labels at compact sizes.",
+          "desktopBehavior": "Supports dense administrative content with predictable metrics."
+        },
+        {
+          "name": "Source Sans 3",
+          "url": "https://fonts.google.com/specimen/Source+Sans+3",
+          "purpose": "Evaluate for longer instructional and contact-detail reading.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/adobe-fonts/source-sans/blob/release/LICENSE.md",
+          "performanceImpact": "One subset variable font keeps the added transfer bounded.",
+          "phoneBehavior": "Open letterforms remain readable in wrapping explanatory text.",
+          "desktopBehavior": "Longer lines remain calm without reducing the product hierarchy."
+        },
+        {
+          "name": "IBM Plex Sans",
+          "url": "https://fonts.google.com/specimen/IBM+Plex+Sans",
+          "purpose": "Evaluate for a more formal organizational design character.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/IBM/plex/blob/master/LICENSE.txt",
+          "performanceImpact": "Subset self-hosting limits transfer to the selected styles.",
+          "phoneBehavior": "Strong letter shapes keep headings distinct on small screens.",
+          "desktopBehavior": "Structured proportions fit persistent navigation and work content."
+        },
+        {
+          "name": "Atkinson Hyperlegible",
+          "url": "https://fonts.google.com/specimen/Atkinson+Hyperlegible",
+          "purpose": "Evaluate when maximum character distinction is the accessibility priority.",
+          "cost": "Free",
+          "licenseUrl": "https://github.com/googlefonts/atkinson-hyperlegible/blob/main/OFL.txt",
+          "performanceImpact": "Selected self-hosted files add a bounded font transfer.",
+          "phoneBehavior": "Distinct glyphs help short labels and instructions under mobile conditions.",
+          "desktopBehavior": "Comfortable forms preserve clarity across longer administrative sessions."
+        }
+      ],
+      "auditionedCandidateUrls": [
+        "https://fonts.google.com/specimen/Instrument+Sans"
+      ]
+    },
+    {
+      "id": "photography",
+      "relevant": false,
+      "reason": "People photography would create privacy and authenticity concerns in this fictional ministry prototype."
+    },
+    {
+      "id": "illustration",
+      "relevant": false,
+      "reason": "The approved direction uses journey structure and restrained icons instead of decorative illustration."
+    },
+    {
+      "id": "motion",
+      "relevant": false,
+      "reason": "Only functional reduced-motion-safe state transitions are used; no signature animation is approved."
+    }
+  ]
+}

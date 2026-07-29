@@ -101,6 +101,7 @@ function StateMoment({
   return (
     <section
       data-design-ready
+      data-prototype-screen={screen}
       className="mx-auto grid min-h-[430px] max-w-2xl place-items-center px-6 py-12 text-center"
       aria-live={screen === "loading" ? "polite" : undefined}
     >
@@ -138,6 +139,7 @@ function CompanionPathPrototype({
   initialScreen?: CompanionScreen;
 }) {
   const [screen, setScreen] = useState<CompanionScreen>(initialScreen);
+  const [noteSaved, setNoteSaved] = useState(false);
   const active = companionScreens.findIndex((item) => item.id === screen);
   const showState = ["empty", "loading", "error", "success"].includes(screen);
 
@@ -221,7 +223,7 @@ function CompanionPathPrototype({
               onRetry={() => setScreen(screen === "success" ? "contact" : "today")}
             />
           ) : (
-            <section data-design-ready className="mt-8">
+            <section data-design-ready data-prototype-screen={screen} className="mt-8">
               {screen === "today" && (
                 <>
                   <p className="text-xs font-black uppercase tracking-[0.13em] text-[#a8563e]">
@@ -238,7 +240,7 @@ function CompanionPathPrototype({
                       <p className="flex items-center gap-2"><UsersRound className="size-4 text-[#f1b89f]" /> Samuel + Mateo</p>
                       <p className="flex items-center gap-2"><MapPin className="size-4 text-[#f1b89f]" /> Boca Park</p>
                     </div>
-                    <button type="button" onClick={() => setScreen("report")} className="mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#c9856b] px-5 font-bold sm:w-auto">
+                    <button data-prototype-primary-action type="button" onClick={() => setScreen("report")} className="mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#c9856b] px-5 font-bold sm:w-auto">
                       Record results <ArrowRight className="size-4" />
                     </button>
                   </article>
@@ -251,12 +253,12 @@ function CompanionPathPrototype({
                   <h2 className="mt-2 text-4xl font-bold tracking-[-0.05em]">What happened today?</h2>
                   <p className="mt-3 text-[#656b72]">Both partners contribute to one report. Private contact details stay with their authorized people.</p>
                   <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                    <button type="button" className="min-h-32 border-2 border-[#a8563e] bg-[#fff9f6] p-5 text-left sm:rounded-[22px]">
+                    <button data-prototype-primary-action type="button" onClick={() => setScreen("contact")} className="min-h-32 border-2 border-[#a8563e] bg-[#fff9f6] p-5 text-left sm:rounded-[22px]">
                       <UserRoundPlus className="size-6 text-[#a8563e]" />
                       <span className="mt-4 block text-lg font-bold">We met Jordan</span>
                       <span className="mt-1 block text-sm text-[#656b72]">Add a private contact and the next action.</span>
                     </button>
-                    <button type="button" className="min-h-32 border border-[#d8d0c6] bg-white p-5 text-left sm:rounded-[22px]">
+                    <button type="button" onClick={() => setScreen("success")} className="min-h-32 border border-[#d8d0c6] bg-white p-5 text-left sm:rounded-[22px]">
                       <FileText className="size-6 text-[#656b72]" />
                       <span className="mt-4 block text-lg font-bold">No new contact</span>
                       <span className="mt-1 block text-sm text-[#656b72]">Close the report with team totals only.</span>
@@ -278,11 +280,11 @@ function CompanionPathPrototype({
                     <p className="mt-3 max-w-xl leading-7 text-[#656b72]">Response was positive. Samuel owns this private record; Mateo can contribute because he preached on the assignment.</p>
                   </div>
                   <div className="mt-8 flex flex-wrap gap-3">
-                    <button type="button" onClick={() => setScreen("follow-up")} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#a8563e] px-6 font-bold text-white">
+                    <button data-prototype-primary-action type="button" onClick={() => setScreen("follow-up")} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#a8563e] px-6 font-bold text-white">
                       Plan follow-up <ArrowRight className="size-4" />
                     </button>
-                    <button type="button" className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[#cfc7bd] bg-white px-6 font-bold">
-                      <NotebookPen className="size-4" /> Add note
+                    <button type="button" onClick={() => setNoteSaved(true)} className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-[#cfc7bd] bg-white px-6 font-bold">
+                      <NotebookPen className="size-4" /> {noteSaved ? "Note saved" : "Add note"}
                     </button>
                   </div>
                 </>
@@ -297,7 +299,7 @@ function CompanionPathPrototype({
                       <p className="flex items-center gap-2 font-bold"><Clock3 className="size-5 text-[#a8563e]" /> Seven-day follow-up</p>
                       <p className="mt-2 text-[#656b72]">Ask whether Jordan is ready to schedule Staff of Moses · Subject 1.</p>
                     </div>
-                    <button type="button" onClick={() => setScreen("success")} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#2c3440] px-6 font-bold text-white">
+                    <button data-prototype-primary-action type="button" onClick={() => setScreen("success")} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#2c3440] px-6 font-bold text-white">
                       <Phone className="size-4" /> Mark planned
                     </button>
                   </div>
@@ -363,13 +365,14 @@ function AlternatePrototype({ direction }: { direction: Exclude<Direction, "comp
             </button>
           ))}
         </div>
-        <section data-design-ready className="mt-8 grid min-h-[430px] place-items-center border-y border-current/15 py-12 text-center">
+        <section data-design-ready data-prototype-screen={`moment-${moment + 1}`} className="mt-8 grid min-h-[430px] place-items-center border-y border-current/15 py-12 text-center">
           <div>
             <Icon className={`mx-auto size-12 ${isNotes ? "text-[#b36c4d]" : "text-[#d36c4b]"}`} />
             <p className="mt-6 text-xs font-black uppercase tracking-[0.12em] opacity-60">Moment {moment + 1} of 3</p>
             <h2 className={`mt-3 text-4xl font-bold tracking-[-0.04em] ${isNotes ? "font-serif" : ""}`}>{current.title}</h2>
             <p className="mt-4 text-lg opacity-70">{current.detail}</p>
             <button
+              data-prototype-primary-action
               type="button"
               onClick={() => setMoment((value) => (value + 1) % moments.length)}
               className={`mt-8 inline-flex min-h-12 items-center gap-2 rounded-xl px-6 font-bold text-white ${isNotes ? "bg-[#b36c4d]" : "bg-[#163246]"}`}

@@ -70,7 +70,7 @@ Last updated: July 29, 2026
 - **Motif:** A printed weekly agenda with a narrow colored readiness rail.
 - **Hierarchy:** Week readiness → day exceptions → scheduled pairs → roster/details.
 - **Phone journey:** Saturday planning → next week → Needs pairing → guided pair sheet → Review → Save draft → Publish week → success/Undo.
-- **Desktop journey:** Monday–Thursday rail, selected day schedule in the center, exception rail on the right; dynamic All groups/group filters above.
+- **Desktop journey:** Monday–Sunday rail, selected day schedule in the center, exception rail on the right; dynamic All groups/group filters above.
 - **Why:** It best answers both week-to-week planning and daily visibility while extending the archived warm near-white/terracotta design.
 
 ### B. Pairing Studio
@@ -94,7 +94,7 @@ Last updated: July 29, 2026
 ## Approved direction for planning
 
 - **Three adjectives:** composed, operational, reassuring
-- **Visual motif:** Monday–Thursday day strip plus explicit two-seat pair cards and an exception rail.
+- **Visual motif:** Monday–Sunday day strip plus explicit two-seat pair cards and an exception rail.
 - **Why this supports the audience and first successful moment:** Week Command Board provides the Saturday planning foundation, Pairing Studio contributes the guided same-group-first/cross-group-allowed pair flow, and Readiness Pulse contributes weekday confirmation states. Leaders see unfinished work before detail, members see one unambiguous next assignment, and the existing high-fidelity design is evolved instead of discarded.
 - **Reference files:** `Preaching app UI redesign.zip` (July 11 prototype and screenshots). It is visual reference only, never production code.
 
@@ -107,11 +107,11 @@ The supplied direction is now applied to the real `/partner` shell and the highe
 - The phone navigation is a safe-area-aware floating bar with labeled icons. Desktop retains the planning rail.
 - Availability uses visible **Yes / Maybe / No** choices for every half-hour.
 - Success, information, and failure feedback are visually and semantically distinct.
-- Publication now has a four-day review showing revision, drafts, and unresolved items before the final action.
+- Publication now has a seven-day review showing revision, drafts, and unresolved items before the final action.
 - Suggestion rejection uses a labeled recorded-reason dialog.
 - Confirmation badges appear only when the server supplies a real state; private omission is never presented as “Awaiting.”
 
-The prototype’s Counter, Casting Lots, public named board, anonymous member workflow, “Live,” and Spanish control remain excluded from Partner Scheduling. See [Agentic Design Research](DESIGN-RESEARCH-2026-07-28.md) and its [source ledger](DESIGN-RESEARCH-SOURCES.md).
+The July 28 baseline excluded Counter and Casting Lots. Anthony’s July 29 Companion expansion explicitly approved both: counts now use the required screenshot taxonomy inside shared reports, and casting lots randomizes only availability-safe solver tie-breaking. The public named board, uncontrolled anonymous join, “Live” claim, and nonfunctional Spanish control remain excluded. See [Agentic Design Research](DESIGN-RESEARCH-2026-07-28.md) and its [source ledger](DESIGN-RESEARCH-SOURCES.md).
 
 ## July 29 clickable approval model
 
@@ -123,16 +123,18 @@ The prototype’s Counter, Casting Lots, public named board, anonymous member wo
 - **Important states:** Empty, loading, error, and success are selectable inside the model.
 - **Other directions:** Field Notes and Ready Board each have clickable key moments so their interaction character can be judged, but they are not approved for implementation.
 - **Data:** All names, contact details, places, and results in the approval model are fictional.
+- **Mechanical proof:** `npm run design:contract` opens and activates all three phone/desktop directions, walks the four-moment selected journey, checks every important state, and validates the candidate evidence in `DESIGN-CANDIDATES.json`.
+- **Motion decision:** No signature animation is approved for this pilot. Functional state transitions remain usable with reduced motion.
 - **Fidelity status:** The approval package is frozen by `design:approve`. The real Today, report, contacts, contact-detail, follow-up, and important-state targets must pass `design:verify`; references may not be refreshed to hide mismatches.
 
 ## Hierarchy and content
 
 - **Leader desktop:** sticky age-group/dynamic-group scope and week rail; center day schedule; right exception rail and pair inspector.
 - **Leader phone:** Saturday planning strip; readiness summary; exception cards; pair cards; full-screen pair flow.
-- **Member phone:** next assignment and weekday response first; My week second; published age-group schedule third.
+- **Member phone:** next assignment and Today action first; current/next seven-day schedule and confirmed partner availability second.
 - **App admin:** organization/leadership tools and all-age-group exception roll-up, then the same scoped planning workspace.
 - **Dominant action:** **Plan next week** / **Pair people** for leaders; **Still available — we're going** for a member awaiting confirmation; **Appoint leader** or **Open age group** for the admin.
-- **Navigation model:** Today, Schedule, People, Places, Me. Saturday promotes **Plan next week**. Organization/Admin lives under the app-admin menu. Role-specific actions appear inside pages, not as unexplained icon-only tabs.
+- **Navigation model:** Today, Schedule, Contacts, Places, Me. Saturday promotes **Plan next week**. Organization/Admin lives under the leader menu. Role-specific actions appear inside pages, not as unexplained icon-only tabs.
 - **Content tone:** Direct labels such as **Partner needed**, **Awaiting response**, **Confirmed**, **Declined**, **Draft**, and **Published**. Never use “available” to mean “not yet answered.”
 - **Imagery / illustration purpose:** None required. Use typography, layout, and one Lucide icon family.
 - **Motion purpose:** Briefly explain a saved, moved, published, or reopened assignment; respect reduced-motion preferences.
