@@ -119,6 +119,19 @@ The July 28 design pass adapts the supplied prototype’s visual language withou
 
 The complete reasoning and source record are in [DESIGN-RESEARCH-2026-07-28.md](DESIGN-RESEARCH-2026-07-28.md).
 
+## Permanent design-to-build gate
+
+The protected branch now treats Anthony’s approved Companion Path as a versioned acceptance target:
+
+1. `/companion-directions` keeps all three compositions and links to clickable key moments.
+2. `/companion-directions/companion-path` contains the complete fictional Today → report → contact → follow-up journey and important states for phone and desktop review.
+3. `design:approve` freezes privacy-safe 390 × 844 and 1440 × 900 references plus hashes.
+4. `design:verify` compares the real Partner routes with the approved references and fails above 1% changed pixels.
+5. `design:review` creates the local reference/actual/difference gallery.
+6. `performance:verify` checks a production build for Core Web Vitals, response time, transfer size, cold-start evidence, and representative load.
+
+The gate uses deterministic fictional API fixtures and hides no navigation, heading, primary action, composition, or signature design element. A failed comparison is corrected in the implementation; references are changed only after Anthony approves a material design revision. The hosting decision remains Vercel + Supabase for this existing app unless measurements show a clear migration benefit.
+
 ## Location and confirmation design
 
 Places separates Favorites, region/cluster Browse, My requests, and leader Review. Members can search/filter, save favorite regions/places, or request a genuinely new place. Approved locations have traffic-based capacity warnings, not hard limits. An override must preserve its reason.

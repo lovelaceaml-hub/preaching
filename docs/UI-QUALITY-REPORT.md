@@ -13,6 +13,29 @@ Last updated: July 29, 2026
 
 The approved direction connects weekly preparation, assignment, report, follow-up, and Bible-study care without turning Today into a leader dashboard. Phone navigation is **Today, Schedule, Contacts, Places, Me**; organization tools remain separate. Private contact care uses action-led cards and the desktop right rail only for overdue follow-ups and upcoming studies.
 
+### Permanent prototype, fidelity, hosting, and performance gate
+
+- All three design directions now have clickable key moments. Companion Path has the complete primary journey plus empty, loading, error, and success states at `/companion-directions/companion-path`.
+- `design:approve`, `design:verify`, and `design:review` are installed with deterministic fictional fixtures and the canonical 390 × 844 and 1440 × 900 viewports.
+- The configured real targets include Today, assignment report, contacts, contact detail, follow-up, and important states. A mismatch above 1% blocks completion.
+- `performance:verify` is installed for phone/desktop Core Web Vitals, transfer size, response time, cold-start evidence, and 50 simultaneous requests.
+- [Hosting Decision](HOSTING-DECISION.md) preserves the existing protected Vercel + Supabase architecture because migration has no documented benefit. Production remains unchanged.
+- **Completion status:** The gate is active and correctly blocking the current implementation. The approved references were committed before verification; all nine real-route comparisons exceeded the 1% limit. The local difference gallery is at `test-results/design-fidelity/local/report.html`.
+
+| Screen | Viewport | Changed pixels | Gate result |
+| --- | --- | ---: | --- |
+| Today | 390 × 844 | 28.799% | Fail — correct implementation |
+| Today | 1440 × 900 | 15.228% | Fail — correct implementation |
+| Assignment report | 390 × 844 | 10.220% | Fail — correct implementation |
+| Contacts empty | 390 × 844 | 14.076% | Fail — correct implementation |
+| Contacts loading | 390 × 844 | 3.120% | Fail — correct implementation |
+| Contacts error | 390 × 844 | 14.028% | Fail — correct implementation |
+| Report success | 390 × 844 | 10.563% | Fail — correct implementation |
+| Contact | 390 × 844 | 10.779% | Fail — correct implementation |
+| Follow-up | 1440 × 900 | 3.562% | Fail — correct implementation |
+
+The production-build performance run remains blocked by unrelated in-progress scheduling/profile work in the same branch: TypeScript currently fails in `src/app/partner/places/page.tsx`, and three existing integration tests fail around ministry group visibility and the expanded availability window. Those files were not changed or reset by the gate work. Production and contact-data rollout remain unchanged.
+
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
 | Three phone/desktop directions | Pass | Companion Path, Field Notes, and Ready Board remain at `/companion-directions` with fictional data; Anthony selected Companion Path. |

@@ -113,6 +113,18 @@ The supplied direction is now applied to the real `/partner` shell and the highe
 
 The prototype’s Counter, Casting Lots, public named board, anonymous member workflow, “Live,” and Spanish control remain excluded from Partner Scheduling. See [Agentic Design Research](DESIGN-RESEARCH-2026-07-28.md) and its [source ledger](DESIGN-RESEARCH-SOURCES.md).
 
+## July 29 clickable approval model
+
+- **Selected direction:** Companion Path, approved by Anthony on July 29, 2026.
+- **Clickable route:** `/companion-directions/companion-path`
+- **Phone target:** 390 × 844.
+- **Desktop target:** 1440 × 900.
+- **Complete primary journey:** Today → shared report → private contact → follow-up → success.
+- **Important states:** Empty, loading, error, and success are selectable inside the model.
+- **Other directions:** Field Notes and Ready Board each have clickable key moments so their interaction character can be judged, but they are not approved for implementation.
+- **Data:** All names, contact details, places, and results in the approval model are fictional.
+- **Fidelity status:** The approval package is frozen by `design:approve`. The real Today, report, contacts, contact-detail, follow-up, and important-state targets must pass `design:verify`; references may not be refreshed to hide mismatches.
+
 ## Hierarchy and content
 
 - **Leader desktop:** sticky age-group/dynamic-group scope and week rail; center day schedule; right exception rail and pair inspector.

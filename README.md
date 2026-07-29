@@ -6,6 +6,7 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
+- **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
@@ -20,6 +21,7 @@ The July 29 Companion implementation adds the Anthony-approved Companion Path, T
 - [Product Brief](docs/PRODUCT-BRIEF.md) — Companion scope, privacy, and pilot boundaries
 - [User Journeys](docs/USER-JOURNEYS.md) — assignment-to-follow-up flows and system states
 - [Design Direction](docs/DESIGN.md) — Companion Path approval and responsive visual rules
+- [Hosting Decision](docs/HOSTING-DECISION.md) — provider, access, cost, speed, and upgrade triggers
 - [UI Quality Report](docs/UI-QUALITY-REPORT.md) — automated evidence and human gates
 - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — launch gates and current status
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
@@ -79,6 +81,9 @@ npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
 npm run test:e2e
+npm run design:verify
+npm run design:review
+npm run performance:verify
 ```
 
 Never commit `.env.local`, database connection strings, Twilio credentials, encryption keys, passcodes, exported member data, or database backups.

@@ -9,6 +9,7 @@ This guide is for Anthony or a trusted technical operator. Members do not need t
 - Public production: https://lv-preaching.vercel.app — currently opens the verified scheduling release.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
+- Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.
 - Companion implementation branch: `codex/preaching-companion`.
 
@@ -150,7 +151,12 @@ npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
 npm run test:e2e
+npm run design:verify
+npm run design:review
+npm run performance:verify
 ```
+
+`design:approve` is intentionally separate and must run only after Anthony explicitly approves a direction or a material revision. It freezes privacy-safe phone/desktop references and hashes. Never run it merely to clear a mismatch. `design:verify` compares the real Companion routes with those references; `design:review` creates a local reference/actual/difference gallery. `performance:verify` must run against a production build and records Core Web Vitals, transfer size, response time, and 50-request load evidence.
 
 Also verify on real iPhone and Android hardware:
 

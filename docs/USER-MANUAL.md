@@ -6,6 +6,8 @@ Preaching Companion is the next version of the private app at https://lv-preachi
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
+The protected Companion branch also includes a complete clickable approval model at `/companion-directions/companion-path`. Use its screen chooser to try Today, report, contact, follow-up, empty, loading, error, and success moments on phone or desktop. Everything in that model is fictional and cannot change the real schedule or contact database.
+
 ## Join and sign in
 
 1. A leader creates an invitation with your correct title, group, unit, and roles. Email and phone are optional.
