@@ -11,7 +11,7 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 29 Companion implementation adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, shared assignment reports, encrypted private contacts, collaborator and optional group sharing, seven-day follow-up, studies, DNC, complete curriculum subjects, append-only history, and a rollback feature flag. The production database has a verified protected pre-Companion snapshot and is current through additive security-hardening migration `017`, with zero contacts or assignment reports. The protected visual preview is live, while the feature remains disabled; isolated full-journey preview, first-time-user testing, and one real pilot week are still release gates.
+The July 29 Companion branch now adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Additive branch migrations run through `021`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. Isolated full-journey testing, 5–8 first-time users, and one real seven-day pilot week remain release gates.
 
 ## Documentation
 
@@ -36,28 +36,30 @@ Preaching Companion preserves all scheduling behavior below and adds:
 
 - Today joins preparation, the next assignment, Record results, overdue follow-ups, and upcoming studies.
 - A shared assignment report carries the date, place, and preaching team into new or existing contact activity.
-- Contacts default to the owner and named partners; the owner may explicitly give the owner’s current group read-only access.
+- Contact activity defaults to the owner’s current group. The owner may switch to owner/partners only and may add a named Bible teacher.
 - Leaders and administrators have no automatic access to private contact details.
 - Names, phone numbers, meeting details, and free-text notes are encrypted with a versioned key and excluded from audits, URLs, and notification payloads.
 - Activity/study history is append-only, retries are idempotent, and stale owner edits are rejected.
 
 - Administrators edit age groups, groups, people, and leaders. Group leaders edit units, unit leaders, and people in their group; unit leaders manage ordinary members in their unit.
 - Invitations require Pastor, Elder, Missionary, Deacon, Brother, or Sister. Administrators can invite another administrator, and authorized leaders can create multiple groups/units without losing an invitation in progress.
-- One-use invitation links expire after 72 hours. The intended placement becomes active only after the member creates a personal six-digit PIN.
+- One-use invitation links expire after 72 hours. Group and unit leaders may also create a reusable join link; every applicant still requires leader approval before receiving a one-use setup link.
 - Members sign in with a unique username plus PIN. Existing accounts may use their old name once to choose a username. Face ID/fingerprint remains a username-free option, and the device stays signed in until manual logout or credential recovery.
 - Ordinary screens abbreviate titles and hide surnames unless same-first-name collisions require a last initial or full surname. Identity selectors retain full names.
 - Every mutation shows progress, prevents duplicate taps, and can safely retry with the same idempotency key.
 - Archive shows its impact and blockers before confirmation, cascades only through empty child records, and keeps archived records restorable.
 - Delete shows an impact preview and typed-name warning. Historical schedules/audits keep anonymous tombstones and cannot be restored.
-- A saved availability template pre-fills Monday–Thursday, 4–8 PM in 30-minute blocks. It does not count until the member confirms that week.
-- The deterministic solver prefers the same group, requires one shared continuous hour, may use a three-person team only to avoid leaving someone unmatched, and never creates bridge handoffs.
+- Availability covers Monday–Sunday, 6 AM–10 PM in 30-minute blocks. Members can repeat the same schedule until changed or require a fresh weekly confirmation.
+- Members may create an active schedule for themselves from confirmed availability, optionally choose an available age-group partner, or enter the exact username of a known member outside the age group. Leaders are notified and can confirm or request changes without blocking the preaching plan.
+- The solver prefers the same group, requires one shared continuous hour, may use a three-person team only to avoid leaving someone unmatched, and never creates bridge handoffs. Leaders may use the regular recommendation or availability-safe **Cast lots**.
 - Suggestions remain private until reviewed. Group leaders, overseers, or assistant overseers publish.
 - Either assigned partner can choose or change the location. A change resets both partners’ confirmations.
 - Each partner confirms after publication and again on the preaching day.
 - Texting is optional. Phone numbers are separately encrypted, never returned to human roles, and used only by the sending service.
 - Invitation email/phone details are optional, encrypted, masked, retained only for delivery, and fall back to Copy/Share if delivery is unavailable.
-- Places is organized into Favorites, Browse, My requests, and leader Review. Message support remains available on normal, loading, error, and signed-out screens.
-- Members see active names and groups plus published Male Young Adults schedules. Units, roles, availability, phone numbers, and every other age group remain private.
+- Places is organized into Favorites, Browse, My requests, and leader Review, with dedicated **University campuses** and **The Strip** categories.
+- Members see published Male Young Adults schedules and confirmed positive availability so they can form their own teams. Units, roles, private notes, unavailable times, phone numbers, and every other age group remain private.
+- Shared reports count exactly: Male Adult and Female Adult by 20s–70s; Young Adult by Office Worker/University Student and M/F; Student by High School/Middle School and M/F.
 
 ## Development
 
@@ -92,7 +94,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete empty-install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `017_preaching_companion_security_hardening.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `021_reusable_group_join_links.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production remains at `017` until the additive `018`–`021` rollout is separately backed up, approved, and executed. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
 

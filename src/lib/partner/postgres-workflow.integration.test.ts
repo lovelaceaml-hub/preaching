@@ -8,9 +8,11 @@ import {
   activateClaimedInvitation,
   actorFromSessionToken,
   changeAssignmentLocation,
+  cancelAssignment,
   confirmAssignment,
   confirmWeeklyAvailability,
   createInvitation,
+  createSelfAssignment,
   createOrganizationBulk,
   createPlanningWeek,
   createSession,
@@ -32,10 +34,17 @@ import {
   deleteOrganization,
   resendInvitation,
   revokeInvitation,
+  reviewSelfAssignment,
   reviewSuggestion,
   setMembershipActive,
   setOrganizationArchived,
 } from "./service";
+import {
+  calendarExportForActor,
+  calendarFeedForToken,
+  createCalendarFeed,
+  revokeCalendarFeed,
+} from "./calendar-feed";
 import {
   beginIdempotentMutation,
   completeIdempotentMutation,
@@ -115,8 +124,8 @@ const ids = {
 
 function weeklySlots() {
   const slots: Array<{ weekday: number; slot: string; status: "available" }> = [];
-  for (let weekday = 1; weekday <= 4; weekday += 1) {
-    for (let minutes = 16 * 60; minutes < 20 * 60; minutes += 30) {
+  for (let weekday = 1; weekday <= 7; weekday += 1) {
+    for (let minutes = 6 * 60; minutes < 22 * 60; minutes += 30) {
       slots.push({
         weekday,
         slot: `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`,
@@ -525,9 +534,22 @@ describe.sequential("Postgres pilot workflow", () => {
     const generated = await generateSuggestions(leader, {
       planningWeekId: week.planningWeek.id,
     });
-    expect(generated.suggestions).toHaveLength(4);
+    expect(generated.suggestions).toHaveLength(7);
     expect(generated.suggestions[0].memberIds).toEqual(expect.arrayContaining([ids.leader, memberId]));
     expect(generated.suggestions[0].endTime).not.toBe(generated.suggestions[0].startTime);
+    const lots = await generateSuggestions(leader, {
+      planningWeekId: week.planningWeek.id,
+      mode: "casting_lots",
+    });
+    expect(lots).toMatchObject({ mode: "casting_lots" });
+    expect(lots.suggestions).toHaveLength(7);
+    expect(await sql.get<{ algorithm_id: string; objective_key: string }>(
+      "SELECT algorithm_id, objective_key FROM partner_suggestion_runs WHERE id = ?",
+      [lots.run.id],
+    )).toMatchObject({
+      algorithm_id: "availability-safe-casting-lots",
+      objective_key: "casting-lots-v1",
+    });
 
     const approved = await reviewSuggestion(leader, generated.suggestions[0].id, {
       action: "approve",
@@ -603,6 +625,54 @@ describe.sequential("Postgres pilot workflow", () => {
       from: "2026-07-27",
       to: "2026-07-30",
     })).rejects.toBeInstanceOf(PartnerError);
+
+    const selfPlanned = await createSelfAssignment(member, {
+      ageGroupId: ids.ageGroup,
+      date: "2026-07-28",
+      startTime: "20:00",
+      endTime: "21:00",
+      locationId: 1,
+    });
+    expect(selfPlanned.assignment).toMatchObject({
+      origin: "member",
+      status: "published",
+      leaderReviewStatus: "pending",
+    });
+    const selfCalendar = await getCalendar(member, {
+      ageGroupId: ids.ageGroup,
+      from: "2026-07-28",
+      to: "2026-07-28",
+    });
+    expect(selfCalendar.assignments).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: selfPlanned.assignment.id,
+        leaderReviewStatus: "pending",
+      }),
+    ]));
+    const feed = await createCalendarFeed(member);
+    const feedToken = feed.path.split("/").at(-1);
+    if (!feedToken) throw new Error("Calendar token was not returned.");
+    expect(await calendarFeedForToken(feedToken)).toContain(
+      `UID:${selfPlanned.assignment.id}@lv-preaching`,
+    );
+    const reviewed = await reviewSelfAssignment(
+      leader,
+      selfPlanned.assignment.id,
+      { status: "confirmed", version: 1 },
+    );
+    expect(reviewed).toMatchObject({ status: "confirmed", version: 2 });
+    expect(await calendarFeedForToken(feedToken)).toContain("SEQUENCE:2");
+    await cancelAssignment(member, selfPlanned.assignment.id, { version: 2 });
+    const cancelledFeed = await calendarFeedForToken(feedToken);
+    expect(cancelledFeed).toContain("STATUS:CANCELLED");
+    expect(cancelledFeed).toContain("SEQUENCE:3");
+    expect(await calendarExportForActor(member)).not.toContain(
+      `UID:${selfPlanned.assignment.id}@lv-preaching`,
+    );
+    await revokeCalendarFeed(member);
+    await expect(calendarFeedForToken(feedToken)).rejects.toMatchObject({
+      code: "not_found",
+    });
 
     const globalRoleInput = {
       userId: memberId,

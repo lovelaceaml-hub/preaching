@@ -119,7 +119,7 @@ test("lets a signed-out person message support once with visible progress", asyn
   });
 
   await page.goto("/partner/access");
-  await page.getByRole("button", { name: "Message support" }).click();
+  await page.getByRole("button", { name: "Support" }).click();
   const dialog = page.getByRole("dialog", { name: "Message support" });
   await dialog.getByLabel("Type").selectOption("error");
   await dialog.getByLabel("Message").fill("The schedule did not open.");

@@ -143,7 +143,7 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
         });
       }} onEdit={setEditStructure} onAppoint={setLeaderTarget} onArchive={setArchiveTarget} onDelete={setDeleteTarget} onRestore={async (target) => { await runAction(() => client.restoreNode(target), `${target.name} was restored.`); }} />}
       {tab === "people" && <PeoplePanel members={manageableMembers} ageGroups={snapshot.ageGroups} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} viewerUnitId={snapshot.viewer.unitId} onInvite={() => setInvitePreset({})} onEdit={setEditMember} />}
-      {tab === "invitations" && <InvitationsPanel invitations={snapshot.invitations} onCreate={() => setInvitePreset({})} onResend={(invite) => { if (invite.title) setReplaceInvite(invite); else setRepairInviteTitle(invite); }} onRevoke={setRevokeInvite} busyId={busyId} />}
+      {tab === "invitations" && <InvitationsPanel invitations={snapshot.invitations} ageGroups={snapshot.ageGroups} viewer={snapshot.viewer} onCreate={() => setInvitePreset({})} onResend={(invite) => { if (invite.title) setReplaceInvite(invite); else setRepairInviteTitle(invite); }} onRevoke={setRevokeInvite} busyId={busyId} />}
       {tab === "support" && snapshot.viewer.role === "app_admin" && <SupportPanel />}
 
       {addTarget && <AddNodeDialog key={`${addTarget.kind}-${addTarget.groupId ?? addTarget.ageGroupId ?? "root"}`} target={addTarget} onClose={() => setAddTarget(null)} onSubmit={async (payload) => {

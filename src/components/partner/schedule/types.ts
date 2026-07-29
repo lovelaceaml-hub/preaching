@@ -20,6 +20,7 @@ export interface MemberSummary {
   availableRange?: string;
   conflict?: string;
   availabilityByDay?: Record<string, AvailabilityStatus>;
+  availableRangeByDay?: Record<string, string | undefined>;
 }
 
 export interface LocationSummary {
@@ -44,6 +45,9 @@ export interface PartnerAssignment {
   locationId?: number;
   locationDetail?: string;
   status: AssignmentStatus;
+  origin: "leader" | "member";
+  leaderReviewStatus: "pending" | "confirmed" | "changes_requested" | "cancelled";
+  createdByUserId: string;
   members: AssignmentMember[];
   conflict?: string;
 }
@@ -69,6 +73,21 @@ export interface AvailabilityDay {
   slots: Record<string, Exclude<AvailabilityStatus, "unknown">>;
 }
 
+export interface PartnerNotification {
+  id: string;
+  type:
+    | "member_assignment_created"
+    | "member_assignment_changed"
+    | "member_assignment_cancelled"
+    | "partner_invited"
+    | "partner_joined"
+    | "leader_reviewed";
+  resourceType: "assignment" | "partner_invite" | "join_application";
+  resourceId: string;
+  createdAt: string;
+  read: boolean;
+}
+
 export interface PartnerSnapshot {
   currentUser: MemberSummary & { role: PartnerRole };
   ageGroupName: string;
@@ -83,6 +102,8 @@ export interface PartnerSnapshot {
   assignments: PartnerAssignment[];
   availability: AvailabilityDay[];
   availabilityConfirmed: boolean;
+  availabilityRequiresWeeklyConfirmation: boolean;
+  notifications: PartnerNotification[];
   locations: LocationSummary[];
   lastUpdatedLabel: string;
   companionEnabled: boolean;
@@ -95,6 +116,15 @@ export interface NewPairInput {
   time: string;
   location: string;
   locationId: number;
+}
+
+export interface SelfAssignmentInput {
+  ageGroupId: string;
+  date: string;
+  time: string;
+  locationId: number;
+  partnerId?: string;
+  partnerUsername?: string;
 }
 
 export interface SaveResult {

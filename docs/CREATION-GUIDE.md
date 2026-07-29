@@ -8,15 +8,16 @@ This document explains how the launch candidate is built and why its boundaries 
 
 The main address and installed app enter Preaching Companion at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. The same private account now supports one complete workflow:
 
-1. An authorized leader creates a one-use placement-and-role invitation. Optional email/SMS delivery always falls back to Copy/Share.
+1. An authorized leader creates a one-use invitation or reusable group/unit join link. Every reusable-link applicant still requires an authorized approval and a private one-use setup link.
 2. The member chooses a unique username and personal six-digit PIN and may optionally add a passkey.
-3. The member confirms weekly availability.
-4. Leaders generate and review private suggestions.
-5. An authorized publisher releases the schedule.
-6. Partners choose a location and confirm after publication and on the preaching day.
-7. The team records one shared assignment report.
-8. New or existing contacts carry the assignment date, place, and partners into private follow-up.
-9. Members log append-only activity, schedule follow-ups/studies, and complete curriculum subjects.
+3. The member records Monday–Sunday availability and chooses whether it repeats.
+4. A member may create an immediately active schedule from confirmed availability; leaders are notified for nonblocking review.
+5. Leaders generate regular recommendations or cast lots among availability-safe matches, then review private suggestions.
+6. An authorized publisher releases the seven-day schedule on Sabbath.
+7. Partners choose a location, optionally subscribe a calendar, and confirm after publication and on the preaching day.
+8. The team records one shared assignment report and the exact required preaching counts.
+9. New or existing contacts carry the assignment date, place, and partners into follow-up.
+10. Members log append-only activity, schedule follow-ups/studies, assign a Bible teacher, and complete curriculum subjects.
 
 Male Young Adults is the only launch scope. Other age groups are neither visible nor matchable.
 
@@ -33,7 +34,7 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 
 Every private response is uncached. Renewable secure `__Host-` cookies keep a device signed in until manual logout or a credential/account boundary; sensitive changes still require recent PIN/passkey proof. PIN and passkey operations are rate-limited by IP and privacy-preserving identity key, and audit only sanitized outcome codes.
 
-Contact data uses a separate versioned AES-256-GCM utility. Names, phone numbers, meeting details, and free-text notes are ciphertext at rest; production fails closed without `PARTNER_MINISTRY_ENCRYPTION_KEY_V1`. Audit records contain only action names, opaque IDs, and safe counts/status facts. Contact values never enter URLs or notification payloads.
+Contact and private preaching-profile data use a separate versioned AES-256-GCM utility. Names, phone numbers, meeting details, home/work locations, work details, and free-text notes are ciphertext at rest; production fails closed without `PARTNER_MINISTRY_ENCRYPTION_KEY_V1`. Audit records contain only action names, opaque IDs, and safe counts/status facts. Sensitive values never enter URLs or notification payloads.
 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 
@@ -53,8 +54,8 @@ The server derives capabilities from current canonical placements and appointmen
 - Unit leaders act inside their unit. Group leaders act inside their group.
 - Group leaders, overseers, and assistant overseers can publish.
 - App administrators manage organization and identity; they schedule only if separately appointed.
-- Ordinary members receive only active names, group names, and published schedules inside Male Young Adults.
-- Contact access is separate from organization authority: owner, named collaborator, or read-only access for a current member of the owner’s group when the owner explicitly chooses group sharing.
+- Ordinary members receive active names, group names, published schedules, and confirmed positive availability inside Male Young Adults. Units, private notes, unavailable times, phones, and cross-age rosters remain hidden.
+- Contact access is separate from organization authority: the owner’s current group has read-only feed access by default; the owner can restrict it to named collaborators and can assign partner or Bible-teacher roles.
 - Leaders and app administrators receive no automatic contact access. The owner alone changes identity fields, visibility, and collaborator membership; collaborators may append activity or remove themselves.
 
 The database removes direct public, anonymous, and authenticated access to partner tables. Server-side code is the only application access path.
@@ -78,10 +79,14 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
 - `015` adds support inbox records, encrypted active-administrator notification preferences, soft-deletion metadata, and immutable anonymous tombstones for historical references.
 - `016` adds encrypted ministry contacts, collaborator membership, shared assignment reports, append-only ministry events, completed curriculum subjects, and report-to-contact links.
 - `017` pins the append-only ministry trigger function to a safe, explicit schema search path.
+- `018` adds append-only preaching-count events with the exact adult, young-adult, and student taxonomy.
+- `019` expands scheduling to all seven days/6 AM–10 PM and adds member-created schedule review plus privacy-safe notifications.
+- `020` adds encrypted member preaching details, private calendar feeds, group-default contact visibility, and Bible-teacher collaborators.
+- `021` adds reusable group/unit join links and encrypted per-person approval requests.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
-Important constraints cover active placement scope, one response revision per week, serialized non-overlapping member assignments, assignment versions, confirmation versions, reminder uniqueness, and atomic webhook idempotency/side effects.
+Important constraints cover active placement scope, all 224 weekly half-hour responses, serialized non-overlapping member assignments, member/leader review versions, confirmation versions, reminder uniqueness, append-only counts/events, and atomic webhook idempotency/side effects.
 
 Assignment reports are locked to the published assignment and created once inside a transaction. The report snapshots the assignment date, location, and team membership, while contact creation automatically grants those partners collaborator access. Event rows and completed-subject rows reject update/delete operations. Contact/report mutations use idempotency keys and contact identity/settings updates require the current record version, so safe retries cannot duplicate work and stale screens cannot silently overwrite the owner’s changes.
 
@@ -89,11 +94,11 @@ Legacy free-text sign-ups remain historical records. A matching typed name never
 
 ## Scheduling design
 
-Availability is stored as half-hour blocks from Monday through Thursday, 4–8 PM. The reusable template is separate from a confirmed weekly response.
+Availability is stored as half-hour blocks Monday through Sunday from 6 AM through 10 PM. A member may repeat the template until changed or require a fresh weekly confirmation.
 
 The interface presents each block as an explicit Yes / Maybe / No segmented choice with a 48-pixel repeated hit target. A typed feedback component keeps errors, warnings/information, and successes visually and programmatically distinct.
 
-The deterministic solver:
+The scheduling solver:
 
 - requires at least 60 continuous shared minutes,
 - extends assignments longer where availability permits,
@@ -103,9 +108,13 @@ The deterministic solver:
 - never creates bridge handoffs,
 - and may produce multiple non-overlapping daily assignments with workload/travel warnings.
 
+Regular recommendations preserve the deterministic preference order. **Casting lots** adds an opaque random lot seed that changes tie-breaking without bypassing confirmed availability, overlap, safety, or scope checks.
+
+Member self-assignment uses the same overlap and availability transaction checks. A selected same-age partner must be confirmed Available for the complete range. A known cross-age partner is entered by exact username, remains nonblocking, and receives no cross-age roster disclosure. The assignment is published immediately with a visible pending leader review.
+
 Generation saves an input snapshot and creates private draft suggestions. Leaders may approve, edit, reject, or lock them. Rejection uses a labeled dialog and requires an audit reason. Applying and publishing use optimistic revision checks and short transactions so concurrent edits fail visibly instead of silently overwriting one another.
 
-Publishing is deliberately two-step. **Review & publish** opens a four-day summary with the current revision, draft count, and unresolved readiness items. Only **Publish next week** calls the publication endpoint.
+Publishing is deliberately two-step. **Review & publish** opens a seven-day summary with the current revision, draft count, and unresolved readiness items. Only **Publish next week** calls the publication endpoint.
 
 ## Visual system
 
@@ -134,9 +143,9 @@ The gate uses deterministic fictional API fixtures and hides no navigation, head
 
 ## Location and confirmation design
 
-Places separates Favorites, region/cluster Browse, My requests, and leader Review. Members can search/filter, save favorite regions/places, or request a genuinely new place. Approved locations have traffic-based capacity warnings, not hard limits. An override must preserve its reason.
+Places separates Favorites, category/region/cluster Browse, My requests, and leader Review. University campuses and The Strip are first-class categories. Members can search/filter, save favorite regions/places, or request a genuinely new place. Approved locations have traffic-based capacity warnings, not hard limits. An override must preserve its reason.
 
-Support is globally reachable from normal, loading, error, and signed-out shells. Optional reply contacts are encrypted/masked, administrators track status in-app, and email notifications contain only a secure app link.
+Support is a minimal icon on normal, loading, error, and signed-out shells. Optional reply contacts are encrypted/masked, administrators track status in-app, and email notifications contain only a secure app link.
 
 Either assigned partner may change a location. The transaction writes immutable history, increments the assignment revision, resets both confirmation stages, and queues action-needed notices.
 
@@ -152,6 +161,9 @@ The automated suite includes:
 
 - solver and security unit tests,
 - a PGlite service-level journey from invitation through both confirmations,
+- member self-scheduling through leader review, calendar versioning, cancellation, and feed revocation,
+- reusable join-link multi-application approval and stale-review rejection,
+- exact preaching-taxonomy and seven-day time-window assertions,
 - clean-bootstrap and current-schema upgrade rehearsals,
 - a production-schema PGlite check for native passkey boolean and transport storage,
 - production dependency audit, lint, TypeScript, and Next production build,

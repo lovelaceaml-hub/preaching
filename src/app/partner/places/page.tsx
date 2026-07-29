@@ -7,6 +7,7 @@ import { partnerFetch } from "@/lib/partner/client-http";
 type DirectoryLocation = {
   id: number;
   name: string;
+  type: string;
   address: string;
   active: boolean;
   traffic: number;
@@ -52,12 +53,13 @@ export default function PartnerPlacesPage() {
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState<"favorites" | "browse" | "requests" | "review">("favorites");
   const [regionFilter, setRegionFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "campus" | "strip" | "community">("all");
   const [expandedClusters, setExpandedClusters] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [requestForm, setRequestForm] = useState({ label: "", address: "", reason: "" });
-  const [review, setReview] = useState<{ id: string; clusterId: string; traffic: string; reason: string } | null>(null);
+  const [review, setReview] = useState<{ id: string; clusterId: string; traffic: string; category: "community" | "campus" | "strip"; reason: string } | null>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -106,13 +108,25 @@ export default function PartnerPlacesPage() {
   const locations = useMemo(
     () => clusters.flatMap((cluster) => cluster.locations
       .filter((location) => location.active)
-      .map((location) => ({ ...location, region: cluster.region, clusterName: cluster.name }))),
+      .map((location) => ({
+        ...location,
+        region: cluster.region,
+        clusterName: cluster.name,
+        category:
+          location.type === "university-campus" ||
+          /university|college|campus|unlv|college of southern nevada|csn/i.test(`${location.name} ${cluster.name}`)
+            ? "campus" as const
+            : location.type === "strip" || /^the strip\b/i.test(cluster.name)
+              ? "strip" as const
+              : "community" as const,
+      }))),
     [clusters],
   );
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const visible = locations.filter((location) =>
       (!regionFilter || location.region === regionFilter) &&
+      (categoryFilter === "all" || location.category === categoryFilter) &&
       `${location.name} ${location.address} ${location.region} ${location.clusterName}`
         .toLowerCase()
         .includes(normalized)
@@ -122,7 +136,7 @@ export default function PartnerPlacesPage() {
       const rightFavorite = preferences?.favoriteLocationIds.includes(right.id) ? 1 : 0;
       return rightFavorite - leftFavorite || left.name.localeCompare(right.name);
     }).slice(0, 120);
-  }, [locations, preferences?.favoriteLocationIds, query, regionFilter]);
+  }, [categoryFilter, locations, preferences?.favoriteLocationIds, query, regionFilter]);
   const browseClusters = useMemo(() => clusters.map((cluster) => ({
     ...cluster,
     locations: filtered.filter((location) => location.clusterName === cluster.name && location.region === cluster.region),
@@ -197,6 +211,11 @@ export default function PartnerPlacesPage() {
               ? {
                 approvedClusterId: Number(currentReview.clusterId),
                 traffic: Number(currentReview.traffic),
+                approvedType: currentReview.category === "campus"
+                  ? "university-campus"
+                  : currentReview.category === "strip"
+                    ? "strip"
+                    : "shopping-center",
               }
               : {}),
         }),
@@ -220,7 +239,7 @@ export default function PartnerPlacesPage() {
       <header>
         <p className="text-sm font-semibold text-[#9b472f]">Recommendations</p>
         <h1 className="mt-1 text-3xl font-semibold tracking-[-0.03em]">Places</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#716b63]">Save favorite regions and locations. Leaders use them when reviewing suggestions, but capacity remains a warning rather than a hard block.</p>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#716b63]">Browse community places, university campuses, and the Strip as separate categories. Favorites guide scheduling; capacity remains a warning rather than a hard block.</p>
       </header>
 
       {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
@@ -251,6 +270,14 @@ export default function PartnerPlacesPage() {
       </section>}
 
       {activeTab === "browse" && <section className="rounded-[24px] border border-[#ddd6ce] bg-white p-5 sm:p-7">
+        <div className="mb-5 grid grid-cols-2 gap-2 rounded-2xl bg-[#f2ede7] p-1 sm:grid-cols-4" role="group" aria-label="Place category">
+          {([
+            ["all", "All places"],
+            ["campus", "University campuses"],
+            ["strip", "The Strip"],
+            ["community", "Community"],
+          ] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={categoryFilter === value} onClick={() => setCategoryFilter(value)} className={`min-h-11 rounded-xl px-3 text-sm font-bold ${categoryFilter === value ? "bg-white text-[#7d402f] shadow-sm" : "text-[#68635d]"}`}>{label}</button>)}
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div><h2 className="text-xl font-semibold">Browse approved places</h2><p className="mt-1 text-sm text-[#716b63]">Favorites appear first inside each region and cluster.</p></div>
           <div className="grid w-full gap-2 sm:max-w-lg sm:grid-cols-[160px_1fr]"><select aria-label="Filter by region" value={regionFilter} onChange={(event) => setRegionFilter(event.target.value)} className={fieldClass}><option value="">All regions</option>{regions.map((region) => <option key={region} value={region}>{region}</option>)}</select><label className="relative block"><span className="sr-only">Search locations</span><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-[#847d74]" aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, address, or cluster" className={`${fieldClass} pl-10`} /></label></div>
@@ -284,7 +311,7 @@ export default function PartnerPlacesPage() {
           <div className="mt-5 space-y-3">
             {leaderRequests.filter((request) => request.status === "pending").map((request) => {
               const open = review?.id === request.id;
-              return <article key={request.id} className="rounded-2xl border border-[#e2dbd3] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{request.requestedLocationLabel ?? "Existing directory place"}</h3><p className="mt-1 text-sm text-[#716b63]">{request.requestedAddress}</p><p className="mt-2 text-sm"><strong>{request.requesterName}:</strong> {request.reason}</p></div><button type="button" onClick={() => setReview(open ? null : { id: request.id, clusterId: String(clusters[0]?.id ?? ""), traffic: "2", reason: "" })} className={secondaryButton}>Review</button></div>{open && review && <div className="mt-4 grid gap-3 border-t border-[#e5ded6] pt-4 sm:grid-cols-2">{!request.requestedLocationId && <><label className="text-sm font-semibold">Directory cluster<select value={review.clusterId} onChange={(event) => setReview({ ...review, clusterId: event.target.value })} className={`${fieldClass} mt-2`}>{clusters.map((cluster) => <option key={cluster.id} value={cluster.id}>{cluster.region} · {cluster.name}</option>)}</select></label><label className="text-sm font-semibold">Traffic capacity guide<select value={review.traffic} onChange={(event) => setReview({ ...review, traffic: event.target.value })} className={`${fieldClass} mt-2`}><option value="1">1 — low</option><option value="2">2 — normal</option><option value="3">3 — busy</option><option value="4">4 — very busy</option></select></label></>}<label className="text-sm font-semibold sm:col-span-2">Decision reason<textarea minLength={2} maxLength={500} value={review.reason} onChange={(event) => setReview({ ...review, reason: event.target.value })} className={`${fieldClass} mt-2 min-h-20 py-3`} /></label><div className="flex flex-wrap gap-2 sm:col-span-2"><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "approved")} className={primaryButton}><Check className="size-4" aria-hidden="true" />Approve</button><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "declined")} className={secondaryButton}><X className="size-4" aria-hidden="true" />Decline</button></div></div>}</article>;
+              return <article key={request.id} className="rounded-2xl border border-[#e2dbd3] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold">{request.requestedLocationLabel ?? "Existing directory place"}</h3><p className="mt-1 text-sm text-[#716b63]">{request.requestedAddress}</p><p className="mt-2 text-sm"><strong>{request.requesterName}:</strong> {request.reason}</p></div><button type="button" onClick={() => setReview(open ? null : { id: request.id, clusterId: String(clusters[0]?.id ?? ""), traffic: "2", category: "community", reason: "" })} className={secondaryButton}>Review</button></div>{open && review && <div className="mt-4 grid gap-3 border-t border-[#e5ded6] pt-4 sm:grid-cols-2">{!request.requestedLocationId && <><label className="text-sm font-semibold">Directory cluster<select value={review.clusterId} onChange={(event) => setReview({ ...review, clusterId: event.target.value })} className={`${fieldClass} mt-2`}>{clusters.map((cluster) => <option key={cluster.id} value={cluster.id}>{cluster.region} · {cluster.name}</option>)}</select></label><label className="text-sm font-semibold">Place category<select value={review.category} onChange={(event) => setReview({ ...review, category: event.target.value as "community" | "campus" | "strip" })} className={`${fieldClass} mt-2`}><option value="community">Community</option><option value="campus">University campus</option><option value="strip">The Strip</option></select></label><label className="text-sm font-semibold">Traffic capacity guide<select value={review.traffic} onChange={(event) => setReview({ ...review, traffic: event.target.value })} className={`${fieldClass} mt-2`}><option value="1">1 — low</option><option value="2">2 — normal</option><option value="3">3 — busy</option><option value="4">4 — very busy</option></select></label></>}<label className="text-sm font-semibold sm:col-span-2">Decision reason<textarea minLength={2} maxLength={500} value={review.reason} onChange={(event) => setReview({ ...review, reason: event.target.value })} className={`${fieldClass} mt-2 min-h-20 py-3`} /></label><div className="flex flex-wrap gap-2 sm:col-span-2"><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "approved")} className={primaryButton}><Check className="size-4" aria-hidden="true" />Approve</button><button type="button" disabled={busy === `review:${request.id}`} onClick={() => void decide(request, "declined")} className={secondaryButton}><X className="size-4" aria-hidden="true" />Decline</button></div></div>}</article>;
             })}
             {leaderRequests.every((request) => request.status !== "pending") && <p className="rounded-2xl bg-[#f4f1ed] p-5 text-sm text-[#716b63]">No place requests are waiting.</p>}
           </div>
@@ -295,10 +322,10 @@ export default function PartnerPlacesPage() {
 }
 
 function PlaceCard({ location, favorite, busy, onToggle }: {
-  location: DirectoryLocation & { region?: string; clusterName?: string };
+  location: DirectoryLocation & { region?: string; clusterName?: string; category?: "campus" | "strip" | "community" };
   favorite: boolean;
   busy: string;
   onToggle: (input: { locationId?: number; region?: string }, favorite: boolean) => Promise<void>;
 }) {
-  return <article className="flex items-start gap-3 rounded-2xl border border-[#e4ddd5] bg-white p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eee3dc] text-[#914530]"><MapPin className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><h3 className="font-semibold">{location.name}</h3><p className="mt-1 text-xs leading-5 text-[#716b63]">{location.address}{location.region ? ` · ${location.region}` : ""}</p><p className="mt-1 text-xs font-semibold text-[#776f66]">Traffic capacity guide: {location.traffic}/4</p></div><button type="button" disabled={busy === `location:${location.id}`} onClick={() => void onToggle({ locationId: location.id }, !favorite)} aria-pressed={favorite} aria-label={`${favorite ? "Remove" : "Add"} ${location.name} ${favorite ? "from" : "to"} favorites`} className={`grid size-11 shrink-0 place-items-center rounded-xl border ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#913f2b]" : "border-[#d8d1c9] text-[#6f6961]"}`}><Heart className={`size-5 ${favorite ? "fill-current" : ""}`} aria-hidden="true" /></button></article>;
+  return <article className="flex items-start gap-3 rounded-2xl border border-[#e4ddd5] bg-white p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eee3dc] text-[#914530]"><MapPin className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{location.name}</h3>{location.category && location.category !== "community" && <span className="rounded-full bg-[#f2e7df] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.07em] text-[#814632]">{location.category === "campus" ? "Campus" : "Strip"}</span>}</div><p className="mt-1 text-xs leading-5 text-[#716b63]">{location.address}{location.region ? ` · ${location.region}` : ""}</p><p className="mt-1 text-xs font-semibold text-[#776f66]">Traffic capacity guide: {location.traffic}/4</p></div><button type="button" disabled={busy === `location:${location.id}`} onClick={() => void onToggle({ locationId: location.id }, !favorite)} aria-pressed={favorite} aria-label={`${favorite ? "Remove" : "Add"} ${location.name} ${favorite ? "from" : "to"} favorites`} className={`grid size-11 shrink-0 place-items-center rounded-xl border ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#913f2b]" : "border-[#d8d1c9] text-[#6f6961]"}`}><Heart className={`size-5 ${favorite ? "fill-current" : ""}`} aria-hidden="true" /></button></article>;
 }

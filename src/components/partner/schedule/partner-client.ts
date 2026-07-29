@@ -1,4 +1,4 @@
-import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerAssignment, PartnerSnapshot, SaveResult } from "./types";
+import type { AvailabilityDay, AvailabilityStatus, ConfirmationStatus, NewPairInput, PartnerAssignment, PartnerSnapshot, SaveResult, SelfAssignmentInput } from "./types";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { compactTitledName } from "@/lib/partner/display-names";
 
@@ -28,6 +28,18 @@ export const planningWeekStart = (instant = new Date()) => {
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
 };
+export const currentWeekStart = (instant = new Date()) => {
+  const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+  const date = new Date(`${losAngelesDate}T12:00:00Z`);
+  const day = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() - (day - 1));
+  return date.toISOString().slice(0, 10);
+};
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const dayName = (date: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { timeZone: "UTC", ...options }).format(new Date(`${date}T12:00:00Z`));
 const formatTime = (value: string) => new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(new Date(`2000-01-01T${value}:00Z`));
@@ -53,8 +65,19 @@ export const partnerSchedulingClient = {
     const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups.find((item) => item.id === savedAgeGroupId) ?? organization.ageGroups[0];
     if (!ageGroup) throw new Error("Create an age group and its first group in Organization before planning a week.");
     activeAgeGroupId = String(ageGroup.id);
-    const monday = planningWeekStart();
-    const thursday = addDays(monday, 3);
+    const currentMonday = currentWeekStart();
+    const upcomingPlanningMonday = planningWeekStart();
+    const requestedWeekStart =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("weekStart")
+        : null;
+    const monday =
+      typeof window !== "undefined" && window.location.pathname === "/partner"
+        ? currentMonday
+        : requestedWeekStart === currentMonday || requestedWeekStart === upcomingPlanningMonday
+          ? requestedWeekStart
+          : upcomingPlanningMonday;
+    const sunday = addDays(monday, 6);
     const todayLosAngeles = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Los_Angeles",
       year: "numeric",
@@ -63,11 +86,11 @@ export const partnerSchedulingClient = {
     }).format(new Date());
     const [memberData, calendar, directory, availabilityTemplate] = await Promise.all([
       api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(activeAgeGroupId)}`),
-      api<{ assignments: Row[]; availability?: Row[] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${thursday}`),
+      api<{ assignments: Row[]; availability?: Row[]; notifications?: PartnerSnapshot["notifications"] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${sunday}`),
       api<{ clusters: Array<{ name: string; locations: Array<{ id: number; name: string; address: string; active: boolean }> }> }>("/api/directory"),
       membership
-        ? api<{ confirmed: boolean; slots: Array<{ weekday: number; slot: string; status: AvailabilityStatus }> }>(`/api/partner/availability/confirm?weekStart=${encodeURIComponent(monday)}`)
-        : Promise.resolve({ confirmed: false, slots: [] }),
+        ? api<{ confirmed: boolean; requiresWeeklyConfirmation?: boolean; slots: Array<{ weekday: number; slot: string; status: AvailabilityStatus }> }>(`/api/partner/availability/confirm?weekStart=${encodeURIComponent(monday)}`)
+        : Promise.resolve({ confirmed: false, requiresWeeklyConfirmation: false, slots: [] }),
     ]);
     const leader = me.scopes.canScheduleAgeGroupIds.includes("*") ||
       me.scopes.canScheduleAgeGroupIds.includes(activeAgeGroupId);
@@ -77,7 +100,7 @@ export const partnerSchedulingClient = {
       activePlanningRevision = planning.planningWeek.revision;
     }
     const availabilityRows = calendar.availability ?? [];
-    const dates = [0, 1, 2, 3].map((offset) => addDays(monday, offset));
+    const dates = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(monday, offset));
     const members = memberData.members.map((member) => {
       const group = member.group as Row;
       const unit = member.unit as Row | null;
@@ -89,11 +112,22 @@ export const partnerSchedulingClient = {
         const dailyStatus: AvailabilityStatus = daily.some((item) => item.status === "available") ? "available" : daily.some((item) => item.status === "unavailable") ? "unavailable" : daily.some((item) => item.status === "unsure") ? "unsure" : "unknown";
         return [date, dailyStatus];
       })) as Record<string, AvailabilityStatus>;
+      const availableRangeByDay = Object.fromEntries(dates.map((date) => {
+        const daily = rows.filter(
+          (item) => item.date === date && item.status === "available",
+        );
+        return [
+          date,
+          daily.length
+            ? `${formatTime(String(daily[0].slot))}–${formatTime(addHalfHour(String(daily.at(-1)?.slot ?? daily[0].slot)))}`
+            : undefined,
+        ];
+      })) as Record<string, string | undefined>;
       const name = compactTitledName(
         member.title as import("@/lib/partner/titles").MemberTitle | null | undefined,
         String(member.displayName),
       );
-      return { id: String(member.id), name, initials: initials(name), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availabilityByDay, availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
+      return { id: String(member.id), name, initials: initials(name), groupId: String(group.id), groupName: String(group.name), unitName: unit ? String(unit.name) : undefined, availability: status as "available" | "unavailable" | "unsure" | "unknown", availabilityByDay, availableRangeByDay, availableRange: available.length ? `${formatTime(String(available[0].slot))}–${formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot)))}` : undefined };
     });
     const compactCurrentName = me.user.compactDisplayName
       ?? me.user.displayName.trim().split(/\s+/)[0]
@@ -101,7 +135,7 @@ export const partnerSchedulingClient = {
     const currentName = compactTitledName(me.user.memberTitle, compactCurrentName);
     const current = members.find((item) => item.id === me.user.id) ?? { id: me.user.id, name: currentName, initials: initials(currentName), groupId: membership?.groupId ?? "", groupName: ((ageGroup.groups as Row[])?.find((group) => group.id === membership?.groupId)?.name as string | undefined) ?? "App admin", availability: "unknown" as const };
     const assignments = calendar.assignments.map((assignment) => ({
-      id: String(assignment.id), version: Number(assignment.version ?? 1), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationId: assignment.location ? Number((assignment.location as Row).id) : undefined, locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled",
+      id: String(assignment.id), version: Number(assignment.version ?? 1), dayId: String(assignment.date), dateLabel: dayName(String(assignment.date), { weekday: "long", month: "long", day: "numeric" }), time: `${formatTime(String(assignment.startTime))}–${formatTime(String(assignment.endTime))}`, location: assignment.location ? String((assignment.location as Row).name) : "Location needed", locationId: assignment.location ? Number((assignment.location as Row).id) : undefined, locationDetail: assignment.location ? String((assignment.location as Row).address ?? "") : undefined, status: assignment.status as "draft" | "published" | "changed" | "cancelled", origin: assignment.origin === "member" ? "member" as const : "leader" as const, leaderReviewStatus: (assignment.leaderReviewStatus === "pending" || assignment.leaderReviewStatus === "changes_requested" || assignment.leaderReviewStatus === "cancelled" ? assignment.leaderReviewStatus : "confirmed") as PartnerAssignment["leaderReviewStatus"], createdByUserId: String(assignment.createdByUserId ?? ""),
       members: ((assignment.members as Row[]) ?? []).map((member) => {
         const group = member.group as Row;
         const unit = member.unit as Row | null;
@@ -127,7 +161,7 @@ export const partnerSchedulingClient = {
     const allLocations = directory.clusters.flatMap((cluster) => cluster.locations.filter((location) => location.active).map((location) => ({ id: location.id, name: location.name, detail: location.address, label: `${location.name} · ${location.address}` })));
     const snapshot: PartnerSnapshot = {
       currentUser: { ...current, role: (me.globalRoles.find((role) => role.role === "overseer" || role.role === "assistant_overseer")?.role ?? membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
-      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(thursday, { day: "numeric" })}`, weekStart: monday, planningRevision: leader ? activePlanningRevision : undefined,
+      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(sunday, { month: "short", day: "numeric" })}`, weekStart: monday, planningRevision: leader ? activePlanningRevision : undefined,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
       days: dates.map((date) => {
         const scheduledMemberIds = new Set(
@@ -154,14 +188,32 @@ export const partnerSchedulingClient = {
         const templateRows = availabilityTemplate.slots.filter((item) => item.weekday === index + 1);
         const rows = weekRows.length ? weekRows : templateRows;
         const available = rows.filter((item) => item.status === "available");
-        const status = available.length ? "available" : rows[0]?.status ?? "available";
+        const status = available.length
+          ? "available"
+          : rows.some((item) => item.status === "unsure")
+            ? "unsure"
+            : "unavailable";
         const slots = Object.fromEntries(rows.map((row) => [
           String(row.slot).slice(0, 5),
           row.status === "unsure" ? "unsure" : row.status === "unavailable" ? "unavailable" : "available",
         ])) as AvailabilityDay["slots"];
-        return { id: date, dayLabel: dayName(date, { weekday: "long" }), dateLabel: dayName(date, { month: "short", day: "numeric" }), status: status as AvailabilityDay["status"], start: available.length ? formatTime(String(available[0].slot)) : "4:00 PM", end: available.length ? formatTime(addHalfHour(String(available.at(-1)?.slot ?? available[0].slot))) : "8:00 PM", slots };
+        const positive = rows.filter((item) => item.status === "available" || item.status === "unsure");
+        return {
+          id: date,
+          dayLabel: dayName(date, { weekday: "long" }),
+          dateLabel: dayName(date, { month: "short", day: "numeric" }),
+          status: status as AvailabilityDay["status"],
+          start: positive.length ? String(positive[0].slot).slice(0, 5) : "16:00",
+          end: positive.length
+            ? addHalfHour(String(positive.at(-1)?.slot ?? positive[0].slot).slice(0, 5))
+            : "20:00",
+          slots,
+        };
       }),
       availabilityConfirmed: availabilityTemplate.confirmed,
+      availabilityRequiresWeeklyConfirmation:
+        availabilityTemplate.requiresWeeklyConfirmation === true,
+      notifications: calendar.notifications ?? [],
       locations: allLocations,
       lastUpdatedLabel: "Updated just now",
       companionEnabled: me.scopes.companionEnabled !== false,
@@ -174,6 +226,7 @@ export const partnerSchedulingClient = {
     saveAsTemplate = true,
     memberId?: string,
     recordedReason?: string,
+    requiresWeeklyConfirmation = false,
   ): Promise<SaveResult> {
     const slots: Array<{ weekday: number; slot: string; status: "available" | "unavailable" | "unsure" }> = [];
     for (const [index, day] of days.entries()) {
@@ -187,6 +240,7 @@ export const partnerSchedulingClient = {
         weekStart: days[0]?.id,
         slots,
         saveAsTemplate,
+        requiresWeeklyConfirmation,
         ...(memberId ? {
           memberId,
           recordedMethod: "in_person",
@@ -205,12 +259,63 @@ export const partnerSchedulingClient = {
   async saveDraftPair(input: NewPairInput): Promise<SaveResult> {
     if (!activePlanningWeekId) throw new Error("Only a group leader or app admin can create pairs.");
     const [startLabel, endLabel] = input.time.split("–");
-    const meridiem = endLabel.match(/(AM|PM)/i)?.[1] ?? "PM";
-    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(`${startLabel.trim()} ${meridiem}`), endTime: to24Hour(endLabel), locationId: input.locationId, memberIds: [input.firstMemberId, input.partnerId] }) });
+    const result = await api<{ planningWeekRevision: number }>("/api/partner/assignments", { method: "POST", body: JSON.stringify({ planningWeekId: activePlanningWeekId, date: input.dayId, startTime: to24Hour(startLabel), endTime: to24Hour(endLabel), locationId: input.locationId, memberIds: [input.firstMemberId, input.partnerId] }) });
     activePlanningRevision = result.planningWeekRevision;
     return { ok: true, message: "Draft pair saved. It will stay private until the week is published." };
   },
-  async generateSuggestions() {
+  async createSelfAssignment(input: SelfAssignmentInput): Promise<SaveResult> {
+    const [startLabel, endLabel] = input.time.split("–");
+    await api("/api/partner/self-assignments", {
+      method: "POST",
+      body: JSON.stringify({
+        ageGroupId: input.ageGroupId,
+        date: input.date,
+        startTime: to24Hour(startLabel),
+        endTime: to24Hour(endLabel),
+        locationId: input.locationId,
+        partnerId: input.partnerId || undefined,
+        partnerUsername: input.partnerUsername || undefined,
+      }),
+    });
+    return {
+      ok: true,
+      message: input.partnerId || input.partnerUsername
+        ? "Your preaching time is active. Your partner and leaders were notified."
+        : "Your preaching time is active and marked Partner needed. Your leaders were notified.",
+    };
+  },
+  async reviewSelfAssignment(
+    assignment: PartnerAssignment,
+    status: "confirmed" | "changes_requested",
+  ): Promise<SaveResult> {
+    await api(`/api/partner/assignments/${encodeURIComponent(assignment.id)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ version: assignment.version, status }),
+    });
+    return {
+      ok: true,
+      message: status === "confirmed"
+        ? "The member-created schedule is confirmed."
+        : "The member was notified that this schedule needs a change.",
+    };
+  },
+  async markNotificationsRead(ids: string[]): Promise<void> {
+    await api("/api/partner/notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ ids }),
+    });
+  },
+  async cancelAssignment(assignment: PartnerAssignment): Promise<SaveResult> {
+    await api(`/api/partner/assignments/${encodeURIComponent(assignment.id)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ version: assignment.version }),
+    });
+    return {
+      ok: true,
+      message: "The preaching schedule was cancelled. Always-sync calendars will remove it.",
+    };
+  },
+  async generateSuggestions(mode: "recommended" | "casting_lots" = "recommended") {
     if (!activePlanningWeekId) throw new Error("Open the planning week before generating suggestions.");
     return api<{
       run: { id: string; version: number; planningWeekRevision: number };
@@ -230,9 +335,10 @@ export const partnerSchedulingClient = {
       }>;
       gaps: Row[];
       conflicts: Row[];
+      mode?: "recommended" | "casting_lots";
     }>("/api/partner/suggestions/generate", {
       method: "POST",
-      body: JSON.stringify({ planningWeekId: activePlanningWeekId }),
+      body: JSON.stringify({ planningWeekId: activePlanningWeekId, mode }),
     });
   },
   async reviewSuggestion(

@@ -90,6 +90,8 @@ export const LOCATION_TYPES = [
   "discount",
   "library",
   "international-market",
+  "university-campus",
+  "strip",
 ] as const;
 
 // Foot-traffic grade: how many preaching targets pass through.

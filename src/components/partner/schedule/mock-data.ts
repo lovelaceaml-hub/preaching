@@ -26,6 +26,8 @@ export const partnerMockSnapshot: PartnerSnapshot = {
   weekLabel: "July 20–23",
   weekStart: "2026-07-20",
   availabilityConfirmed: false,
+  availabilityRequiresWeeklyConfirmation: false,
+  notifications: [],
   groups: [
     { id: "g1", name: "Group 1" },
     { id: "g2", name: "Group 2" },
@@ -58,6 +60,9 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       location: "Target",
       locationDetail: "Boca Park",
       status: "published",
+      origin: "leader",
+      leaderReviewStatus: "confirmed",
+      createdByUserId: "ruth",
       members: [
         { id: "ruth", name: "Ruth M.", initials: "RM", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
         { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },
@@ -72,6 +77,9 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       location: "Smith's",
       locationDetail: "Rampart & Lake Mead",
       status: "published",
+      origin: "leader",
+      leaderReviewStatus: "confirmed",
+      createdByUserId: "ruth",
       members: [
         { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
         { id: "grace", name: "Grace L.", initials: "GL", groupId: "g3", groupName: "Group 3", unitName: "Unit C", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
@@ -86,6 +94,9 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       location: "Albertsons",
       locationDetail: "Charleston & Hualapai",
       status: "changed",
+      origin: "leader",
+      leaderReviewStatus: "confirmed",
+      createdByUserId: "ruth",
       conflict: "Partner reported a change. A replacement is needed.",
       members: [
         { id: "priya", name: "Priya K.", initials: "PK", groupId: "g1", groupName: "Group 1", unitName: "Unit A", availability: "available", confirmation: "confirmed", confirmationVersion: 1 },
@@ -101,6 +112,9 @@ export const partnerMockSnapshot: PartnerSnapshot = {
       location: "Vons",
       locationDetail: "Desert Inn & Durango",
       status: "draft",
+      origin: "leader",
+      leaderReviewStatus: "confirmed",
+      createdByUserId: "ruth",
       members: [
         { id: "sofia", name: "Sofia T.", initials: "ST", groupId: "g1", groupName: "Group 1", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },
         { id: "elena", name: "Elena V.", initials: "EV", groupId: "g2", groupName: "Group 2", availability: "available", confirmation: "awaiting", confirmationVersion: 0 },

@@ -13,7 +13,7 @@ This guide is for Anthony or a trusted technical operator. Members do not need t
 - Production branch: `main`.
 - Companion implementation branch: `codex/preaching-companion`.
 
-Production is current through Partner migration `017`. A protected pre-Companion logical snapshot was verified before migrations `016` and `017`; the Companion feature remains disabled. Do not enable contact screens in production before the protected preview and pilot release decision.
+Production is current through Partner migration `017`. Branch migrations `018`–`021` are rehearsed but not applied there. A protected pre-Companion logical snapshot was verified before migrations `016` and `017`; the Companion feature remains disabled. Do not apply or enable the expanded Companion features in production before a new backup, isolated preview, and pilot release decision.
 
 ## Local setup
 
@@ -45,7 +45,7 @@ Required for production:
 | `PARTNER_PIN_PEPPER` | Vercel-managed secret mixed into every per-user salted PIN hash; production PIN operations fail closed when absent |
 | `PARTNER_PHONE_ENCRYPTION_KEY_V1` | Versioned phone-number encryption key |
 | `PARTNER_PHONE_LOOKUP_KEY` | Phone lookup HMAC key |
-| `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` | Versioned AES-256-GCM key for contact identity, meeting details, and free-text ministry notes |
+| `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` | Versioned AES-256-GCM key for contact identity/notes and private member home/work preaching details |
 | `CRON_SECRET` | Protects reminder processing |
 
 Companion rollout controls:
@@ -81,7 +81,7 @@ The protected design gallery does not need a database and is safe to review as f
 
 ## Safe migration procedure
 
-The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `017`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `014` adds usernames, renewable long-lived sessions, invitation delivery/contact fields, and mutation idempotency. Migration `015` adds support requests, deletion markers, and anonymous historical tombstones. Migration `016` adds encrypted ministry contacts, collaborators, append-only activity/study history, completed subjects, and shared assignment reports. Migration `017` pins the append-only trigger function to a safe search path.
+The complete branch install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `021`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migrations `014`–`017` add the verified production identity/Companion foundation. Migration `018` adds append-only preaching counts; `019` adds seven-day member scheduling and review notifications; `020` adds encrypted member preaching profiles, calendar feeds, group-default contact visibility, and Bible teachers; `021` adds reusable group/unit join links with per-person approval.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -109,7 +109,7 @@ On a new database, the first command creates the shared Prime Time tables that P
 9. Only after the preview passes, apply the same checked migrations to production.
 10. Smoke-test the remediated Prime Time app before inviting anyone.
 
-Before applying `016`, verify the backup boundary, record schema `1015`, and keep `PREACHING_COMPANION_ENABLED=false`. After migrations `016` and `017` report schema `1017`, verify the existing scheduling and Prime Time journeys before enabling the Male Young Adults pilot.
+Production currently stops at `1017`. Before applying `018`–`021`, create and verify a fresh backup, keep `PREACHING_COMPANION_ENABLED=false`, rehearse the exact `1017` upgrade in an isolated database, and verify schema `1021`, RLS/revokes, unchanged legacy counts, and the existing scheduling/Prime Time journeys.
 
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 
@@ -163,18 +163,21 @@ Also verify on real iPhone and Android hardware:
 - invitation username/PIN setup and sign-in, including two people with the same first name,
 - optional Face ID/fingerprint enrollment and sign-in,
 - stalled PIN/passkey/Schedule recovery controls and manual logout,
-- the installed icon safe area and **Message support** on signed-out/error screens,
+- the installed icon safe area and minimal **Support** control on signed-out/error screens,
 - leader-assisted PIN recovery and old-session/passkey revocation,
 - phone verification and STOP,
 - location change and both reconfirmations,
-- and slow/error behavior.
-- the full Companion path: assignment report, multiple/new/existing contacts, seven-day follow-up, scheduled study, completed subject, DNC, owner-only privacy, named partner access, and optional group sharing.
+- slow/error behavior;
+- reusable group-link application and group/unit leader approval;
+- seven-day 6 AM–10 PM availability, same-day self-assignment, cross-age exact-username partner, nonblocking leader review, and casting lots;
+- one-time and always-sync calendar setup, schedule change, cancellation, and feed revocation; and
+- the full Companion path: exact preaching counts, assignment report, multiple/new/existing contacts, seven-day follow-up, scheduled study, completed subject, DNC, group-default visibility, owner/partners-only privacy, named partner/Bible-teacher access.
 
 For the legacy Prime Time fallback, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
 ## Rollback
 
-The preferred Companion rollback is to set `PREACHING_COMPANION_ENABLED=false` and redeploy. This hides the new screens while preserving contacts, reports, and append-only history. Do not drop migration `016` tables, undo migration `017`, or roll back to an older build that exposes partner tables. If a serious issue appears:
+The preferred Companion rollback is to set `PREACHING_COMPANION_ENABLED=false` and redeploy. This hides the new screens while preserving schedules, contacts, counts, reports, feeds, applications, and append-only history. Do not drop migrations `016`–`021` or roll back to an older build that exposes partner tables. If a serious issue appears:
 
 1. Stop new invitations, publications, reminder processing, and legacy public writes as appropriate.
 2. Redeploy the last security-compatible release in read-only maintenance mode.

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { addDays, isPreachingDay, isValidDate } from "@/lib/dates";
-import { SLOT_KEYS } from "@/lib/constants";
+import { addDays, isValidDate } from "@/lib/dates";
 import { hashSecret, newId, newOpaqueToken, recipientHash } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import { AUTH_POLICY, sessionLifetimeFor } from "./auth-policy";
@@ -16,6 +15,13 @@ import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
 import { requireRecentPasskey } from "./reauth";
 import { cleanMemberTitle, normalizeLoginName } from "./titles";
 import { compactMemberNames } from "./display-names";
+import {
+  COMPANION_SLOT_KEYS,
+  COMPANION_WEEKDAYS,
+  isCompanionScheduleDate,
+  isCompanionSlot,
+  isCompanionTimeRange,
+} from "./schedule-policy";
 import {
   deliverInvitation,
   encryptInvitationContacts,
@@ -2184,9 +2190,9 @@ async function createInvitationRecord(
       placement.groupId,
       placement.unitId,
       replacements.primary,
-      grants.appAdmin,
-      grants.groupLeader,
-      grants.unitLeader,
+      grants.appAdmin ? 1 : 0,
+      grants.groupLeader ? 1 : 0,
+      grants.unitLeader ? 1 : 0,
       replacements.group,
       replacements.unit,
       encryptedContacts?.ciphertext ?? null,
@@ -2239,6 +2245,35 @@ async function createInvitationRecord(
     token,
     acceptPath: `/partner/join/${token}`,
   };
+}
+
+export async function createApprovedJoinInvitationRecord(
+  db: PartnerSql,
+  actor: PartnerActor,
+  input: {
+    ageGroupId: string;
+    groupId: string;
+    unitId: string | null;
+    recipientLabel: string;
+    recipientTitle: ReturnType<typeof cleanMemberTitle>;
+  },
+) {
+  return createInvitationRecord(
+    db,
+    actor,
+    {
+      role: "member",
+      ageGroupId: input.ageGroupId,
+      groupId: input.groupId,
+      unitId: input.unitId,
+    },
+    input.recipientLabel,
+    input.recipientTitle,
+    DEFAULT_INVITE_HOURS,
+    { primary: null, group: null, unit: null },
+    { appAdmin: false, groupLeader: false, unitLeader: false },
+    { email: null, phone: null },
+  );
 }
 
 export async function createInvitation(actor: PartnerActor, input: Row) {
@@ -3900,11 +3935,14 @@ export async function setMembershipActive(
 }
 
 function assertDateAndSlot(date: unknown, slot: unknown): { date: string; slot: string } {
-  if (typeof date !== "string" || !isValidDate(date) || !isPreachingDay(date)) {
-    throw new PartnerError("invalid_date", "Date must be a Monday–Thursday preaching date.");
+  if (typeof date !== "string" || !isCompanionScheduleDate(date)) {
+    throw new PartnerError("invalid_date", "Choose a valid preaching date.");
   }
-  if (typeof slot !== "string" || !SLOT_KEYS.includes(slot)) {
-    throw new PartnerError("invalid_slot", "Time must be a valid 30-minute Prime Time slot.");
+  if (typeof slot !== "string" || !isCompanionSlot(slot)) {
+    throw new PartnerError(
+      "invalid_slot",
+      "Time must be a 30-minute preaching slot from 6:00 AM through 9:30 PM.",
+    );
   }
   return { date, slot };
 }
@@ -3966,6 +4004,7 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
     : actor.user.id;
   const rawSlots = Array.isArray(input.slots) ? input.slots : [];
   const saveAsTemplate = input.saveAsTemplate !== false;
+  const requiresWeeklyConfirmation = input.requiresWeeklyConfirmation === true;
   const normalized = rawSlots.map((entry) => {
     const row = entry && typeof entry === "object" ? entry as Row : {};
     return {
@@ -3975,8 +4014,8 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
     };
   });
   const expectedKeys = new Set<string>();
-  for (let weekday = 1; weekday <= 4; weekday += 1) {
-    for (const slot of SLOT_KEYS.filter((value) => value >= "16:00" && value < "20:00")) {
+  for (const weekday of COMPANION_WEEKDAYS) {
+    for (const slot of COMPANION_SLOT_KEYS) {
       expectedKeys.add(`${weekday}:${slot}`);
     }
   }
@@ -3988,7 +4027,7 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
   ) {
     throw new PartnerError(
       "invalid_availability",
-      "Confirm every Monday–Thursday half-hour from 4:00 to 8:00 PM.",
+      "Confirm every daily half-hour from 6:00 AM to 10:00 PM.",
     );
   }
 
@@ -4047,8 +4086,28 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
           ],
         );
       }
+      await tx.run(
+        `INSERT INTO partner_availability_preferences
+          (user_id, requires_weekly_confirmation, updated_by_user_id, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET
+           requires_weekly_confirmation = excluded.requires_weekly_confirmation,
+           updated_by_user_id = excluded.updated_by_user_id,
+           updated_at = excluded.updated_at`,
+        [
+          targetUserId,
+          requiresWeeklyConfirmation ? 1 : 0,
+          actor.user.id,
+          now(),
+        ],
+      );
     });
-    return { memberId: targetUserId, weekStart, confirmed: true };
+    return {
+      memberId: targetUserId,
+      weekStart,
+      confirmed: true,
+      requiresWeeklyConfirmation,
+    };
   }
 
   return db.transaction(async (tx) => {
@@ -4139,6 +4198,20 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
         actor.user.id,
         recordedMethod,
         JSON.stringify(afterState),
+      ],
+    );
+    await tx.run(
+      `INSERT INTO partner_availability_preferences
+        (user_id, requires_weekly_confirmation, updated_by_user_id, updated_at)
+       VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id) DO UPDATE SET
+         requires_weekly_confirmation = excluded.requires_weekly_confirmation,
+         updated_by_user_id = excluded.updated_by_user_id,
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        targetUserId,
+        requiresWeeklyConfirmation,
+        actor.user.id,
       ],
     );
 
@@ -4239,9 +4312,23 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
       "availability",
       targetUserId,
       beforeRows,
-      { weekStart, templateVersion, templateUpdated: saveAsTemplate, delegated, recordedMethod },
+      {
+        weekStart,
+        templateVersion,
+        templateUpdated: saveAsTemplate,
+        requiresWeeklyConfirmation,
+        delegated,
+        recordedMethod,
+      },
     );
-    return { memberId: targetUserId, weekStart, confirmed: true, templateVersion, templateUpdated: saveAsTemplate };
+    return {
+      memberId: targetUserId,
+      weekStart,
+      confirmed: true,
+      templateVersion,
+      templateUpdated: saveAsTemplate,
+      requiresWeeklyConfirmation,
+    };
   });
 }
 
@@ -4256,17 +4343,27 @@ export async function getAvailabilityTemplate(
   const placement = actor.capabilities.activeRosterPlacement;
   if (!placement) throw new PartnerError("not_found", "Resource not found.", 404);
   const db = getPartnerDb();
-  const defaultSlots = Array.from({ length: 4 }, (_, dayIndex) =>
-    SLOT_KEYS.filter((slot) => slot >= "16:00" && slot < "20:00").map((slot) => ({
+  const defaultSlots = Array.from({ length: 7 }, (_, dayIndex) =>
+    COMPANION_SLOT_KEYS.map((slot) => ({
       weekday: dayIndex + 1,
       slot,
-      status: "available",
+      status: "unavailable",
     })),
   ).flat();
   if (db.dialect !== "postgres") {
-    return { weekStart, confirmed: false, templateVersion: 0, slots: defaultSlots };
+    const preference = await db.get<Row>(
+      "SELECT requires_weekly_confirmation FROM partner_availability_preferences WHERE user_id = ?",
+      [actor.user.id],
+    );
+    return {
+      weekStart,
+      confirmed: false,
+      templateVersion: 0,
+      requiresWeeklyConfirmation: truthy(preference?.requires_weekly_confirmation),
+      slots: defaultSlots,
+    };
   }
-  const [rows, confirmation] = await Promise.all([
+  const [rows, confirmation, preference] = await Promise.all([
     db.all<Row>(
       `SELECT weekday, slot::TEXT, status, revision_version
          FROM partner_availability_templates
@@ -4280,11 +4377,19 @@ export async function getAvailabilityTemplate(
         WHERE user_id = ? AND week_start = ?::DATE`,
       [actor.user.id, weekStart],
     ),
+    db.get<Row>(
+      `SELECT requires_weekly_confirmation
+         FROM partner_availability_preferences
+        WHERE user_id = ?`,
+      [actor.user.id],
+    ),
   ]);
+  const requiresWeeklyConfirmation = truthy(preference?.requires_weekly_confirmation);
   return {
     weekStart,
-    confirmed: Boolean(confirmation),
+    confirmed: rows.length > 0 && (!requiresWeeklyConfirmation || Boolean(confirmation)),
     templateVersion: Number(rows[0]?.revision_version ?? 0),
+    requiresWeeklyConfirmation,
     slots: rows.length
       ? rows.map((row) => ({
         weekday: Number(row.weekday),
@@ -4502,7 +4607,7 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
     `SELECT user_id, date, slot, status
        FROM partner_availability
       WHERE age_group_id = ? AND date >= ? AND date <= ?`,
-    [ageGroupId, String(week.week_start), addDays(String(week.week_start), 3)],
+    [ageGroupId, String(week.week_start), addDays(String(week.week_start), 6)],
   );
   const availabilityRevisionRows = db.dialect === "postgres"
     ? await db.all<Row>(
@@ -4535,9 +4640,29 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
     values.push(row);
     lockedById.set(String(row.id), values);
   }
+  const castingLots = input.mode === "casting_lots";
+  const lotSeed = castingLots ? newOpaqueToken() : "";
+  const aliasByUserId = new Map(
+    memberRows.map((member) => {
+      const userId = String(member.user_id);
+      return [
+        userId,
+        castingLots
+          ? `lot_${createHash("sha256").update(`${lotSeed}:${userId}`).digest("hex")}`
+          : userId,
+      ];
+    }),
+  );
+  const userIdByAlias = new Map(
+    [...aliasByUserId.entries()].map(([userId, alias]) => [alias, userId]),
+  );
+  const alias = (userId: unknown) =>
+    aliasByUserId.get(String(userId)) ?? String(userId);
+  const restore = (userId: string) =>
+    userIdByAlias.get(userId) ?? userId;
   const normalizedInput = {
     members: memberRows.map((member) => ({
-      id: String(member.user_id),
+      id: alias(member.user_id),
       displayName: String(member.display_name),
       ageGroupId: String(member.age_group_id),
       groupId: String(member.group_id),
@@ -4546,7 +4671,7 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
       recentAssignmentCount: Number(member.recent_assignment_count ?? 0),
     })),
     availability: availabilityRows.map((entry) => ({
-      memberId: String(entry.user_id),
+      memberId: alias(entry.user_id),
       date: String(entry.date).slice(0, 10),
       startTime: String(entry.slot).slice(0, 5),
       status: String(entry.status) as "available" | "unavailable" | "unsure" | "unknown",
@@ -4560,7 +4685,7 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
       startTime: String(rows[0].start_time).slice(0, 5),
       endTime: String(rows[0].end_time).slice(0, 5),
       locationId: String(rows[0].location_id),
-      memberIds: rows.map((row) => String(row.user_id)),
+      memberIds: rows.map((row) => alias(row.user_id)),
     })),
     includeCrossGroup: true,
     allowBridgeHandoffs: false,
@@ -4568,7 +4693,26 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
     allowedAgeGroupIds: [ageGroupId] as [string],
     snapshotVersion: `${planningWeekId}:${week.revision}`,
   };
-  const solved = solvePartnerSchedule(normalizedInput);
+  const rawSolved = solvePartnerSchedule(normalizedInput);
+  const solved = {
+    ...rawSolved,
+    assignments: rawSolved.assignments.map((assignment) => ({
+      ...assignment,
+      memberIds: assignment.memberIds.map(restore),
+    })),
+    bridgeBundles: rawSolved.bridgeBundles.map((bundle) => ({
+      ...bundle,
+      bridgeMemberId: restore(bundle.bridgeMemberId),
+    })),
+    unsureAlternatives: rawSolved.unsureAlternatives.map((alternative) => ({
+      ...alternative,
+      memberIds: alternative.memberIds.map(restore),
+    })),
+    gaps: rawSolved.gaps.map((gap) => ({
+      ...gap,
+      memberId: restore(gap.memberId),
+    })),
+  };
   const assignments = solved.assignments.filter(
     (assignment) =>
       assignment.source === "suggested" &&
@@ -4582,6 +4726,7 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
       suggestions: assignments,
       gaps: solved.gaps,
       conflicts: solved.conflicts,
+      mode: castingLots ? "casting_lots" : "recommended",
     };
   }
 
@@ -4605,8 +4750,8 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
          objective_key, objective, algorithm_id, algorithm_version, rules_version,
          run_version, expected_planning_week_revision, input_snapshot,
          input_snapshot_hash, status, created_at, started_at, completed_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, 'weekly', ?, TRUE, 'launch-v1', ?::JSONB,
-         'deterministic-partner-solver', ?, 1, 1, ?, ?::JSONB, ?, 'completed',
+       VALUES (?, ?, ?, ?, ?, 'weekly', ?, TRUE, ?, ?::JSONB,
+         ?, ?, 1, 1, ?, ?::JSONB, ?, 'completed',
          ?, ?, ?, ?)`,
       [
         runId,
@@ -4615,7 +4760,14 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
         globalAuthority?.id ?? null,
         planningWeekId,
         ageGroupId,
-        JSON.stringify(solved.metadata.objective),
+        castingLots ? "casting-lots-v1" : "launch-v1",
+        JSON.stringify({
+          ...solved.metadata.objective,
+          mode: castingLots ? "casting_lots" : "recommended",
+        }),
+        castingLots
+          ? "availability-safe-casting-lots"
+          : "deterministic-partner-solver",
         PARTNER_SOLVER_VERSION,
         Number(week.revision),
         inputSnapshot,
@@ -4704,6 +4856,7 @@ export async function generateSuggestions(actor: PartnerActor, input: Row) {
     suggestions: persistedSuggestions,
     gaps: solved.gaps,
     conflicts: solved.conflicts,
+    mode: castingLots ? "casting_lots" : "recommended",
   };
 }
 
@@ -5199,6 +5352,11 @@ export async function reviewLocationRequest(
     : null;
   const approvedClusterId = Number(input.approvedClusterId);
   const traffic = Math.max(1, Math.min(4, Number(input.traffic ?? 2)));
+  const approvedType = input.approvedType === "university-campus"
+    ? "university-campus"
+    : input.approvedType === "strip"
+      ? "strip"
+      : "shopping-center";
   if (
     reason.length < 2 ||
     (
@@ -5231,11 +5389,12 @@ export async function reviewLocationRequest(
       const created = await tx.get<Row>(
         `INSERT INTO locations
           (cluster_id, name, chain, type, address, active, traffic)
-         VALUES (?, ?, '', 'shopping-center', ?, TRUE, ?)
+         VALUES (?, ?, '', ?, ?, TRUE, ?)
          RETURNING id`,
         [
           approvedClusterId,
           request.requested_location_label,
+          approvedType,
           request.requested_address,
           traffic,
         ],
@@ -5482,16 +5641,14 @@ function planningWeekDto(row: Row) {
 }
 
 function assertAssignmentTime(date: string, startTime: string, endTime: string, weekStart: string) {
-  if (!isValidDate(date) || !isPreachingDay(date) || mondayOf(date) !== weekStart) {
-    throw new PartnerError("invalid_date", "Assignment date must be Monday–Thursday in this planning week.");
+  if (!isCompanionScheduleDate(date) || mondayOf(date) !== weekStart) {
+    throw new PartnerError("invalid_date", "Assignment date must be inside this Monday–Sunday planning week.");
   }
-  const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (!timePattern.test(startTime) || !timePattern.test(endTime) || startTime < "16:00" || endTime > "20:00" || startTime >= endTime) {
-    throw new PartnerError("invalid_time", "Assignment time must be a valid range between 4:00 PM and 8:00 PM.");
-  }
-  const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-  if (minutes(startTime) % 30 !== 0 || minutes(endTime) % 30 !== 0) {
-    throw new PartnerError("invalid_time", "Assignment times must use 30-minute boundaries.");
+  if (!isCompanionTimeRange(startTime, endTime)) {
+    throw new PartnerError(
+      "invalid_time",
+      "Assignment time must use 30-minute boundaries between 6:00 AM and 10:00 PM.",
+    );
   }
 }
 
@@ -5510,16 +5667,30 @@ async function validateAssignment(
   db: PartnerSql,
   actor: PartnerActor,
   input: AssignmentInput,
-  excludeAssignmentId?: string
+  excludeAssignmentId?: string,
+  options: { memberOriginated?: boolean; manualPartnerId?: string | null } = {},
 ) {
   const week = await db.get<Row>("SELECT * FROM partner_planning_weeks WHERE id = ?", [input.planningWeekId]);
   if (!week) throw new PartnerError("not_found", "Resource not found.", 404);
   const ageGroupId = String(week.age_group_id);
-  requireSchedule(actor, ageGroupId);
+  if (options.memberOriginated) requireAgeGroup(actor, ageGroupId);
+  else requireSchedule(actor, ageGroupId);
   if (week.state === "closed") throw new PartnerError("week_closed", "This planning week is closed.", 409);
   assertAssignmentTime(input.date, input.startTime, input.endTime, String(week.week_start));
   const memberIds = [...new Set(input.memberIds)];
-  if (memberIds.length < 2) throw new PartnerError("needs_partner", "An assignment needs at least two people.");
+  if (options.memberOriginated) {
+    if (!memberIds.includes(actor.user.id)) {
+      throw new PartnerError("member_required", "Your self-scheduled assignment must include you.", 403);
+    }
+    if (memberIds.length < 1 || memberIds.length > 2) {
+      throw new PartnerError("invalid_team", "Choose yourself and, optionally, one preaching partner.");
+    }
+    if (input.locationId === null) {
+      throw new PartnerError("location_required", "Choose your current or requested preaching location.");
+    }
+  } else if (memberIds.length < 2) {
+    throw new PartnerError("needs_partner", "An assignment needs at least two people.");
+  }
   if (memberIds.length > 2 && !input.exceptionReason?.trim()) {
     throw new PartnerError("exception_reason_required", "A group of three or more needs a recorded reason.");
   }
@@ -5528,13 +5699,17 @@ async function validateAssignment(
     if (!location) throw new PartnerError("invalid_location", "Choose an active preaching location.");
   }
   const memberships: Row[] = [];
+  const crossAgeMemberIds = new Set<string>();
   for (const userId of memberIds) {
+    const allowCrossAge = options.memberOriginated && options.manualPartnerId === userId;
     const membership = await db.get<Row>(
       `SELECT m.* FROM partner_memberships m JOIN partner_profiles p ON p.id = m.user_id
-       WHERE m.user_id = ? AND m.age_group_id = ? AND m.active = 1 AND p.active = 1`,
-      [userId, ageGroupId]
+       WHERE m.user_id = ?${allowCrossAge ? "" : " AND m.age_group_id = ?"}
+         AND m.active = 1 AND p.active = 1`,
+      allowCrossAge ? [userId] : [userId, ageGroupId],
     );
     if (!membership) throw new PartnerError("member_out_of_scope", "Every assigned member must be active in the same age group.", 409);
+    if (String(membership.age_group_id) !== ageGroupId) crossAgeMemberIds.add(userId);
     memberships.push(membership);
   }
   const placeholders = memberIds.map(() => "?").join(",");
@@ -5549,14 +5724,60 @@ async function validateAssignment(
   if (overlap) throw new PartnerError("assignment_conflict", "A selected member is already assigned during this time.", 409);
   const slots = slotsForRange(input.startTime, input.endTime);
   const warnings: Array<{ memberId: string; code: string }> = [];
+  const weekStart = mondayOf(input.date);
+  const weekday = Math.floor(
+    (Date.parse(`${input.date}T12:00:00Z`) - Date.parse(`${weekStart}T12:00:00Z`)) /
+      86_400_000,
+  ) + 1;
   for (const userId of memberIds) {
     const rows = await db.all<Row>(
-      `SELECT slot, status FROM partner_availability WHERE user_id = ? AND date = ? AND slot IN (${slots.map(() => "?").join(",")})`,
-      [userId, input.date, ...slots]
+      `SELECT slot, status FROM partner_availability
+        WHERE user_id = ? AND date = ?
+          AND slot IN (${slots.map(() => "?").join(",")})`,
+      [userId, input.date, ...slots],
     );
+    const [templateRows, preference, confirmation] =
+      db.dialect === "postgres"
+        ? await Promise.all([
+          db.all<Row>(
+            `SELECT slot::TEXT, status FROM partner_availability_templates
+              WHERE user_id = ? AND age_group_id = ? AND weekday = ?
+                AND slot IN (${slots.map(() => "?::TIME").join(",")})`,
+            [userId, ageGroupId, weekday, ...slots],
+          ),
+          db.get<Row>(
+            `SELECT requires_weekly_confirmation
+               FROM partner_availability_preferences
+              WHERE user_id = ?`,
+            [userId],
+          ),
+          db.get<Row>(
+            `SELECT user_id FROM partner_availability_template_confirmations
+              WHERE user_id = ? AND age_group_id = ? AND week_start = ?::DATE`,
+            [userId, ageGroupId, weekStart],
+          ),
+        ])
+        : [[], undefined, undefined] as [Row[], Row | undefined, Row | undefined];
     const statuses = new Map(rows.map((row) => [String(row.slot), String(row.status)]));
+    if (!truthy(preference?.requires_weekly_confirmation) || confirmation) {
+      for (const row of templateRows) {
+        const slot = String(row.slot).slice(0, 5);
+        if (!statuses.has(slot)) statuses.set(slot, String(row.status));
+      }
+    }
     if (slots.some((slot) => statuses.get(slot) === "unavailable")) {
       throw new PartnerError("member_unavailable", "A selected member marked this time unavailable.", 409);
+    }
+    if (
+      options.memberOriginated &&
+      !crossAgeMemberIds.has(userId) &&
+      slots.some((slot) => statuses.get(slot) !== "available")
+    ) {
+      throw new PartnerError(
+        "availability_not_confirmed",
+        "Everyone selected must have confirmed Available for the full time.",
+        409,
+      );
     }
     if (slots.some((slot) => statuses.get(slot) === "unsure")) warnings.push({ memberId: userId, code: "unsure_availability" });
     if (slots.some((slot) => !statuses.has(slot) || statuses.get(slot) === "unknown")) {
@@ -5566,7 +5787,431 @@ async function validateAssignment(
   if (new Set(memberships.map((membership) => membership.group_id)).size > 1) {
     warnings.push({ memberId: "", code: "cross_group_pair" });
   }
+  if (crossAgeMemberIds.size > 0) {
+    warnings.push({ memberId: "", code: "manual_cross_age_partner" });
+  }
   return { week, ageGroupId, memberIds, memberships, warnings };
+}
+
+async function queuePartnerNotification(
+  db: PartnerSql,
+  input: {
+    recipientUserId: string;
+    notificationType:
+      | "member_assignment_created"
+      | "member_assignment_changed"
+      | "member_assignment_cancelled"
+      | "partner_invited"
+      | "partner_joined"
+      | "leader_reviewed";
+    resourceType: "assignment" | "partner_invite" | "join_application";
+    resourceId: string;
+    dedupeKey: string;
+  },
+) {
+  await db.run(
+    `INSERT INTO partner_notifications
+      (id, recipient_user_id, notification_type, resource_type, resource_id,
+       dedupe_key, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(recipient_user_id, dedupe_key) DO NOTHING`,
+    [
+      newId("ntf"),
+      input.recipientUserId,
+      input.notificationType,
+      input.resourceType,
+      input.resourceId,
+      input.dedupeKey,
+      now(),
+    ],
+  );
+}
+
+async function ensurePlanningWeek(
+  db: PartnerSql,
+  ageGroupId: string,
+  weekStart: string,
+  actorUserId: string,
+) {
+  let week = await db.get<Row>(
+    "SELECT * FROM partner_planning_weeks WHERE age_group_id = ? AND week_start = ?",
+    [ageGroupId, weekStart],
+  );
+  if (week) return week;
+  const createdAt = now();
+  const id = newId("wek");
+  await db.run(
+    `INSERT INTO partner_planning_weeks
+      (id, age_group_id, week_start, state, revision, created_at, updated_at)
+     VALUES (?, ?, ?, 'open', 1, ?, ?)
+     ON CONFLICT(age_group_id, week_start) DO NOTHING`,
+    [id, ageGroupId, weekStart, createdAt, createdAt],
+  );
+  week = await db.get<Row>(
+    "SELECT * FROM partner_planning_weeks WHERE age_group_id = ? AND week_start = ?",
+    [ageGroupId, weekStart],
+  );
+  if (!week) {
+    throw new PartnerError("create_failed", "Could not open the scheduling week.", 500);
+  }
+  if (String(week.id) === id) {
+    await audit(db, actorUserId, ageGroupId, "planning_week.create", "planning_week", id);
+  }
+  return week;
+}
+
+async function assignmentLeaderIds(
+  db: PartnerSql,
+  membership: Row,
+): Promise<string[]> {
+  const rows = await db.all<Row>(
+    `SELECT DISTINCT user_id
+       FROM partner_leader_appointments
+      WHERE ended_at IS NULL
+        AND age_group_id = ?
+        AND (
+          (role = 'group_leader' AND group_id = ?)
+          OR
+          (role = 'unit_leader' AND unit_id = ?)
+        )`,
+    [membership.age_group_id, membership.group_id, membership.unit_id],
+  );
+  return rows.map((row) => String(row.user_id));
+}
+
+export async function createSelfAssignment(actor: PartnerActor, raw: Row) {
+  const ageGroupId = requiredId(raw.ageGroupId, "age group");
+  const db = getPartnerDb();
+  const membership = await db.get<Row>(
+    `SELECT * FROM partner_memberships
+      WHERE user_id = ? AND age_group_id = ? AND active = 1`,
+    [actor.user.id, ageGroupId],
+  );
+  if (!membership) throw new PartnerError("not_found", "Resource not found.", 404);
+  const date = String(raw.date ?? "");
+  if (!isCompanionScheduleDate(date)) {
+    throw new PartnerError("invalid_date", "Choose a valid preaching date.");
+  }
+  const partnerId =
+    typeof raw.partnerId === "string" && raw.partnerId.trim()
+      ? raw.partnerId.trim()
+      : null;
+  const partnerUsername =
+    typeof raw.partnerUsername === "string" ? raw.partnerUsername.trim() : "";
+  if (partnerId && partnerUsername) {
+    throw new PartnerError("invalid_partner", "Choose an age-group partner or enter one outside username, not both.");
+  }
+  let manualPartnerId: string | null = null;
+  if (partnerUsername) {
+    if (!/^[A-Za-z0-9._-]{3,30}$/.test(partnerUsername)) {
+      throw new PartnerError("invalid_partner", "Enter the member’s exact username.");
+    }
+    const profile = await db.get<Row>(
+      `SELECT id FROM partner_profiles
+        WHERE username_normalized = ? AND active = 1`,
+      [normalizeLoginName(partnerUsername)],
+    );
+    if (!profile || String(profile.id) === actor.user.id) {
+      throw new PartnerError("partner_not_found", "No other active member matched that exact username.", 404);
+    }
+    manualPartnerId = String(profile.id);
+  }
+  const selectedPartnerId = partnerId ?? manualPartnerId;
+  const input: AssignmentInput = {
+    planningWeekId: "",
+    date,
+    startTime: String(raw.startTime ?? ""),
+    endTime: String(raw.endTime ?? ""),
+    locationId:
+      raw.locationId === null || raw.locationId === undefined
+        ? null
+        : Number(raw.locationId),
+    memberIds: [actor.user.id, ...(selectedPartnerId ? [selectedPartnerId] : [])],
+    exceptionReason: null,
+  };
+  return db.transaction(async (tx) => {
+    const week = await ensurePlanningWeek(tx, ageGroupId, mondayOf(date), actor.user.id);
+    input.planningWeekId = String(week.id);
+    await lockPlanningWeek(tx, input.planningWeekId);
+    await lockUsersAuthority(tx, input.memberIds);
+    const checked = await validateAssignment(
+      tx,
+      actor,
+      input,
+      undefined,
+      { memberOriginated: true, manualPartnerId },
+    );
+    const assignmentId = newId("asn");
+    const createdAt = now();
+    await tx.run(
+      `INSERT INTO partner_assignments
+        (id, planning_week_id, age_group_id, date, start_time, end_time, location_id,
+         status, origin, leader_review_status, exception_reason, version,
+         created_by_user_id, published_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'published', 'member', 'pending', NULL, 1, ?, ?, ?, ?)`,
+      [
+        assignmentId,
+        input.planningWeekId,
+        ageGroupId,
+        input.date,
+        input.startTime,
+        input.endTime,
+        input.locationId,
+        actor.user.id,
+        createdAt,
+        createdAt,
+        createdAt,
+      ],
+    );
+    for (let index = 0; index < checked.memberships.length; index += 1) {
+      const seatMembership = checked.memberships[index];
+      await tx.run(
+        `INSERT INTO partner_assignment_members
+          (id, assignment_id, user_id, seat_number, group_id_snapshot,
+           unit_id_snapshot, active, confirmation_status, confirmation_version,
+           created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 'awaiting', 1, ?)`,
+        [
+          newId("set"),
+          assignmentId,
+          seatMembership.user_id,
+          index + 1,
+          seatMembership.group_id,
+          seatMembership.unit_id,
+          createdAt,
+        ],
+      );
+    }
+    await tx.run(
+      "UPDATE partner_planning_weeks SET revision = revision + 1, updated_at = ? WHERE id = ?",
+      [createdAt, input.planningWeekId],
+    );
+    const leaderIds = await assignmentLeaderIds(tx, membership);
+    for (const leaderId of leaderIds) {
+      await queuePartnerNotification(tx, {
+        recipientUserId: leaderId,
+        notificationType: "member_assignment_created",
+        resourceType: "assignment",
+        resourceId: assignmentId,
+        dedupeKey: `member-assignment-created:${assignmentId}:1`,
+      });
+    }
+    if (selectedPartnerId) {
+      await queuePartnerNotification(tx, {
+        recipientUserId: selectedPartnerId,
+        notificationType: "partner_invited",
+        resourceType: "assignment",
+        resourceId: assignmentId,
+        dedupeKey: `partner-invited:${assignmentId}:${selectedPartnerId}:1`,
+      });
+    }
+    await audit(
+      tx,
+      actor.user.id,
+      ageGroupId,
+      "assignment.self_create",
+      "assignment",
+      assignmentId,
+      null,
+      {
+        date: input.date,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        locationId: input.locationId,
+        memberIds: checked.memberIds,
+        leaderReviewStatus: "pending",
+      },
+    );
+    return {
+      assignment: {
+        id: assignmentId,
+        status: "published",
+        origin: "member",
+        leaderReviewStatus: "pending",
+        version: 1,
+        ...input,
+      },
+      planningWeekRevision: Number(week.revision) + 1,
+      notifiedLeaderCount: leaderIds.length,
+    };
+  });
+}
+
+export async function reviewSelfAssignment(
+  actor: PartnerActor,
+  assignmentIdValue: unknown,
+  raw: Row,
+) {
+  const assignmentId = requiredId(assignmentIdValue, "assignment");
+  const status = String(raw.status ?? "");
+  if (status !== "confirmed" && status !== "changes_requested") {
+    throw new PartnerError("invalid_review", "Choose Confirm schedule or Request changes.");
+  }
+  const version = Number(raw.version);
+  if (!Number.isInteger(version) || version < 1) {
+    throw new PartnerError("invalid_version", "Current assignment version is required.");
+  }
+  const db = getPartnerDb();
+  return db.transaction(async (tx) => {
+    const assignment = await tx.get<Row>(
+      "SELECT * FROM partner_assignments WHERE id = ?",
+      [assignmentId],
+    );
+    if (!assignment || assignment.origin !== "member") {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    const ageGroupId = String(assignment.age_group_id);
+    requireSchedule(actor, ageGroupId);
+    if (Number(assignment.version) !== version) {
+      throw new PartnerError(
+        "stale_version",
+        "This assignment changed. Review it and try again.",
+        409,
+      );
+    }
+    if (assignment.status === "cancelled") {
+      throw new PartnerError("assignment_cancelled", "This assignment was cancelled.", 409);
+    }
+    const reviewedAt = now();
+    const changed = await tx.run(
+      `UPDATE partner_assignments
+          SET leader_review_status = ?, leader_reviewed_at = ?,
+              leader_reviewed_by_user_id = ?, version = version + 1,
+              updated_at = ?
+        WHERE id = ? AND version = ?`,
+      [status, reviewedAt, actor.user.id, reviewedAt, assignmentId, version],
+    );
+    if (changed.changes !== 1) {
+      throw new PartnerError(
+        "stale_version",
+        "This assignment changed. Review it and try again.",
+        409,
+      );
+    }
+    const seats = await tx.all<Row>(
+      "SELECT user_id FROM partner_assignment_members WHERE assignment_id = ? AND active = 1",
+      [assignmentId],
+    );
+    for (const seat of seats) {
+      await queuePartnerNotification(tx, {
+        recipientUserId: String(seat.user_id),
+        notificationType: "leader_reviewed",
+        resourceType: "assignment",
+        resourceId: assignmentId,
+        dedupeKey: `leader-reviewed:${assignmentId}:${version + 1}:${status}`,
+      });
+    }
+    await audit(
+      tx,
+      actor.user.id,
+      ageGroupId,
+      "assignment.leader_review",
+      "assignment",
+      assignmentId,
+      { status: assignment.leader_review_status, version },
+      { status, version: version + 1 },
+    );
+    return { assignmentId, status, version: version + 1 };
+  });
+}
+
+export async function cancelAssignment(
+  actor: PartnerActor,
+  assignmentIdValue: unknown,
+  raw: Row,
+) {
+  const assignmentId = requiredId(assignmentIdValue, "assignment");
+  const version = Number(raw.version);
+  if (!Number.isInteger(version) || version < 1) {
+    throw new PartnerError("invalid_version", "Current assignment version is required.");
+  }
+  const db = getPartnerDb();
+  return db.transaction(async (tx) => {
+    const assignment = await tx.get<Row>(
+      "SELECT * FROM partner_assignments WHERE id = ?",
+      [assignmentId],
+    );
+    if (!assignment) throw new PartnerError("not_found", "Resource not found.", 404);
+    const ageGroupId = String(assignment.age_group_id);
+    const leader = canSchedule(actor, ageGroupId);
+    const memberOwner =
+      assignment.origin === "member" &&
+      String(assignment.created_by_user_id) === actor.user.id;
+    if (!leader && !memberOwner) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    if (Number(assignment.version) !== version) {
+      throw new PartnerError(
+        "stale_version",
+        "This assignment changed. Review it and try again.",
+        409,
+      );
+    }
+    if (assignment.status === "cancelled") {
+      return { assignmentId, status: "cancelled", version, idempotent: true };
+    }
+    const cancelledAt = now();
+    const changed = await tx.run(
+      `UPDATE partner_assignments
+          SET status = 'cancelled', leader_review_status = 'cancelled',
+              cancelled_at = ?, version = version + 1, updated_at = ?
+        WHERE id = ? AND version = ?`,
+      [cancelledAt, cancelledAt, assignmentId, version],
+    );
+    if (changed.changes !== 1) {
+      throw new PartnerError(
+        "stale_version",
+        "This assignment changed. Review it and try again.",
+        409,
+      );
+    }
+    const seats = await tx.all<Row>(
+      "SELECT user_id FROM partner_assignment_members WHERE assignment_id = ? AND active = 1",
+      [assignmentId],
+    );
+    for (const seat of seats) {
+      if (String(seat.user_id) === actor.user.id) continue;
+      await queuePartnerNotification(tx, {
+        recipientUserId: String(seat.user_id),
+        notificationType: "member_assignment_cancelled",
+        resourceType: "assignment",
+        resourceId: assignmentId,
+        dedupeKey: `member-assignment-cancelled:${assignmentId}:${version + 1}`,
+      });
+    }
+    const ownerMembership = await tx.get<Row>(
+      "SELECT * FROM partner_memberships WHERE user_id = ? AND active = 1",
+      [assignment.created_by_user_id],
+    );
+    if (ownerMembership) {
+      for (const leaderId of await assignmentLeaderIds(tx, ownerMembership)) {
+        if (leaderId === actor.user.id) continue;
+        await queuePartnerNotification(tx, {
+          recipientUserId: leaderId,
+          notificationType: "member_assignment_cancelled",
+          resourceType: "assignment",
+          resourceId: assignmentId,
+          dedupeKey: `member-assignment-cancelled:${assignmentId}:${version + 1}`,
+        });
+      }
+    }
+    await audit(
+      tx,
+      actor.user.id,
+      ageGroupId,
+      "assignment.cancel",
+      "assignment",
+      assignmentId,
+      { status: assignment.status, version },
+      { status: "cancelled", version: version + 1 },
+    );
+    return {
+      assignmentId,
+      status: "cancelled",
+      version: version + 1,
+      idempotent: false,
+    };
+  });
 }
 
 export async function createAssignment(actor: PartnerActor, raw: Row) {
@@ -5996,10 +6641,18 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
   const assignments = await db.all<Row>(
     `SELECT a.*, l.name AS location_name, l.address AS location_address
      FROM partner_assignments a LEFT JOIN locations l ON l.id = a.location_id
-     WHERE a.age_group_id = ? AND a.date >= ? AND a.date <= ?
+     WHERE (
+       a.age_group_id = ?
+       OR EXISTS (
+         SELECT 1 FROM partner_assignment_members actor_seat
+          WHERE actor_seat.assignment_id = a.id
+            AND actor_seat.user_id = ? AND actor_seat.active = 1
+       )
+     )
+       AND a.date >= ? AND a.date <= ?
        AND a.status IN (${statuses.map(() => "?").join(",")})${publicationBoundary}
      ORDER BY a.date, a.start_time, a.id`,
-    [filters.ageGroupId, filters.from, filters.to, ...statuses]
+    [filters.ageGroupId, actor.user.id, filters.from, filters.to, ...statuses]
   );
   const result = [];
   for (const assignment of assignments) {
@@ -6037,6 +6690,9 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       endTime: assignment.end_time,
       status: assignment.status,
       version: assignment.version,
+      origin: assignment.origin ?? "leader",
+      leaderReviewStatus: assignment.leader_review_status ?? "confirmed",
+      createdByUserId: assignment.created_by_user_id,
       location: assignment.location_id
         ? { id: assignment.location_id, name: assignment.location_name, address: assignment.location_address }
         : null,
@@ -6060,12 +6716,114 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
   }
   const rows = await db.all<Row>(
     `SELECT user_id, date, slot, status, updated_at FROM partner_availability
-     WHERE age_group_id = ? AND date >= ? AND date <= ?${leader ? "" : " AND user_id = ?"}
+     WHERE age_group_id = ? AND date >= ? AND date <= ?
      ORDER BY date, slot, user_id`,
-    leader ? [filters.ageGroupId, filters.from, filters.to] : [filters.ageGroupId, filters.from, filters.to, actor.user.id]
+    [filters.ageGroupId, filters.from, filters.to],
   );
-  const availability = rows.map((row) => ({ memberId: row.user_id, date: row.date, slot: row.slot, status: row.status, updatedAt: row.updated_at }));
-  return { assignments: result, availability };
+  const effectiveRows = [...rows];
+  if (db.dialect === "postgres") {
+    const weekStart = mondayOf(filters.from);
+    const [templates, confirmations] = await Promise.all([
+      db.all<Row>(
+        `SELECT template.user_id, template.weekday, template.slot::TEXT,
+                template.status, template.updated_at,
+                COALESCE(preference.requires_weekly_confirmation, FALSE)
+                  AS requires_weekly_confirmation
+           FROM partner_availability_templates template
+           LEFT JOIN partner_availability_preferences preference
+             ON preference.user_id = template.user_id
+          WHERE template.age_group_id = ?
+          ORDER BY template.user_id, template.weekday, template.slot`,
+        [filters.ageGroupId],
+      ),
+      db.all<Row>(
+        `SELECT user_id
+           FROM partner_availability_template_confirmations
+          WHERE age_group_id = ? AND week_start = ?::DATE`,
+        [filters.ageGroupId, weekStart],
+      ),
+    ]);
+    const confirmedUsers = new Set(confirmations.map((row) => String(row.user_id)));
+    const actualKeys = new Set(
+      effectiveRows.map((row) =>
+        `${String(row.user_id)}:${String(row.date).slice(0, 10)}:${String(row.slot).slice(0, 5)}`,
+      ),
+    );
+    for (const template of templates) {
+      const userId = String(template.user_id);
+      if (
+        truthy(template.requires_weekly_confirmation) &&
+        !confirmedUsers.has(userId)
+      ) {
+        continue;
+      }
+      const date = addDays(weekStart, Number(template.weekday) - 1);
+      const slot = String(template.slot).slice(0, 5);
+      const key = `${userId}:${date}:${slot}`;
+      if (
+        date < filters.from ||
+        date > filters.to ||
+        actualKeys.has(key)
+      ) {
+        continue;
+      }
+      effectiveRows.push({
+        user_id: userId,
+        date,
+        slot,
+        status: template.status,
+        updated_at: template.updated_at,
+      });
+    }
+  }
+  const availability = effectiveRows
+    .filter((row) =>
+      leader ||
+      row.status === "available" ||
+      row.status === "unsure",
+    )
+    .map((row) => ({
+      memberId: row.user_id,
+      date: String(row.date).slice(0, 10),
+      slot: String(row.slot).slice(0, 5),
+      status: row.status,
+      updatedAt: row.updated_at,
+    }));
+  const notifications = await db.all<Row>(
+    `SELECT id, notification_type, resource_type, resource_id, created_at, read_at
+       FROM partner_notifications
+      WHERE recipient_user_id = ?
+      ORDER BY created_at DESC
+      LIMIT 25`,
+    [actor.user.id],
+  );
+  return {
+    assignments: result,
+    availability,
+    notifications: notifications.map((notification) => ({
+      id: notification.id,
+      type: notification.notification_type,
+      resourceType: notification.resource_type,
+      resourceId: notification.resource_id,
+      createdAt: notification.created_at,
+      read: Boolean(notification.read_at),
+    })),
+  };
+}
+
+export async function markNotificationsRead(actor: PartnerActor, raw: Row) {
+  const ids = Array.isArray(raw.ids)
+    ? [...new Set(raw.ids.map(String).filter(Boolean))].slice(0, 25)
+    : [];
+  if (!ids.length) return { updated: 0 };
+  const placeholders = ids.map(() => "?").join(",");
+  const result = await getPartnerDb().run(
+    `UPDATE partner_notifications
+        SET read_at = COALESCE(read_at, ?)
+      WHERE recipient_user_id = ? AND id IN (${placeholders})`,
+    [now(), actor.user.id, ...ids],
+  );
+  return { updated: result.changes };
 }
 
 export async function getAudit(actor: PartnerActor, ageGroupId: string | undefined, limitValue: number) {

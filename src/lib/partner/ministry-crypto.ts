@@ -11,6 +11,10 @@ export interface MinistrySensitivePayload {
   phone?: string;
   meetingDetails?: string;
   notes?: string;
+  homeLocation?: string;
+  workLocation?: string;
+  workHours?: string;
+  workSchedule?: string;
 }
 
 export interface EncryptedMinistryPayload {

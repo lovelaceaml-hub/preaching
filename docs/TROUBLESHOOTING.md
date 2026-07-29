@@ -86,11 +86,11 @@ An operator should inspect the delivery event and retry queue without exposing t
 
 ## The app says the partner database is not ready
 
-The server fails closed when required ordered migrations through `017` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+The Companion branch fails closed when required ordered migrations through `021` are absent. Production remains on its verified `017` build until the expanded rollout is approved. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
 
 ## Contacts does not appear
 
-This is normally the pilot safeguard. Contacts appears only when `PREACHING_COMPANION_ENABLED=true`, `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` matches the signed-in member’s stable age-group ID, migrations through `017` are present, and the ministry encryption key is configured. Do not enable the flag to diagnose production. Omitting or disabling it safely hides Companion screens without deleting data.
+This is normally the pilot safeguard. Contacts appears only when `PREACHING_COMPANION_ENABLED=true`, `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` matches the signed-in member’s stable age-group ID, migrations through `021` are present, and the ministry encryption key is configured. Do not enable the flag to diagnose production. Omitting or disabling it safely hides Companion screens without deleting data.
 
 ## A group-shared member cannot record activity
 

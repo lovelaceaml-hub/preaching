@@ -248,15 +248,17 @@ export function ContactDetail({ contactId }: { contactId: string }) {
   async function addPartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!contact) return;
-    const userId = String(new FormData(event.currentTarget).get("userId") ?? "");
+    const formData = new FormData(event.currentTarget);
+    const userId = String(formData.get("userId") ?? "");
+    const role = formData.get("role") === "bible_teacher" ? "bible_teacher" : "partner";
     if (!userId) return;
     setSaving("partner");
     setNotice(null);
     try {
-      const result = await ministryClient.addCollaborator(contact.id, userId);
+      const result = await ministryClient.addCollaborator(contact.id, userId, role);
       setContact(result.contact);
       event.currentTarget.reset();
-      setNotice({ tone: "success", text: "Partner added to this private contact." });
+      setNotice({ tone: "success", text: role === "bible_teacher" ? "Bible teacher added to this contact." : "Preaching partner added to this contact." });
     } catch (reason) {
       setNotice({
         tone: "error",
@@ -637,7 +639,7 @@ export function ContactDetail({ contactId }: { contactId: string }) {
                   key={partner.userId}
                   className="flex min-h-10 items-center justify-between gap-2 rounded-xl bg-[var(--pp-surface-muted)] px-3 text-sm"
                 >
-                  <span className="truncate font-semibold">{partner.displayName}</span>
+                  <span className="min-w-0"><span className="block truncate font-semibold">{partner.displayName}</span><span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">{partner.role === "bible_teacher" ? "Bible teacher" : "Preaching partner"}</span></span>
                   {(contact.isOwner || partner.canRemoveSelf) && (
                     <button
                       type="button"
@@ -655,7 +657,7 @@ export function ContactDetail({ contactId }: { contactId: string }) {
             {contact.isOwner && availablePartners.length > 0 && (
               <form onSubmit={addPartner} className="mt-4 border-t border-[var(--pp-line)] pt-4">
                 <label className="text-sm font-bold">
-                  Add a partner
+                  Add access
                   <select
                     name="userId"
                     required
@@ -672,12 +674,23 @@ export function ContactDetail({ contactId }: { contactId: string }) {
                     ))}
                   </select>
                 </label>
+                <label className="mt-3 block text-sm font-bold">
+                  Role
+                  <select
+                    name="role"
+                    defaultValue="partner"
+                    className="mt-2 min-h-12 w-full rounded-2xl border border-[var(--pp-line)] bg-white px-3"
+                  >
+                    <option value="partner">Preaching partner</option>
+                    <option value="bible_teacher">Bible teacher</option>
+                  </select>
+                </label>
                 <button
                   disabled={saving === "partner"}
                   className={`${secondaryButton} mt-3 w-full`}
                 >
                   <UserPlus className="size-4" />
-                  {saving === "partner" ? "Adding…" : "Add partner"}
+                  {saving === "partner" ? "Adding…" : "Add access"}
                 </button>
               </form>
             )}

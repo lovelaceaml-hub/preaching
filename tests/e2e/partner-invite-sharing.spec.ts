@@ -66,6 +66,9 @@ async function mockManagementApi(
       });
     }
     if (path === "/api/partner/members") return json(route, { members: [] });
+    if (path === "/api/partner/join-applications" && request.method() === "GET") {
+      return json(route, { applications: [] });
+    }
     if (path === "/api/partner/invitations" && request.method() === "GET") {
       return json(route, {
         invitations: options.inviteStatus ? [{

@@ -40,7 +40,7 @@ export function Surface({ children, className = "", as: Tag = "section" }: { chi
   return <Tag className={`rounded-[1.4rem] border border-[var(--pp-line)] bg-[var(--pp-surface)] shadow-[0_1px_3px_rgba(44,52,64,0.04)] ${className}`}>{children}</Tag>;
 }
 
-export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAssignment["status"] | "partner-needed" | "conflict" | "ready" | "proposed" | "approved" | "rejected" | "locked" | "applied" }) {
+export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAssignment["status"] | "partner-needed" | "review-pending" | "changes-requested" | "conflict" | "ready" | "proposed" | "approved" | "rejected" | "locked" | "applied" }) {
   const labels: Record<string, string> = {
     awaiting: "Awaiting response",
     confirmed: "Confirmed",
@@ -49,6 +49,8 @@ export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAs
     published: "Published",
     cancelled: "Cancelled",
     "partner-needed": "Partner needed",
+    "review-pending": "Leader review",
+    "changes-requested": "Change requested",
     conflict: "Conflict",
     ready: "Ready",
     proposed: "Suggested",
@@ -58,9 +60,9 @@ export function StatusBadge({ status }: { status: ConfirmationStatus | PartnerAs
   };
   const style = status === "confirmed" || status === "ready"
     ? "border-[#b9d4c5] bg-[#eef7f1] text-[#2e6647]"
-    : status === "changed" || status === "conflict"
+    : status === "changed" || status === "conflict" || status === "changes-requested"
       ? "border-[#e2bcb0] bg-[#fff1ed] text-[#9d432f]"
-      : status === "awaiting" || status === "partner-needed"
+      : status === "awaiting" || status === "partner-needed" || status === "review-pending"
         ? "border-[#e9d39b] bg-[#fff8e4] text-[#7d5b0b]"
         : "border-[#d8d2ca] bg-[#f5f1eb] text-[#625e58]";
   return <span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 py-1 text-[0.68rem] font-bold uppercase tracking-[0.08em] ${style}`}>{labels[status]}</span>;
@@ -73,6 +75,13 @@ export function Initials({ value, tone = "clay" }: { value: string; tone?: "clay
 
 export function AssignmentCard({ assignment, currentUserId, compact = false, actions }: { assignment: PartnerAssignment; currentUserId?: string; compact?: boolean; actions?: ReactNode }) {
   const crossGroup = new Set(assignment.members.map((member) => member.groupId)).size > 1;
+  const visibleStatus = assignment.members.length < 2
+    ? "partner-needed"
+    : assignment.origin === "member" && assignment.leaderReviewStatus === "pending"
+      ? "review-pending"
+      : assignment.origin === "member" && assignment.leaderReviewStatus === "changes_requested"
+        ? "changes-requested"
+        : assignment.status;
   return (
     <Surface as="article" className={`overflow-hidden ${assignment.status === "changed" ? "border-[#d9a99a]" : ""}`}>
       <div className={`border-l-4 ${assignment.status === "changed" ? "border-l-[#b9563d]" : assignment.status === "draft" ? "border-l-[#9d9488]" : "border-l-[#bd694f]"} ${compact ? "p-4" : "p-5"}`}>
@@ -81,8 +90,9 @@ export function AssignmentCard({ assignment, currentUserId, compact = false, act
             <p className="font-semibold tracking-[-0.01em] text-[#292d32]">{assignment.time}</p>
             <p className="mt-1 text-sm text-[#6c6c68]">{assignment.location}{assignment.locationDetail ? ` · ${assignment.locationDetail}` : ""}</p>
           </div>
-          <StatusBadge status={assignment.status} />
+          <StatusBadge status={visibleStatus} />
         </div>
+        {assignment.origin === "member" && <p className="mt-2 text-xs font-semibold text-[#87513f]">Member-created · active immediately</p>}
         <div className="mt-4 space-y-2.5">
           {assignment.members.map((member, index) => (
             <div key={`${assignment.id}-${member.id}`} className="flex items-center gap-3">

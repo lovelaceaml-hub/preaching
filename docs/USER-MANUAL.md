@@ -10,12 +10,12 @@ The protected Companion branch also includes a complete clickable approval model
 
 ## Join and sign in
 
-1. A leader creates an invitation with your correct title, group, unit, and roles. Email and phone are optional.
-2. If contact information was entered, the app attempts delivery. The invitation remains available even if delivery fails. The leader can always use **Share invitation** or **Copy link**.
-3. Open the link within 72 hours. It works once and can be revoked.
-4. Confirm the invitation, choose a unique username, then create and confirm your personal six-digit PIN. Your account, placement, and roles become active when the PIN is saved.
-5. On later visits, enter your username and PIN. The device stays signed in until you choose **Sign out**, recover credentials, remove the account, or clear browser data.
-6. If you want, choose **Add Face ID/fingerprint** after joining or later from **Me**. Cancelling that optional setup does not block access.
+1. A leader may create a one-person invitation or share the reusable join link for the group/unit.
+2. With the reusable link, enter your name and title, then keep the private status page. A group or unit leader must approve each request before the page reveals a one-use setup link.
+3. If contact information was entered for a one-person invitation, the app attempts delivery. The leader can always use **Share invitation** or **Copy link**.
+4. Open the one-use setup link within 72 hours. It can be revoked.
+5. Confirm the invitation, choose a unique username, then create and confirm your personal six-digit PIN. Your account and placement become active when the PIN is saved.
+6. On later visits, enter your username and PIN. If you want, add Face ID/fingerprint from setup or **Me**.
 
 Existing members without a username use their current name and PIN or passkey once, then choose a username before continuing. Usernames use 3–30 letters, numbers, periods, underscores, or hyphens and are not case-sensitive.
 
@@ -59,26 +59,36 @@ Existing people without a reviewed title show **Title needed**. New invitations 
 
 Open **Schedule**, then **Availability**.
 
-- For each 30-minute block from Monday through Thursday, 4–8 PM, choose **Yes**, **Maybe**, or **No**.
+- For each day Monday through Sunday, choose your available window between 6 AM and 10 PM. The app stores the underlying 30-minute blocks.
 - Keep at least two adjacent blocks if you can; every assignment requires one continuous shared hour.
-- Select **Use these times as my weekly default** if this is your usual schedule.
+- Select **Repeat this schedule until I change it** when the week is normally the same. Turn on weekly confirmation when you still want to approve each week.
 - Confirm the week.
 
-Your saved default only pre-fills the form. It never counts as this week’s response until you confirm. You can revise your week later. A leader may enter availability for a nonresponder, but the app records who entered it, for whom, what changed, when, and why. Your later response replaces the delegated answer without erasing its history.
+You can revise the current or next week later, including on the preaching day. A leader may enter availability for a nonresponder, but the app records who entered it, for whom, what changed, when, and why. Your later response replaces the delegated answer without erasing its history.
 
 ## Receive a schedule
 
-The app first creates private suggestions for leaders to review. It prefers partners from the same group, then another Male Young Adults group. It does not penalize repeat partners. A three-person team is suggested only when it prevents someone from being left unmatched. Bridge handoffs are not used.
+The app can create private recommendations for leaders or **Cast lots** among availability-safe matches. Both modes preserve shared availability, conflicts, and safety rules. Same-group partners appear first in the regular recommendation; bridge handoffs are not used.
 
-Only a group leader, overseer, or assistant overseer can publish. Before the final action, the app shows all four days, the planning revision, draft assignments, and unresolved availability, partner, location, or conflict items. After publication:
+Only a group leader, overseer, or assistant overseer can publish. Before the Sabbath publication action, the app shows all seven days, the planning revision, draft assignments, and unresolved availability, partner, location, or conflict items. After publication:
 
 - **Today** shows your current assignment and actions.
 - **Schedule** shows all published Male Young Adults assignments.
-- Other members can see active names and groups, but not units, leadership roles, availability, or phone numbers.
+- Members can see published age-group schedules and confirmed positive availability for partner selection, but not units, leadership roles, unavailable times, private notes, or phone numbers.
+
+### Plan your own preaching
+
+Open **Schedule**, choose **Current week** or **Next planning week**, select the day, then choose **Plan my preaching**.
+
+- Your full selected time must be confirmed Available.
+- You may leave the partner open, choose an available member in your age group, or enter the exact username of a known member outside the age group.
+- Choose your current or requested preaching place. The schedule becomes active immediately.
+- Your leaders are notified and may confirm it or request changes. The other partner can confirm, but neither response blocks you from preaching together.
+- The creator or an authorized leader may cancel the member-created schedule.
 
 ## Choose or change a location
 
-Open **Places** and choose **Favorites**, **Browse**, **My requests**, or leader-only **Review**. Browse is grouped by region and cluster, supports search and region filters, and pins favorites first. Favorites help with recommendations; they do not reserve a place.
+Open **Places** and choose **Favorites**, **Browse**, **My requests**, or leader-only **Review**. Browse includes dedicated **University campuses**, **The Strip**, and **Community** categories, plus region/cluster search. Favorites help recommendations; they do not reserve a place.
 
 If a place is missing, request it with its name, address, and reason. A leader must approve it before it can be selected.
 
@@ -89,6 +99,15 @@ Either assigned partner may set or change the assignment location immediately. I
 - and resets both partners’ publication and day-of confirmations.
 
 Always recheck the assignment after a location change.
+
+## Add schedules to your calendar
+
+Open **Me → My preaching details**.
+
+- **Download one-time calendar** adds the schedules currently present. It cannot remove a later app cancellation by itself.
+- **Create always-sync calendar** gives you a private subscription address for Apple Calendar, Google Calendar, Outlook, or another calendar that accepts calendar subscriptions.
+- The always-sync feed keeps one stable event per assignment. Changes increase its version; app cancellations are published as cancelled so the calendar can remove or update them on its next refresh.
+- Treat the subscription address like a password. Replacing or revoking it stops the previous address.
 
 ## Confirm twice
 
@@ -110,6 +129,12 @@ After a published assignment, choose **Record results** on Today. The shared tea
 3. Use **Log existing contact** when the activity belongs to someone already in Contacts.
 4. Review the report totals, then choose **Complete report**.
 
+Before completion, record each person preached to in exactly one required category:
+
+- **Male Adult** and **Female Adult:** 20s, 30s, 40s, 50s, 60s, or 70s.
+- **Young Adult:** Office Worker (M/F) or Univ. Student (M/F).
+- **Student:** High Sch. Student (M/F) or Middle Sch. Student (M/F).
+
 Every assigned partner can use the same report. Safe retries do not create a second report or duplicate the same saved action.
 
 ## Care for contacts
@@ -126,11 +151,12 @@ Contact names, phone numbers, meeting details, and free-text notes are encrypted
 
 ## Understand contact privacy
 
-The person who creates a contact is its owner. By default, only that owner and named preaching partners can open it. Assigned partners are added automatically when a contact is created from their shared assignment report.
+The person who creates a contact is its owner. The owner’s current group sees the activity feed by default; assigned partners are added automatically when a contact comes from a shared assignment report.
 
 - The owner controls the contact’s name, phone, visibility, and partner list.
 - A named partner may view the contact, record activity or study progress, and remove themselves.
-- The owner may optionally share a read-only view with the owner’s current group. A group member must be added as a named partner before recording activity or changing status. Moving groups changes which group can see that shared view.
+- The owner may switch the contact to **Owner and partners only**. A group member must be added as a named partner before recording activity or changing status.
+- The owner may add a **Bible teacher**. That person can read the feed and log Bible-study/activity progress without owning the contact.
 - Group leaders, overseers, and app administrators receive **no automatic access** to private contact details.
 - Members in another age group cannot open the pilot or its contacts.
 
@@ -153,17 +179,29 @@ You may replace or delete your number, switch off categories, or opt out entirel
 
 Text messages will not be enabled for the pilot until the toll-free sender has been approved and real-device tests pass.
 
+## Complete My preaching details
+
+Open **Me** to save the information used when planning:
+
+- preferred preaching place;
+- home location and work location;
+- work hours and work schedule;
+- all seven days/times of preaching availability; and
+- whether the same availability repeats until you change it.
+
+Home/work locations, work hours, and the free-text work schedule are encrypted. Only your signed-in account receives them.
+
 ## What each role can do
 
-- **Member:** confirm availability, view published schedules, manage favorites and requests, change an assigned location, confirm both stages, and manage optional texts.
-- **Unit leader:** invite and manage people only in the assigned unit, enter delegated availability, and prepare/review suggestions. Cannot publish.
-- **Group leader:** create, rename, archive, or delete unused units; move ordinary members between units in the group; invite and recover group members; prepare/review suggestions; approve places; and publish.
+- **Member:** confirm availability, see confirmed age-group availability, create an active preaching schedule, choose a partner/place, confirm assignments, manage calendar sync, contacts, studies, and optional texts.
+- **Unit leader:** share a reusable unit link, approve unit join requests, manage people in the unit, enter delegated availability, and prepare/review suggestions. Cannot publish.
+- **Group leader:** share a reusable group link, approve group requests, manage the group/units, review member-created schedules, prepare or cast-lots suggestions, approve places, and publish.
 - **Overseer or assistant overseer:** schedule and publish across the pilot.
 - **App administrator:** create multiple groups/units, invite administrators, edit every placement and role, preview/delete records, manage support requests, and handle protected recovery. An administrator does not receive scheduling powers unless separately appointed.
 
 ## Message support
 
-Choose **Message support** from any normal, loading, error, or signed-out screen. Select Suggestion, Error, Account help, or Other and optionally add a reply contact. The request appears in the administrator support inbox with Open, In progress, and Resolved status. Active administrators can opt into encrypted email alerts from that inbox; each alert contains only a secure app link, not roster or request details.
+Choose the small **Support** link when needed. Send a short Suggestion, Error, Account help, or Other request. The administrator inbox receives the request; notification messages contain only a secure app link, not roster or request details.
 
 ## Legacy Prime Time fallback
 

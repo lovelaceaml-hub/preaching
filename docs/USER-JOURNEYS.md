@@ -11,7 +11,8 @@ Last updated: July 29, 2026
 - **Steps the product must make clear:**
   1. Open **Record results** from the assignment.
   2. Choose **No new contact**, **Add new contact**, or **Update existing contact**; repeat contact actions when the team met more than one person.
-  3. Review the shared report and finish it once.
+  3. Count each person using the exact adult/young-adult/student category and age/sex segment.
+  4. Review the shared report and finish it once.
 - **Empty / loading / error / success behavior:** No-contact is a valid completed result. Saving shows bounded progress, failed items retain entered content, and success links directly to the contact or Today.
 - **Recovery or Undo:** A team member can reopen an unfinished report. Duplicate taps reuse one idempotency key. A completed report can receive additional append-only contact activity without rewriting history.
 - **Phone-specific consideration:** The journey is one column with one dominant action and no side-by-side form.
@@ -35,12 +36,12 @@ Last updated: July 29, 2026
 ## Owner controls contact sharing
 
 - **User:** The member who owns a contact.
-- **Starting situation:** The contact is private to the owner and collaborators.
-- **Goal:** Add/remove a preaching partner or optionally share with the current group.
+- **Starting situation:** The owner’s current group has read-only activity-feed visibility by default.
+- **Goal:** Restrict the contact to owner/partners, add/remove a preaching partner, or appoint a Bible teacher.
 - **Success is observable when:** The sharing summary names exactly who can see the contact and the server returns it only to that scope.
 - **Steps the product must make clear:**
   1. Open **Privacy & partners** from the contact.
-  2. Add an active Male Young Adults member or turn on **Share with my group**.
+  2. Choose Partner or Bible teacher, or switch between **My current group** and **Owner and partners only**.
   3. Review and save the exact visibility change.
 - **Empty / loading / error / success behavior:** No eligible partners is a valid empty state. Group moves immediately follow the owner’s current group.
 - **Recovery or Undo:** The owner can remove a collaborator; a collaborator can remove themself. Other collaborators cannot broaden access.
@@ -62,25 +63,48 @@ Last updated: July 29, 2026
 - **Success:** The member never selects a different scope and receives no full session before PIN setup.
 - **Recovery:** The leader can revoke or resend a pending link. A forgotten PIN uses a separate 15-minute recovery link that revokes old sessions and passkeys.
 
+## Leader shares one reusable group link
+
+- **Start:** A group or unit leader opens Organization → Invitations.
+- **Journey:** Create/replace the scoped reusable link and send it to the whole group. Each recipient enters a name/title and receives a private status page.
+- **Approval:** The leader records a reason and approves or declines each request. Approval atomically creates a private one-use setup invitation.
+- **Success:** Reusing the shared link never creates an account by itself, and one person’s approval does not approve another.
+- **Concurrency:** The first completed review wins; a stale second review is rejected.
+
 ## Member confirms weekly availability
 
-- **Start:** The saved template pre-fills Monday–Thursday, 4–8 PM.
-- **Journey:** Adjust every half-hour, choose whether to save the result as the default, and explicitly confirm the displayed week.
-- **Success:** The week changes from unanswered to confirmed. The saved default alone never counts.
+- **Start:** The saved template covers Monday–Sunday, 6 AM–10 PM.
+- **Journey:** Choose each day’s state/window, choose whether it repeats until changed or needs weekly confirmation, and save the displayed week.
+- **Success:** Confirmed positive availability appears to same-age members for partner selection; private notes and unavailable times do not.
 - **Delegation:** An authorized leader may answer for a nonresponder with method/reason; the member’s later self-response replaces it while preserving history.
 
 ## Leaders prepare and publish
 
 - **Start:** Members have confirmed availability.
-- **Journey:** Generate private suggestions, inspect gaps/warnings, approve/edit/reject/lock, apply selected teams, review all days, and publish with the current revision.
+- **Journey:** Generate regular suggestions or cast lots, inspect gaps/warnings, approve/edit/reject/lock, apply selected teams, review all seven days, and publish with the current revision on Sabbath.
 - **Success:** Each assignment has two partners (or a justified three-person exception), at least one shared hour, no overlap, and an approved location.
 - **Concurrency:** If another leader changes the week, a stale action is rejected and the user refreshes.
 - **Authority:** Unit leaders prepare but cannot publish. Group leaders and global schedulers publish.
 
+## Member creates a preaching schedule
+
+- **Start:** The member has confirmed Available for the complete chosen time.
+- **Journey:** Open Current week or Next planning week, choose the day/time/place, optionally select an available same-age partner, enter a known cross-age username, or leave Partner needed.
+- **Success:** The schedule is immediately active, the partner/leaders are notified, and the schedule visibly awaits leader review without blocking preaching.
+- **Safety:** The server rejects unavailable/unknown same-age time, overlaps, inactive people, and invalid places. Cross-age roster details are never exposed.
+- **Change:** The creator or authorized leader may cancel. Either partner can change the current/requested location.
+
+## Member keeps a calendar synchronized
+
+- **One time:** Download the current noncancelled schedule as an `.ics` file.
+- **Always:** Create a private subscription feed with stable assignment UIDs and increasing versions.
+- **Change/cancel:** Location/schedule changes update the event. Cancellation remains in the feed as `STATUS:CANCELLED` so a subscribed calendar can remove/update it.
+- **Control:** Replacing or revoking the feed invalidates the previous secret address.
+
 ## Partner chooses or changes a place
 
 - **Start:** A published assignment is visible to its partners.
-- **Journey:** Save favorite regions/places, select a location, or request a genuinely new place for leader approval.
+- **Journey:** Browse University campuses, The Strip, Community, regions/clusters, save favorites, select a location, or request a genuinely new place for leader approval.
 - **Change:** Either assigned partner can change the location with a reason. A capacity warning requires a deliberate override reason.
 - **Success:** History records the actor and old/new place, both partners’ confirmations reset, and action-needed notices are queued.
 
@@ -102,13 +126,13 @@ Last updated: July 29, 2026
 
 ## Member browses safely
 
-- **Journey:** View active names/groups and all published Male Young Adults schedules.
-- **Success:** Private drafts, units, roles, availability, phones, and other age groups are absent from both the screen and API payload.
+- **Journey:** View active names/groups, all published Male Young Adults schedules, and confirmed positive availability.
+- **Success:** Private drafts, units, roles, unavailable times, availability notes, phones, and other age groups are absent from both the screen and API payload.
 - **Cross-group teams:** Group labels explain the pairing without revealing unit membership.
 
 ## Controlled rollout and cutover
 
 - **Start:** Legacy root remains public.
 - **Journey:** Back up Supabase, rehearse migration in an isolated preview, pass real-device/Twilio tests, train leaders, and invite one group at a time.
-- **Go-live:** Complete one Monday–Thursday cycle without a serious privacy/security defect.
+- **Go-live:** Complete one Monday–Sunday cycle without a serious privacy/security defect.
 - **Cutover:** Keep Preaching Companion at the existing root only after the gate. Preserve legacy rows as private/read-only history; never infer identities from typed names. Retire the empty contact tracker with a link, not deletion.

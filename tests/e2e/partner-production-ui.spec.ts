@@ -58,8 +58,11 @@ const crossGroupMember = {
   unit: { id: "unt_22222222222222222222222222222222", name: "Second Unit" },
 };
 
-const halfHours = ["16:00", "16:30", "17:00", "17:30", "18:00", "18:30", "19:00", "19:30"];
-const dates = Array.from({ length: 4 }, (_, offset) => {
+const halfHours = Array.from({ length: 32 }, (_, index) => {
+  const totalMinutes = 6 * 60 + index * 30;
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
+});
+const dates = Array.from({ length: 7 }, (_, offset) => {
   const date = new Date(`${weekStart}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + offset);
   return date.toISOString().slice(0, 10);
@@ -73,7 +76,7 @@ const availability = memberRows.flatMap((member) => dates.flatMap((date) =>
   })),
 ));
 const templateSlots = halfHours.flatMap((slot) =>
-  [1, 2, 3, 4].map((weekday) => ({ weekday, slot, status: "available" })),
+  [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, slot, status: "available" })),
 );
 
 async function json(route: Route, value: unknown, status = 200) {
@@ -253,7 +256,7 @@ async function mockPartnerApi(
           lockVersion: 1,
           date: weekStart,
           startTime: "16:00",
-          endTime: "18:00",
+          endTime: "17:00",
           locationId: "2",
           memberIds: memberRows.map((member) => member.id),
           kind: "pair",
@@ -310,21 +313,24 @@ async function mockPartnerApi(
   });
 }
 
-test("real member availability page confirms all 32 half-hour choices", async ({ page }, testInfo) => {
+test("real member availability page saves all seven days from 6 AM through 10 PM", async ({ page }, testInfo) => {
   await mockPartnerApi(page, "member");
   await page.goto("/partner/availability");
   await expect(page.getByRole("heading", { name: "When are you available?" })).toBeVisible();
-  await expect(page.locator('[role="group"][aria-label*=" at "]')).toHaveCount(32);
-  await expect(page.getByRole("button", { name: /Available at/ }).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("fieldset")).toHaveCount(7);
+  await expect(page.getByRole("button", { name: "Available", exact: true })).toHaveCount(7);
+  await expect(page.getByRole("button", { name: "Available", exact: true }).first()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("From").first()).toHaveValue("06:00");
+  await expect(page.getByLabel("Until").first()).toHaveValue("22:00");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("availability-redesign.png"), fullPage: true });
   const request = page.waitForRequest((candidate) =>
     candidate.url().includes("/api/partner/availability/confirm") &&
     candidate.method() === "POST",
   );
-  await page.getByRole("button", { name: "Confirm this week" }).first().click();
+  await page.getByRole("button", { name: "Save availability" }).first().click();
   const payload = (await request).postDataJSON();
-  expect(payload.slots).toHaveLength(32);
+  expect(payload.slots).toHaveLength(224);
   await expect(page.getByRole("status")).toContainText("This week is confirmed");
 });
 
@@ -371,16 +377,16 @@ test("real leader availability page records a member response with an audit reas
 test("real schedule page separates planning from publishing and prefills suggestion editing", async ({ page }) => {
   await mockPartnerApi(page, "unit_leader");
   await page.goto("/partner/schedule");
-  await expect(page.getByRole("heading", { name: "Plan next week" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Current week|Plan next week/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Review & publish/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Suggest teams" }).click();
   await expect(page.getByText("travel warning")).toBeVisible();
   await page.getByRole("button", { name: "Edit as draft" }).click();
   const dialog = page.getByRole("dialog", { name: "Set time and place" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "4:00–6:00 PM" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("combobox", { name: "Common time" })).toHaveValue("4:00 PM–5:00 PM");
   await expect(dialog.getByRole("button", { name: /Second Place/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog.getByRole("group", { name: "Common time" }).getByRole("button")).toHaveCount(28);
+  await expect(dialog.getByRole("combobox", { name: "Common time" }).getByRole("option")).toHaveCount(31);
 });
 
 test("real group leader schedule exposes and submits publication", async ({ page }, testInfo) => {

@@ -54,6 +54,8 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const publicRoute = pathname === "/partner/access" ||
     pathname.startsWith("/partner/join/") ||
+    pathname.startsWith("/partner/join-group/") ||
+    pathname.startsWith("/partner/join-request/") ||
     pathname.startsWith("/partner/recover/");
 
   useEffect(() => {

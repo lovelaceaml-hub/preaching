@@ -88,6 +88,7 @@ export interface MinistryContactCollaborator {
   userId: string;
   displayName: string;
   source: "assignment" | "manual";
+  role: "partner" | "bible_teacher";
   canRemoveSelf: boolean;
 }
 
@@ -135,6 +136,63 @@ export interface MinistryContact {
   updatedAt: string;
 }
 
+export const PREACHING_COUNT_GROUPS = [
+  {
+    key: "male_adult",
+    label: "Male Adult",
+    segments: [
+      { key: "20s", label: "20s" },
+      { key: "30s", label: "30s" },
+      { key: "40s", label: "40s" },
+      { key: "50s", label: "50s" },
+      { key: "60s", label: "60s" },
+      { key: "70s", label: "70s" },
+    ],
+  },
+  {
+    key: "female_adult",
+    label: "Female Adult",
+    segments: [
+      { key: "20s", label: "20s" },
+      { key: "30s", label: "30s" },
+      { key: "40s", label: "40s" },
+      { key: "50s", label: "50s" },
+      { key: "60s", label: "60s" },
+      { key: "70s", label: "70s" },
+    ],
+  },
+  {
+    key: "young_adult",
+    label: "Young Adult",
+    segments: [
+      { key: "office_worker_m", label: "Office Worker (M)" },
+      { key: "office_worker_f", label: "Office Worker (F)" },
+      { key: "university_student_m", label: "Univ. Student (M)" },
+      { key: "university_student_f", label: "Univ. Student (F)" },
+    ],
+  },
+  {
+    key: "student",
+    label: "Student",
+    segments: [
+      { key: "high_school_m", label: "High Sch. Student (M)" },
+      { key: "high_school_f", label: "High Sch. Student (F)" },
+      { key: "middle_school_m", label: "Middle Sch. Student (M)" },
+      { key: "middle_school_f", label: "Middle Sch. Student (F)" },
+    ],
+  },
+] as const;
+
+export type PreachingCountCategory = (typeof PREACHING_COUNT_GROUPS)[number]["key"];
+export type PreachingCountSegment =
+  (typeof PREACHING_COUNT_GROUPS)[number]["segments"][number]["key"];
+
+export interface PreachingCount {
+  category: PreachingCountCategory;
+  segment: PreachingCountSegment;
+  count: number;
+}
+
 export interface AssignmentReport {
   id: string;
   assignmentId: string;
@@ -148,6 +206,8 @@ export interface AssignmentReport {
   outcome: "no_new_contact" | "contact_activity" | "mixed" | null;
   contactCount: number;
   activityCount: number;
+  preachingCountTotal: number;
+  preachingCounts: PreachingCount[];
   version: number;
   memberIds: string[];
   contacts: Array<{ id: string; name: string }>;

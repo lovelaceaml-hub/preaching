@@ -487,7 +487,7 @@ export async function recordTwilioWebhook(parameters: Record<string, string>) {
 
 function messageFor(jobType: string): string {
   if (jobType === "availability") {
-    return "Preaching Companion: Please confirm your Monday–Thursday availability for next week.";
+    return "Preaching Companion: Please confirm your Monday–Sunday availability for next week.";
   }
   if (jobType === "publication") {
     return "Preaching Companion: Your schedule was published. Open the app to review and confirm.";

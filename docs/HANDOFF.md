@@ -9,6 +9,7 @@ Last updated: July 29, 2026
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
 - **Production database:** a protected pre-Companion logical snapshot was verified before the additive change. Production is current through schema version `1017`; both Partner migration ledgers contain 18 matching entries, all seven Companion tables have RLS, browser roles have zero direct grants, and the tables contain zero contacts or reports.
+- **Expanded branch database:** additive migrations `018`–`021` are rehearsed through schema `1021` but are not applied to production.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions serves the Companion code introduced in commit `8afab78`, with fictional data behind Vercel authentication.
@@ -20,10 +21,15 @@ Only fictional `.test` invitation delivery was exercised during release. Texting
 - Today now carries the Companion Path from weekly preparation to assignment, shared results, overdue follow-ups, and upcoming studies.
 - Assignment reports attach the published date, place, and team; partners can record no new contact, several new contacts, or activity on an existing contact.
 - Contacts retain call/text actions, quick logs, seven-day reminders, scheduled studies, DNC, response ratings, history, and the complete named subjects for Elohim Academy, Staff of Moses, and Preaching Academy.
-- Contacts default to owner plus named partners. Optional group sharing follows the owner’s current group. Organization authority never grants contact access.
+- Contact activity defaults to the owner’s current group; the owner may restrict it to named partners or add a Bible teacher. Organization authority never grants contact access.
 - Sensitive contact identity and free text use versioned AES-256-GCM encryption. Audits and notifications keep plaintext out.
 - Migration `016` retains RLS and removes browser-role table access, while server permissions derive from the signed-in actor. Migration `017` pins the append-only trigger function to a safe search path.
 - Append-only events, idempotent mutations, assignment/report transaction locks, and stale version checks protect history and concurrent use.
+- The exact screenshot preaching taxonomy is append-only inside the shared report: adult 20s–70s, young-adult worker/university M/F, and high/middle-school student M/F.
+- Availability now covers all seven days from 6 AM–10 PM and may repeat until changed. Members can create an active schedule from confirmed availability, leave Partner needed, select a same-age partner, or enter a known cross-age username.
+- Leaders receive privacy-safe notifications, may confirm/request changes without blocking the plan, can publish the seven-day Sabbath schedule, and can cast lots among safe matches.
+- Me stores encrypted preferred/home/work planning details. A one-time calendar download is static; the private always-sync calendar carries later time/place changes and cancellation tombstones.
+- Organization includes reusable group/unit join links with per-person leader approval. Places separates University campuses, The Strip, and Community. Contact cards and Support are compact.
 
 ## Companion release gates
 
@@ -31,20 +37,20 @@ Only fictional `.test` invitation delivery was exercised during release. Texting
 2. **Done:** verify the protected pre-Companion production snapshot, then apply additive migrations `016` and `017` with the feature disabled.
 3. **Visual preview done; journey still open:** the protected fictional Companion Path gallery is live. Complete the authenticated full journey against an isolated preview database plus the physical-phone walkthrough.
 4. Conduct no-instructions testing with 5–8 representative members and correct blocking usability findings.
-5. Enable only the Male Young Adults pilot and complete one real Monday–Thursday week successfully.
+5. Enable only the Male Young Adults pilot and complete one real Monday–Sunday week successfully.
 
 Production release, old-tracker retirement, other age groups, analytics, transfer, added curricula, and expanded texting remain deliberately deferred.
 
 ## July 29 branch verification
 
 - ESLint and TypeScript passed.
-- All 63 unit/service/integration tests passed, including owner/collaborator/group/leader/admin/cross-age boundaries, encrypted retry storage, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a PostgreSQL report completion-versus-write race.
-- The 1 legacy and 18 Partner migrations passed inventory and rehearsal from empty plus the exact production `015` boundary; the rehearsal asserts RLS, no PUBLIC grants, append-only triggers, and the hardened trigger-function search path.
+- All 72 unit/service/integration tests passed, including an older-local-database upgrade, owner/collaborator/group/leader/admin/cross-age boundaries, encrypted retry storage, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a simultaneous PostgreSQL report completion-versus-write race.
+- The 1 legacy and 22 Partner migrations passed inventory and rehearsal from empty plus the exact production `017` boundary through branch schema `021`; the rehearsal asserts RLS, no PUBLIC grants, append-only triggers, and hardened trigger-function search paths.
 - The production build passed, with zero known production dependency vulnerabilities.
 - All 81 applicable Playwright journeys passed on desktop and Pixel-size Chromium; 5 duplicate phone-project checks were intentionally skipped.
 - A fresh independent reviewer’s original P1/P2 findings were corrected and re-reviewed.
 
-The source, protected visual preview, pre-Companion database snapshot, and additive production schema are verified. The feature remains disabled; isolated authenticated preview journey, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
+The previously deployed source/visual preview, pre-Companion database snapshot, and production schema through `017` are verified. The expanded `018`–`021` work remains branch-only; production stays disabled. Isolated authenticated preview journey, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
 
 ### July 29 production database record
 
@@ -68,9 +74,9 @@ The source, protected visual preview, pre-Companion database snapshot, and addit
 
 ## July 28 Partner design integration
 
-The supplied mobile redesign now informs the real `/partner` interface without replacing the secure Partner product model. The branch adds a coherent warm/slate/terracotta visual system, Instrument Sans, explicit half-hour availability controls, truthful readiness and confirmation states, typed mutation feedback, a four-day publication review, and a recorded-reason rejection dialog.
+The supplied mobile redesign now informs the real `/partner` interface without replacing the secure Partner product model. The branch adds a coherent warm/slate/terracotta visual system, Instrument Sans, seven-day availability controls, truthful readiness and confirmation states, typed mutation feedback, a seven-day publication review, and a recorded-reason rejection dialog.
 
-The design review deliberately did not add the prototype’s public named board, anonymous self-join, shared-passcode dispatch, “Live” claim, Counter, Casting Lots, or nonfunctional Spanish control.
+The original July 28 review excluded Counter and Casting Lots; Anthony later explicitly added both to the private Companion workflow. The public named board, uncontrolled anonymous join, shared-passcode dispatch, “Live” claim, and nonfunctional Spanish control remain excluded.
 
 Fresh July 28 evidence: ESLint, TypeScript, 58 Vitest tests, the Next.js production build, 77 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration rehearsals, and the production dependency audit all passed. Five browser cases were intentionally skipped because they duplicate a passkey, timeout, or reflow check in the other project.
 
@@ -124,7 +130,7 @@ Command output from July 28 is the evidence for these checks; do not substitute 
 2. **Real texting:** complete Twilio toll-free approval and verify consent, delivery, failure, retry, signed webhook replay, HELP, and STOP with real phones before enabling texts.
 3. **Reminder operations:** configure an authenticated scheduler at the required cadence and verify monitoring/alerts before enabling reminders.
 4. **People and training:** enroll Anthony plus a backup administrator and train the first group/unit leaders.
-5. **Pilot week:** complete one real Monday–Thursday cycle without a serious privacy, security, scheduling, or delivery defect.
+5. **Pilot week:** complete one real Monday–Sunday cycle without a serious privacy, security, scheduling, or delivery defect.
 6. **Legacy retirement:** after the controlled rollout, close legacy public writes while preserving history privately.
 
 The required database command order is `npm run migrate:legacy` followed by `npm run migrate:partner`. Against an existing Prime Time database, the first command records and secures the existing base without replacing legacy rows.

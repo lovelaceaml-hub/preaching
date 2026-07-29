@@ -67,7 +67,7 @@ The current branch contains broader schedule, count, compact-contact, and Me wor
 Fresh final branch evidence on July 29:
 
 - ESLint and TypeScript: passed
-- Vitest: 71 passed, including the ministry authorization/encryption/report suite and PostgreSQL completion-versus-write race
+- Vitest: 72 passed, including the older-local-database upgrade, ministry authorization/encryption/report suite, and PostgreSQL completion-versus-write race
 - Legacy migration inventory: 1
 - Partner migration inventory and rehearsal: 22 migrations through `021`, including an exact production `017` → `018` → `019` → `020` → `021` upgrade, RLS, direct-grant, append-only-trigger, and safe-function-search-path assertions
 - Playwright: 81 passed across desktop and Pixel-size Chromium; 5 intentional duplicate-phone cases skipped

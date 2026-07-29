@@ -54,66 +54,31 @@ function statusLabel(contact: MinistryContact): string {
 
 function ContactCard({ contact }: { contact: MinistryContact }) {
   return (
-    <Surface as="article" className="group overflow-hidden">
-      <Link
-        href={`/partner/contacts/${encodeURIComponent(contact.id)}`}
-        className="block rounded-[1.4rem] p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-focus)]"
-      >
-        <div className="flex items-start gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--pp-accent-tint)] font-bold text-[var(--pp-accent-deep)]">
-            {contact.name.slice(0, 1).toUpperCase()}
-          </span>
+    <Surface as="article" className="group flex overflow-hidden">
+      <Link href={`/partner/contacts/${encodeURIComponent(contact.id)}`} className="min-w-0 flex-1 rounded-[1.4rem] p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pp-focus)] sm:p-3.5">
+        <div className="flex items-center gap-3">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--pp-accent-tint)] text-sm font-bold text-[var(--pp-accent-deep)]">{contact.name.slice(0, 1).toUpperCase()}</span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h2 className="truncate text-lg font-bold tracking-[-0.02em]">
-                  {contact.name}
-                </h2>
-                <p className="mt-1 text-xs font-bold uppercase tracking-[0.08em] text-[var(--pp-accent-deep)]">
-                  {statusLabel(contact)}
-                </p>
-              </div>
-              <ChevronRight
-                className="size-5 text-[var(--pp-ink-muted)] transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
+            <div className="flex min-w-0 items-center gap-2">
+              <h2 className="min-w-0 flex-1 truncate font-bold tracking-[-0.01em]">{contact.name}</h2>
+              <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--pp-accent-deep)]">{statusLabel(contact)}</span>
             </div>
-            <p
-              className="mt-4 flex items-center gap-2 text-sm font-semibold text-[var(--pp-ink-soft)]"
-            >
-              <CalendarClock className="size-4" aria-hidden="true" />
-              {formatDateTime(contact.followUpDueAt)}
+            <p className="mt-1 flex items-center gap-1.5 truncate text-xs font-semibold text-[var(--pp-ink-soft)]"><CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />{formatDateTime(contact.followUpDueAt)}</p>
+            <p className="mt-1 flex items-center gap-3 truncate text-[11px] text-[var(--pp-ink-muted)]">
+              <span className="flex items-center gap-1"><UsersRound className="size-3 shrink-0" aria-hidden="true" />{contact.collaborators.length ? `${contact.collaborators.length} collaborator${contact.collaborators.length === 1 ? "" : "s"}` : "Owner only"}</span>
+              <span className="flex items-center gap-1"><ShieldCheck className="size-3 shrink-0" aria-hidden="true" />{contact.visibility === "group" ? "Group feed" : "Private team"}</span>
             </p>
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[var(--pp-ink-muted)]">
-              <span className="flex items-center gap-1.5">
-                <UsersRound className="size-3.5" aria-hidden="true" />
-                {contact.collaborators.length
-                  ? `${contact.collaborators.length} partner${contact.collaborators.length === 1 ? "" : "s"}`
-                  : "Owner only"}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5" aria-hidden="true" />
-                {contact.visibility === "group" ? "Shared with group" : "Private team"}
-              </span>
-            </div>
           </div>
+          <ChevronRight className="size-4 shrink-0 text-[var(--pp-ink-muted)] transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </div>
       </Link>
       {contact.phone && contact.status !== "dnc" && (
-        <div className="grid grid-cols-2 border-t border-[var(--pp-line)]">
-          <a
-            href={`tel:${contact.phone}`}
-            className="flex min-h-12 items-center justify-center gap-2 border-r border-[var(--pp-line)] text-sm font-bold text-[var(--pp-accent-deep)] hover:bg-[var(--pp-accent-tint)]"
-          >
+        <div className="grid w-12 shrink-0 grid-rows-2 border-l border-[var(--pp-line)]">
+          <a href={`tel:${contact.phone}`} aria-label={`Call ${contact.name}`} className="grid min-h-10 place-items-center border-b border-[var(--pp-line)] text-[var(--pp-accent-deep)] hover:bg-[var(--pp-accent-tint)]">
             <Phone className="size-4" aria-hidden="true" />
-            Call
           </a>
-          <a
-            href={`sms:${contact.phone}`}
-            className="flex min-h-12 items-center justify-center gap-2 text-sm font-bold text-[var(--pp-accent-deep)] hover:bg-[var(--pp-accent-tint)]"
-          >
+          <a href={`sms:${contact.phone}`} aria-label={`Text ${contact.name}`} className="grid min-h-10 place-items-center text-[var(--pp-accent-deep)] hover:bg-[var(--pp-accent-tint)]">
             <MessageSquareText className="size-4" aria-hidden="true" />
-            Text
           </a>
         </div>
       )}
@@ -189,7 +154,7 @@ export function ContactsCompanion() {
       setLoading(true);
       setNotice({
         tone: "success",
-        text: "Contact saved privately. A seven-day follow-up is ready.",
+        text: "Contact saved. A seven-day follow-up is ready.",
       });
       if (view === "all") {
         await load();
@@ -230,12 +195,12 @@ export function ContactsCompanion() {
           <form onSubmit={createContact} className="grid gap-5 p-5 sm:p-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.1em] text-[var(--pp-accent-deep)]">
-                New private contact
+                New contact
               </p>
               <h2 className="mt-1 text-xl font-bold">Start the follow-up path</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--pp-ink-soft)]">
-                The default is visible only to you and partners you name. You can
-                share it with your current group later.
+                The activity feed defaults to your current group. Choose the
+                private-team option when only you and named collaborators should see it.
               </p>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -284,7 +249,7 @@ export function ContactsCompanion() {
               Visibility
               <select
                 name="visibility"
-                defaultValue="collaborators"
+                defaultValue="group"
                 className="mt-2 min-h-12 w-full rounded-2xl border border-[var(--pp-line)] bg-white px-4 font-medium sm:max-w-md"
               >
                 <option value="collaborators">Only me and named partners</option>
@@ -294,7 +259,7 @@ export function ContactsCompanion() {
             <div className="flex flex-wrap gap-3">
               <button disabled={saving} className={primaryButton}>
                 <CircleUserRound className="size-4" aria-hidden="true" />
-                {saving ? "Saving privately…" : "Save contact"}
+                {saving ? "Saving…" : "Save contact"}
               </button>
               <button
                 type="button"

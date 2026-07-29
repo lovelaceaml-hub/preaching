@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { partnerSchedulingClient } from "./partner-client";
+import { currentWeekStart, partnerSchedulingClient, planningWeekStart } from "./partner-client";
 import type { LocationSummary, MemberSummary, NewPairInput, PartnerSnapshot } from "./types";
 import { AssignmentCard, Icon, Initials, PartnerPageShell, PartnerSubnav, StatePanel, StatusMessage, Surface, StatusBadge, WeekStrip, primaryButton, secondaryButton, type Notice } from "./ui";
 import { usePartnerSnapshot } from "./use-partner-snapshot";
@@ -10,16 +10,16 @@ import { AssignmentLocationEditor } from "./assignment-location-editor";
 const formatClock = (minutes: number) => {
   const hour = Math.floor(minutes / 60);
   const minute = minutes % 60;
-  return `${hour > 12 ? hour - 12 : hour}:${String(minute).padStart(2, "0")}`;
+  const normalizedHour = hour % 12 || 12;
+  return `${normalizedHour}:${String(minute).padStart(2, "0")} ${hour >= 12 ? "PM" : "AM"}`;
 };
-const times = Array.from({ length: 7 }, (_, startIndex) => 16 * 60 + startIndex * 30)
-  .flatMap((start) => Array.from(
-    { length: Math.floor((20 * 60 - start) / 30) - 1 },
-    (_, endIndex) => start + (endIndex + 2) * 30,
-  ).map((end) => `${formatClock(start)}–${formatClock(end)} PM`));
+const times = Array.from(
+  { length: 31 },
+  (_, index) => 6 * 60 + index * 30,
+).map((start) => `${formatClock(start)}–${formatClock(start + 60)}`);
 const suggestionTimeLabel = (startTime: string, endTime: string) => {
   const toMinutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-  return `${formatClock(toMinutes(startTime))}–${formatClock(toMinutes(endTime))} PM`;
+  return `${formatClock(toMinutes(startTime))}–${formatClock(toMinutes(endTime))}`;
 };
 type Suggestion = Awaited<ReturnType<typeof partnerSchedulingClient.generateSuggestions>>["suggestions"][number];
 
@@ -28,6 +28,11 @@ export function PlanningWorkspace() {
   const [selectedDayId, setSelectedDayId] = useState("");
   const [groupId, setGroupId] = useState("all");
   const [pairing, setPairing] = useState(false);
+  const [selfPlanning, setSelfPlanning] = useState(false);
+  const [selfPartnerId, setSelfPartnerId] = useState("");
+  const [selfPartnerUsername, setSelfPartnerUsername] = useState("");
+  const [selfTime, setSelfTime] = useState(times.find((value) => value.startsWith("4:00 PM")) ?? times[0]);
+  const [selfLocationId, setSelfLocationId] = useState("");
   const [firstId, setFirstId] = useState("");
   const [partnerId, setPartnerId] = useState("");
   const [time, setTime] = useState(times[1]);
@@ -43,8 +48,21 @@ export function PlanningWorkspace() {
     version: number;
     planningWeekRevision: number;
   } | null>(null);
-  const selectedDay = data?.days.find((day) => day.id === selectedDayId) ?? data?.days[0];
-  const planningMembers = useMemo(() => data?.members.map((member) => ({ ...member, availability: selectedDay ? member.availabilityByDay?.[selectedDay.id] ?? member.availability : member.availability })) ?? [], [data, selectedDay]);
+  const requestedDate = typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("date")
+    : null;
+  const selectedDay = data?.days.find((day) => day.id === selectedDayId)
+    ?? data?.days.find((day) => day.id === requestedDate)
+    ?? data?.days[0];
+  const planningMembers = useMemo(() => data?.members.map((member) => ({
+    ...member,
+    availability: selectedDay
+      ? member.availabilityByDay?.[selectedDay.id] ?? member.availability
+      : member.availability,
+    availableRange: selectedDay
+      ? member.availableRangeByDay?.[selectedDay.id]
+      : member.availableRange,
+  })) ?? [], [data, selectedDay]);
   const dayAssignments = useMemo(
     () => data?.assignments.filter((assignment) => assignment.dayId === selectedDay?.id) ?? [],
     [data, selectedDay?.id],
@@ -101,6 +119,87 @@ export function PlanningWorkspace() {
     }
   }
 
+  async function saveSelfAssignment() {
+    if (!data || !selectedDay) return;
+    const chosenLocation = data.locations.find(
+      (location) => String(location.id) === selfLocationId,
+    ) ?? data.locations[0];
+    if (!chosenLocation) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await partnerSchedulingClient.createSelfAssignment({
+        ageGroupId: data.ageGroupId,
+        date: selectedDay.id,
+        time: selfTime,
+        locationId: chosenLocation.id,
+        partnerId: selfPartnerId || undefined,
+        partnerUsername: selfPartnerUsername.trim() || undefined,
+      });
+      setSelfPlanning(false);
+      setSelfPartnerId("");
+      setSelfPartnerUsername("");
+      await reload();
+      setNotice({ tone: "success", text: result.message });
+    } catch (reason) {
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error
+          ? reason.message
+          : "Your preaching time could not be saved.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reviewMemberAssignment(
+    assignment: PartnerSnapshot["assignments"][number],
+    status: "confirmed" | "changes_requested",
+  ) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await partnerSchedulingClient.reviewSelfAssignment(
+        assignment,
+        status,
+      );
+      await reload();
+      setNotice({ tone: "success", text: result.message });
+    } catch (reason) {
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error
+          ? reason.message
+          : "The leader review could not be saved.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelMemberAssignment(
+    assignment: PartnerSnapshot["assignments"][number],
+  ) {
+    if (!window.confirm("Cancel this preaching schedule for everyone on the assignment? Always-sync calendars will remove it.")) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await partnerSchedulingClient.cancelAssignment(assignment);
+      await reload();
+      setNotice({ tone: "success", text: result.message });
+    } catch (reason) {
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error
+          ? reason.message
+          : "The preaching schedule could not be cancelled.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function publish() {
     if (!data) return;
     setBusy(true);
@@ -121,11 +220,11 @@ export function PlanningWorkspace() {
     }
   }
 
-  async function generate() {
+  async function generate(mode: "recommended" | "casting_lots" = "recommended") {
     setBusy(true);
     setNotice(null);
     try {
-      const result = await partnerSchedulingClient.generateSuggestions();
+      const result = await partnerSchedulingClient.generateSuggestions(mode);
       setSuggestions(result.suggestions.map((suggestion) => ({
         ...suggestion,
         lockVersion: suggestion.lockVersion ?? 1,
@@ -137,7 +236,9 @@ export function PlanningWorkspace() {
       setNotice({
         tone: result.suggestions.length ? "success" : "info",
         text: result.suggestions.length
-          ? `${result.suggestions.length} private suggestion${result.suggestions.length === 1 ? "" : "s"} ready for review.`
+          ? mode === "casting_lots"
+            ? `${result.suggestions.length} availability-safe lot${result.suggestions.length === 1 ? "" : "s"} cast and ready for leader review.`
+            : `${result.suggestions.length} private suggestion${result.suggestions.length === 1 ? "" : "s"} ready for review.`
           : "No one-hour matches were available from confirmed availability.",
       });
     } catch (reason) {
@@ -252,26 +353,36 @@ export function PlanningWorkspace() {
   }
 
   if (loading) return <PartnerPageShell eyebrow="Saturday planning" title="Loading next week" description="Preparing the age-group schedule and availability."><StatePanel state="loading" title="Opening the planning board" description="Checking all groups and the latest changes." /></PartnerPageShell>;
-  if (error || !data || !selectedDay) return <PartnerPageShell eyebrow="Saturday planning" title="Plan next week" description="Build and publish the coming Monday–Thursday schedule."><StatePanel state="error" title="The planning board didn’t load" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
+  if (error || !data || !selectedDay) return <PartnerPageShell eyebrow="Saturday planning" title="Plan next week" description="Build and publish the coming Monday–Sunday schedule."><StatePanel state="error" title="The planning board didn’t load" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
 
   const activeDayId = selectedDay.id;
   const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
   const canPlan = ["group_leader", "unit_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
   const canPublish = ["group_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
+  const canSelfSchedule = Boolean(data.currentUser.groupId);
+  const currentMonday = currentWeekStart();
+  const nextPlanningMonday = planningWeekStart();
+  const viewingCurrentWeek = data.weekStart === currentMonday;
   const scheduledMemberIds = new Set(dayAssignments.flatMap((assignment) => assignment.members.map((member) => member.id)));
   const needsPartner = planningMembers.filter((member) => member.availability === "available" && !scheduledMemberIds.has(member.id));
   const missingAvailability = planningMembers.filter((member) => member.availability === "unknown");
   const attentionMembers = [...needsPartner.map((member) => ({ member, label: "Partner needed", pair: true })), ...missingAvailability.map((member) => ({ member, label: "Availability unknown", pair: false }))].slice(0, 4);
 
   return (
-    <PartnerPageShell eyebrow={`${data.ageGroupName} · ${data.weekLabel}`} title={canPlan ? "Plan next week" : "Published schedule"} description={canPlan ? `Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.` : `View every published ${data.ageGroupName} assignment. Your unit and everyone’s availability stay private.`} action={canPublish ? <button type="button" disabled={!draftCount || busy} onClick={() => setPublishReviewOpen(true)} className={primaryButton}><Icon name="check" />{`Review & publish (${draftCount})`}</button> : undefined}>
+    <PartnerPageShell eyebrow={`${data.ageGroupName} · ${data.weekLabel}`} title={canPlan ? (viewingCurrentWeek ? "Current week" : "Plan next week") : "Published schedule"} description={canPlan ? `Build pairs for ${data.weekLabel}. Same-group matches appear first, and any group in this age group remains available.` : `View published schedules and confirmed positive availability across ${data.ageGroupName}. Private notes, units, and unavailable times stay hidden.`} action={canPublish ? <button type="button" disabled={!draftCount || busy} onClick={() => setPublishReviewOpen(true)} className={primaryButton}><Icon name="check" />{`Review & publish (${draftCount})`}</button> : undefined}>
       <PartnerSubnav active="schedule" />
+      {currentMonday !== nextPlanningMonday && (
+        <nav aria-label="Schedule week" className="mb-5 inline-flex rounded-2xl border border-[var(--pp-line)] bg-white p-1">
+          <a href={`/partner/schedule?weekStart=${encodeURIComponent(currentMonday)}`} aria-current={viewingCurrentWeek ? "page" : undefined} className={`min-h-11 rounded-xl px-4 py-3 text-sm font-bold ${viewingCurrentWeek ? "bg-[var(--pp-accent-strong)] text-white" : "text-[var(--pp-ink-soft)]"}`}>Current week</a>
+          <a href={`/partner/schedule?weekStart=${encodeURIComponent(nextPlanningMonday)}`} aria-current={!viewingCurrentWeek ? "page" : undefined} className={`min-h-11 rounded-xl px-4 py-3 text-sm font-bold ${!viewingCurrentWeek ? "bg-[var(--pp-accent-strong)] text-white" : "text-[var(--pp-ink-soft)]"}`}>Next planning week</a>
+        </nav>
+      )}
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">Planning age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {notice && !pairing && <StatusMessage notice={notice} />}
       <div className={`grid gap-5 ${canPlan ? "xl:grid-cols-[12rem_minmax(0,1fr)_17rem]" : "xl:grid-cols-[12rem_minmax(0,1fr)]"}`}>
         <aside aria-label="Week and group filters" className="space-y-4">
           <Surface className="p-3 xl:p-4">
-            <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-[#8a857f]">Next week</p>
+            <p className="mb-3 text-xs font-bold uppercase tracking-[0.12em] text-[#8a857f]">{viewingCurrentWeek ? "Current week" : "Next week"}</p>
             <div className="xl:hidden"><WeekStrip days={data.days} selectedId={activeDayId} onSelect={setSelectedDayId} /></div>
             <div className="hidden space-y-2 xl:block">{data.days.map((day) => {
               const attention = day.missingAvailability + day.needsPartner + day.needsLocation + day.conflicts;
@@ -287,7 +398,10 @@ export function PlanningWorkspace() {
         <section aria-label="Day planning workspace" className="min-w-0">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div><p className="text-sm font-medium text-[#a04e37]">{selectedDay.dateLabel}</p><h2 className="text-2xl font-semibold tracking-[-0.03em]">{selectedDay.fullDateLabel}</h2></div>
-            {canPlan && <div className="flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => void generate()} className={secondaryButton}><Icon name="refresh" />Suggest teams</button><button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Pair people</button></div>}
+            <div className="flex flex-wrap gap-2">
+              {canPlan && <><button type="button" disabled={busy} onClick={() => void generate()} className={secondaryButton}><Icon name="refresh" />Suggest teams</button><button type="button" disabled={busy} onClick={() => void generate("casting_lots")} className={secondaryButton}><Icon name="people" />Cast lots</button><button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Pair people</button></>}
+              {canSelfSchedule && <button type="button" onClick={() => { setSelfLocationId(String(data.locations[0]?.id ?? "")); setSelfPlanning(true); }} className={canPlan ? secondaryButton : primaryButton}><Icon name="plus" />Plan my preaching</button>}
+            </div>
           </div>
           {canPlan && <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Metric label="Missing availability" value={selectedDay.missingAvailability} />
@@ -312,7 +426,9 @@ export function PlanningWorkspace() {
                 assignment.status !== "draft" &&
                 assignment.members.some((member) => member.id === data.currentUser.id)
               );
-              return <div key={assignment.id}><AssignmentCard assignment={assignment} compact currentUserId={data.currentUser.id} actions={canChangeLocation ? <button type="button" onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={secondaryButton}><Icon name="location" />Change location</button> : undefined} />{editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setNotice({ tone: "success", text: assignment.status === "draft" ? "Draft location saved with its recorded reason." : "Location changed. Both partners need to confirm again." }); await reload(); }} />}</div>;
+              const needsLeaderReview = canPlan && assignment.origin === "member" && assignment.leaderReviewStatus === "pending";
+              const canCancel = (canPlan && assignment.origin === "member") || (assignment.origin === "member" && assignment.createdByUserId === data.currentUser.id);
+              return <div key={assignment.id}><AssignmentCard assignment={assignment} compact currentUserId={data.currentUser.id} actions={(canChangeLocation || needsLeaderReview || canCancel) ? <>{needsLeaderReview && <><button type="button" disabled={busy} onClick={() => void reviewMemberAssignment(assignment, "confirmed")} className={primaryButton}><Icon name="check" />Confirm schedule</button><button type="button" disabled={busy} onClick={() => void reviewMemberAssignment(assignment, "changes_requested")} className={secondaryButton}>Request changes</button></>}{canChangeLocation && <button type="button" onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={secondaryButton}><Icon name="location" />Change location</button>}{canCancel && <button type="button" disabled={busy} onClick={() => void cancelMemberAssignment(assignment)} className={secondaryButton}>Cancel schedule</button>}</> : undefined} />{editingLocationId === assignment.id && <AssignmentLocationEditor assignment={assignment} locations={data.locations} onCancel={() => setEditingLocationId("")} onSaved={async () => { setEditingLocationId(""); setNotice({ tone: "success", text: assignment.status === "draft" ? "Draft location saved with its recorded reason." : "Location changed. Both partners need to confirm again." }); await reload(); }} />}</div>;
             })}</div> : <StatePanel state="empty" title={canPlan ? "No pairs on this day yet" : "No published pairs on this day"} description={canPlan ? "Choose Pair people to create the first draft. Members will not see it until the week is published." : "Choose another day to see the rest of the published week."} action={canPlan ? <button type="button" onClick={() => openPairBuilder()} className={primaryButton}><Icon name="plus" />Create a pair</button> : undefined} />}
           </section>
         </section>
@@ -330,6 +446,7 @@ export function PlanningWorkspace() {
       </div>
 
       {canPlan && pairing && <PairBuilderDialog step={step} setStep={setStep} close={closePairBuilder} firstMember={firstMember} setFirstId={setFirstId} members={planningMembers} candidates={candidates} partnerId={partnerId} setPartnerId={setPartnerId} selectedPartner={selectedPartner} time={time} setTime={setTime} locations={data.locations} locationId={String(selectedLocation?.id ?? "")} setLocationId={setLocationId} save={savePair} busy={busy} notice={notice?.tone === "error" ? notice : null} />}
+      {selfPlanning && <SelfAssignmentDialog weekStart={data.weekStart} currentUser={data.currentUser} members={planningMembers} selectedDay={selectedDay} partnerId={selfPartnerId} setPartnerId={setSelfPartnerId} partnerUsername={selfPartnerUsername} setPartnerUsername={setSelfPartnerUsername} time={selfTime} setTime={setSelfTime} locations={data.locations} locationId={selfLocationId} setLocationId={setSelfLocationId} busy={busy} notice={notice?.tone === "error" ? notice : null} close={() => setSelfPlanning(false)} save={saveSelfAssignment} />}
       {canPublish && publishReviewOpen && (
         <PublishReviewDialog
           data={data}
@@ -555,6 +672,114 @@ function AttentionRow({ member, label, action }: { member: MemberSummary; label:
   return <div className="flex items-center gap-3 border-t border-[#ece5dc] pt-3 first:border-0 first:pt-0"><Initials value={member.initials} tone="stone" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{member.name}</p><p className="text-xs text-[#7b7771]">{member.groupName} · {label}</p></div>{action && <button type="button" onClick={action} className="min-h-10 rounded-xl border border-[#d3c9be] px-3 text-xs font-bold text-[#914831] hover:bg-[#faf1ed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9e4f39]">Pair</button>}</div>;
 }
 
+function SelfAssignmentDialog({
+  weekStart,
+  currentUser,
+  members,
+  selectedDay,
+  partnerId,
+  setPartnerId,
+  partnerUsername,
+  setPartnerUsername,
+  time,
+  setTime,
+  locations,
+  locationId,
+  setLocationId,
+  busy,
+  notice,
+  close,
+  save,
+}: {
+  weekStart: string;
+  currentUser: MemberSummary;
+  members: MemberSummary[];
+  selectedDay: PartnerSnapshot["days"][number];
+  partnerId: string;
+  setPartnerId: (value: string) => void;
+  partnerUsername: string;
+  setPartnerUsername: (value: string) => void;
+  time: string;
+  setTime: (value: string) => void;
+  locations: LocationSummary[];
+  locationId: string;
+  setLocationId: (value: string) => void;
+  busy: boolean;
+  notice: Notice | null;
+  close: () => void;
+  save: () => Promise<void>;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    if (dialog && !dialog.open) dialog.showModal();
+    headingRef.current?.focus();
+    return () => {
+      if (dialog?.open) dialog.close();
+      requestAnimationFrame(() => previousFocus?.focus());
+    };
+  }, []);
+  const availablePartners = members.filter(
+    (member) =>
+      member.id !== currentUser.id &&
+      member.availabilityByDay?.[selectedDay.id] === "available",
+  );
+  const currentUserAvailable =
+    currentUser.availabilityByDay?.[selectedDay.id] === "available";
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="self-assignment-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      className="m-auto max-h-[92vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-[1.75rem] border-0 bg-[var(--pp-surface)] p-5 text-[var(--pp-ink)] shadow-2xl backdrop:bg-[#2f2924]/45 sm:p-6"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--pp-accent-deep)]">Member scheduling</p>
+          <h2 ref={headingRef} tabIndex={-1} id="self-assignment-title" className="mt-1 text-2xl font-bold tracking-[-0.03em] outline-none">Plan my preaching</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--pp-ink-soft)]">{selectedDay.fullDateLabel}. It becomes active immediately; your leaders are notified for review.</p>
+        </div>
+        <button type="button" onClick={close} aria-label="Close member scheduling" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[var(--pp-line)] text-xl">×</button>
+      </div>
+      {notice && <div className="mt-4"><StatusMessage notice={notice} /></div>}
+      {!currentUserAvailable && <div role="alert" className="mt-4 rounded-2xl border border-[var(--pp-warning-line)] bg-[var(--pp-warning-bg)] p-4 text-sm font-medium text-[var(--pp-warning)]">First mark this day Available. Self-scheduling uses only confirmed availability. <a href={`/partner/availability?weekStart=${encodeURIComponent(weekStart)}`} className="ml-1 underline">Update this week</a></div>}
+      <div className="mt-5 space-y-5">
+        <label className="block text-sm font-semibold">Time
+          <select value={time} onChange={(event) => setTime(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--pp-line)] bg-white px-3">
+            {times.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-semibold">Preaching partner
+          <select value={partnerId} disabled={Boolean(partnerUsername.trim())} onChange={(event) => setPartnerId(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--pp-line)] bg-white px-3 disabled:opacity-55">
+            <option value="">No partner yet — show Partner needed</option>
+            {availablePartners.map((member) => <option key={member.id} value={member.id}>{member.name} · {member.groupName}</option>)}
+          </select>
+          <span className="mt-2 block text-xs leading-5 text-[var(--pp-ink-muted)]">Only age-group members with confirmed availability for this day appear. The server checks the full time before saving.</span>
+        </label>
+        <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.08em] text-[var(--pp-ink-muted)]"><span className="h-px flex-1 bg-[var(--pp-line)]" />or outside the age group<span className="h-px flex-1 bg-[var(--pp-line)]" /></div>
+        <label className="block text-sm font-semibold">Exact member username
+          <input value={partnerUsername} onChange={(event) => { setPartnerUsername(event.target.value); if (event.target.value.trim()) setPartnerId(""); }} maxLength={30} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Example: brother.james" className="mt-2 min-h-12 w-full rounded-xl border border-[var(--pp-line)] bg-white px-3" />
+          <span className="mt-2 block text-xs leading-5 text-[var(--pp-ink-muted)]">Use this only for a known member outside your age group. They are notified, but neither their reply nor leader review blocks the plan.</span>
+        </label>
+        <label className="block text-sm font-semibold">Current or requested location
+          <select value={locationId} onChange={(event) => setLocationId(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--pp-line)] bg-white px-3">
+            {locations.map((location) => <option key={location.id} value={String(location.id)}>{location.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="mt-6 flex flex-col-reverse gap-2 border-t border-[var(--pp-line)] pt-4 sm:flex-row sm:justify-end">
+        <button type="button" onClick={close} disabled={busy} className={secondaryButton}>Cancel</button>
+        <button type="button" onClick={() => void save()} disabled={busy || !currentUserAvailable || !locations.length} className={primaryButton}>{busy ? "Saving…" : "Make schedule active"}</button>
+      </div>
+    </dialog>
+  );
+}
+
 interface PairDialogProps {
   step: number; setStep: (value: number) => void; close: () => void;
   firstMember?: MemberSummary; setFirstId: (id: string) => void; members: MemberSummary[];
@@ -586,7 +811,7 @@ function PairBuilderDialog(props: PairDialogProps) {
       <div className="mt-6">
         {step === 1 && <div className="space-y-2">{members.filter((m) => m.availability === "available").map((member) => <MemberChoice key={member.id} member={member} selected={firstMember?.id === member.id} onSelect={() => setFirstId(member.id)} />)}</div>}
         {step === 2 && <div className="space-y-5"><CandidateGroup title="Same group · preferred" members={candidates.same} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Other groups in this age group" members={candidates.other} selectedId={partnerId} onSelect={setPartnerId} /><CandidateGroup title="Not available" members={candidates.unavailable} selectedId={partnerId} onSelect={setPartnerId} disabled /></div>}
-        {step === 3 && <div className="space-y-5"><fieldset><legend className="text-sm font-bold">Common time</legend><div className="mt-2 grid grid-cols-2 gap-2">{times.map((value) => <ChoiceButton key={value} value={value} selected={time === value} onSelect={setTime} />)}</div></fieldset><fieldset><legend className="text-sm font-bold">Final location</legend><div className="mt-2 space-y-2">{locations.map((location) => <ChoiceButton key={location.id} value={String(location.id)} label={location.label} selected={String(selectedLocation?.id) === String(location.id)} onSelect={setLocationId} />)}</div></fieldset></div>}
+        {step === 3 && <div className="space-y-5"><label className="block text-sm font-bold">Common time<select value={time} onChange={(event) => setTime(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#d8d0c6] bg-white px-3 font-semibold">{times.map((value) => <option key={value} value={value}>{value}</option>)}</select></label><fieldset><legend className="text-sm font-bold">Final location</legend><div className="mt-2 space-y-2">{locations.map((location) => <ChoiceButton key={location.id} value={String(location.id)} label={location.label} selected={String(selectedLocation?.id) === String(location.id)} onSelect={setLocationId} />)}</div></fieldset></div>}
         {step === 4 && firstMember && selectedPartner && <Surface className="p-5"><div className="flex items-center gap-3"><Initials value={firstMember.initials} /><div className="text-center text-[#9f4f39]">+</div><Initials value={selectedPartner.initials} tone="sage" /><div><p className="font-semibold">{firstMember.name} + {selectedPartner.name}</p><p className="text-sm text-[#706e69]">{firstMember.groupName} + {selectedPartner.groupName}</p></div></div><dl className="mt-5 grid gap-3 border-t border-[#e6dfd6] pt-4 text-sm"><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Time</dt><dd className="font-semibold">{time}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Location</dt><dd className="text-right font-semibold">{selectedLocation?.label ?? "Choose a location"}</dd></div><div className="flex justify-between gap-4"><dt className="text-[#77736e]">Visibility</dt><dd className="font-semibold"><StatusBadge status="draft" /></dd></div></dl></Surface>}
       </div>
       <div className="mt-6 flex gap-2 border-t border-[#e7e0d7] pt-4"><button type="button" onClick={step === 1 ? close : () => setStep(step - 1)} className={`${secondaryButton} flex-1`}>{step === 1 ? "Cancel" : "Back"}</button>{step < 4 ? <button type="button" disabled={!canContinue} onClick={() => setStep(step + 1)} className={`${primaryButton} flex-1`}>Continue</button> : <button type="button" disabled={busy} onClick={() => void save()} className={`${primaryButton} flex-1`}>{busy ? "Saving…" : "Save draft"}</button>}</div>

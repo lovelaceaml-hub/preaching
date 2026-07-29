@@ -49,6 +49,7 @@ const {
 const {
   addMinistryCollaborator,
   addMinistryEvent,
+  adjustAssignmentReportPreachingCount,
   completeAssignmentReport,
   createMinistryContact,
   getAssignmentReport,
@@ -59,6 +60,17 @@ const {
   removeMinistryCollaborator,
   updateMinistryContact,
 } = await import("./ministry-service");
+const {
+  applyThroughReusableJoinLink,
+  createReusableJoinLink,
+  listReusableJoinApplications,
+  reviewReusableJoinApplication,
+  reusableJoinApplicationStatus,
+} = await import("./join-link-service");
+const {
+  getMemberPreachingProfile,
+  saveMemberPreachingProfile,
+} = await import("./member-preaching-service");
 
 const ids = {
   age: "age_11111111111111111111111111111111",
@@ -208,6 +220,7 @@ describe.sequential("Preaching Companion ministry privacy", () => {
       name: "Fictional Jordan",
       phone: "702-555-0123",
       notes: "Fictional private note",
+      visibility: "collaborators",
     });
     const raw = await getPartnerDb().get<Record<string, unknown>>(
       `SELECT encrypted_payload FROM partner_ministry_contacts WHERE id = ?`,
@@ -264,6 +277,7 @@ describe.sequential("Preaching Companion ministry privacy", () => {
   it("lets the owner share with a partner or the current group without opening other groups", async () => {
     const created = await createMinistryContact(actors.owner, {
       name: "Fictional Casey",
+      visibility: "collaborators",
     });
     await addMinistryCollaborator(actors.owner, created.contact.id, {
       userId: ids.partner,
@@ -309,6 +323,95 @@ describe.sequential("Preaching Companion ministry privacy", () => {
     })).rejects.toMatchObject({ code: "collaborator_required" });
   });
 
+  it("defaults the activity feed to the owner's current group", async () => {
+    const created = await createMinistryContact(actors.owner, {
+      name: "Fictional Group Default",
+    });
+    expect(created.contact.visibility).toBe("group");
+    expect((await getMinistryContact(actors.groupMember, created.contact.id)).contact.accessReason)
+      .toBe("group");
+    await expect(getMinistryContact(actors.unrelated, created.contact.id)).rejects.toMatchObject({
+      code: "not_found",
+    });
+  });
+
+  it("keeps a reusable group link reusable while requiring leader approval per person", async () => {
+    const link = await createReusableJoinLink(actors.leader, {
+      groupId: ids.otherGroup,
+      unitId: null,
+    });
+    const token = link.path.split("/").at(-1);
+    expect(token).toHaveLength(43);
+    if (!token) throw new Error("Reusable join token was not returned.");
+
+    const first = await applyThroughReusableJoinLink(token, {
+      name: "Fictional New Member",
+      title: "brother",
+    });
+    const second = await applyThroughReusableJoinLink(token, {
+      name: "Fictional Second Member",
+      title: "brother",
+    });
+    const firstReceipt = first.receiptPath.split("/").at(-1);
+    const secondReceipt = second.receiptPath.split("/").at(-1);
+    if (!firstReceipt || !secondReceipt) throw new Error("Join receipt was not returned.");
+
+    expect((await listReusableJoinApplications(actors.leader)).applications).toHaveLength(2);
+    expect((await listReusableJoinApplications(actors.owner)).applications).toHaveLength(0);
+
+    const applications = (await listReusableJoinApplications(actors.leader)).applications;
+    await reviewReusableJoinApplication(actors.leader, applications[0].id, {
+      decision: "approved",
+      reason: "Membership confirmed",
+    });
+    const approved = await reusableJoinApplicationStatus(firstReceipt);
+    const stillPending = await reusableJoinApplicationStatus(secondReceipt);
+    const statuses = [approved, stillPending];
+    expect(statuses).toEqual(expect.arrayContaining([
+      expect.objectContaining({ status: "approved" }),
+      expect.objectContaining({ status: "pending" }),
+    ]));
+    expect(statuses.some((status) => status.status === "approved" && status.acceptPath?.startsWith("/partner/join/")))
+      .toBe(true);
+    expect(statuses.some((status) => status.status === "pending")).toBe(true);
+    await expect(
+      reviewReusableJoinApplication(actors.leader, applications[0].id, {
+        decision: "declined",
+        reason: "Already reviewed",
+      }),
+    ).rejects.toMatchObject({ code: "stale_review" });
+  });
+
+  it("encrypts each member's home and work preaching details with stale-write protection", async () => {
+    const saved = await saveMemberPreachingProfile(actors.owner, {
+      version: 0,
+      preferredLocationId: 1,
+      homeLocation: "Fictional home cross streets",
+      workLocation: "Fictional work cross streets",
+      workHours: "8:00 AM–4:00 PM",
+      workSchedule: "Monday through Friday",
+    });
+    expect(saved.profile.version).toBe(1);
+    const raw = await getPartnerDb().get<Record<string, unknown>>(
+      "SELECT encrypted_payload FROM partner_member_preaching_profiles WHERE user_id = ?",
+      [ids.owner],
+    );
+    const stored = Buffer.from(raw?.encrypted_payload as Uint8Array).toString("utf8");
+    expect(stored).not.toContain("Fictional home");
+    expect(stored).not.toContain("Monday through Friday");
+    expect((await getMemberPreachingProfile(actors.owner)).profile).toMatchObject({
+      preferredLocationId: 1,
+      homeLocation: "Fictional home cross streets",
+      workLocation: "Fictional work cross streets",
+      version: 1,
+    });
+    expect((await getMemberPreachingProfile(actors.partner)).profile.version).toBe(0);
+    await expect(saveMemberPreachingProfile(actors.owner, {
+      ...saved.profile,
+      version: 0,
+    })).rejects.toMatchObject({ code: "stale_version" });
+  });
+
   it("makes assigned partners collaborators and shares one idempotent assignment report", async () => {
     const first = await openAssignmentReport(actors.owner, ids.assignment);
     const second = await openAssignmentReport(actors.partner, ids.assignment);
@@ -325,11 +428,45 @@ describe.sequential("Preaching Companion ministry privacy", () => {
 
     const refreshed = await getAssignmentReport(actors.partner, ids.assignment);
     expect(refreshed.report?.contactCount).toBe(1);
+    const countedOnce = await adjustAssignmentReportPreachingCount(
+      actors.owner,
+      ids.assignment,
+      { category: "male_adult", segment: "20s", delta: 1 },
+    );
+    expect(countedOnce.report.preachingCountTotal).toBe(1);
+    const countedTwice = await adjustAssignmentReportPreachingCount(
+      actors.partner,
+      ids.assignment,
+      { category: "male_adult", segment: "20s", delta: 1 },
+    );
+    expect(countedTwice.report.preachingCounts).toContainEqual({
+      category: "male_adult",
+      segment: "20s",
+      count: 2,
+    });
+    const corrected = await adjustAssignmentReportPreachingCount(
+      actors.partner,
+      ids.assignment,
+      { category: "male_adult", segment: "20s", delta: -1 },
+    );
+    expect(corrected.report.preachingCountTotal).toBe(1);
+    await expect(adjustAssignmentReportPreachingCount(
+      actors.owner,
+      ids.assignment,
+      { category: "student", segment: "20s", delta: 1 },
+    )).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(adjustAssignmentReportPreachingCount(
+      actors.owner,
+      ids.assignment,
+      { category: "female_adult", segment: "70s", delta: -1 },
+    )).rejects.toMatchObject({ code: "count_already_zero" });
+    const refreshedAfterCount = await getAssignmentReport(actors.partner, ids.assignment);
     const completed = await completeAssignmentReport(actors.partner, ids.assignment, {
-      version: refreshed.report?.version,
+      version: refreshedAfterCount.report?.version,
       outcome: "contact_activity",
     });
     expect(completed.report.status).toBe("completed");
+    expect(completed.report.preachingCountTotal).toBe(1);
     expect(completed.report.contacts).toContainEqual({
       id: created.contact.id,
       name: "Fictional Morgan",
@@ -342,6 +479,24 @@ describe.sequential("Preaching Companion ministry privacy", () => {
       reportId: first.report.id,
       type: "call",
     })).rejects.toMatchObject({ code: "report_completed" });
+    await expect(adjustAssignmentReportPreachingCount(
+      actors.owner,
+      ids.assignment,
+      { category: "male_adult", segment: "20s", delta: 1 },
+    )).rejects.toMatchObject({ code: "report_completed" });
+    const countRows = await getPartnerDb().all<Record<string, unknown>>(
+      "SELECT id FROM partner_preaching_count_events WHERE report_id = ?",
+      [first.report.id],
+    );
+    expect(countRows).toHaveLength(3);
+    await expect(getPartnerDb().run(
+      "UPDATE partner_preaching_count_events SET delta = 1 WHERE id = ?",
+      [countRows[2].id],
+    )).rejects.toThrow(/append-only/);
+    await expect(getPartnerDb().run(
+      "DELETE FROM partner_preaching_count_events WHERE id = ?",
+      [countRows[2].id],
+    )).rejects.toThrow(/append-only/);
   });
 
   it("keeps append-only study progress, seven-day follow-up, DNC, and stale-write checks", async () => {

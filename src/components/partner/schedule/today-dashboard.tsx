@@ -8,6 +8,7 @@ import { usePartnerSnapshot } from "./use-partner-snapshot";
 import type { ConfirmationStatus } from "./types";
 import { AssignmentLocationEditor } from "./assignment-location-editor";
 import { CompanionTodayRail } from "../ministry/CompanionTodayRail";
+import { currentWeekStart } from "./partner-client";
 
 export function TodayDashboard() {
   const { data, error, loading, reload, setData } = usePartnerSnapshot();
@@ -27,6 +28,7 @@ export function TodayDashboard() {
     .filter((assignment) => assignment.dayId === today)
     .flatMap((assignment) => assignment.members)
     .filter((member) => member.id !== data?.currentUser.id && member.confirmation === "awaiting");
+  const unreadNotifications = data?.notifications.filter((notification) => !notification.read) ?? [];
 
   async function confirm(assignment: NonNullable<typeof myAssignment>, status: ConfirmationStatus) {
     if (!data) return;
@@ -51,6 +53,35 @@ export function TodayDashboard() {
     }
   }
 
+  async function markSchedulingUpdatesSeen() {
+    if (!data || !unreadNotifications.length) return;
+    await partnerSchedulingClient.markNotificationsRead(
+      unreadNotifications.map((notification) => notification.id),
+    );
+    setData({
+      ...data,
+      notifications: data.notifications.map((notification) => ({
+        ...notification,
+        read: true,
+      })),
+    });
+  }
+
+  async function cancelMySchedule(assignment: NonNullable<typeof myAssignment>) {
+    if (!window.confirm("Cancel this preaching schedule for you and your partner? Always-sync calendars will remove it.")) return;
+    setNotice(null);
+    try {
+      const result = await partnerSchedulingClient.cancelAssignment(assignment);
+      await reload();
+      setNotice({ tone: "success", text: result.message });
+    } catch (reason) {
+      setNotice({
+        tone: "error",
+        text: reason instanceof Error ? reason.message : "The preaching schedule could not be cancelled.",
+      });
+    }
+  }
+
   if (loading) return <PartnerPageShell eyebrow="Preaching Companion" title="Loading today" description="Checking preparation, assignments, follow-ups, and studies."><StatePanel state="loading" title="Loading your day" description="This should only take a moment." /></PartnerPageShell>;
   if (error || !data) return <PartnerPageShell eyebrow="Preaching Companion" title="Today" description="Your complete preaching day."><StatePanel state="error" title="We couldn’t load Today" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
 
@@ -59,7 +90,7 @@ export function TodayDashboard() {
       eyebrow={`${data.ageGroupName} · ${data.weekLabel}`}
       title="One clear next step"
       description={myAssignment?.dayId === today ? "Confirm for today, preach with your team, then record the shared result." : "Prepare your availability now. Your next assignment, follow-ups, and studies stay together here."}
-      action={<Link href="/partner/availability" className={secondaryButton}><Icon name="calendar" />Update availability</Link>}
+      action={<span className="flex flex-wrap gap-2"><Link href={`/partner/availability?weekStart=${encodeURIComponent(currentWeekStart())}`} className={secondaryButton}><Icon name="calendar" />Update availability</Link><Link href={`/partner/schedule?weekStart=${encodeURIComponent(currentWeekStart())}&date=${encodeURIComponent(today)}`} className={primaryButton}><Icon name="plus" />Plan today</Link></span>}
     >
       <div data-performance-primary-data-ready><PartnerSubnav active="today" /></div>
       <ol className="mb-6 grid grid-cols-4 gap-2" aria-label="Preaching Companion journey">
@@ -74,6 +105,12 @@ export function TodayDashboard() {
       </ol>
       {data.availableAgeGroups.length > 1 && <label className="mb-5 block max-w-sm text-sm font-semibold">View age group<select value={data.ageGroupId} onChange={(event) => { window.sessionStorage.setItem("partner.ageGroupId", event.target.value); void reload(); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#cec7bd] bg-white px-3"><option value={data.ageGroupId}>{data.ageGroupName}</option>{data.availableAgeGroups.filter((item) => item.id !== data.ageGroupId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       {notice && <StatusMessage notice={notice} />}
+      {unreadNotifications.length > 0 && (
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#e6cf91] bg-[#fff8e4] p-4 text-sm font-medium text-[#73570f] sm:flex-row sm:items-center sm:justify-between">
+          <span className="flex items-start gap-2"><Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />{unreadNotifications.length} new scheduling update{unreadNotifications.length === 1 ? "" : "s"}, including member plans, partner invitations, or leader reviews.</span>
+          <span className="flex flex-wrap gap-2"><button type="button" onClick={() => void markSchedulingUpdatesSeen()} className={secondaryButton}>Mark seen</button><Link href="/partner/schedule" className={secondaryButton}>Review schedule</Link></span>
+        </div>
+      )}
       {awaitingPartners.length > 0 && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#e6cf91] bg-[#fff8e4] p-4 text-sm font-medium text-[#73570f]"><Icon name="warning" className="mt-0.5 h-5 w-5 shrink-0" />{awaitingPartners.map((member) => member.name).join(" and ")} {awaitingPartners.length === 1 ? "has" : "have"} not completed today’s confirmation yet. The assignment remains active.</div>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(19rem,.85fr)]">
         <div>
@@ -91,6 +128,7 @@ export function TodayDashboard() {
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "confirmed")} className={`${primaryButton} flex-1`}><Icon name="check" />{saving === "confirmed" ? "Saving…" : assignment.dayId === today ? "Confirm for today" : "Confirm published assignment"}</button>
                   <button type="button" disabled={Boolean(saving)} onClick={() => void confirm(assignment, "changed")} className={`${secondaryButton} flex-1`}>{saving === "changed" ? "Saving…" : "Plans changed"}</button>
                   <button data-performance-primary-action type="button" disabled={Boolean(saving)} onClick={() => setEditingLocationId((current) => current === assignment.id ? "" : assignment.id)} className={`${secondaryButton} flex-1`}><Icon name="location" />Change location</button>
+                  {assignment.origin === "member" && assignment.createdByUserId === data.currentUser.id && <button type="button" disabled={Boolean(saving)} onClick={() => void cancelMySchedule(assignment)} className={`${secondaryButton} flex-1`}>Cancel schedule</button>}
                   {data.companionEnabled && assignment.dayId <= today && (
                     <Link href={`/partner/assignments/${encodeURIComponent(assignment.id)}/report`} className={`${primaryButton} flex-1`}>
                       <Icon name="arrow" />Record results

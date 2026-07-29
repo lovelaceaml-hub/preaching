@@ -16,8 +16,8 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 9;
-const REQUIRED_POSTGRES_SCHEMA_VERSION = 1017;
+const MIGRATION_VERSION = 13;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1021;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -243,6 +243,11 @@ const SCHEMA_STATEMENTS = [
     end_time TEXT NOT NULL,
     location_id INTEGER REFERENCES locations(id),
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','changed','cancelled')),
+    origin TEXT NOT NULL DEFAULT 'leader' CHECK (origin IN ('leader','member')),
+    leader_review_status TEXT NOT NULL DEFAULT 'confirmed'
+      CHECK (leader_review_status IN ('pending','confirmed','changes_requested','cancelled')),
+    leader_reviewed_at TEXT,
+    leader_reviewed_by_user_id TEXT REFERENCES partner_profiles(id),
     exception_reason TEXT,
     version INTEGER NOT NULL DEFAULT 1,
     created_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
@@ -254,6 +259,8 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_partner_assignment_scope
     ON partner_assignments(age_group_id, date, start_time, end_time, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_assignment_member_review
+    ON partner_assignments(age_group_id, leader_review_status, date, start_time)`,
   `CREATE TABLE IF NOT EXISTS partner_assignment_members (
     id TEXT PRIMARY KEY,
     assignment_id TEXT NOT NULL REFERENCES partner_assignments(id),
@@ -396,7 +403,7 @@ const SCHEMA_STATEMENTS = [
     age_group_id TEXT NOT NULL REFERENCES partner_age_groups(id),
     initial_assignment_id TEXT REFERENCES partner_assignments(id),
     initial_location_id INTEGER REFERENCES locations(id),
-    visibility TEXT NOT NULL DEFAULT 'collaborators' CHECK (visibility IN ('collaborators','group')),
+    visibility TEXT NOT NULL DEFAULT 'group' CHECK (visibility IN ('collaborators','group')),
     status TEXT NOT NULL DEFAULT 'follow_up' CHECK (status IN ('follow_up','studying','active','dnc','closed')),
     response_rating INTEGER CHECK (response_rating BETWEEN 1 AND 5),
     follow_up_due_at TEXT,
@@ -420,6 +427,8 @@ const SCHEMA_STATEMENTS = [
     contact_id TEXT NOT NULL REFERENCES partner_ministry_contacts(id),
     user_id TEXT NOT NULL REFERENCES partner_profiles(id),
     source TEXT NOT NULL CHECK (source IN ('assignment','manual')),
+    collaborator_role TEXT NOT NULL DEFAULT 'partner'
+      CHECK (collaborator_role IN ('partner','bible_teacher')),
     added_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
     added_at TEXT NOT NULL,
     removed_at TEXT,
@@ -509,6 +518,131 @@ const SCHEMA_STATEMENTS = [
     linked_at TEXT NOT NULL,
     PRIMARY KEY (report_id, contact_id)
   )`,
+  `CREATE TABLE IF NOT EXISTS partner_preaching_count_events (
+    id TEXT PRIMARY KEY,
+    report_id TEXT NOT NULL REFERENCES partner_assignment_reports(id),
+    actor_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    audience_category TEXT NOT NULL CHECK (
+      audience_category IN ('male_adult','female_adult','young_adult','student')
+    ),
+    audience_segment TEXT NOT NULL,
+    delta INTEGER NOT NULL CHECK (delta IN (-1,1)),
+    created_at TEXT NOT NULL,
+    CHECK (
+      (
+        audience_category IN ('male_adult','female_adult')
+        AND audience_segment IN ('20s','30s','40s','50s','60s','70s')
+      )
+      OR
+      (
+        audience_category = 'young_adult'
+        AND audience_segment IN (
+          'office_worker_m','office_worker_f',
+          'university_student_m','university_student_f'
+        )
+      )
+      OR
+      (
+        audience_category = 'student'
+        AND audience_segment IN (
+          'high_school_m','high_school_f','middle_school_m','middle_school_f'
+        )
+      )
+    )
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_preaching_count_report
+    ON partner_preaching_count_events(
+      report_id, audience_category, audience_segment, created_at
+    )`,
+  `CREATE TRIGGER IF NOT EXISTS partner_preaching_counts_no_update
+    BEFORE UPDATE ON partner_preaching_count_events
+    BEGIN
+      SELECT RAISE(ABORT, 'partner preaching count events are append-only');
+    END`,
+  `CREATE TRIGGER IF NOT EXISTS partner_preaching_counts_no_delete
+    BEFORE DELETE ON partner_preaching_count_events
+    BEGIN
+      SELECT RAISE(ABORT, 'partner preaching count events are append-only');
+    END`,
+  `CREATE TABLE IF NOT EXISTS partner_notifications (
+    id TEXT PRIMARY KEY,
+    recipient_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    notification_type TEXT NOT NULL CHECK (
+      notification_type IN (
+        'member_assignment_created','member_assignment_changed',
+        'member_assignment_cancelled','partner_invited',
+        'partner_joined','leader_reviewed'
+      )
+    ),
+    resource_type TEXT NOT NULL CHECK (
+      resource_type IN ('assignment','partner_invite','join_application')
+    ),
+    resource_id TEXT NOT NULL,
+    dedupe_key TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    read_at TEXT,
+    UNIQUE(recipient_user_id, dedupe_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_notifications_recipient
+    ON partner_notifications(recipient_user_id, read_at, created_at)`,
+  `CREATE TABLE IF NOT EXISTS partner_availability_preferences (
+    user_id TEXT PRIMARY KEY REFERENCES partner_profiles(id),
+    requires_weekly_confirmation INTEGER NOT NULL DEFAULT 0
+      CHECK (requires_weekly_confirmation IN (0,1)),
+    updated_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_member_preaching_profiles (
+    user_id TEXT PRIMARY KEY REFERENCES partner_profiles(id),
+    preferred_location_id INTEGER REFERENCES locations(id),
+    encrypted_payload BLOB NOT NULL,
+    encryption_iv BLOB NOT NULL,
+    encryption_auth_tag BLOB NOT NULL,
+    encryption_key_version INTEGER NOT NULL CHECK (encryption_key_version > 0),
+    version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_calendar_feeds (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_calendar_feed
+    ON partner_calendar_feeds(user_id)
+    WHERE revoked_at IS NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_group_join_links (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    age_group_id TEXT NOT NULL REFERENCES partner_age_groups(id),
+    group_id TEXT NOT NULL REFERENCES partner_groups(id),
+    unit_id TEXT REFERENCES partner_units(id),
+    created_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+    created_at TEXT NOT NULL,
+    revoked_at TEXT,
+    revoked_by_user_id TEXT REFERENCES partner_profiles(id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_group_join_scope
+    ON partner_group_join_links(group_id, COALESCE(unit_id, ''))
+    WHERE revoked_at IS NULL`,
+  `CREATE TABLE IF NOT EXISTS partner_group_join_applications (
+    id TEXT PRIMARY KEY,
+    join_link_id TEXT NOT NULL REFERENCES partner_group_join_links(id),
+    receipt_token_hash TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending','reviewing','approved','declined')),
+    encrypted_payload BLOB NOT NULL,
+    encryption_iv BLOB NOT NULL,
+    encryption_auth_tag BLOB NOT NULL,
+    encryption_key_version INTEGER NOT NULL CHECK (encryption_key_version > 0),
+    created_at TEXT NOT NULL,
+    reviewed_at TEXT,
+    reviewed_by_user_id TEXT REFERENCES partner_profiles(id),
+    review_reason TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_group_join_application_queue
+    ON partner_group_join_applications(join_link_id, status, created_at)`,
 ];
 
 function sqlitePath(): string {
@@ -530,6 +664,36 @@ class SqliteSql implements PartnerSql {
       | undefined;
     if ((row?.version ?? 0) >= MIGRATION_VERSION) return;
     const migrate = this.db.transaction(() => {
+      const tableExists = (name: string) => Boolean(
+        this.db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+          .get(name),
+      );
+      // Existing local previews can predate columns used by later indexes.
+      // Add those columns before replaying the idempotent schema statements.
+      if (tableExists("partner_profiles")) {
+        const columns = this.db
+          .prepare("PRAGMA table_info(partner_profiles)")
+          .all() as Array<{ name: string }>;
+        if (!columns.some((column) => column.name === "username_normalized")) {
+          this.db.exec("ALTER TABLE partner_profiles ADD COLUMN username_normalized TEXT");
+        }
+      }
+      if (tableExists("partner_assignments")) {
+        const columns = this.db
+          .prepare("PRAGMA table_info(partner_assignments)")
+          .all() as Array<{ name: string }>;
+        if (!columns.some((column) => column.name === "origin")) {
+          this.db.exec(
+            "ALTER TABLE partner_assignments ADD COLUMN origin TEXT NOT NULL DEFAULT 'leader' CHECK (origin IN ('leader','member'))",
+          );
+        }
+        if (!columns.some((column) => column.name === "leader_review_status")) {
+          this.db.exec(
+            "ALTER TABLE partner_assignments ADD COLUMN leader_review_status TEXT NOT NULL DEFAULT 'confirmed' CHECK (leader_review_status IN ('pending','confirmed','changes_requested','cancelled'))",
+          );
+        }
+      }
       for (const statement of SCHEMA_STATEMENTS.slice(1)) this.db.exec(statement);
       const invitationColumns = this.db
         .prepare("PRAGMA table_info(partner_invitations)")
@@ -597,6 +761,31 @@ class SqliteSql implements PartnerSql {
         if (!profileColumns.some((existing) => existing.name === column)) {
           this.db.exec(`ALTER TABLE partner_profiles ADD COLUMN ${column} ${definition}`);
         }
+      }
+      const assignmentColumns = this.db
+        .prepare("PRAGMA table_info(partner_assignments)")
+        .all() as Array<{ name: string }>;
+      const assignmentAdditions = [
+        ["origin", "TEXT NOT NULL DEFAULT 'leader' CHECK (origin IN ('leader','member'))"],
+        [
+          "leader_review_status",
+          "TEXT NOT NULL DEFAULT 'confirmed' CHECK (leader_review_status IN ('pending','confirmed','changes_requested','cancelled'))",
+        ],
+        ["leader_reviewed_at", "TEXT"],
+        ["leader_reviewed_by_user_id", "TEXT REFERENCES partner_profiles(id)"],
+      ] as const;
+      for (const [column, definition] of assignmentAdditions) {
+        if (!assignmentColumns.some((existing) => existing.name === column)) {
+          this.db.exec(`ALTER TABLE partner_assignments ADD COLUMN ${column} ${definition}`);
+        }
+      }
+      const collaboratorColumns = this.db
+        .prepare("PRAGMA table_info(partner_ministry_contact_collaborators)")
+        .all() as Array<{ name: string }>;
+      if (!collaboratorColumns.some((column) => column.name === "collaborator_role")) {
+        this.db.exec(
+          "ALTER TABLE partner_ministry_contact_collaborators ADD COLUMN collaborator_role TEXT NOT NULL DEFAULT 'partner' CHECK (collaborator_role IN ('partner','bible_teacher'))",
+        );
       }
       this.db.exec(
         "UPDATE partner_profiles SET login_name_normalized = lower(trim(display_name)) WHERE login_name_normalized IS NULL",

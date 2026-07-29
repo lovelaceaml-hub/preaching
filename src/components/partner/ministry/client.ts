@@ -5,6 +5,8 @@ import type {
   AssignmentReport,
   MinistryContact,
   MinistryEventType,
+  PreachingCountCategory,
+  PreachingCountSegment,
 } from "@/lib/partner/types";
 
 async function mutation<T>(
@@ -62,11 +64,15 @@ export const ministryClient = {
     );
   },
 
-  addCollaborator(contactId: string, userId: string) {
+  addCollaborator(
+    contactId: string,
+    userId: string,
+    role: "partner" | "bible_teacher" = "partner",
+  ) {
     return mutation<{ contact: MinistryContact }>(
       `/api/partner/contacts/${encodeURIComponent(contactId)}/collaborators`,
       "POST",
-      { userId },
+      { userId, role },
     );
   },
 
@@ -114,6 +120,19 @@ export const ministryClient = {
       `/api/partner/assignments/${encodeURIComponent(assignmentId)}/report`,
       "PATCH",
       { version, outcome },
+    );
+  },
+
+  adjustPreachingCount(
+    assignmentId: string,
+    category: PreachingCountCategory,
+    segment: PreachingCountSegment,
+    delta: 1 | -1,
+  ) {
+    return mutation<{ report: AssignmentReport }>(
+      `/api/partner/assignments/${encodeURIComponent(assignmentId)}/report/counts`,
+      "PATCH",
+      { category, segment, delta },
     );
   },
 };

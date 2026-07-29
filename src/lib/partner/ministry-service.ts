@@ -13,6 +13,7 @@ import {
   MINISTRY_CONTACT_STATUSES,
   MINISTRY_CURRICULUM_KEYS,
   MINISTRY_EVENT_TYPES,
+  PREACHING_COUNT_GROUPS,
   PartnerError,
   type AssignmentReport,
   type CompletedMinistrySubject,
@@ -24,6 +25,9 @@ import {
   type MinistryEvent,
   type MinistryEventType,
   type PartnerActor,
+  type PreachingCount,
+  type PreachingCountCategory,
+  type PreachingCountSegment,
 } from "./types";
 
 type Row = Record<string, unknown>;
@@ -33,6 +37,12 @@ const CURRICULUM_LENGTHS: Record<MinistryCurriculumKey, number> = {
   som: 20,
   pa: 50,
 };
+
+const PREACHING_COUNT_KEYS = new Set<string>(
+  PREACHING_COUNT_GROUPS.flatMap((group) =>
+    group.segments.map((segment) => `${group.key}:${segment.key}`),
+  ),
+);
 
 function now(): string {
   return new Date().toISOString();
@@ -240,6 +250,7 @@ async function collaboratorsForContacts(
   const placeholders = contactIds.map(() => "?").join(",");
   const rows = await db.all<Row>(
     `SELECT collaborator.contact_id, collaborator.user_id, collaborator.source,
+            collaborator.collaborator_role,
             profile.display_name
        FROM partner_ministry_contact_collaborators collaborator
        JOIN partner_profiles profile ON profile.id = collaborator.user_id
@@ -259,6 +270,7 @@ async function collaboratorsForContacts(
         String(row.display_name).trim().split(/\s+/)[0] ??
         "Partner",
       source: row.source === "manual" ? "manual" : "assignment",
+      role: row.collaborator_role === "bible_teacher" ? "bible_teacher" : "partner",
       canRemoveSelf: String(row.user_id) === viewerId,
     });
     result.set(contactId, items);
@@ -560,7 +572,7 @@ export async function createMinistryContact(
       );
     }
   }
-  const visibility = raw.visibility ?? "collaborators";
+  const visibility = raw.visibility ?? "group";
   if (!CONTACT_VISIBILITIES.includes(visibility as ContactVisibility)) {
     throw new PartnerError("invalid_request", "Contact visibility is invalid.");
   }
@@ -770,11 +782,12 @@ export async function addMinistryCollaborator(
 ): Promise<{ contact: MinistryContact }> {
   const contactId = requiredId(contactIdValue, "contact");
   const userId = requiredId(raw.userId, "member");
+  const collaboratorRole = raw.role === "bible_teacher" ? "bible_teacher" : "partner";
   const db = getPartnerDb();
   await db.transaction(async (tx) => {
     const { row, reason, placement } = await contactRowForAccess(tx, actor, contactId, true);
     if (reason !== "owner") {
-      throw new PartnerError("owner_required", "Only the contact owner can add a partner.", 403);
+      throw new PartnerError("owner_required", "Only the contact owner can add a partner or Bible teacher.", 403);
     }
     if (userId === actor.user.id) {
       throw new PartnerError("invalid_request", "The owner is already part of this contact.");
@@ -786,12 +799,13 @@ export async function addMinistryCollaborator(
     const addedAt = now();
     await tx.run(
       `INSERT INTO partner_ministry_contact_collaborators
-        (contact_id, user_id, source, added_by_user_id, added_at, removed_at)
-       VALUES (?, ?, 'manual', ?, ?, NULL)
+        (contact_id, user_id, source, collaborator_role, added_by_user_id, added_at, removed_at)
+       VALUES (?, ?, 'manual', ?, ?, ?, NULL)
        ON CONFLICT(contact_id, user_id)
-       DO UPDATE SET source = 'manual', added_by_user_id = excluded.added_by_user_id,
+       DO UPDATE SET source = 'manual', collaborator_role = excluded.collaborator_role,
+                     added_by_user_id = excluded.added_by_user_id,
                      added_at = excluded.added_at, removed_at = NULL`,
-      [contactId, userId, actor.user.id, addedAt],
+      [contactId, userId, collaboratorRole, actor.user.id, addedAt],
     );
     await tx.run(
       "UPDATE partner_ministry_contacts SET version = version + 1, updated_at = ? WHERE id = ?",
@@ -799,6 +813,7 @@ export async function addMinistryCollaborator(
     );
     await ministryAudit(tx, actor, "ministry_collaborator.add", "ministry_contact", contactId, {
       collaboratorUserId: userId,
+      collaboratorRole,
     });
   });
   return getMinistryContact(actor, contactId);
@@ -1005,6 +1020,20 @@ async function reportDto(
       ORDER BY link.linked_at`,
     [report.id],
   );
+  const preachingCountRows = await db.all<Row>(
+    `SELECT audience_category, audience_segment, SUM(delta) AS count
+       FROM partner_preaching_count_events
+      WHERE report_id = ?
+      GROUP BY audience_category, audience_segment`,
+    [report.id],
+  );
+  const preachingCounts: PreachingCount[] = preachingCountRows
+    .map((row) => ({
+      category: row.audience_category as PreachingCountCategory,
+      segment: row.audience_segment as PreachingCountSegment,
+      count: Number(row.count),
+    }))
+    .filter((row) => row.count > 0);
   const contacts: Array<{ id: string; name: string }> = [];
   for (const contact of contactRows) {
     const reason = await accessReason(db, actor, contact);
@@ -1027,6 +1056,8 @@ async function reportDto(
       : null,
     contactCount: Number(report.contact_count),
     activityCount: Number(report.activity_count),
+    preachingCountTotal: preachingCounts.reduce((total, item) => total + item.count, 0),
+    preachingCounts,
     version: Number(report.version),
     memberIds: members.map((member) => String(member.user_id)),
     contacts,
@@ -1039,7 +1070,7 @@ async function reportDto(
 export async function getAssignmentReport(
   actor: PartnerActor,
   assignmentIdValue: unknown,
-): Promise<{ report: AssignmentReport | null; assignment: Omit<AssignmentReport, "id" | "status" | "outcome" | "contactCount" | "activityCount" | "version" | "contacts" | "completedAt" | "createdAt" | "updatedAt"> }> {
+): Promise<{ report: AssignmentReport | null; assignment: Omit<AssignmentReport, "id" | "status" | "outcome" | "contactCount" | "activityCount" | "preachingCountTotal" | "preachingCounts" | "version" | "contacts" | "completedAt" | "createdAt" | "updatedAt"> }> {
   const assignmentId = requiredId(assignmentIdValue, "assignment");
   const db = getPartnerDb();
   const assignment = await assignmentForReport(db, actor, assignmentId);
@@ -1127,6 +1158,82 @@ export async function openAssignmentReport(
   return { report: await reportDto(db, actor, report) };
 }
 
+export async function adjustAssignmentReportPreachingCount(
+  actor: PartnerActor,
+  assignmentIdValue: unknown,
+  raw: Row,
+): Promise<{ report: AssignmentReport }> {
+  const assignmentId = requiredId(assignmentIdValue, "assignment");
+  const category = raw.category as PreachingCountCategory;
+  const segment = raw.segment as PreachingCountSegment;
+  const delta = Number(raw.delta);
+  if (
+    typeof category !== "string" ||
+    typeof segment !== "string" ||
+    !PREACHING_COUNT_KEYS.has(`${category}:${segment}`)
+  ) {
+    throw new PartnerError("invalid_request", "Choose a valid preaching count category.");
+  }
+  if (delta !== 1 && delta !== -1) {
+    throw new PartnerError("invalid_request", "A preaching count can change by one at a time.");
+  }
+
+  const opened = await openAssignmentReport(actor, assignmentId);
+  const db = getPartnerDb();
+  await db.transaction(async (tx) => {
+    const report = await reportAccess(tx, actor, opened.report.id, true);
+    if (report.status !== "open") {
+      throw new PartnerError(
+        "report_completed",
+        "This shared report is complete and its preaching counts are locked.",
+        409,
+      );
+    }
+    const current = await tx.get<Row>(
+      `SELECT COALESCE(SUM(delta), 0) AS count
+         FROM partner_preaching_count_events
+        WHERE report_id = ? AND audience_category = ? AND audience_segment = ?`,
+      [report.id, category, segment],
+    );
+    const nextCount = Number(current?.count ?? 0) + delta;
+    if (nextCount < 0) {
+      throw new PartnerError(
+        "count_already_zero",
+        "This preaching count is already zero.",
+        409,
+      );
+    }
+    const createdAt = now();
+    const eventId = newId("pce");
+    await tx.run(
+      `INSERT INTO partner_preaching_count_events
+        (id, report_id, actor_user_id, audience_category, audience_segment, delta, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [eventId, report.id, actor.user.id, category, segment, delta, createdAt],
+    );
+    await tx.run(
+      `UPDATE partner_assignment_reports
+          SET version = version + 1, updated_at = ?
+        WHERE id = ?`,
+      [createdAt, report.id],
+    );
+    await ministryAudit(
+      tx,
+      actor,
+      "assignment_report.preaching_count",
+      "assignment_report",
+      String(report.id),
+      { category, segment, delta, resultingCount: nextCount },
+    );
+  });
+  const report = await db.get<Row>(
+    "SELECT * FROM partner_assignment_reports WHERE id = ?",
+    [opened.report.id],
+  );
+  if (!report) throw new PartnerError("not_found", "Resource not found.", 404);
+  return { report: await reportDto(db, actor, report) };
+}
+
 export async function completeAssignmentReport(
   actor: PartnerActor,
   assignmentIdValue: unknown,
@@ -1158,6 +1265,12 @@ export async function completeAssignmentReport(
     );
     const contactCount = Number(counts?.contact_count ?? 0);
     const activityCount = Number(counts?.activity_count ?? 0);
+    const preachingCount = await tx.get<Row>(
+      `SELECT COALESCE(SUM(delta), 0) AS total
+         FROM partner_preaching_count_events
+        WHERE report_id = ?`,
+      [report.id],
+    );
     const requested = raw.outcome;
     let outcome: AssignmentReport["outcome"];
     if (requested === "no_new_contact") {
@@ -1208,6 +1321,7 @@ export async function completeAssignmentReport(
       outcome,
       contactCount,
       activityCount,
+      preachingCountTotal: Number(preachingCount?.total ?? 0),
     });
   });
   const report = await db.get<Row>(

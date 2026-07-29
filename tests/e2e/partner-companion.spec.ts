@@ -31,6 +31,7 @@ type MockContact = {
     userId: string;
     displayName: string;
     source: "assignment" | "manual";
+    role: "partner" | "bible_teacher";
     canRemoveSelf: boolean;
   }>;
   events: Array<Record<string, unknown>>;
@@ -103,6 +104,8 @@ async function mockCompanionApi(page: Page) {
     outcome: null as null | "no_new_contact" | "contact_activity" | "mixed",
     contactCount: 0,
     activityCount: 0,
+    preachingCountTotal: 0,
+    preachingCounts: [],
     version: 1,
     memberIds: [ids.user, ids.partner],
     contacts: [] as Array<{ id: string; name: string }>,
@@ -236,6 +239,7 @@ async function mockCompanionApi(page: Page) {
           userId: ids.partner,
           displayName: "Mateo",
           source: "manual",
+          role: "bible_teacher",
           canRemoveSelf: false,
         }],
       };
@@ -299,9 +303,11 @@ test("completes the private contact and Bible-study journey by keyboard", async 
   await page.getByRole("button", { name: "Add to history" }).click();
 
   await expect(page.getByText(/^EA 1:/)).toBeVisible();
-  await page.getByLabel("Add a partner").selectOption(ids.partner);
-  await page.getByRole("button", { name: "Add partner" }).click();
+  await page.getByLabel("Add access").selectOption(ids.partner);
+  await page.getByLabel("Role").selectOption("bible_teacher");
+  await page.getByRole("button", { name: "Add access" }).click();
   await expect(page.getByText("Mateo", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bible teacher", { exact: true })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);

@@ -36,6 +36,31 @@ export async function bodyObject(req: NextRequest): Promise<Record<string, unkno
   }
 }
 
+export function privacySafePartnerRoute(pathname: string): string {
+  const patterns: Array<[RegExp, string]> = [
+    [
+      /^\/api\/partner\/group-join-links\/[^/]+$/,
+      "/api/partner/group-join-links/[secret]",
+    ],
+    [
+      /^\/api\/partner\/join-applications\/status\/[^/]+$/,
+      "/api/partner/join-applications/status/[secret]",
+    ],
+    [
+      /^\/api\/partner\/invitations\/[^/]+(\/(?:accept|resend|revoke))?$/,
+      "/api/partner/invitations/[secret]$1",
+    ],
+    [
+      /^\/api\/partner\/recovery\/[^/]+\/accept$/,
+      "/api/partner/recovery/[secret]/accept",
+    ],
+  ];
+  for (const [pattern, replacement] of patterns) {
+    if (pattern.test(pathname)) return pathname.replace(pattern, replacement);
+  }
+  return pathname;
+}
+
 function assertSameOrigin(req: NextRequest) {
   const fetchSite = req.headers.get("sec-fetch-site");
   if (fetchSite === "cross-site") throw new PartnerError("cross_site_request", "Cross-site request denied.", 403);
@@ -69,10 +94,11 @@ export function partnerRoute(
     const requestId =
       req.headers.get("x-request-id")?.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80) ||
       crypto.randomUUID();
+    const safeRoute = privacySafePartnerRoute(req.nextUrl.pathname);
     const context = {
       requestId,
       method: req.method,
-      route: req.nextUrl.pathname,
+      route: safeRoute,
     };
     let stage = "request";
     let mutationReservationId: string | null = null;
@@ -95,7 +121,7 @@ export function partnerRoute(
           stage = "idempotency";
           const reservation = await beginIdempotentMutation(
             actor.user.id,
-            `${req.method}:${req.nextUrl.pathname}`,
+            `${req.method}:${safeRoute}`,
             idempotencyKey,
           );
           if (reservation.kind === "completed") {

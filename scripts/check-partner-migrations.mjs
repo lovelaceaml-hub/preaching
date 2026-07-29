@@ -115,6 +115,13 @@ const companionTables = [
   "partner_ministry_events",
   "partner_ministry_event_subjects",
   "partner_assignment_report_contacts",
+  "partner_preaching_count_events",
+  "partner_notifications",
+  "partner_availability_preferences",
+  "partner_member_preaching_profiles",
+  "partner_calendar_feeds",
+  "partner_group_join_links",
+  "partner_group_join_applications",
 ];
 const companionSecurity = await clean.query(`
   SELECT class.relname, class.relrowsecurity AS rls_enabled
@@ -146,10 +153,11 @@ const companionAppendOnlyTriggers = await clean.query(`
    WHERE NOT trigger.tgisinternal
      AND trigger.tgname IN (
        'partner_ministry_events_append_only',
-       'partner_ministry_event_subjects_append_only'
+       'partner_ministry_event_subjects_append_only',
+       'partner_preaching_counts_append_only'
      )
 `);
-if (Number(companionAppendOnlyTriggers.rows[0]?.count) !== 2) {
+if (Number(companionAppendOnlyTriggers.rows[0]?.count) !== 3) {
   throw new Error("Preaching Companion append-only triggers are missing.");
 }
 const companionTriggerFunction = await clean.query(`
@@ -164,16 +172,28 @@ const companionTriggerFunction = await clean.query(`
 if (companionTriggerFunction.rows.length !== 1) {
   throw new Error("Preaching Companion append-only trigger function has an unsafe search path.");
 }
+const countTriggerFunction = await clean.query(`
+  SELECT settings
+    FROM (
+      SELECT unnest(COALESCE(proconfig, ARRAY[]::TEXT[])) AS settings
+        FROM pg_proc
+       WHERE oid = 'public.partner_reject_preaching_count_mutation()'::regprocedure
+    ) AS function_settings
+   WHERE settings = 'search_path=public, pg_temp'
+`);
+if (countTriggerFunction.rows.length !== 1) {
+  throw new Error("Preaching count trigger function has an unsafe search path.");
+}
 await clean.close();
 
 const upgrade = await databaseWithLegacyData();
-const currentProductionBoundary = migrations.findIndex(
-  (migration) => migration.filename === "016_preaching_companion.sql",
+const firstBranchMigration = migrations.findIndex(
+  (migration) => migration.filename === "018_preaching_counts.sql",
 );
-if (currentProductionBoundary < 1) {
-  throw new Error("The documented production boundary before migration 016 is unavailable.");
+if (firstBranchMigration < 1) {
+  throw new Error("The documented production boundary through migration 017 is unavailable.");
 }
-await applyMigrations(upgrade, migrations.slice(0, currentProductionBoundary));
+await applyMigrations(upgrade, migrations.slice(0, firstBranchMigration));
 await upgrade.exec(`
   INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
   VALUES ('usr_existing', 'Existing Administrator', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
@@ -189,7 +209,7 @@ await upgrade.exec(`
     CURRENT_TIMESTAMP::TEXT
   );
 `);
-await applyMigrations(upgrade, migrations.slice(currentProductionBoundary));
+await applyMigrations(upgrade, migrations.slice(firstBranchMigration));
 const preserved = await upgrade.query(`
   SELECT
     (SELECT display_name FROM partner_profiles WHERE id = 'usr_existing') AS display_name,
@@ -214,5 +234,5 @@ await upgrade.exec(`
 await upgrade.close();
 
 console.log(
-  `Rehearsed ${legacyMigrations.length} legacy and ${migrations.length} Partner Scheduling migrations from an empty database, plus the documented production boundary through ${migrations[currentProductionBoundary - 1].filename.slice(0, 3)}.`,
+  `Rehearsed ${legacyMigrations.length} legacy and ${migrations.length} Partner Scheduling migrations from an empty database, plus the documented production boundary through ${migrations[firstBranchMigration - 1].filename.slice(0, 3)}.`,
 );
