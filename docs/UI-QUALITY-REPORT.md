@@ -37,6 +37,16 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 
 The current branch contains broader schedule, count, compact-contact, and Me work, but those additions do not authorize replacing the Companion Path references. The real screens must be corrected to the approved composition, or a materially revised direction must be shown to and approved by Anthony before a new reference revision is frozen. Production and contact-data rollout remain unchanged.
 
+### Permanent-gate verification at commit `5063bda`
+
+- `design:contract` passed the five-link candidate audit, all three clickable directions, four selected-journey interactions, mutually exclusive important states, and phone/desktop evidence.
+- The reusable system passed 20 UI browser checks plus asset, clickable-design, state, motion, hosting, performance, workflow, and fidelity regression suites. A fresh independent reviewer found no remaining P1/P2 false-pass loopholes.
+- Preaching passed 71 unit/integration tests, TypeScript, focused gate lint, production dependency audit, and the Next.js production build.
+- `design:verify` correctly failed all nine current real-screen comparisons at 3.027%–31.123% changed pixels. Approved references and hashes remain unchanged.
+- `performance:verify` correctly stopped because the protected preview does not yet have a dated provider cold-start artifact and privacy-safe authenticated test cookie.
+- The full current Preaching Playwright run is not green: 8 passed, 73 failed, and 5 were skipped. Early failures exposed changed Companion/management controls; the local test server then stopped, causing most later cases to fail with connection refused. This blocks app completion but does not invalidate the isolated reusable gate.
+- Vercel reported the protected branch deployment successful. The preview remains behind Vercel SSO, returns `noindex`, and production was not changed.
+
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
 | Three phone/desktop directions | Pass | Companion Path, Field Notes, and Ready Board remain at `/companion-directions` with fictional data; Anthony selected Companion Path. |
