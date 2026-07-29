@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
@@ -357,16 +358,19 @@ export default function CompanionDirectionsPage() {
       <section className="mx-auto mt-16 max-w-[1500px]">
         <DirectionHeader letter="A" title="Companion Path" adjectives="Connected · Composed · Encouraging" description="A continuous route makes the handoff from assignment to result to follow-up unmistakable. It is the closest evolution of the current trusted scheduling design." recommended />
         <div className="grid items-start gap-8 xl:grid-cols-[375px_1fr]"><CompanionPathPhone /><CompanionPathDesktop /></div>
+        <div className="mt-7 text-center"><Link href="/companion-directions/companion-path" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#2c3440] px-6 font-bold text-white">Open clickable Companion Path <ArrowRight className="size-4" /></Link></div>
       </section>
 
       <section className="mx-auto mt-24 max-w-[1500px] border-t border-[#e4ddd3] pt-20">
         <DirectionHeader letter="B" title="Field Notes" adjectives="Grounded · Personal · Attentive" description="A structured ministry journal puts the person and conversation first, while the assignment becomes a useful bookmark in the contact story." />
         <div className="grid items-start gap-8 xl:grid-cols-[375px_1fr]"><FieldNotesPhone /><FieldNotesDesktop /></div>
+        <div className="mt-7 text-center"><Link href="/companion-directions/field-notes" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#b36c4d] px-6 font-bold text-white">Try Field Notes moments <ArrowRight className="size-4" /></Link></div>
       </section>
 
       <section className="mx-auto mt-24 max-w-[1500px] border-t border-[#e4ddd3] pt-20">
         <DirectionHeader letter="C" title="Ready Board" adjectives="Clear · Efficient · Accountable" description="A readiness system turns every unfinished task into a visible lane. It is fastest for leaders and members who prefer compact status and action queues." />
         <div className="grid items-start gap-8 xl:grid-cols-[375px_1fr]"><ReadyBoardPhone /><ReadyBoardDesktop /></div>
+        <div className="mt-7 text-center"><Link href="/companion-directions/ready-board" className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#163246] px-6 font-bold text-white">Try Ready Board moments <ArrowRight className="size-4" /></Link></div>
       </section>
 
       <footer className="mx-auto mt-24 max-w-3xl rounded-[28px] bg-[#2c3440] p-8 text-center text-white">

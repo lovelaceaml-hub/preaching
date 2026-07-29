@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "direction": {
+    "id": "companion-path",
+    "status": "approved",
+    "approvedBy": "Anthony",
+    "approvedOn": "2026-07-29",
+    "approvalRevision": 3,
+    "approvalNote": "Anthony selected Companion Path; revision 3 keeps the same design while using a deterministic real loading-state target."
+  },
+  "approvedAt": "2026-07-29T17:29:26.194Z",
+  "maxDiffPixelRatio": 0.01,
+  "pixelThreshold": 0.2,
+  "cases": [
+    {
+      "id": "today-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "today-phone.png",
+      "sha256": "6601edd8ef8e3fa7500742c0ba27f930820ee1488c436757025b5e4726249b0d",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=today"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/partner"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "563c80bcbf3cdbebc8117c256eb1c5ed57693eb303816b04e3afd8e0a3fc0c54"
+    },
+    {
+      "id": "today-desktop",
+      "role": "primary",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "today-desktop.png",
+      "sha256": "d6cb28bc080f481ba61b199a8ea1a8563c752634cf428cc137b9c4f053a3c934",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=today"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/partner"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "563c80bcbf3cdbebc8117c256eb1c5ed57693eb303816b04e3afd8e0a3fc0c54"
+    },
+    {
+      "id": "report-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "report-phone.png",
+      "sha256": "bc7cc80522e88819ddb5227e18fb741bd649700609bda472272707abc1ea6759",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=report"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/partner/assignments/asn_11111111111111111111111111111111/report"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "0b09a5cb212d84b62ed7140cfab134a0a9de346e923e85fd72f5918dd034ffb6"
+    },
+    {
+      "id": "contacts-empty-phone",
+      "role": "empty",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "contacts-empty-phone.png",
+      "sha256": "fde4559d7bb67209282e93d9aa352c6960cd0ade76d4a1352b22645649f4f888",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=empty"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "empty",
+        "target": {
+          "path": "/partner/contacts"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "67cc6c0ff090b4da4aba34bafbee7d20cc8aa543e74e70e63274b645cfee6d71"
+    },
+    {
+      "id": "contacts-loading-phone",
+      "role": "loading",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "contacts-loading-phone.png",
+      "sha256": "44e0648587111f3ed082ba0cac027ba683ea96653eb40cfbe47e450cd171be15",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=loading"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "loading",
+        "target": {
+          "path": "/companion-directions/implementation-states?state=loading"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "45db993034d14925bede9b692286b6b0e3e6aef4a9552b64d680288c0c1f9532"
+    },
+    {
+      "id": "contacts-error-phone",
+      "role": "error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "contacts-error-phone.png",
+      "sha256": "dbed47867c07edcf003d13ae7af814826458e468948aca2a7a08d96fc0f6fe14",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=error"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "error",
+        "target": {
+          "path": "/partner/contacts"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "dc42085ebbb7e18d8afb13de3cf0c395ce1324d266a08dfa77b03cde75d503fe"
+    },
+    {
+      "id": "report-success-phone",
+      "role": "success",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "report-success-phone.png",
+      "sha256": "6edbb7381bf6c10f2524224135940212971f206e66cb0f3168e2347c97b69688",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=success"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "success",
+        "target": {
+          "path": "/partner/assignments/asn_11111111111111111111111111111111/report"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "f2a27b68102353e5c05b36db577f6f1545a9859de9b90fae004ed7fe8ef30b75"
+    },
+    {
+      "id": "contact-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "contact-phone.png",
+      "sha256": "194ec21cc875d0fc1e64251aa4dc4eb886a55b9a33e3b30721e48b9832d6591e",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=contact"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/partner/contacts/cnt_11111111111111111111111111111111"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "77f951d40e3b25151ee135827242f032037facc2a35b4cc84c4e75b6c2257e92"
+    },
+    {
+      "id": "follow-up-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "follow-up-desktop.png",
+      "sha256": "3b16b960ad639cab6ab220b0acc4bddd48164d4baded9c00654e7e8884bd1b2d",
+      "source": {
+        "type": "route",
+        "path": "/companion-directions/companion-path?screen=follow-up"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/partner/contacts/cnt_11111111111111111111111111111111"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": "cf9d8a6f56b3a2f4135e8b0152e84840017291e8e572353bb18be93c22d98a5c"
+      },
+      "contractSha256": "6c7156b27cd73bcad3f125e0293150e70ae521c2f0e31911e83f4a27ccd903e2"
+    }
+  ]
+}

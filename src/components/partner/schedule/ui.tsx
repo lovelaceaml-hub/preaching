@@ -22,7 +22,7 @@ export function Icon({ name, className = "h-5 w-5" }: { name: IconName; classNam
 
 export function PartnerPageShell({ children, eyebrow, title, description, action }: { children: ReactNode; eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return (
-    <div className="-mx-4 -mt-4 min-h-[calc(100vh-8rem)] bg-[var(--pp-canvas)] px-4 pb-12 pt-6 text-[var(--pp-ink)] sm:mx-0 sm:mt-0 sm:min-h-0 sm:rounded-[2rem] sm:px-7 sm:pt-7">
+    <div data-design-ready className="-mx-4 -mt-4 min-h-[calc(100vh-8rem)] bg-[var(--pp-canvas)] px-4 pb-12 pt-6 text-[var(--pp-ink)] sm:mx-0 sm:mt-0 sm:min-h-0 sm:rounded-[2rem] sm:px-7 sm:pt-7">
       <header className="mx-auto mb-6 flex max-w-6xl flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <p className="mb-2 text-[0.7rem] font-bold uppercase tracking-[0.2em] text-[var(--pp-accent-deep)]">{eyebrow}</p>

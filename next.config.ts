@@ -5,6 +5,7 @@ const developmentScriptPolicy = process.env.NODE_ENV === "production"
   : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   serverExternalPackages: ["better-sqlite3"],
   turbopack: {
     root: process.cwd(),
