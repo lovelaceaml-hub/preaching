@@ -6,7 +6,7 @@ import { buttonPrimary, buttonSecondary, EmptyState, fieldClass, ScopeCue, Statu
 import type { InviteRecord } from "./types";
 
 const ROLE_LABELS = { member: "Member", unit_leader: "Unit leader", group_leader: "Group leader" };
-const TITLE_LABELS = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
+const TITLE_LABELS = { pastor: "P.", elder: "E.", missionary: "M.", deacon: "D.", brother: "B.", sister: "S." };
 
 export function InvitationsPanel({ invitations, onCreate, onResend, onRevoke, busyId }: { invitations: InviteRecord[]; onCreate: () => void; onResend: (invite: InviteRecord) => void; onRevoke: (invite: InviteRecord) => void; busyId?: string }) {
   const [query, setQuery] = useState("");

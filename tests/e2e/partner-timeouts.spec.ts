@@ -20,7 +20,7 @@ test.describe("bounded busy states", () => {
     await page.route("**/api/partner/me", (route) => delayedJson(route, {}));
 
     await page.goto("/partner/schedule");
-    await expect(page.getByText("Opening your private schedule…")).toBeVisible();
+    await expect(page.getByText("Checking your secure sign-in…")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Schedule did not open" })).toBeVisible({
       timeout: 15_000,
     });
@@ -40,7 +40,7 @@ test.describe("bounded busy states", () => {
     await page.route("**/api/partner/auth/pin/verify", (route) => delayedJson(route, {}));
 
     await page.goto("/partner/access");
-    await page.getByRole("textbox", { name: "Full name", exact: true }).fill("Pilot Member");
+    await page.getByRole("textbox", { name: "Username", exact: true }).fill("pilot.member");
     await page.getByLabel("Personal PIN").fill("640275");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("button", { name: "Signing in…" })).toBeVisible();

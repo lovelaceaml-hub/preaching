@@ -11,13 +11,15 @@ import {
   UsersRound,
 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
+import { SupportButton } from "./SupportButton";
 
 type SessionSummary = {
-  user: { displayName: string; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
+  user: { displayName: string; compactDisplayName?: string; username?: string | null; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
   scopes: { isAppAdmin: boolean; managedGroupIds: number[]; managedUnitIds: number[] };
 };
 
@@ -63,6 +65,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (!isSessionSummary(data)) throw new Error("The sign-in response was incomplete.");
         setSession(data);
+        if (!data.user.username && !publicRoute && pathname !== "/partner/me") {
+          router.replace("/partner/me?setupUsername=1");
+        }
       })
       .catch((reason: unknown) => {
         if (controller.signal.aborted) return;
@@ -83,9 +88,10 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
         <div className="text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
-          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your private schedule…</p>
+          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Checking your secure sign-in…</p>
           <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
         </div>
+        <SupportButton />
       </div>
     );
   }
@@ -102,6 +108,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           </div>
           <button type="button" onClick={() => router.back()} className="mt-2 min-h-12 w-full rounded-xl px-4 text-sm font-semibold text-[var(--pp-ink-soft)] underline underline-offset-4">Go back</button>
         </section>
+        <SupportButton />
       </div>
     );
   }
@@ -112,6 +119,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       session?.scopes.managedUnitIds.length,
   );
   const displayItems = canManage ? mainItems : mainItems.filter((item) => item.href !== "/partner/manage");
+  const compactUserName = session?.user.compactDisplayName
+    ?? session?.user.displayName.trim().split(/\s+/)[0]
+    ?? "";
 
   return (
     <div className="partner-app min-h-dvh bg-[var(--pp-canvas)] text-[var(--pp-ink)]">
@@ -124,7 +134,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-paper)_95%,transparent)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
           <Link href="/partner" className="flex min-h-12 items-center gap-3 rounded-xl">
-            <span className="grid size-9 place-items-center rounded-xl bg-[#dfe8f5] text-[13px] font-extrabold tracking-tight text-[#3f5e8c]">LV</span>
+            <Image src="/app-icon.svg" alt="" width={36} height={36} className="size-9 rounded-xl" priority />
             <span>
               <span className="block text-sm font-semibold leading-tight">Preaching Partner</span>
               <span className="block text-[11px] font-medium text-[var(--pp-ink-muted)]">Prime Time scheduling</span>
@@ -138,9 +148,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
             {session ? (
               <Link href="/partner/me" className="hidden min-h-12 items-center gap-2 rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-3 text-sm font-semibold shadow-[0_1px_2px_rgba(44,52,64,0.05)] sm:flex">
                 <span className="grid size-8 place-items-center rounded-full bg-[var(--pp-accent-tint)] text-xs text-[var(--pp-accent-deep)]">
-                  {session.user.displayName.slice(0, 1).toUpperCase()}
+                  {compactUserName.slice(0, 1).toUpperCase()}
                 </span>
-                <span className="max-w-40 truncate">{session.user.memberTitle ? `${TITLE_LABELS[session.user.memberTitle]} ${session.user.displayName}` : session.user.displayName}</span>
+                <span className="max-w-40 truncate">{session.user.memberTitle ? `${TITLE_LABELS[session.user.memberTitle]} ${compactUserName}` : compactUserName}</span>
                 <ChevronDown className="size-4 text-[var(--pp-ink-muted)]" aria-hidden="true" />
               </Link>
             ) : (
@@ -187,6 +197,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      <SupportButton />
     </div>
   );
 }

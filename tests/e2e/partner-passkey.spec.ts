@@ -19,6 +19,7 @@ test("uses a PIN first and can add an optional administrator passkey", async ({ 
   await page.goto("/partner/access");
   await page.getByText("First-time administrator setup").click();
   await page.getByLabel("Your full name").fill("Pilot Administrator");
+  await page.getByLabel("Choose username").fill("pilot.admin");
   await page.getByLabel("One-time administrator passcode").fill("local-e2e-only-passcode");
   await page.getByLabel("Choose PIN").fill("640275");
   await page.getByLabel("Confirm PIN").fill("640275");
@@ -32,7 +33,7 @@ test("uses a PIN first and can add an optional administrator passkey", async ({ 
   ).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/partner\/access$/);
-  await page.getByRole("textbox", { name: "Full name", exact: true }).fill("Pilot Administrator");
+  await page.getByRole("textbox", { name: "Username", exact: true }).fill("pilot.admin");
   await page.getByLabel("Personal PIN").fill("640275");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/partner$/, { timeout: 20_000 });

@@ -10,12 +10,15 @@ Invitation links work once, expire after 72 hours, and can be revoked. Ask the l
 
 ## PIN sign-in fails
 
-- Enter the same full name used on the invitation and your personal six-digit PIN.
-- After repeated failures, wait 15 minutes before trying again. The message intentionally does not reveal whether the name exists.
+- Enter your username and personal six-digit PIN. Usernames are not case-sensitive.
+- If you have never chosen a username, enter the old full name once; after successful verification the app opens **Me** so you can choose one.
+- After repeated failures, wait 15 minutes before trying again. The message intentionally does not reveal whether the username exists.
 - If the PIN is forgotten, ask your authorized leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
 - Existing members without a PIN can use an existing passkey, open **Me**, and create one.
 
 An operator should verify `PARTNER_PIN_PEPPER` exists in the production environment. Never print or log its value. PIN operations deliberately fail closed when it is absent.
+
+If **Signing in…**, **Checking…**, or **Checking your secure sign-in…** takes too long, wait for the visible retry message. Schedule also provides **Try again**, **Go to sign in**, and **Go back**. A manual logout always clears the current device cookie even if the server is unavailable.
 
 ## Optional Face ID/fingerprint fails
 
@@ -24,6 +27,10 @@ PIN access still works. Confirm the real HTTPS site is open and the device has F
 ## Archive appears blocked
 
 The archive dialog now shows why it cannot continue. Use **Edit leader**, **Review people**, or **Review invitations** inside that dialog, resolve every active leader/member/setup invitation, then open Archive again. Empty child units/groups are included automatically. Nothing is deleted; restore the parent before restoring a child from **Archived records**.
+
+## Delete appears blocked
+
+Delete is intentionally stricter than Archive. Review the impact, remove active/history blockers within your authority, and type the exact name when prompted. Group leaders can delete only unused, history-free units and members in their group. Administrators can cascade broader deletions, but historical schedules/audits become anonymous tombstones and cannot be restored. The last active administrator cannot delete their own admin authority.
 
 ## A group or unit name already exists
 
@@ -63,7 +70,7 @@ Day-of confirmation opens only on the assignment date in `America/Los_Angeles`. 
 
 ## A location is unavailable or shows a warning
 
-Only approved active locations are selectable. Request a genuinely new place from **Places** and wait for leader approval.
+Only approved active locations are selectable. In **Places**, use Browse search/region filters or request a genuinely new place under **My requests** and wait for leader approval.
 
 A capacity warning is advisory. You may deliberately continue, but the app requires a reason and stores it in history.
 
@@ -79,7 +86,7 @@ An operator should inspect the delivery event and retry queue without exposing t
 
 ## The app says the partner database is not ready
 
-The server fails closed when required ordered migrations through `013` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+The server fails closed when required ordered migrations through `015` are absent. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
 
 ## A migration fails
 
@@ -95,4 +102,4 @@ This is intentional. Typed legacy names are not identities. Partner membership i
 
 ## Reporting a serious privacy or security problem
 
-Stop invitations, publishing, and reminders. Preserve audit logs. Use a security-compatible read-only deployment; never restore an older build that exposes partner tables. Follow the rollback steps in [SETUP-GUIDE.md](SETUP-GUIDE.md).
+Choose **Message support → Error** for ordinary problems. For a serious privacy or security problem, stop invitations, publishing, and reminders; preserve audit logs; and use a security-compatible read-only deployment. Never restore an older build that exposes partner tables. Follow the rollback steps in [SETUP-GUIDE.md](SETUP-GUIDE.md).

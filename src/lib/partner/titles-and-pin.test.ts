@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { validatePersonalPin } from "./pin-auth";
 import {
   cleanMemberTitle,
@@ -6,6 +6,18 @@ import {
   normalizeLoginName,
   titledName,
 } from "./titles";
+import { compactMemberNames, compactTitledName } from "./display-names";
+import { normalizeUsername, validateUsername } from "./usernames";
+import { generatedGroupNames, generatedUnitNames } from "./organization-names";
+import {
+  decryptInvitationContacts,
+  encryptInvitationContacts,
+  maskEmail,
+  maskPhone,
+  normalizeInvitationContacts,
+} from "./invitation-delivery";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("member titles", () => {
   it("validates controlled titles and leaves migrated titles missing", () => {
@@ -33,11 +45,40 @@ describe("member titles", () => {
       null,
     ]);
     expect(titledName("elder", "Ada Smith")).toBe("Elder Ada Smith");
+    expect(compactTitledName("elder", "Ada")).toBe("E. Ada");
   });
 
   it("normalizes duplicate-name login input without changing display names", () => {
     expect(normalizeLoginName("  Ada   Smith ")).toBe("ada smith");
     expect(normalizeLoginName("ADA SMITH")).toBe("ada smith");
+  });
+
+  it("generates editable organization names in spoken order", () => {
+    expect(generatedGroupNames(3)).toEqual(["Group 1", "Group 2", "Group 3"]);
+    expect(generatedUnitNames(3)).toEqual(["Unit A", "Unit B", "Unit C"]);
+    expect(generatedUnitNames(2, 26)).toEqual(["Unit AA", "Unit AB"]);
+  });
+
+  it("encrypts optional invitation contacts and exposes only masked values", () => {
+    vi.stubEnv(
+      "PARTNER_INVITATION_CONTACT_ENCRYPTION_KEY_V1",
+      Buffer.alloc(32, 9).toString("base64"),
+    );
+    const contacts = normalizeInvitationContacts({
+      email: "Invitee@Example.org",
+      phone: "(702) 555-0198",
+    });
+    const encrypted = encryptInvitationContacts(
+      contacts,
+      "inv_11111111111111111111111111111111",
+    );
+    expect(encrypted).not.toBeNull();
+    expect(maskEmail(contacts.email)).toBe("i•••@example.org");
+    expect(maskPhone(contacts.phone)).toBe("•••-•••-0198");
+    expect(decryptInvitationContacts(
+      encrypted!,
+      "inv_11111111111111111111111111111111",
+    )).toEqual(contacts);
   });
 });
 
@@ -47,5 +88,27 @@ describe("personal PIN policy", () => {
     expect(() => validatePersonalPin("123456")).toThrowError("harder to guess");
     expect(() => validatePersonalPin("12345")).toThrowError("six-digit PIN");
     expect(() => validatePersonalPin("abcdef")).toThrowError("six-digit PIN");
+  });
+});
+
+describe("usernames and compact names", () => {
+  it("normalizes usernames case-insensitively and enforces the public format", () => {
+    expect(validateUsername("  Elder.Ada_2 ").normalized).toBe("elder.ada_2");
+    expect(normalizeUsername("ELDER.ADA_2")).toBe("elder.ada_2");
+    expect(() => validateUsername("ab")).toThrowError("3–30");
+    expect(() => validateUsername("ada smith")).toThrowError("letters, numbers");
+  });
+
+  it("reveals only enough surname to distinguish visible members", () => {
+    const names = compactMemberNames([
+      { id: "1", displayName: "Ada Smith" },
+      { id: "2", displayName: "Ada Jones" },
+      { id: "3", displayName: "Ada Johnson" },
+      { id: "4", displayName: "Mina Stone" },
+    ]);
+    expect(names.get("1")).toBe("Ada S.");
+    expect(names.get("2")).toBe("Ada Jones");
+    expect(names.get("3")).toBe("Ada Johnson");
+    expect(names.get("4")).toBe("Mina");
   });
 });

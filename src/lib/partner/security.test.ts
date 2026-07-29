@@ -176,11 +176,12 @@ describe("authentication policy", () => {
     });
   });
 
-  it("gives admins shorter sessions and keeps recovery links at 15 minutes", () => {
+  it("keeps every role signed in until manual logout and keeps recovery links at 15 minutes", () => {
     const member = sessionLifetimeFor([], []);
     const admin = sessionLifetimeFor(["app_admin"], []);
-    expect(admin.idleTtlMs).toBeLessThan(member.idleTtlMs);
-    expect(admin.absoluteTtlMs).toBeLessThan(member.absoluteTtlMs);
+    expect(admin.idleTtlMs).toBe(member.idleTtlMs);
+    expect(admin.absoluteTtlMs).toBe(member.absoluteTtlMs);
+    expect(admin.absoluteTtlMs).toBe(400 * 24 * 60 * 60_000);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
   });
 });

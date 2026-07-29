@@ -37,11 +37,11 @@ Fresh July 28 verification:
 
 - ESLint: pass
 - TypeScript: pass
-- Vitest: 49 passed
-- Playwright: 66 passed, 2 intentionally skipped duplicate project cases
+- Vitest: 58 passed
+- Playwright: 77 passed, 5 intentionally skipped duplicate project cases
 - Next.js production build: pass
 - Legacy migration inventory: 1 ordered migration
-- Partner migration inventory: 14 ordered migrations
+- Partner migration inventory: 16 ordered migrations
 - Preview artifact isolation: pass; preview root 200, production APIs and `/partner` 404
 - Production dependency audit: 0 known vulnerabilities
 
@@ -65,7 +65,7 @@ Corrections include:
 
 ## Automated evidence
 
-The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, management/archive feedback, PIN-first access, private-draft boundaries, publishing boundaries, optional passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
+The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, management/archive/delete feedback, bulk group/unit creation with duplicate-click protection, overlapping administrator/group/unit invitations, organized Places, signed-out support, PIN-first access, private-draft boundaries, publishing boundaries, optional passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
 
 The production build, lint, TypeScript, unit/integration suite, dependency audit, migration checks, and preview isolation check must all pass in the same release verification run. See [HANDOFF.md](HANDOFF.md) for the authoritative release state.
 

@@ -45,6 +45,8 @@ export interface MemberRecord {
   unitId?: string;
   unitName?: string;
   role: OrganizationRole;
+  globalRoles?: string[];
+  scopedRoles?: Array<{ role: string; ageGroupId: string; groupId: string; unitId?: string | null }>;
   status: MemberStatus;
   email?: string;
 }
@@ -87,6 +89,13 @@ export interface NewInvitation {
   groupId: string;
   unitId?: string;
   replacementForAppointmentId?: string;
+  groupReplacementForAppointmentId?: string;
+  unitReplacementForAppointmentId?: string;
+  grantAppAdmin?: boolean;
+  grantGroupLeader?: boolean;
+  grantUnitLeader?: boolean;
+  email?: string;
+  phone?: string;
 }
 
 export interface PartnerManagementClient {
@@ -97,12 +106,21 @@ export interface PartnerManagementClient {
   previewArchive(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<ArchivePreview>;
   archiveNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
   restoreNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
+  previewDelete(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<DeletePreview>;
+  deleteNode(input: { kind: "age-group" | "group" | "unit"; id: string; confirmName?: string }): Promise<void>;
   createNode(input: {
     kind: "age-group" | "group" | "unit";
     name: string;
     ageGroupId?: string;
     groupId?: string;
   }): Promise<{ id: string; name: string }>;
+  createNodes(input:
+    | { kind: "group"; ageGroupId: string; groups: Array<{ name: string; units: string[] }> }
+    | { kind: "unit"; groupId: string; names: string[] }
+  ): Promise<
+    | { type: "group"; groups: Array<{ id: string; name: string; units: Array<{ id: string; name: string }> }> }
+    | { type: "unit"; units: Array<{ id: string; name: string }> }
+  >;
   updateNode(input: {
     kind: "age-group" | "group" | "unit";
     id: string;
@@ -127,6 +145,8 @@ export interface PartnerManagementClient {
     groupId: string;
     unitId?: string;
   }): Promise<void>;
+  previewDeleteMember(membershipId: string): Promise<DeletePreview>;
+  deleteMember(membershipId: string, confirmName?: string): Promise<void>;
   appointLeader(input: {
     role: "group_leader" | "unit_leader";
     groupId?: string;
@@ -146,4 +166,23 @@ export interface ArchivePreview {
     message: string;
     action: "review_people" | "edit_leader" | "review_invitations";
   }>;
+}
+
+export interface DeletePreview {
+  id: string;
+  type?: "age_group" | "group" | "unit";
+  name: string;
+  impact: {
+    people?: number;
+    leaders?: number;
+    invitations?: number;
+    assignments: number;
+    audits: number;
+    descendants?: number;
+    globalRoles?: number;
+    scopedRoles?: number;
+  };
+  requiresTypedName: boolean;
+  canDelete: boolean;
+  warning: string;
 }

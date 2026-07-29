@@ -15,9 +15,10 @@ export default function PartnerAccessPage() {
   const stepUp = searchParams.get("stepUp") === "1";
   const requestedReturnTo = searchParams.get("returnTo");
   const returnTo = requestedReturnTo?.startsWith("/partner") ? requestedReturnTo : "/partner";
-  const [displayName, setDisplayName] = useState("");
+  const [username, setUsername] = useState("");
   const [pin, setPin] = useState("");
   const [setupName, setSetupName] = useState("");
+  const [setupUsername, setSetupUsername] = useState("");
   const [passcode, setPasscode] = useState("");
   const [setupPin, setSetupPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -35,14 +36,14 @@ export default function PartnerAccessPage() {
     setError("");
     setSubmitting(true);
     try {
-      await partnerFetch("/api/partner/auth/pin/verify", {
+      const result = await partnerFetch<{ needsUsername?: boolean }>("/api/partner/auth/pin/verify", {
         method: "POST",
-        body: JSON.stringify({ displayName, pin }),
+        body: JSON.stringify({ username, pin }),
       }, {
         fallbackMessage: "We could not verify that sign-in.",
         redirectForStepUp: false,
       });
-      finishSignIn();
+      finishSignIn(result.needsUsername ? "/partner/me?setupUsername=1" : returnTo);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "We could not verify that sign-in.");
     } finally {
@@ -83,7 +84,7 @@ export default function PartnerAccessPage() {
       }, { fallbackMessage: "The first-time passcode was not accepted.", redirectForStepUp: false });
       await partnerFetch("/api/partner/auth/pin/setup", {
         method: "POST",
-        body: JSON.stringify({ pin: setupPin, confirmPin }),
+        body: JSON.stringify({ username: setupUsername, pin: setupPin, confirmPin }),
       }, { fallbackMessage: "Your PIN could not be saved.", redirectForStepUp: false });
       finishSignIn("/partner/manage");
     } catch (reason) {
@@ -109,9 +110,9 @@ export default function PartnerAccessPage() {
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
         <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to Preaching Partner"}</h2>
-        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "Enter your current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "Enter the same full name shown in your profile and your personal six-digit PIN."}</p>
+        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "Enter your username and personal six-digit PIN. If you have not chosen a username yet, use your full name once."}</p>
         <form onSubmit={signInWithPin} className="mt-6 space-y-4">
-          <label className="block text-sm font-semibold">Full name<input required autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} className={inputClass} placeholder="First and last name" /></label>
+          <label className="block text-sm font-semibold">Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={inputClass} placeholder="Your username" /></label>
           <label className="block text-sm font-semibold">Personal PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={`${inputClass} tracking-[0.35em]`} placeholder="••••••" /></label>
           {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
           <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
@@ -122,6 +123,7 @@ export default function PartnerAccessPage() {
           <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">First-time administrator setup</summary>
           <form onSubmit={bootstrap} className="mt-5 space-y-4">
             <label className="block text-sm font-semibold">Your full name<input required autoComplete="name" value={setupName} onChange={(event) => setSetupName(event.target.value)} className={inputClass} /></label>
+            <label className="block text-sm font-semibold">Choose username<input required minLength={3} maxLength={30} pattern="[A-Za-z0-9._-]+" autoComplete="username" value={setupUsername} onChange={(event) => setSetupUsername(event.target.value)} className={inputClass} /></label>
             <label className="block text-sm font-semibold">One-time administrator passcode<input required type="password" autoComplete="current-password" value={passcode} onChange={(event) => setPasscode(event.target.value)} className={inputClass} /></label>
             <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Choose PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={setupPin} onChange={(event) => setSetupPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={inputClass} /></label><label className="block text-sm font-semibold">Confirm PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={inputClass} /></label></div>
             <button disabled={submitting || setupPin.length !== 6 || confirmPin.length !== 6} className="min-h-12 w-full rounded-xl bg-[#303941] px-4 font-semibold text-white disabled:opacity-60">{submitting ? "Setting up…" : "Set up administrator"}</button>

@@ -10,6 +10,7 @@ export type ConfirmationStatus = (typeof CONFIRMATION_STATUSES)[number];
 export interface PartnerProfile {
   id: string;
   displayName: string;
+  username: string | null;
   memberTitle: import("./titles").MemberTitle | null;
   language: "en" | "es";
   active: boolean;
@@ -27,6 +28,8 @@ export interface PartnerMembership {
 
 export interface PartnerActor {
   sessionId: string;
+  sessionExpiresAt?: string;
+  sessionRenewedAt?: string;
   user: PartnerProfile;
   memberships: PartnerMembership[];
   isAppAdmin: boolean;

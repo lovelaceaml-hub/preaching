@@ -1,7 +1,13 @@
 "use client";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
-const pendingIdempotencyKeys = new Map<string, string>();
+const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
+type PendingIdempotencyKey = {
+  key: string;
+  createdAt: number;
+  completionUnconfirmed?: boolean;
+};
+const pendingIdempotencyKeys = new Map<string, PendingIdempotencyKey>();
 
 type ApiErrorPayload = {
   error?: {
@@ -24,20 +30,83 @@ function mutationSignature(path: string, init: RequestInit): string {
   return `${init.method ?? "GET"}:${path}:${typeof init.body === "string" ? init.body : ""}`;
 }
 
-function idempotencyKeyFor(path: string, init: RequestInit): {
+async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
   key: string | null;
   signature: string | null;
-} {
+  storageKey: string | null;
+  completionUnconfirmed: boolean;
+}> {
   const method = (init.method ?? "GET").toUpperCase();
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
-    return { key: null, signature: null };
+    return { key: null, signature: null, storageKey: null, completionUnconfirmed: false };
   }
   const signature = mutationSignature(path, init);
+  const now = Date.now();
   const existing = pendingIdempotencyKeys.get(signature);
-  if (existing) return { key: existing, signature };
+  const signatureBytes = new TextEncoder().encode(signature);
+  const signatureHash = Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", signatureBytes)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const storageKey = `preaching-partner-mutation:${signatureHash}`;
+  let persisted: PendingIdempotencyKey | null = null;
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (stored) {
+      const candidate = JSON.parse(stored) as {
+        key?: unknown;
+        createdAt?: unknown;
+        completionUnconfirmed?: unknown;
+      };
+      if (
+        typeof candidate.key === "string"
+        && typeof candidate.createdAt === "number"
+        && now - candidate.createdAt < IDEMPOTENCY_KEY_TTL_MS
+      ) {
+        persisted = {
+          key: candidate.key,
+          createdAt: candidate.createdAt,
+          completionUnconfirmed: candidate.completionUnconfirmed === true,
+        };
+      } else {
+        window.localStorage.removeItem(storageKey);
+      }
+    }
+  } catch {
+    // Browser privacy settings may block storage; in-memory retries still work.
+  }
+  const reusable = existing && now - existing.createdAt < IDEMPOTENCY_KEY_TTL_MS
+    ? existing
+    : persisted;
+  if (reusable) {
+    pendingIdempotencyKeys.set(signature, reusable);
+    return {
+      key: reusable.key,
+      signature,
+      storageKey,
+      completionUnconfirmed: reusable.completionUnconfirmed === true,
+    };
+  }
+  pendingIdempotencyKeys.delete(signature);
   const key = crypto.randomUUID();
-  pendingIdempotencyKeys.set(signature, key);
-  return { key, signature };
+  const createdAt = now;
+  pendingIdempotencyKeys.set(signature, { key, createdAt });
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({ key, createdAt }));
+  } catch {
+    // Browser privacy settings may block storage; the server still deduplicates this page.
+  }
+  return { key, signature, storageKey, completionUnconfirmed: false };
+}
+
+function clearIdempotencyKey(signature: string, storageKey: string | null): void {
+  pendingIdempotencyKeys.delete(signature);
+  if (!storageKey) return;
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // Nothing else is required when browser storage is unavailable.
+  }
 }
 
 export async function partnerFetch<T>(
@@ -54,7 +123,20 @@ export async function partnerFetch<T>(
     () => controller.abort(new DOMException("Request timed out", "TimeoutError")),
     options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   );
-  const { key, signature } = idempotencyKeyFor(path, init);
+  const {
+    key,
+    signature,
+    storageKey,
+    completionUnconfirmed,
+  } = await idempotencyKeyFor(path, init);
+  if (completionUnconfirmed) {
+    window.clearTimeout(timeout);
+    throw new PartnerHttpError(
+      "This change already finished, but its retry record was not confirmed. Refresh to see the saved result instead of submitting it again.",
+      "mutation_completed_unconfirmed",
+      409,
+    );
+  }
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (key && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", key);
@@ -83,14 +165,40 @@ export async function partnerFetch<T>(
           `/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`,
         );
       }
-      if (signature) pendingIdempotencyKeys.delete(signature);
+      if (
+        signature &&
+        code !== "mutation_in_progress" &&
+        code !== "mutation_status_unknown"
+      ) {
+        clearIdempotencyKey(signature, storageKey);
+      }
       throw new PartnerHttpError(
         payload?.error?.message ?? options.fallbackMessage ?? "The request could not be completed.",
         code,
         response.status,
       );
     }
-    if (signature) pendingIdempotencyKeys.delete(signature);
+    if (
+      signature
+      && key
+      && response.headers.get("X-Idempotency-Status") === "completion-unconfirmed"
+    ) {
+      const record = pendingIdempotencyKeys.get(signature) ?? {
+        key,
+        createdAt: Date.now(),
+      };
+      const protectedRecord = { ...record, completionUnconfirmed: true };
+      pendingIdempotencyKeys.set(signature, protectedRecord);
+      if (storageKey) {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(protectedRecord));
+        } catch {
+          // In-memory protection remains active for this page.
+        }
+      }
+    } else if (signature) {
+      clearIdempotencyKey(signature, storageKey);
+    }
     return data as T;
   } catch (error) {
     if (controller.signal.aborted && !init.signal?.aborted) {

@@ -11,7 +11,7 @@ This guide is for Anthony or a trusted technical operator. Members do not need t
 - Fictional preview: https://lv-preaching-partner-preview.vercel.app — contains no real accounts, contacts, database, or secrets.
 - Production branch: `main`.
 
-The production schema is current through Partner migration `013`. Do not create real invitations until the first administrator creates a personal PIN and verifies sign-in on a physical device.
+The production schema is current through Partner migration `015`. Do not create real invitations until an administrator verifies username/PIN, passkey, Schedule recovery, logout, and support on a physical device.
 
 ## Local setup
 
@@ -24,7 +24,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Local development can use `SQLITE_PATH` and a temporary `ADMIN_PASSCODE`. Never reuse the production passcode. The first Partner Scheduling administrator is created through the bootstrap screen; after that, normal access uses full name plus PIN or an optional passkey.
+Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen; after that, normal access uses username plus PIN or a passkey.
 
 ## Environment variables
 
@@ -34,7 +34,7 @@ Required for production:
 
 | Name | Purpose |
 |---|---|
-| `DATABASE_URL` | Supabase Postgres connection string |
+| `DATABASE_URL` | Supabase serverless transaction-pooler connection string on port `6543` |
 | `ADMIN_PASSCODE` | One-time first-administrator bootstrap and legacy admin protection; use a unique random value of at least 12 characters |
 | `PARTNER_WEBAUTHN_ORIGIN` | Exact HTTPS production origin |
 | `PARTNER_WEBAUTHN_RP_ID` | Production hostname, without protocol or port |
@@ -44,6 +44,17 @@ Required for production:
 | `PARTNER_PHONE_ENCRYPTION_KEY_V1` | Versioned phone-number encryption key |
 | `PARTNER_PHONE_LOOKUP_KEY` | Phone lookup HMAC key |
 | `CRON_SECRET` | Protects reminder processing |
+
+Required for stored invitation contacts and support replies:
+
+| Name | Purpose |
+|---|---|
+| `PARTNER_INVITATION_CONTACT_ENCRYPTION_KEY_V1` | Versioned AES-GCM key for delivery-only invitation email/phone; may deliberately share the existing phone key during rotation |
+| `PARTNER_SUPPORT_CONTACT_ENCRYPTION_KEY_V1` | Versioned AES-GCM key for optional support reply contacts and administrator notification-email preferences |
+| `BREVO_API_KEY` | Invitation email and privacy-safe administrator support notifications |
+| `PARTNER_EMAIL_FROM` | Verified Brevo sender address |
+| `PARTNER_EMAIL_FROM_NAME` | Sender name shown in invitation/support mail |
+| `PARTNER_INVITATION_SMS_ENABLED` | Keep `false` until the Twilio carrier gate passes |
 
 Required when texting is enabled:
 
@@ -58,7 +69,7 @@ Use different database, origin, RP ID, secrets, and Twilio test configuration fo
 
 ## Safe migration procedure
 
-The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `013`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `013` adds reviewed member/invitation titles, normalized login names, salted PIN credentials, PIN audit/rate-limit operations, and PIN-authenticated sessions while preserving existing passkeys.
+The complete empty-install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `015`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migration `014` adds usernames, renewable long-lived sessions, invitation delivery/contact fields, and mutation idempotency. Migration `015` adds support requests, deletion markers, and anonymous historical tombstones.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -90,7 +101,7 @@ Never convert legacy typed names into authenticated member identities. Placement
 
 ### July 28 production migration record
 
-Before migration, a private production snapshot was verified. The checked legacy migration and Partner migrations through `013` were then recorded in the ledgers. Post-migration verification found schema version `1013`, 1 legacy ledger entry, 14 Partner ledger entries, server-only table access intact, and unchanged legacy record counts.
+Before migration, a private production backup was verified. The checked legacy migration and Partner migrations through `015` were then recorded in the ledgers. Post-migration verification found schema version `1015`, 1 legacy ledger entry, 16 Partner ledger entries, server-only table access intact, and unchanged legacy record counts.
 
 ## Twilio setup
 
@@ -105,12 +116,15 @@ Anthony owns the Twilio account.
 
 Do not enable reminders merely because code tests pass. Carrier approval and real delivery evidence are release gates.
 
-The app exposes `/api/partner/reminders/process` for authenticated scheduled processing. Configure an approved scheduler to call it at least every ten minutes with `CRON_SECRET`. The current Vercel Hobby plan permits only one cron run per day, so it cannot meet the launch timing. Upgrade to Vercel Pro or configure another authenticated scheduler before enabling member reminders.
+The app exposes `/api/partner/reminders/process` for authenticated scheduled processing. Its checked-in Vercel cron runs daily so expired invitation delivery contacts are purged even while reminders are disabled. Administrators opt into privacy-safe support alerts from the support inbox; the address is encrypted and only active administrators with that preference receive the secure app link.
+
+Before enabling reminders, configure an approved scheduler to call the same endpoint at least every ten minutes with `CRON_SECRET`. The current Vercel Hobby plan permits only one cron run per day, so it cannot meet reminder timing. Upgrade to Vercel Pro or configure another authenticated scheduler before enabling member reminders.
 
 ## Release verification
 
 ```bash
 npm run lint
+npx next typegen
 npx tsc --noEmit --incremental false
 npm test
 npm run migrate:legacy:check
@@ -123,8 +137,10 @@ npm run test:e2e
 
 Also verify on real iPhone and Android hardware:
 
-- invitation PIN setup and sign-in, including two people with the same display name,
+- invitation username/PIN setup and sign-in, including two people with the same first name,
 - optional Face ID/fingerprint enrollment and sign-in,
+- stalled PIN/passkey/Schedule recovery controls and manual logout,
+- the installed icon safe area and **Message support** on signed-out/error screens,
 - leader-assisted PIN recovery and old-session/passkey revocation,
 - phone verification and STOP,
 - location change and both reconfirmations,

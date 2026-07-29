@@ -50,6 +50,9 @@ export default function PartnerPlacesPage() {
   const [ageGroupId, setAgeGroupId] = useState("");
   const [canReview, setCanReview] = useState(false);
   const [query, setQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<"favorites" | "browse" | "requests" | "review">("favorites");
+  const [regionFilter, setRegionFilter] = useState("");
+  const [expandedClusters, setExpandedClusters] = useState<Set<number>>(new Set());
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -64,17 +67,25 @@ export default function PartnerPlacesPage() {
         api<Preferences>("/api/partner/locations/preferences"),
         api<{
           memberships: Array<{ role: string; ageGroupId: string | null }>;
+          scopes: { isAppAdmin: boolean };
         }>("/api/partner/me"),
       ]);
       setClusters(directory.clusters);
       setPreferences(own);
       const membership = me.memberships.find((item) => item.ageGroupId);
-      const reviewAllowed = membership?.role === "group_leader" || membership?.role === "unit_leader";
-      setAgeGroupId(membership?.ageGroupId ?? "");
+      const reviewAllowed = me.scopes.isAppAdmin || membership?.role === "group_leader" || membership?.role === "unit_leader";
+      let reviewAgeGroupId = membership?.ageGroupId ?? "";
+      if (me.scopes.isAppAdmin && !reviewAgeGroupId) {
+        const organization = await api<{ ageGroups: Array<{ id: string }> }>(
+          "/api/partner/organization",
+        );
+        reviewAgeGroupId = organization.ageGroups[0]?.id ?? "";
+      }
+      setAgeGroupId(reviewAgeGroupId);
       setCanReview(reviewAllowed);
-      if (reviewAllowed && membership?.ageGroupId) {
+      if (reviewAllowed && reviewAgeGroupId) {
         const queue = await api<{ requests: LocationRequest[] }>(
-          `/api/partner/locations/requests?ageGroupId=${encodeURIComponent(membership.ageGroupId)}`,
+          `/api/partner/locations/requests?ageGroupId=${encodeURIComponent(reviewAgeGroupId)}`,
         );
         setLeaderRequests(queue.requests);
       }
@@ -100,13 +111,22 @@ export default function PartnerPlacesPage() {
   );
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return locations.slice(0, 60);
-    return locations.filter((location) =>
+    const visible = locations.filter((location) =>
+      (!regionFilter || location.region === regionFilter) &&
       `${location.name} ${location.address} ${location.region} ${location.clusterName}`
         .toLowerCase()
-        .includes(normalized),
-    ).slice(0, 80);
-  }, [locations, query]);
+        .includes(normalized)
+    );
+    return visible.sort((left, right) => {
+      const leftFavorite = preferences?.favoriteLocationIds.includes(left.id) ? 1 : 0;
+      const rightFavorite = preferences?.favoriteLocationIds.includes(right.id) ? 1 : 0;
+      return rightFavorite - leftFavorite || left.name.localeCompare(right.name);
+    }).slice(0, 120);
+  }, [locations, preferences?.favoriteLocationIds, query, regionFilter]);
+  const browseClusters = useMemo(() => clusters.map((cluster) => ({
+    ...cluster,
+    locations: filtered.filter((location) => location.clusterName === cluster.name && location.region === cluster.region),
+  })).filter((cluster) => cluster.locations.length > 0), [clusters, filtered]);
 
   async function toggleFavorite(input: { locationId?: number; region?: string }, favorite: boolean) {
     const key = input.region ? `region:${input.region}` : `location:${input.locationId}`;
@@ -206,7 +226,16 @@ export default function PartnerPlacesPage() {
       {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
       {message && <p role="status" className="rounded-xl border border-[#b8d2c0] bg-[#edf7f0] px-4 py-3 text-sm font-medium text-[#315f43]">{message}</p>}
 
-      <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
+      <nav aria-label="Places sections" className={`grid gap-1 rounded-[18px] border border-[#ddd6ce] bg-white p-1.5 ${canReview ? "grid-cols-4" : "grid-cols-3"}`}>
+        {([
+          ["favorites", "Favorites"],
+          ["browse", "Browse"],
+          ["requests", "My requests"],
+          ...(canReview ? [["review", "Review"]] : []),
+        ] as Array<[typeof activeTab, string]>).map(([id, label]) => <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={activeTab === id ? "page" : undefined} className={`min-h-11 rounded-xl px-2 text-xs font-bold sm:text-sm ${activeTab === id ? "bg-[#f5e4dc] text-[#75412e]" : "text-[#6d747e]"}`}>{label}</button>)}
+      </nav>
+
+      {activeTab === "favorites" && <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
         <h2 className="text-xl font-semibold">Favorite regions</h2>
         <div className="mt-4 flex flex-wrap gap-2">
           {regions.map((region) => {
@@ -214,22 +243,29 @@ export default function PartnerPlacesPage() {
             return <button key={region} type="button" disabled={busy === `region:${region}`} onClick={() => void toggleFavorite({ region }, !favorite)} aria-pressed={favorite} className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-semibold ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#813e2b]" : "border-[#d8d1c9] bg-white text-[#5d5953]"}`}><Heart className={`size-4 ${favorite ? "fill-current" : ""}`} aria-hidden="true" />{region}</button>;
           })}
         </div>
-      </section>
+        <h2 className="mt-7 border-t border-[#e4ddd5] pt-6 text-xl font-semibold">Favorite locations</h2>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          {locations.filter((location) => preferences?.favoriteLocationIds.includes(location.id)).map((location) => <PlaceCard key={location.id} location={location} favorite busy={busy} onToggle={toggleFavorite} />)}
+          {preferences?.favoriteLocationIds.length === 0 && <p className="rounded-2xl border border-dashed border-[#d8d1c9] bg-white p-5 text-sm text-[#716b63] md:col-span-2">No favorite locations yet. Browse the directory and tap a heart.</p>}
+        </div>
+      </section>}
 
-      <section className="rounded-[24px] border border-[#ddd6ce] bg-white p-5 sm:p-7">
+      {activeTab === "browse" && <section className="rounded-[24px] border border-[#ddd6ce] bg-white p-5 sm:p-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div><h2 className="text-xl font-semibold">Favorite locations</h2><p className="mt-1 text-sm text-[#716b63]">Search the approved directory, then tap the heart.</p></div>
-          <label className="relative block w-full sm:max-w-sm"><span className="sr-only">Search locations</span><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-[#847d74]" aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, address, or region" className={`${fieldClass} pl-10`} /></label>
+          <div><h2 className="text-xl font-semibold">Browse approved places</h2><p className="mt-1 text-sm text-[#716b63]">Favorites appear first inside each region and cluster.</p></div>
+          <div className="grid w-full gap-2 sm:max-w-lg sm:grid-cols-[160px_1fr]"><select aria-label="Filter by region" value={regionFilter} onChange={(event) => setRegionFilter(event.target.value)} className={fieldClass}><option value="">All regions</option>{regions.map((region) => <option key={region} value={region}>{region}</option>)}</select><label className="relative block"><span className="sr-only">Search locations</span><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-[#847d74]" aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, address, or cluster" className={`${fieldClass} pl-10`} /></label></div>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-2">
-          {filtered.map((location) => {
-            const favorite = preferences?.favoriteLocationIds.includes(location.id) ?? false;
-            return <article key={location.id} className="flex items-start gap-3 rounded-2xl border border-[#e4ddd5] p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eee3dc] text-[#914530]"><MapPin className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><h3 className="font-semibold">{location.name}</h3><p className="mt-1 text-xs leading-5 text-[#716b63]">{location.address} · {location.region}</p><p className="mt-1 text-xs font-semibold text-[#776f66]">Traffic capacity guide: {location.traffic}/4</p></div><button type="button" disabled={busy === `location:${location.id}`} onClick={() => void toggleFavorite({ locationId: location.id }, !favorite)} aria-pressed={favorite} aria-label={`${favorite ? "Remove" : "Add"} ${location.name} ${favorite ? "from" : "to"} favorites`} className={`grid size-11 shrink-0 place-items-center rounded-xl border ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#913f2b]" : "border-[#d8d1c9] text-[#6f6961]"}`}><Heart className={`size-5 ${favorite ? "fill-current" : ""}`} aria-hidden="true" /></button></article>;
-          })}
-        </div>
-      </section>
+        <div className="mt-5 space-y-4">{regions.filter((region) => !regionFilter || region === regionFilter).map((region) => {
+          const regional = browseClusters.filter((cluster) => cluster.region === region);
+          if (regional.length === 0) return null;
+          return <section key={region}><h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[#8f5844]">{region}</h3><div className="mt-2 space-y-2">{regional.map((cluster) => {
+            const open = query.trim().length > 0 || expandedClusters.has(cluster.id);
+            return <div key={cluster.id} className="rounded-2xl border border-[#e4ddd5]"><button type="button" onClick={() => setExpandedClusters((current) => { const next = new Set(current); if (next.has(cluster.id)) next.delete(cluster.id); else next.add(cluster.id); return next; })} aria-expanded={open} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left text-sm font-bold"><span>{cluster.name}</span><span className="text-xs font-semibold text-[#716b63]">{cluster.locations.length} places · {open ? "Hide" : "Show"}</span></button>{open && <div className="grid gap-3 border-t border-[#e4ddd5] p-3 md:grid-cols-2">{cluster.locations.map((location) => <PlaceCard key={location.id} location={location} favorite={preferences?.favoriteLocationIds.includes(location.id) ?? false} busy={busy} onToggle={toggleFavorite} />)}</div>}</div>;
+          })}</div></section>;
+        })}</div>
+      </section>}
 
-      <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
+      {activeTab === "requests" && <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 sm:p-7">
         <h2 className="text-xl font-semibold">Request a new place</h2>
         <p className="mt-1 text-sm text-[#716b63]">It stays unavailable until an authorized leader approves it.</p>
         <form onSubmit={submitRequest} className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -239,9 +275,9 @@ export default function PartnerPlacesPage() {
           <div className="sm:col-span-2"><button type="submit" disabled={busy === "request"} className={primaryButton}><Plus className="size-4" aria-hidden="true" />{busy === "request" ? "Sending…" : "Send request"}</button></div>
         </form>
         {(preferences?.requests.length ?? 0) > 0 && <div className="mt-6 border-t border-[#e4ddd5] pt-5"><h3 className="text-sm font-bold uppercase tracking-[0.08em] text-[#756e66]">Your requests</h3><ul className="mt-3 space-y-2">{preferences?.requests.map((request) => <li key={request.id} className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 text-sm"><span>{request.requestedLocationLabel ?? "Directory location"}</span><span className="font-semibold capitalize">{request.status}</span></li>)}</ul></div>}
-      </section>
+      </section>}
 
-      {canReview && ageGroupId && (
+      {activeTab === "review" && canReview && ageGroupId && (
         <section className="rounded-[24px] border border-[#d7cfc6] bg-white p-5 sm:p-7">
           <h2 className="text-xl font-semibold">Leader review queue</h2>
           <p className="mt-1 text-sm text-[#716b63]">Approve a new place into the directory or decline it with a recorded reason.</p>
@@ -256,4 +292,13 @@ export default function PartnerPlacesPage() {
       )}
     </div>
   );
+}
+
+function PlaceCard({ location, favorite, busy, onToggle }: {
+  location: DirectoryLocation & { region?: string; clusterName?: string };
+  favorite: boolean;
+  busy: string;
+  onToggle: (input: { locationId?: number; region?: string }, favorite: boolean) => Promise<void>;
+}) {
+  return <article className="flex items-start gap-3 rounded-2xl border border-[#e4ddd5] bg-white p-4"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eee3dc] text-[#914530]"><MapPin className="size-5" aria-hidden="true" /></span><div className="min-w-0 flex-1"><h3 className="font-semibold">{location.name}</h3><p className="mt-1 text-xs leading-5 text-[#716b63]">{location.address}{location.region ? ` · ${location.region}` : ""}</p><p className="mt-1 text-xs font-semibold text-[#776f66]">Traffic capacity guide: {location.traffic}/4</p></div><button type="button" disabled={busy === `location:${location.id}`} onClick={() => void onToggle({ locationId: location.id }, !favorite)} aria-pressed={favorite} aria-label={`${favorite ? "Remove" : "Add"} ${location.name} ${favorite ? "from" : "to"} favorites`} className={`grid size-11 shrink-0 place-items-center rounded-xl border ${favorite ? "border-[#d69b87] bg-[#fff0e9] text-[#913f2b]" : "border-[#d8d1c9] text-[#6f6961]"}`}><Heart className={`size-5 ${favorite ? "fill-current" : ""}`} aria-hidden="true" /></button></article>;
 }

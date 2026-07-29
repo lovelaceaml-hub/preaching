@@ -16,8 +16,8 @@ export interface PartnerSql {
   transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
 }
 
-const MIGRATION_VERSION = 5;
-const REQUIRED_POSTGRES_SCHEMA_VERSION = 1013;
+const MIGRATION_VERSION = 8;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1015;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (
@@ -32,11 +32,26 @@ const SCHEMA_STATEMENTS = [
       OR member_title IN ('pastor','elder','missionary','deacon','brother','sister')
     ),
     login_name_normalized TEXT,
+    username TEXT,
+    username_normalized TEXT,
+    username_set_at TEXT,
     language TEXT NOT NULL DEFAULT 'en' CHECK (language IN ('en','es')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+    deleted_at TEXT,
+    deleted_by_user_id TEXT REFERENCES partner_profiles(id),
+    deletion_reason TEXT,
+    support_notification_email_ciphertext BLOB,
+    support_notification_email_iv BLOB,
+    support_notification_email_tag BLOB,
+    support_notification_email_key_version INTEGER,
+    support_notification_email_masked TEXT,
+    support_notification_email_consented_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_username
+    ON partner_profiles(username_normalized)
+    WHERE username_normalized IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS partner_identities (
     recipient_hash TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES partner_profiles(id),
@@ -47,6 +62,8 @@ const SCHEMA_STATEMENTS = [
     name TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     archived_at TEXT,
+    deleted_at TEXT,
+    deleted_by_user_id TEXT REFERENCES partner_profiles(id),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
@@ -58,6 +75,8 @@ const SCHEMA_STATEMENTS = [
     name TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     archived_at TEXT,
+    deleted_at TEXT,
+    deleted_by_user_id TEXT REFERENCES partner_profiles(id),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE(id, age_group_id)
@@ -71,6 +90,8 @@ const SCHEMA_STATEMENTS = [
     name TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     archived_at TEXT,
+    deleted_at TEXT,
+    deleted_by_user_id TEXT REFERENCES partner_profiles(id),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (group_id, age_group_id) REFERENCES partner_groups(id, age_group_id),
@@ -138,6 +159,23 @@ const SCHEMA_STATEMENTS = [
     group_id TEXT NOT NULL,
     unit_id TEXT,
     replacement_appointment_id TEXT REFERENCES partner_leader_appointments(id),
+    grant_app_admin INTEGER NOT NULL DEFAULT 0 CHECK (grant_app_admin IN (0,1)),
+    grant_group_leader INTEGER NOT NULL DEFAULT 0 CHECK (grant_group_leader IN (0,1)),
+    grant_unit_leader INTEGER NOT NULL DEFAULT 0 CHECK (grant_unit_leader IN (0,1)),
+    group_replacement_appointment_id TEXT REFERENCES partner_leader_appointments(id),
+    unit_replacement_appointment_id TEXT REFERENCES partner_leader_appointments(id),
+    contact_ciphertext BLOB,
+    contact_iv BLOB,
+    contact_tag BLOB,
+    contact_key_version INTEGER,
+    masked_email TEXT,
+    masked_phone TEXT,
+    delivery_status TEXT NOT NULL DEFAULT 'not_requested',
+    delivery_error_code TEXT,
+    delivery_attempted_at TEXT,
+    delivered_at TEXT,
+    contacts_purge_after TEXT,
+    phone_reminder_consent_at TEXT,
     expires_at TEXT NOT NULL,
     accepted_at TEXT,
     accepted_by_user_id TEXT REFERENCES partner_profiles(id),
@@ -153,6 +191,7 @@ const SCHEMA_STATEMENTS = [
     token_hash TEXT NOT NULL UNIQUE,
     user_id TEXT NOT NULL REFERENCES partner_profiles(id),
     expires_at TEXT NOT NULL,
+    renewed_at TEXT,
     revoked_at TEXT,
     created_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL
@@ -307,6 +346,50 @@ const SCHEMA_STATEMENTS = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_partner_audit_scope
     ON partner_audit_events(age_group_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS partner_mutation_requests (
+    id TEXT PRIMARY KEY,
+    actor_user_id TEXT REFERENCES partner_profiles(id) ON DELETE CASCADE,
+    operation TEXT NOT NULL,
+    idempotency_key_hash BLOB NOT NULL,
+    state TEXT NOT NULL DEFAULT 'processing' CHECK (state IN ('processing','completed','failed')),
+    response_json TEXT,
+    error_code TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    UNIQUE(actor_user_id, operation, idempotency_key_hash)
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_deletion_tombstones (
+    id TEXT PRIMARY KEY,
+    resource_type TEXT NOT NULL CHECK (resource_type IN ('member','age_group','group','unit')),
+    resource_id TEXT NOT NULL,
+    tombstone_label TEXT NOT NULL,
+    deleted_by_user_id TEXT REFERENCES partner_profiles(id),
+    impact_json TEXT NOT NULL DEFAULT '{}',
+    deleted_at TEXT NOT NULL,
+    UNIQUE(resource_type, resource_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS partner_support_requests (
+    id TEXT PRIMARY KEY,
+    requester_user_id TEXT REFERENCES partner_profiles(id) ON DELETE SET NULL,
+    category TEXT NOT NULL CHECK (category IN ('suggestion','error','account_help','other')),
+    message TEXT NOT NULL,
+    reply_contact_ciphertext BLOB,
+    reply_contact_iv BLOB,
+    reply_contact_tag BLOB,
+    reply_contact_key_version INTEGER,
+    masked_reply_contact TEXT,
+    status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','in_progress','resolved','closed')),
+    request_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_partner_support_inbox
+    ON partner_support_requests(status, created_at DESC)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_support_request_key
+    ON partner_support_requests(request_id)
+    WHERE request_id IS NOT NULL`,
 ];
 
 function sqlitePath(): string {
@@ -342,6 +425,30 @@ class SqliteSql implements PartnerSql {
           "ALTER TABLE partner_invitations ADD COLUMN recipient_title TEXT CHECK (recipient_title IS NULL OR recipient_title IN ('pastor','elder','missionary','deacon','brother','sister'))",
         );
       }
+      const invitationAdditions = [
+        ["grant_app_admin", "INTEGER NOT NULL DEFAULT 0 CHECK (grant_app_admin IN (0,1))"],
+        ["grant_group_leader", "INTEGER NOT NULL DEFAULT 0 CHECK (grant_group_leader IN (0,1))"],
+        ["grant_unit_leader", "INTEGER NOT NULL DEFAULT 0 CHECK (grant_unit_leader IN (0,1))"],
+        ["group_replacement_appointment_id", "TEXT REFERENCES partner_leader_appointments(id)"],
+        ["unit_replacement_appointment_id", "TEXT REFERENCES partner_leader_appointments(id)"],
+        ["contact_ciphertext", "BLOB"],
+        ["contact_iv", "BLOB"],
+        ["contact_tag", "BLOB"],
+        ["contact_key_version", "INTEGER"],
+        ["masked_email", "TEXT"],
+        ["masked_phone", "TEXT"],
+        ["delivery_status", "TEXT NOT NULL DEFAULT 'not_requested'"],
+        ["delivery_error_code", "TEXT"],
+        ["delivery_attempted_at", "TEXT"],
+        ["delivered_at", "TEXT"],
+        ["contacts_purge_after", "TEXT"],
+        ["phone_reminder_consent_at", "TEXT"],
+      ] as const;
+      for (const [column, definition] of invitationAdditions) {
+        if (!invitationColumns.some((existing) => existing.name === column)) {
+          this.db.exec(`ALTER TABLE partner_invitations ADD COLUMN ${column} ${definition}`);
+        }
+      }
       const profileColumns = this.db
         .prepare("PRAGMA table_info(partner_profiles)")
         .all() as Array<{ name: string }>;
@@ -353,12 +460,49 @@ class SqliteSql implements PartnerSql {
       if (!profileColumns.some((column) => column.name === "login_name_normalized")) {
         this.db.exec("ALTER TABLE partner_profiles ADD COLUMN login_name_normalized TEXT");
       }
+      const profileAdditions = [
+        ["username", "TEXT"],
+        ["username_normalized", "TEXT"],
+        ["username_set_at", "TEXT"],
+        ["deleted_at", "TEXT"],
+        ["deleted_by_user_id", "TEXT REFERENCES partner_profiles(id)"],
+        ["deletion_reason", "TEXT"],
+        ["support_notification_email_ciphertext", "BLOB"],
+        ["support_notification_email_iv", "BLOB"],
+        ["support_notification_email_tag", "BLOB"],
+        ["support_notification_email_key_version", "INTEGER"],
+        ["support_notification_email_masked", "TEXT"],
+        ["support_notification_email_consented_at", "TEXT"],
+      ] as const;
+      for (const [column, definition] of profileAdditions) {
+        if (!profileColumns.some((existing) => existing.name === column)) {
+          this.db.exec(`ALTER TABLE partner_profiles ADD COLUMN ${column} ${definition}`);
+        }
+      }
       this.db.exec(
         "UPDATE partner_profiles SET login_name_normalized = lower(trim(display_name)) WHERE login_name_normalized IS NULL",
       );
       this.db.exec(
         "CREATE INDEX IF NOT EXISTS idx_partner_active_login_name ON partner_profiles(login_name_normalized) WHERE active = 1",
       );
+      this.db.exec(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_username ON partner_profiles(username_normalized) WHERE username_normalized IS NOT NULL",
+      );
+      for (const table of ["partner_age_groups", "partner_groups", "partner_units"]) {
+        const columns = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+        if (!columns.some((column) => column.name === "deleted_at")) {
+          this.db.exec(`ALTER TABLE ${table} ADD COLUMN deleted_at TEXT`);
+        }
+        if (!columns.some((column) => column.name === "deleted_by_user_id")) {
+          this.db.exec(`ALTER TABLE ${table} ADD COLUMN deleted_by_user_id TEXT REFERENCES partner_profiles(id)`);
+        }
+      }
+      const sessionColumns = this.db
+        .prepare("PRAGMA table_info(partner_sessions)")
+        .all() as Array<{ name: string }>;
+      if (!sessionColumns.some((column) => column.name === "renewed_at")) {
+        this.db.exec("ALTER TABLE partner_sessions ADD COLUMN renewed_at TEXT");
+      }
       this.db
         .prepare("INSERT INTO partner_schema_migrations(version, applied_at) VALUES (?, ?)")
         .run(MIGRATION_VERSION, new Date().toISOString());

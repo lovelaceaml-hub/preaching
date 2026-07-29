@@ -2,22 +2,22 @@
 
 Last updated: July 28, 2026
 
-Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. Sign-in uses a personal six-digit PIN; Face ID or fingerprint can be added afterward as an optional convenience.
+Preaching Partner is live at https://lv-preaching.vercel.app for the controlled Male Young Adults rollout. Sign-in uses a username and personal six-digit PIN; Face ID or fingerprint is an optional username-free shortcut.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
 ## Join and sign in
 
-1. A leader creates an invitation with your correct title, group, and unit. No email address is required.
-2. The leader chooses **Share invitation** to open the phone’s sharing menu, or **Copy link** to paste it into a text, Signal, WhatsApp, or another trusted one-to-one message.
+1. A leader creates an invitation with your correct title, group, unit, and roles. Email and phone are optional.
+2. If contact information was entered, the app attempts delivery. The invitation remains available even if delivery fails. The leader can always use **Share invitation** or **Copy link**.
 3. Open the link within 72 hours. It works once and can be revoked.
-4. Confirm the invitation, then create and confirm your personal six-digit PIN. Your account and assigned placement become active when the PIN is saved.
-5. On later visits, enter your full name and PIN. The app does not reveal whether a name exists, and people with the same name can still sign in with their own PIN.
+4. Confirm the invitation, choose a unique username, then create and confirm your personal six-digit PIN. Your account, placement, and roles become active when the PIN is saved.
+5. On later visits, enter your username and PIN. The device stays signed in until you choose **Sign out**, recover credentials, remove the account, or clear browser data.
 6. If you want, choose **Add Face ID/fingerprint** after joining or later from **Me**. Cancelling that optional setup does not block access.
 
-The app does not automatically email the invitation. Leaders choose the trusted channel themselves. Send each invitation only to its named recipient, never to a group chat.
+Existing members without a username use their current name and PIN or passkey once, then choose a username before continuing. Usernames use 3–30 letters, numbers, periods, underscores, or hyphens and are not case-sensitive.
 
-To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Edit leader** when replacing someone), then choose **Invite new leader**. Choose the leader’s title and name, then create the private link—an email address is never requested. When replacing a leader this way, the current leader stays active until the invited replacement finishes PIN setup.
+To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Edit leader** when replacing someone), then choose **Invite new leader**. An administrator can also select **Grant app administrator authority**. Email and phone remain optional. The current leader stays active until an invited replacement finishes setup.
 
 If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started setup, the person must begin again with the new link.
 
@@ -25,16 +25,19 @@ If you forget your PIN, ask your authorized leader for a recovery link. Recovery
 
 Do not forward an invitation or recovery link. It grants access to the person for whom it was created.
 
-Existing members who do not have a PIN can sign in with an existing passkey, open **Me**, and create their PIN. The initial administrator may use the bootstrap passcode once if no PIN exists.
+Existing members who do not have a PIN can sign in with an existing passkey, open **Me**, and create their PIN and username. The initial administrator may use the bootstrap passcode once if no PIN exists.
+
+Full titles and names appear in identity editing and member-selection controls. Other screens abbreviate titles (for example, Elder becomes **E.**) and show first names only. A last initial appears only for matching first names; a full surname appears only if the initial still collides.
 
 ## Manage people and structure
 
 Open **Organization**. Clear **Edit** actions are available beside every record you are allowed to manage.
 
-- **People:** edit title, full name, age group, group, unit, and account status. A leader must be replaced or have the leadership role ended before moving.
-- **Leaders:** appoint an existing member, invite a new leader, replace the current leader, or end the role.
-- **Structure:** rename age groups, groups, and units. While creating an invitation, administrators can create a group and administrators/group leaders can create a unit without losing the unfinished form.
+- **People:** administrators can change title, full name, placement, app-admin authority, and scoped leadership in one workflow. Moving a person preserves valid overlapping roles.
+- **Leaders:** a person can simultaneously be an app administrator, group leader, and unit leader in their group. App administrators do not automatically receive scheduling authority.
+- **Structure:** number steppers create multiple groups and units at once, previewing editable names such as **Group 1** and **Unit A**. Administrators manage all structures; group leaders manage units in their group.
 - **Archive:** review active-person, leader, and invitation blockers inside the dialog. Empty child units/groups are archived together. Use **Archived records** to restore parents before their children.
+- **Delete:** review the permanent impact and type the exact name when required. Deletion cannot be undone; historical schedules and audits keep anonymous tombstones. The last administrator cannot remove their own admin authority.
 
 Existing people without a reviewed title show **Title needed**. New invitations require one of Pastor, Elder, Missionary, Deacon, Brother, or Sister.
 
@@ -61,7 +64,7 @@ Only a group leader, overseer, or assistant overseer can publish. Before the fin
 
 ## Choose or change a location
 
-Open **Places** to save favorite regions and locations. These help with recommendations; they do not reserve a place.
+Open **Places** and choose **Favorites**, **Browse**, **My requests**, or leader-only **Review**. Browse is grouped by region and cluster, supports search and region filters, and pins favorites first. Favorites help with recommendations; they do not reserve a place.
 
 If a place is missing, request it with its name, address, and reason. A leader must approve it before it can be selected.
 
@@ -105,9 +108,13 @@ Text messages will not be enabled for the pilot until the toll-free sender has b
 
 - **Member:** confirm availability, view published schedules, manage favorites and requests, change an assigned location, confirm both stages, and manage optional texts.
 - **Unit leader:** invite and manage people only in the assigned unit, enter delegated availability, and prepare/review suggestions. Cannot publish.
-- **Group leader:** create/archive units, invite within the group, recover group members, prepare/review suggestions, approve places, and publish.
+- **Group leader:** create, rename, archive, or delete unused units; move ordinary members between units in the group; invite and recover group members; prepare/review suggestions; approve places; and publish.
 - **Overseer or assistant overseer:** schedule and publish across the pilot.
-- **App administrator:** create groups, appoint leaders, manage identities and protected recovery. An administrator does not receive scheduling powers unless separately appointed.
+- **App administrator:** create multiple groups/units, invite administrators, edit every placement and role, preview/delete records, manage support requests, and handle protected recovery. An administrator does not receive scheduling powers unless separately appointed.
+
+## Message support
+
+Choose **Message support** from any normal, loading, error, or signed-out screen. Select Suggestion, Error, Account help, or Other and optionally add a reply contact. The request appears in the administrator support inbox with Open, In progress, and Resolved status. Active administrators can opt into encrypted email alerts from that inbox; each alert contains only a secure app link, not roster or request details.
 
 ## Legacy Prime Time fallback
 

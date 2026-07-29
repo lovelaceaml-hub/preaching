@@ -7,15 +7,15 @@ import {
 } from "@/lib/partner/http";
 import { verifyPersonalPin } from "@/lib/partner/pin-auth";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
-import { normalizeLoginName } from "@/lib/partner/titles";
+import { normalizeUsername } from "@/lib/partner/usernames";
 import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
 export const POST = partnerRoute(async (request: NextRequest) => {
   const input = await bodyObject(request);
-  const subject = normalizeLoginName(
-    typeof input.displayName === "string" ? input.displayName : "",
+  const subject = normalizeUsername(
+    typeof input.username === "string" ? input.username : "",
   ) || "invalid";
   await enforceAuthRateLimit(request, "pin_verify", { subject });
   try {
@@ -24,7 +24,7 @@ export const POST = partnerRoute(async (request: NextRequest) => {
       succeeded: true,
       subject,
     });
-    const response = json({ authenticated: true });
+    const response = json({ authenticated: true, needsUsername: result.needsUsername });
     setPartnerSessionCookie(response, result.session.token, result.session.expiresAt);
     return response;
   } catch (error) {

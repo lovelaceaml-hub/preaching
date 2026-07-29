@@ -3,4 +3,6 @@ import { actorDto } from "@/lib/partner/service";
 
 export const dynamic = "force-dynamic";
 
-export const GET = partnerRoute(async (_req, nullableActor) => json(actorDto(requireRouteActor(nullableActor))), { auth: true });
+export const GET = partnerRoute(async (_req, nullableActor) => json(
+  await actorDto(requireRouteActor(nullableActor)),
+), { auth: true });

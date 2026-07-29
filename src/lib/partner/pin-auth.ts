@@ -6,6 +6,7 @@ import { requireRecoveryAuthority } from "./recovery-authority";
 import { activateClaimedInvitation, createSession } from "./service";
 import { normalizeLoginName } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
+import { normalizeUsername, validateUsername } from "./usernames";
 
 type Row = Record<string, unknown>;
 
@@ -116,6 +117,23 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
       throw new PartnerError("enrollment_required", "Secure setup is required.", 401);
     }
     const userId = actor?.user.id ?? String(enrollment?.user_id);
+    if (enrollment?.purpose === "invitation" || enrollment?.purpose === "bootstrap") {
+      const username = validateUsername(input.username);
+      try {
+        await tx.run(
+          `UPDATE partner_profiles
+              SET username = ?, username_normalized = ?, username_set_at = ?, updated_at = ?
+            WHERE id = ?`,
+          [username.username, username.normalized, at(), at(), userId],
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message.toLowerCase() : "";
+        if (message.includes("unique") || message.includes("duplicate")) {
+          throw new PartnerError("username_taken", "That username is already in use. Choose another.", 409);
+        }
+        throw error;
+      }
+    }
     const salt = randomBytes(16);
     const pinHash = await derivePin(pin, salt);
     const changedAt = at();
@@ -197,19 +215,31 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
 }
 
 export async function verifyPersonalPin(input: Row) {
-  const displayName = typeof input.displayName === "string" ? input.displayName : "";
-  const normalizedName = normalizeLoginName(displayName);
+  const login = typeof input.username === "string"
+    ? input.username
+    : typeof input.displayName === "string"
+      ? input.displayName
+      : "";
+  const normalizedUsername = normalizeUsername(login);
+  const normalizedName = normalizeLoginName(login);
   const suppliedPin = typeof input.pin === "string" ? input.pin : "";
-  if (!normalizedName || !PIN_PATTERN.test(suppliedPin)) {
+  if (!normalizedUsername || !PIN_PATTERN.test(suppliedPin)) {
     throw new PartnerError("invalid_credentials", AUTH_RESPONSE_POLICY.genericCredentialError, 401);
   }
   const db = getPartnerDb();
   const candidates = await db.all<Row>(
-    `SELECT profile.id, credential.pin_salt, credential.pin_hash
+    `SELECT profile.id, profile.username, credential.pin_salt, credential.pin_hash
        FROM partner_profiles profile
        JOIN partner_pin_credentials credential ON credential.user_id = profile.id
-      WHERE profile.login_name_normalized = ? AND profile.active = 1`,
-    [normalizedName],
+      WHERE profile.active = 1
+        AND (
+          profile.username_normalized = ?
+          OR (
+            profile.username_normalized IS NULL
+            AND profile.login_name_normalized = ?
+          )
+        )`,
+    [normalizedUsername, normalizedName],
   );
   const dummySalt = Buffer.alloc(16, 7);
   const rows = candidates.length ? candidates : [{ id: null, pin_salt: dummySalt, pin_hash: Buffer.alloc(64) }];
@@ -230,6 +260,28 @@ export async function verifyPersonalPin(input: Row) {
       [usedAt, match.id],
     );
     const session = await createSession(tx, String(match.id), "pin");
-    return { session };
+    return { session, needsUsername: !match.username };
   });
+}
+
+export async function setUsername(actor: PartnerActor, value: unknown) {
+  const username = validateUsername(value);
+  const db = getPartnerDb();
+  try {
+    const changed = await db.run(
+      `UPDATE partner_profiles
+          SET username = ?, username_normalized = ?, username_set_at = ?, updated_at = ?
+        WHERE id = ? AND active = 1`,
+      [username.username, username.normalized, at(), at(), actor.user.id],
+    );
+    if (changed.changes !== 1) throw new PartnerError("not_found", "Account not found.", 404);
+    return { username: username.username };
+  } catch (error) {
+    if (error instanceof PartnerError) throw error;
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (message.includes("unique") || message.includes("duplicate")) {
+      throw new PartnerError("username_taken", "That username is already in use. Choose another.", 409);
+    }
+    throw error;
+  }
 }

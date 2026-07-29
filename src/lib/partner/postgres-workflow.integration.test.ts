@@ -11,8 +11,10 @@ import {
   confirmAssignment,
   confirmWeeklyAvailability,
   createInvitation,
+  createOrganizationBulk,
   createPlanningWeek,
   createSession,
+  deleteMember,
   appointGlobalRole,
   endGlobalRole,
   generateSuggestions,
@@ -23,13 +25,28 @@ import {
   listInvitations,
   publishPlanningWeek,
   previewInvitation,
+  previewMemberDelete,
   previewOrganizationArchive,
+  previewOrganizationDelete,
+  purgeExpiredInvitationContacts,
+  deleteOrganization,
   resendInvitation,
   revokeInvitation,
   reviewSuggestion,
   setMembershipActive,
   setOrganizationArchived,
 } from "./service";
+import {
+  beginIdempotentMutation,
+  completeIdempotentMutation,
+  failIdempotentMutation,
+} from "./idempotency";
+import {
+  createSupportRequest,
+  listSupportRequests,
+  setSupportNotificationEmail,
+  updateSupportRequest,
+} from "./support";
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
 import { persistVerifiedCredential, registrationOptions } from "./passkeys";
@@ -406,7 +423,7 @@ describe.sequential("Postgres pilot workflow", () => {
 
     const memberDirectory = await getMembers(member, { ageGroupId: ids.ageGroup });
     expect(memberDirectory.members).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: memberId, displayName: "Pilot Member", status: "active" }),
+      expect.objectContaining({ id: memberId, displayName: "Pilot M.", status: "active" }),
     ]));
     expect(memberDirectory.members.some((entry) => "role" in entry || "unit" in entry)).toBe(false);
     const attemptedUnitProbe = await getMembers(member, {
@@ -415,12 +432,74 @@ describe.sequential("Postgres pilot workflow", () => {
     });
     expect(attemptedUnitProbe.members).toEqual(memberDirectory.members);
     const memberOrganization = await getOrganization(member, ids.ageGroup);
-    expect(memberOrganization.ageGroups[0].groups[0]).not.toHaveProperty("leader");
-    expect(memberOrganization.ageGroups[0].groups[0]).not.toHaveProperty("units");
+    const memberAgeGroups = memberOrganization.ageGroups as Array<{
+      groups: Array<{ leader?: unknown; units?: unknown }>;
+    }>;
+    expect(memberAgeGroups[0].groups[0]).not.toHaveProperty("leader");
+    expect(memberAgeGroups[0].groups[0]).not.toHaveProperty("units");
     const leaderOrganization = await getOrganization(leader, ids.ageGroup);
-    expect(leaderOrganization.ageGroups[0].groups[0].units).toEqual([
+    const leaderAgeGroups = leaderOrganization.ageGroups as Array<{
+      groups: Array<{ units: unknown[] }>;
+    }>;
+    expect(leaderAgeGroups[0].groups[0].units).toEqual([
       expect.objectContaining({ id: ids.unit }),
     ]);
+    const scopedLeader = { ...leader, isAppAdmin: false };
+    await sql.run(
+      `INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+       VALUES (?, 'Outside Member', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      ["usr_77777777777777777777777777777777"],
+    );
+    await sql.run(
+      `INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, 'Outside Group', 9, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      ["grp_77777777777777777777777777777777", ids.ageGroup],
+    );
+    await sql.run(
+      `INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, active, started_at, created_by)
+       VALUES (?, ?, 'member', ?, ?, 1, CURRENT_TIMESTAMP::TEXT, ?)`,
+      [
+        "mem_77777777777777777777777777777777",
+        "usr_77777777777777777777777777777777",
+        ids.ageGroup,
+        "grp_77777777777777777777777777777777",
+        ids.leader,
+      ],
+    );
+    const scopedDirectory = await getMembers(scopedLeader, {
+      ageGroupId: ids.ageGroup,
+    });
+    const outsideMember = scopedDirectory.members.find(
+      (entry) => entry.id === "usr_77777777777777777777777777777777",
+    );
+    expect(outsideMember).toMatchObject({
+      id: "usr_77777777777777777777777777777777",
+      displayName: "Outside",
+    });
+    expect(outsideMember).not.toHaveProperty("membershipId");
+    expect(outsideMember).not.toHaveProperty("globalRoles");
+    expect(outsideMember).not.toHaveProperty("scopedRoles");
+    await expect(getMembers(scopedLeader, {
+      ageGroupId: ids.ageGroup,
+      fullIdentity: true,
+    })).rejects.toMatchObject({ code: "not_found", status: 404 });
+    const scopedIdentitySelection = await getMembers(scopedLeader, {
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      fullIdentity: true,
+    });
+    expect(scopedIdentitySelection.members).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: ids.leader,
+        displayName: "Pilot Group Leader",
+      }),
+    ]));
+    await expect(getMembers(scopedLeader, {
+      ageGroupId: ids.otherAgeGroup,
+      groupId: ids.otherGroup,
+      fullIdentity: true,
+    })).rejects.toMatchObject({ code: "not_found", status: 404 });
 
     for (const actor of [leader, member]) {
       await confirmWeeklyAvailability(actor, {
@@ -657,7 +736,9 @@ describe.sequential("Postgres pilot workflow", () => {
     if (!leader) throw new Error("Leader session was not created.");
 
     const organization = await getOrganization(leader, ids.ageGroup);
-    const currentLeader = organization.ageGroups[0].groups[0].leader;
+    const currentLeader = (organization.ageGroups as Array<{
+      groups: Array<{ leader: { appointmentId: string } | null }>;
+    }>)[0].groups[0].leader;
     expect(currentLeader).toMatchObject({
       id: ids.leader,
       appointmentId: "apt_11111111111111111111111111111111",
@@ -890,5 +971,454 @@ describe.sequential("Postgres pilot workflow", () => {
       displayName: "Same Name",
       pin: "902834",
     })).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
+  }, 30_000);
+
+  it("creates organizations atomically, preserves retry results, delivers admin invitations safely, and tracks support", async () => {
+    const session = await createSession(sql, ids.leader);
+    const admin = await actorFromSessionToken(session.token);
+    if (!admin) throw new Error("Admin session was not created.");
+
+    const created = await createOrganizationBulk(admin, {
+      type: "group",
+      ageGroupId: ids.ageGroup,
+      groups: [
+        { name: "Group 90", units: ["Unit A", "Unit B"] },
+        { name: "Group 91", units: ["Unit A"] },
+        { name: "Group 92", units: ["Unit A"] },
+      ],
+    });
+    if (!("groups" in created)) throw new Error("Group creation returned a unit result.");
+    expect(created.groups).toHaveLength(3);
+    expect(created.groups[0].units).toHaveLength(2);
+
+    const retryKey = "integration-retry-key-0001";
+    const first = await beginIdempotentMutation(
+      admin.user.id,
+      "POST:/api/partner/organization/bulk",
+      retryKey,
+    );
+    expect(first.kind).toBe("execute");
+    if (first.kind !== "execute") throw new Error("Mutation reservation was not created.");
+    await completeIdempotentMutation(first.id, { groups: created.groups });
+    await expect(completeIdempotentMutation(first.id, {
+      groups: created.groups,
+    })).rejects.toThrow("reservation was unavailable");
+    await expect(beginIdempotentMutation(
+      admin.user.id,
+      "POST:/api/partner/organization/bulk",
+      retryKey,
+    )).resolves.toMatchObject({
+      kind: "completed",
+      response: { groups: expect.any(Array) },
+    });
+    const retryRaceKey = "integration-retry-race-0001";
+    const failedReservation = await beginIdempotentMutation(
+      admin.user.id,
+      "DELETE:/api/partner/organization/delete",
+      retryRaceKey,
+    );
+    if (failedReservation.kind !== "execute") {
+      throw new Error("Failed-mutation reservation was not created.");
+    }
+    await failIdempotentMutation(failedReservation.id, "temporary_failure");
+    const retryRace = await Promise.allSettled([
+      beginIdempotentMutation(
+        admin.user.id,
+        "DELETE:/api/partner/organization/delete",
+        retryRaceKey,
+      ),
+      beginIdempotentMutation(
+        admin.user.id,
+        "DELETE:/api/partner/organization/delete",
+        retryRaceKey,
+      ),
+    ]);
+    expect(retryRace.filter((result) =>
+      result.status === "fulfilled" && result.value.kind === "execute")).toHaveLength(1);
+    expect(retryRace.filter((result) => result.status === "rejected")).toHaveLength(1);
+    const expiredUnknownKey = "integration-expired-unknown-0001";
+    const expiredUnknown = await beginIdempotentMutation(
+      admin.user.id,
+      "PATCH:/api/partner/members/example",
+      expiredUnknownKey,
+    );
+    if (expiredUnknown.kind !== "execute") {
+      throw new Error("Unknown-outcome reservation was not created.");
+    }
+    await sql.run(
+      "UPDATE partner_mutation_requests SET expires_at = ? WHERE id = ?",
+      ["2026-07-24T19:00:00.000Z", expiredUnknown.id],
+    );
+    await expect(beginIdempotentMutation(
+      admin.user.id,
+      "PATCH:/api/partner/members/example",
+      expiredUnknownKey,
+    )).rejects.toMatchObject({
+      code: "mutation_status_unknown",
+      status: 409,
+    });
+
+    const emptyUnit = created.groups[1].units[0];
+    await expect(previewOrganizationDelete(admin, {
+      type: "unit",
+      id: emptyUnit.id,
+    })).resolves.toMatchObject({
+      canDelete: true,
+      requiresTypedName: true,
+      name: "Unit A",
+    });
+    await sql.run(
+      "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
+      ["2026-01-01T00:00:00.000Z", admin.sessionId],
+    );
+    await expect(deleteOrganization(admin, {
+      type: "unit",
+      id: emptyUnit.id,
+      confirmName: "Unit A",
+    })).rejects.toMatchObject({ code: "step_up_required", status: 403 });
+    await sql.run(
+      "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
+      [new Date().toISOString(), admin.sessionId],
+    );
+    await expect(deleteOrganization(admin, {
+      type: "unit",
+      id: emptyUnit.id,
+      confirmName: "wrong",
+    })).rejects.toMatchObject({ code: "confirmation_mismatch" });
+    await expect(deleteOrganization(admin, {
+      type: "unit",
+      id: emptyUnit.id,
+      confirmName: "Unit A",
+    })).resolves.toMatchObject({ deleted: true });
+
+    const leadershipGroup = created.groups[0];
+    const leadershipUnit = leadershipGroup.units[0];
+    const invitation = await createInvitation(admin, {
+      recipientLabel: "Backup Administrator",
+      recipientTitle: "sister",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: leadershipGroup.id,
+      unitId: leadershipUnit.id,
+      grantAppAdmin: true,
+      grantGroupLeader: true,
+      grantUnitLeader: true,
+      email: "fictional-admin@example.test",
+    });
+    expect(invitation.invitation).toMatchObject({
+      grantAppAdmin: true,
+      grantGroupLeader: true,
+      grantUnitLeader: true,
+      maskedEmail: "f•••@example.test",
+      deliveryStatus: "unavailable",
+    });
+    const claim = await acceptInvitation(invitation.token, {
+      displayName: "Backup Administrator",
+    });
+    const setup = await setPersonalPin(
+      { username: "backup.admin", pin: "851972", confirmPin: "851972" },
+      null,
+      claim.enrollment.token,
+    );
+    const invitedAdmin = await actorFromSessionToken(setup.session.token);
+    expect(invitedAdmin).toMatchObject({
+      isAppAdmin: true,
+      user: { username: "backup.admin" },
+    });
+    expect(invitedAdmin?.memberships[0]).toMatchObject({
+      ageGroupId: ids.ageGroup,
+      groupId: leadershipGroup.id,
+      unitId: leadershipUnit.id,
+    });
+    expect(invitedAdmin?.managedGroupIds).toContain(leadershipGroup.id);
+    expect(invitedAdmin?.managedUnitIds).toContain(leadershipUnit.id);
+    expect(await sql.all<Row>(
+      `SELECT role FROM partner_scoped_role_appointments
+        WHERE user_id = ? AND ended_at IS NULL ORDER BY role`,
+      [invitedAdmin?.user.id],
+    )).toEqual([
+      expect.objectContaining({ role: "group_leader" }),
+      expect.objectContaining({ role: "unit_leader" }),
+    ]);
+
+    const overlappingGroup = created.groups[2];
+    const overlappingUnit = overlappingGroup.units[0];
+    const overlappingInvitation = await createInvitation(admin, {
+      recipientLabel: "Overlapping Leader",
+      recipientTitle: "elder",
+      role: "group_leader",
+      ageGroupId: ids.ageGroup,
+      groupId: overlappingGroup.id,
+      unitId: overlappingUnit.id,
+      grantUnitLeader: true,
+    });
+    const overlappingClaim = await acceptInvitation(overlappingInvitation.token, {
+      displayName: "Overlapping Leader",
+    });
+    const overlappingSetup = await setPersonalPin(
+      { username: "overlapping.leader", pin: "570246", confirmPin: "570246" },
+      null,
+      overlappingClaim.enrollment.token,
+    );
+    const overlappingActor = await actorFromSessionToken(overlappingSetup.session.token);
+    expect(overlappingActor?.managedGroupIds).toContain(overlappingGroup.id);
+    expect(overlappingActor?.managedUnitIds).toContain(overlappingUnit.id);
+    const overlappingAppointments = await sql.all<Row>(
+      `SELECT id, role FROM partner_leader_appointments
+        WHERE user_id = ? AND ended_at IS NULL ORDER BY role`,
+      [overlappingActor?.user.id],
+    );
+    expect(overlappingAppointments.map((row) => row.role)).toEqual([
+      "group_leader",
+      "unit_leader",
+    ]);
+    const occupiedReplacementInvitation = await createInvitation(admin, {
+      recipientLabel: "Future Replacement",
+      recipientTitle: "sister",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: overlappingGroup.id,
+      unitId: overlappingUnit.id,
+      grantGroupLeader: true,
+      grantUnitLeader: true,
+      groupReplacementForAppointmentId: String(
+        overlappingAppointments.find((row) => row.role === "group_leader")?.id,
+      ),
+      unitReplacementForAppointmentId: String(
+        overlappingAppointments.find((row) => row.role === "unit_leader")?.id,
+      ),
+    });
+    expect(await sql.get<Row>(
+      `SELECT group_replacement_appointment_id, unit_replacement_appointment_id
+         FROM partner_invitations WHERE id = ?`,
+      [occupiedReplacementInvitation.invitation.id],
+    )).toMatchObject({
+      group_replacement_appointment_id: overlappingAppointments.find(
+        (row) => row.role === "group_leader",
+      )?.id,
+      unit_replacement_appointment_id: overlappingAppointments.find(
+        (row) => row.role === "unit_leader",
+      )?.id,
+    });
+    await revokeInvitation(admin, occupiedReplacementInvitation.invitation.id);
+
+    const managedLeaderRow = await sql.get<Row>(
+      `SELECT user_id FROM partner_leader_appointments
+        WHERE group_id = ? AND role = 'group_leader' AND ended_at IS NULL`,
+      [ids.group],
+    );
+    const managedLeaderSession = await createSession(sql, String(managedLeaderRow?.user_id));
+    const managedLeader = await actorFromSessionToken(managedLeaderSession.token);
+    if (!managedLeader) throw new Error("Managed group leader session was not created.");
+    const historicalUnitId = "unt_88888888888888888888888888888888";
+    await sql.run(
+      `INSERT INTO partner_units
+        (id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, 'Historical Unit', 99, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [historicalUnitId, ids.ageGroup, ids.group],
+    );
+    await sql.run(
+      `INSERT INTO partner_audit_events
+        (id, actor_user_id, age_group_id, action, resource_type, resource_id,
+         before_json, after_json, created_at)
+       VALUES (?, ?, ?, 'organization.update', 'unit', NULL, NULL, ?, CURRENT_TIMESTAMP::TEXT)`,
+      [
+        "aud_88888888888888888888888888888888",
+        ids.leader,
+        ids.ageGroup,
+        JSON.stringify({ unitId: historicalUnitId, name: "Historical Unit" }),
+      ],
+    );
+    await expect(previewOrganizationDelete(managedLeader, {
+      type: "unit",
+      id: historicalUnitId,
+    })).resolves.toMatchObject({
+      canDelete: false,
+      impact: { audits: 1 },
+    });
+    await expect(deleteOrganization(admin, {
+      type: "unit",
+      id: historicalUnitId,
+      confirmName: "Historical Unit",
+    })).resolves.toMatchObject({ deleted: true });
+    expect(await sql.get<Row>(
+      "SELECT after_json FROM partner_audit_events WHERE id = ?",
+      ["aud_88888888888888888888888888888888"],
+    )).toMatchObject({ after_json: null });
+
+    const disposableInvitation = await createInvitation(admin, {
+      recipientLabel: "Disposable Member",
+      recipientTitle: "brother",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: ids.group,
+      unitId: ids.unit,
+      email: "disposable@example.test",
+    });
+    await expect(previewInvitation(disposableInvitation.token)).resolves.toMatchObject({
+      invitation: {
+        inviterName: "Same",
+        inviterDisplayName: "Same",
+      },
+    });
+    const disposableClaim = await acceptInvitation(disposableInvitation.token, {
+      displayName: "Disposable Member",
+    });
+    await setPersonalPin(
+      { username: "disposable.member", pin: "638205", confirmPin: "638205" },
+      null,
+      disposableClaim.enrollment.token,
+    );
+    const disposableMembership = await sql.get<{ user_id: string }>(
+      "SELECT user_id FROM partner_memberships WHERE id = ?",
+      [disposableClaim.membership.id],
+    );
+    const disposableUserId = String(disposableMembership?.user_id);
+    await sql.run(
+      `INSERT INTO partner_audit_events
+        (id, actor_user_id, age_group_id, action, resource_type, resource_id,
+         before_json, after_json, created_at)
+       VALUES (?, ?, ?, 'member.update', 'membership', ?, ?, ?, CURRENT_TIMESTAMP::TEXT)`,
+      [
+        "aud_44444444444444444444444444444444",
+        ids.leader,
+        ids.ageGroup,
+        disposableClaim.membership.id,
+        JSON.stringify({ displayName: "Disposable Member" }),
+        JSON.stringify({
+          displayName: "Disposable Member",
+          membershipId: disposableClaim.membership.id,
+        }),
+      ],
+    );
+    await expect(previewMemberDelete(managedLeader, {
+      membershipId: disposableClaim.membership.id,
+    })).resolves.toMatchObject({
+      canDelete: false,
+      impact: { audits: 1 },
+    });
+    const disposableCredentialId = "wac_99999999999999999999999999999999";
+    await persistVerifiedCredential(sql, {
+      id: disposableCredentialId,
+      userId: disposableUserId,
+      credentialId: Buffer.from("disposable-passkey-credential"),
+      publicKey: Buffer.from("disposable-passkey-public-key"),
+      publicKeyAlgorithm: -7,
+      signCount: 0,
+      transports: ["internal"],
+      discoverable: true,
+      backupEligible: true,
+      backupState: false,
+      authenticatorAttachment: "platform",
+      createdAt: new Date().toISOString(),
+    });
+    await createSession(sql, disposableUserId, "passkey", disposableCredentialId);
+    await expect(previewMemberDelete(admin, {
+      membershipId: disposableClaim.membership.id,
+    })).resolves.toMatchObject({
+      canDelete: true,
+      requiresTypedName: true,
+      name: "Disposable Member",
+    });
+    await expect(deleteMember(admin, {
+      membershipId: disposableClaim.membership.id,
+      confirmName: "Disposable Member",
+    })).resolves.toMatchObject({ deleted: true });
+    expect(await sql.get<Row>(
+      "SELECT before_json, after_json FROM partner_audit_events WHERE id = ?",
+      ["aud_44444444444444444444444444444444"],
+    )).toMatchObject({
+      before_json: null,
+      after_json: null,
+    });
+    expect(await sql.get<Row>(
+      `SELECT recipient_label, recipient_title, intended_recipient_hash,
+              contact_ciphertext, masked_email, delivery_status
+         FROM partner_invitations WHERE id = ?`,
+      [disposableInvitation.invitation.id],
+    )).toMatchObject({
+      recipient_label: "Deleted member",
+      recipient_title: null,
+      intended_recipient_hash: null,
+      contact_ciphertext: null,
+      masked_email: null,
+      delivery_status: "purged",
+    });
+    expect(await sql.get<Row>(
+      "SELECT id FROM partner_webauthn_credentials WHERE user_id = ?",
+      [disposableUserId],
+    )).toBeUndefined();
+    expect(await sql.all<Row>(
+      "SELECT revoked_at, credential_id FROM partner_sessions WHERE user_id = ?",
+      [disposableUserId],
+    )).toEqual(expect.arrayContaining([
+      expect.objectContaining({ credential_id: null }),
+    ]));
+
+    expect(await sql.get<Row>(
+      "SELECT contacts_purge_after FROM partner_invitations WHERE id = ?",
+      [invitation.invitation.id],
+    )).toMatchObject({ contacts_purge_after: expect.any(Date) });
+
+    vi.stubEnv(
+      "PARTNER_INVITATION_CONTACT_ENCRYPTION_KEY_V1",
+      Buffer.alloc(32, 7).toString("base64"),
+    );
+    const expiringInvitation = await createInvitation(admin, {
+      recipientLabel: "Retention Test",
+      recipientTitle: "brother",
+      role: "member",
+      ageGroupId: ids.ageGroup,
+      groupId: leadershipGroup.id,
+      unitId: leadershipGroup.units[1].id,
+      email: "retention@example.test",
+    });
+    await sql.run(
+      "UPDATE partner_invitations SET contacts_purge_after = ? WHERE id = ?",
+      ["2026-07-24T19:00:00.000Z", expiringInvitation.invitation.id],
+    );
+    await expect(purgeExpiredInvitationContacts()).resolves.toMatchObject({ purged: 1 });
+    expect(await sql.get<Row>(
+      "SELECT contact_ciphertext, masked_email, contacts_purge_after FROM partner_invitations WHERE id = ?",
+      [expiringInvitation.invitation.id],
+    )).toMatchObject({
+      contact_ciphertext: null,
+      masked_email: null,
+      contacts_purge_after: null,
+    });
+    vi.stubEnv(
+      "PARTNER_SUPPORT_CONTACT_ENCRYPTION_KEY_V1",
+      Buffer.alloc(32, 8).toString("base64"),
+    );
+    await expect(setSupportNotificationEmail(admin, {
+      email: "active-admin@example.test",
+    })).resolves.toMatchObject({
+      notificationEmailMasked: "a•••@example.test",
+    });
+    const support = await createSupportRequest(admin, {
+      category: "suggestion",
+      message: "Please add a clearer weekly summary.",
+      replyContact: "fictional@example.test",
+    }, "integration-request");
+    await expect(createSupportRequest(admin, {
+      category: "suggestion",
+      message: "Please add a clearer weekly summary.",
+      replyContact: "fictional@example.test",
+    }, "integration-request")).resolves.toMatchObject({ id: support.id });
+    expect(await listSupportRequests(admin)).toMatchObject({
+      notificationEmailMasked: "a•••@example.test",
+      requests: [expect.objectContaining({
+        id: support.id,
+        status: "new",
+        maskedReplyContact: "f•••@example.test",
+      })],
+    });
+    await expect(updateSupportRequest(admin, support.id, {
+      status: "resolved",
+    })).resolves.toMatchObject({ status: "resolved" });
+    await expect(setSupportNotificationEmail(admin, {
+      email: "",
+    })).resolves.toMatchObject({ notificationEmailMasked: null });
+    vi.unstubAllEnvs();
   }, 30_000);
 });

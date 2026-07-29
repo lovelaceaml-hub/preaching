@@ -96,6 +96,7 @@ async function mockPartnerApi(
     user: {
       id: "usr_11111111111111111111111111111111",
       displayName: "Pilot Leader With A Deliberately Long Name",
+      username: "pilot.leader",
     },
     memberships: [{
       id: "mem_11111111111111111111111111111111",

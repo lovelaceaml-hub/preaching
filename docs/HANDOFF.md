@@ -6,19 +6,22 @@ Last updated: July 28, 2026
 
 - **Partner Scheduling:** approved for the controlled production rollout at https://lv-preaching.vercel.app. The main address and installed app enter `/partner`; signed-out people are sent to `/partner/access`.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** current through Partner schema version `1013`, with 1 legacy and 14 Partner ledger entries. A private pre-release snapshot has matching legacy row counts.
+- **Production database:** current through Partner schema version `1015`, with 1 legacy and 16 Partner ledger entries. A private pre-release backup preserves the pre-upgrade boundary.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 
-No real invitation or message was created during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
+Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
 
-## July 28 management and sign-in repair
+## July 28 reliability and organization upgrade
 
-- Every manageable age group, group, unit, member, group leader, and unit leader has a text-labeled **Edit** action.
-- Member profiles carry a separately stored controlled title. Existing gaps show **Title needed**; new invitations require a title and transfer it into the activated profile.
-- Invitation creation can add and automatically select a new group/unit without discarding entered fields.
-- Archive previews active-member, leader, and invitation blockers inside its dialog, archives empty descendants transactionally, and exposes ordered restore actions.
-- Full name plus personal six-digit PIN is primary sign-in. Existing passkeys remain available and members can add Face ID/fingerprint after PIN access is working.
-- PINs use built-in scrypt, per-user salts, a Vercel-managed pepper, generic failures, audit outcome codes, and IP/name rate limits. Recovery revokes old sessions and passkeys.
+- Supabase traffic uses the west-region transaction pooler on port `6543`, bounded connection/query behavior, privacy-safe request IDs/stages/timing/error codes, and fast `503` responses.
+- PIN, passkey, session, Schedule, settings, Places, and logout busy states are bounded. Schedule offers retry/sign-in/back escape controls; every mutation shows progress and uses safe idempotent retry.
+- Unique username plus six-digit PIN is primary sign-in. Existing members use their old credential once to choose a username; passkeys remain username-free. Renewable cookies keep the device signed in until manual logout or a credential/account boundary.
+- Ordinary screens abbreviate titles and hide surnames with collision-safe compact names generated server-side.
+- Number steppers create multiple groups/units atomically. Placement, global roles, and scoped roles are separate, allowing overlapping administrator/group/unit leadership.
+- Administrators can invite administrators with normal placement and optional scoped leadership. Invitation contacts are optional, encrypted, masked, delivery-only, retained for 30 days, purged by a daily job, and always fall back to Copy/Share.
+- Permanent deletion has impact review, typed confirmation, permission/last-admin protection, and anonymous historical tombstones. Archive remains recoverable and separate.
+- Places uses Favorites, Browse, My requests, and Review. Message support is available on normal, loading, error, and signed-out screens with an administrator inbox and encrypted, opt-in alerts only for active administrators.
+- The installed icon is generated from one centered slate/terracotta LV vector source with favicon, Apple, 192px, 512px, and maskable outputs.
 
 ## July 28 Partner design integration
 
@@ -26,9 +29,7 @@ The supplied mobile redesign now informs the real `/partner` interface without r
 
 The design review deliberately did not add the prototype’s public named board, anonymous self-join, shared-passcode dispatch, “Live” claim, Counter, Casting Lots, or nonfunctional Spanish control.
 
-Leaders can create an invitation without an email address and use the phone’s share menu or copy the private link into a trusted one-to-one message. Replacing a link requires confirmation and warns when it will cancel setup already in progress. The release did not send a message or create a real invitation.
-
-Fresh July 28 evidence: ESLint, TypeScript, 49 Vitest tests, the Next.js production build, 66 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration inventories, isolated preview verification, and the production dependency audit all passed. Two browser cases were intentionally skipped because they duplicate a passkey/reflow check already run in the other project.
+Fresh July 28 evidence: ESLint, TypeScript, 58 Vitest tests, the Next.js production build, 77 Playwright journeys, real-page axe scans, 320px reflow, 200% text, both migration rehearsals, and the production dependency audit all passed. Five browser cases were intentionally skipped because they duplicate a passkey, timeout, or reflow check in the other project.
 
 ## Confirmed defects corrected on the branch
 
@@ -63,12 +64,12 @@ Fresh July 28 evidence: ESLint, TypeScript, 49 Vitest tests, the Next.js product
 The final release checks for this branch passed:
 
 - ESLint and TypeScript
-- 49 Vitest unit/service/integration tests, including invitation/PIN activation, PostgreSQL credential storage, title ordering, archive blockers, protected roles, stale confirmation, and Los Angeles week boundaries
-- 1 legacy plus 14 Partner migration inventory
+- 58 Vitest unit/service/integration tests, including username normalization, compact-name collisions, overlapping roles, atomic bulk creation, admin invitations, optional delivery fallback, idempotent retries, deletion/tombstones, support inbox, and SQLite/Postgres PIN enrollment
+- 1 legacy plus 16 Partner migration inventory
 - actually empty bootstrap and exact production-boundary upgrade rehearsal with legacy-record preservation and RLS assertions
 - zero known production dependency vulnerabilities
 - Next.js production build
-- 66 Playwright desktop/Pixel-size journeys, with two intentionally skipped duplicate phone-project cases
+- 77 Playwright desktop/Pixel-size journeys, with five intentionally skipped duplicate phone-project cases
 - public roster privacy, coordinator session revocation, role boundaries, keyboard/focus, long names, error recovery, and axe checks
 - isolated preview artifact build and route-isolation verification
 
@@ -87,7 +88,7 @@ The required database command order is `npm run migrate:legacy` followed by `npm
 
 ## Controlled rollout sequence
 
-1. Anthony signs in once with his existing passkey and creates his personal six-digit PIN under **Me**.
+1. Anthony signs in with his existing PIN/passkey, chooses a username if prompted, and verifies Schedule plus manual logout on his iPhone.
 2. Enroll a backup administrator and the first leaders.
 3. Create invitations individually through the protected app.
 4. Keep texting off until carrier and real-device checks pass.

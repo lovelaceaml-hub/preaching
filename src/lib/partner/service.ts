@@ -15,6 +15,15 @@ import {
 import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
 import { requireRecentPasskey } from "./reauth";
 import { cleanMemberTitle, normalizeLoginName } from "./titles";
+import { compactMemberNames } from "./display-names";
+import {
+  deliverInvitation,
+  encryptInvitationContacts,
+  maskEmail,
+  maskPhone,
+  normalizeInvitationContacts,
+  type InvitationContacts,
+} from "./invitation-delivery";
 import {
   AVAILABILITY_STATUSES,
   CONFIRMATION_STATUSES,
@@ -80,6 +89,7 @@ function mapProfile(row: Row): PartnerProfile {
   return {
     id: String(row.id),
     displayName: String(row.display_name),
+    username: row.username ? String(row.username) : null,
     memberTitle: cleanMemberTitle(row.member_title, false),
     language: row.language === "es" ? "es" : "en",
     active: truthy(row.active),
@@ -98,9 +108,23 @@ function mapMembership(row: Row): PartnerMembership {
   };
 }
 
-export function actorDto(actor: PartnerActor) {
+export async function actorDto(actor: PartnerActor) {
+  const primaryAgeGroupId = actor.memberships.find(
+    (membership) => membership.active && membership.ageGroupId,
+  )?.ageGroupId;
+  const compactDisplayName = primaryAgeGroupId
+    ? await compactNameWithinAgeGroup(
+      getPartnerDb(),
+      actor.user.id,
+      primaryAgeGroupId,
+      actor.user.displayName,
+    )
+    : actor.user.displayName.trim().split(/\s+/)[0] || actor.user.displayName;
   return {
-    user: actor.user,
+    user: {
+      ...actor.user,
+      compactDisplayName,
+    },
     memberships: actor.memberships.map((membership) => ({
       id: membership.id,
       role: membership.role,
@@ -258,6 +282,16 @@ async function buildActor(
   ) return null;
   return {
     sessionId,
+    sessionExpiresAt: profile.absolute_expires_at
+      ? String(profile.absolute_expires_at)
+      : profile.expires_at
+        ? String(profile.expires_at)
+        : undefined,
+    sessionRenewedAt: profile.renewed_at
+      ? String(profile.renewed_at)
+      : profile.session_created_at
+        ? String(profile.session_created_at)
+        : undefined,
     user: mapProfile(profile),
     memberships,
     isAppAdmin: capabilities.canManageAllOrganization,
@@ -276,21 +310,22 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
   const current = now();
   const session = db.dialect === "postgres"
     ? await db.get<Row>(
-      `SELECT s.id AS session_id, p.*
+      `SELECT s.id AS session_id, s.expires_at, s.absolute_expires_at,
+              s.renewed_at, s.created_at AS session_created_at, p.*
          FROM partner_sessions s
          JOIN partner_profiles p ON p.id = s.user_id
         WHERE s.token_hash = ?
           AND s.revoked_at IS NULL
           AND s.expires_at::TIMESTAMPTZ > ?::TIMESTAMPTZ
-          AND (s.idle_expires_at IS NULL OR s.idle_expires_at > ?::TIMESTAMPTZ)
           AND (s.absolute_expires_at IS NULL OR s.absolute_expires_at > ?::TIMESTAMPTZ)
           AND s.auth_generation = p.auth_generation
           AND p.active = 1
           AND p.auth_locked_at IS NULL`,
-      [hashSecret(token), current, current, current],
+      [hashSecret(token), current, current],
     )
     : await db.get<Row>(
-      `SELECT s.id AS session_id, p.*
+      `SELECT s.id AS session_id, s.expires_at, s.renewed_at,
+              s.created_at AS session_created_at, p.*
          FROM partner_sessions s
          JOIN partner_profiles p ON p.id = s.user_id
         WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND p.active = 1`,
@@ -329,13 +364,13 @@ export async function createSession(
         .filter((role) => !role.endedAt)
         .map((role) => role.role),
     );
-    const idleExpiresAt = new Date(Date.parse(createdAt) + lifetime.idleTtlMs).toISOString();
     const absoluteExpiresAt = new Date(Date.parse(createdAt) + lifetime.absoluteTtlMs).toISOString();
     await db.run(
       `INSERT INTO partner_sessions
         (id, token_hash, user_id, expires_at, created_at, last_seen_at, auth_generation,
-         authentication_method, idle_expires_at, absolute_expires_at, last_authenticated_at, credential_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         authentication_method, idle_expires_at, absolute_expires_at, last_authenticated_at,
+         credential_id, renewed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
       [
         newId("ses"),
         hashSecret(token),
@@ -345,22 +380,48 @@ export async function createSession(
         createdAt,
         Number(profile?.auth_generation ?? 1),
         authenticationMethod,
-        idleExpiresAt,
         absoluteExpiresAt,
         createdAt,
         credentialId,
+        createdAt,
       ],
     );
     return { token, expiresAt: absoluteExpiresAt };
   } else {
-    const expiresAt = addDays(createdAt.slice(0, 10), 14) + createdAt.slice(10);
+    const expiresAt = new Date(Date.parse(createdAt) + 400 * 24 * 60 * 60 * 1000).toISOString();
     await db.run(
-      `INSERT INTO partner_sessions(id, token_hash, user_id, expires_at, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [newId("ses"), hashSecret(token), userId, expiresAt, createdAt, createdAt],
+      `INSERT INTO partner_sessions(id, token_hash, user_id, expires_at, created_at, last_seen_at, renewed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [newId("ses"), hashSecret(token), userId, expiresAt, createdAt, createdAt, createdAt],
     );
     return { token, expiresAt };
   }
+}
+
+export async function renewSessionIfNeeded(
+  actor: PartnerActor,
+  token: string,
+): Promise<string | null> {
+  const renewedAt = Date.parse(actor.sessionRenewedAt ?? "");
+  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  if (Number.isFinite(renewedAt) && renewedAt > thirtyDaysAgo) return null;
+  const db = getPartnerDb();
+  const renewed = now();
+  const expiresAt = new Date(Date.parse(renewed) + 400 * 24 * 60 * 60 * 1000).toISOString();
+  if (db.dialect === "postgres") {
+    await db.run(
+      `UPDATE partner_sessions
+          SET expires_at = ?, absolute_expires_at = ?, idle_expires_at = NULL, renewed_at = ?
+        WHERE id = ? AND token_hash = ? AND revoked_at IS NULL`,
+      [expiresAt, expiresAt, renewed, actor.sessionId, hashSecret(token)],
+    );
+  } else {
+    await db.run(
+      "UPDATE partner_sessions SET expires_at = ?, renewed_at = ? WHERE id = ? AND token_hash = ? AND revoked_at IS NULL",
+      [expiresAt, renewed, actor.sessionId, hashSecret(token)],
+    );
+  }
+  return expiresAt;
 }
 
 async function createRestrictedEnrollment(
@@ -416,6 +477,36 @@ async function audit(
       after === null ? null : JSON.stringify(after),
       now(),
     ]
+  );
+}
+
+async function scrubAuditDetails(
+  db: PartnerSql,
+  input: { actorUserId?: string; resourceIds?: string[] },
+): Promise<void> {
+  const resourceIds = [...new Set(input.resourceIds ?? [])];
+  const conditions: string[] = [];
+  const params: unknown[] = [];
+  if (input.actorUserId) {
+    conditions.push("actor_user_id = ?");
+    params.push(input.actorUserId);
+  }
+  if (resourceIds.length > 0) {
+    conditions.push(`resource_id IN (${resourceIds.map(() => "?").join(",")})`);
+    params.push(...resourceIds);
+    for (const resourceId of resourceIds) {
+      conditions.push("CAST(before_json AS TEXT) LIKE ?");
+      params.push(`%${resourceId}%`);
+      conditions.push("CAST(after_json AS TEXT) LIKE ?");
+      params.push(`%${resourceId}%`);
+    }
+  }
+  if (conditions.length === 0) return;
+  await db.run(
+    `UPDATE partner_audit_events
+        SET before_json = NULL, after_json = NULL
+      WHERE ${conditions.join(" OR ")}`,
+    params,
   );
 }
 
@@ -562,7 +653,7 @@ function requireAdmin(actor: PartnerActor): void {
 
 async function getGroup(db: PartnerSql, groupId: string, includeArchived = false): Promise<Row> {
   const row = await db.get<Row>(
-    `SELECT * FROM partner_groups WHERE id = ?${includeArchived ? "" : " AND archived_at IS NULL"}`,
+    `SELECT * FROM partner_groups WHERE id = ? AND deleted_at IS NULL${includeArchived ? "" : " AND archived_at IS NULL"}`,
     [groupId]
   );
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
@@ -571,11 +662,33 @@ async function getGroup(db: PartnerSql, groupId: string, includeArchived = false
 
 async function getUnit(db: PartnerSql, unitId: string, includeArchived = false): Promise<Row> {
   const row = await db.get<Row>(
-    `SELECT * FROM partner_units WHERE id = ?${includeArchived ? "" : " AND archived_at IS NULL"}`,
+    `SELECT * FROM partner_units WHERE id = ? AND deleted_at IS NULL${includeArchived ? "" : " AND archived_at IS NULL"}`,
     [unitId]
   );
   if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
   return row;
+}
+
+async function compactNameWithinAgeGroup(
+  db: PartnerSql,
+  userId: string,
+  ageGroupId: string,
+  fallback: unknown,
+): Promise<string> {
+  const profiles = await db.all<Row>(
+    `SELECT DISTINCT profile.id, profile.display_name
+       FROM partner_memberships membership
+       JOIN partner_profiles profile ON profile.id = membership.user_id
+      WHERE membership.age_group_id = ?
+        AND membership.active = 1 AND profile.active = 1`,
+    [ageGroupId],
+  );
+  const compact = compactMemberNames(profiles.map((profile) => ({
+    id: String(profile.id),
+    displayName: String(profile.display_name),
+  }))).get(userId);
+  if (compact) return compact;
+  return String(fallback ?? "Leader").trim().split(/\s+/)[0] || "Leader";
 }
 
 async function lockOrganizationScopes(
@@ -597,6 +710,28 @@ async function lockOrganizationScopes(
   }
 }
 
+async function syncLegacyMembershipRole(
+  db: PartnerSql,
+  membershipId: string,
+  userId: string,
+): Promise<void> {
+  const active = await db.all<Row>(
+    `SELECT role
+       FROM partner_leader_appointments
+      WHERE user_id = ? AND ended_at IS NULL`,
+    [userId],
+  );
+  const role = active.some((appointment) => appointment.role === "group_leader")
+    ? "group_leader"
+    : active.some((appointment) => appointment.role === "unit_leader")
+      ? "unit_leader"
+      : "member";
+  await db.run(
+    "UPDATE partner_memberships SET role = ? WHERE id = ? AND active = 1 AND role <> 'app_admin'",
+    [role, membershipId],
+  );
+}
+
 export async function getOrganization(actor: PartnerActor, ageGroupId?: string, includeArchived = false) {
   const db = getPartnerDb();
   const ids = ageGroupId ? [ageGroupId] : actor.isAppAdmin ? [] : actor.ageGroupIds;
@@ -609,23 +744,24 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
       ? "WHERE 1 = 1"
       : `WHERE id IN (${ids.map(() => "?").join(",")})`;
   const ageGroups = await db.all<Row>(
-    `SELECT id, name, sort_order, archived_at FROM partner_age_groups ${where}${archiveClause} ORDER BY sort_order, name`,
+    `SELECT id, name, sort_order, archived_at FROM partner_age_groups ${where} AND deleted_at IS NULL${archiveClause} ORDER BY sort_order, name`,
     ageGroupId ? [ageGroupId] : ids
   );
-  const result = [];
+  const result: Row[] = [];
+  const leaderIdentityRows: Row[] = [];
   for (const ageGroup of ageGroups) {
     const canSeePrivateStructure = actor.isAppAdmin || canSchedule(actor, String(ageGroup.id));
     const groups = await db.all<Row>(
       `SELECT id, name, sort_order, archived_at FROM partner_groups
-       WHERE age_group_id = ?${archiveClause} ORDER BY sort_order, name`,
+       WHERE age_group_id = ? AND deleted_at IS NULL${archiveClause} ORDER BY sort_order, name`,
       [ageGroup.id]
     );
-    const groupDtos = [];
+    const groupDtos: Row[] = [];
     for (const group of groups) {
       const units = canSeePrivateStructure
         ? await db.all<Row>(
           `SELECT id, name, sort_order, archived_at FROM partner_units
-           WHERE group_id = ?${archiveClause} ORDER BY sort_order, name`,
+           WHERE group_id = ? AND deleted_at IS NULL${archiveClause} ORDER BY sort_order, name`,
           [group.id],
         )
         : [];
@@ -638,7 +774,8 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
           [group.id],
         )
         : undefined;
-      const unitDtos = [];
+      if (leader) leaderIdentityRows.push(leader);
+      const unitDtos: Row[] = [];
       for (const unit of units) {
         const unitLeader = await db.get<Row>(
           `SELECT a.id AS appointment_id, p.id, p.display_name, p.member_title
@@ -647,6 +784,7 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
             WHERE a.unit_id = ? AND a.role = 'unit_leader' AND a.ended_at IS NULL`,
           [unit.id],
         );
+        if (unitLeader) leaderIdentityRows.push(unitLeader);
         unitDtos.push({
           id: unit.id,
           name: unit.name,
@@ -687,6 +825,29 @@ export async function getOrganization(actor: PartnerActor, ageGroupId?: string, 
       archived: Boolean(ageGroup.archived_at),
       groups: groupDtos,
     });
+  }
+  const uniqueLeaderIdentities = [...new Map(
+    leaderIdentityRows.map((leader) => [String(leader.id), leader]),
+  ).values()];
+  const compactLeaderNames = compactMemberNames(uniqueLeaderIdentities.map((leader) => ({
+    id: String(leader.id),
+    displayName: String(leader.display_name),
+  })));
+  for (const ageGroupDto of result) {
+    for (const groupDto of (ageGroupDto.groups as Row[]) ?? []) {
+      const groupLeader = groupDto.leader as Row | null | undefined;
+      if (groupLeader) {
+        groupLeader.displayName =
+          compactLeaderNames.get(String(groupLeader.id)) ?? groupLeader.displayName;
+      }
+      for (const unitDto of (groupDto.units as Row[]) ?? []) {
+        const unitLeader = unitDto.leader as Row | null | undefined;
+        if (unitLeader) {
+          unitLeader.displayName =
+            compactLeaderNames.get(String(unitLeader.id)) ?? unitLeader.displayName;
+        }
+      }
+    }
   }
   return { ageGroups: result };
 }
@@ -754,6 +915,132 @@ export async function createOrganization(
   throw new PartnerError("invalid_request", "Unknown organization type.");
 }
 
+export async function createOrganizationBulk(actor: PartnerActor, input: Row) {
+  const type = String(input.type ?? "");
+  const db = getPartnerDb();
+  const createdAt = now();
+
+  if (type === "group") {
+    requireAdmin(actor);
+    const ageGroupId = requiredId(input.ageGroupId, "age group");
+    const groups = Array.isArray(input.groups) ? input.groups : [];
+    if (groups.length < 1 || groups.length > 25) {
+      throw new PartnerError("invalid_count", "Create between 1 and 25 groups at a time.");
+    }
+    const normalized = groups.map((raw) => {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        throw new PartnerError("invalid_request", "Each group needs a name.");
+      }
+      const record = raw as Row;
+      const units = Array.isArray(record.units) ? record.units : [];
+      if (units.length > 52) {
+        throw new PartnerError("invalid_count", "Create no more than 52 units in one group.");
+      }
+      return {
+        name: cleanName(record.name),
+        units: units.map((unit) => cleanName(unit)),
+      };
+    });
+    return db.transaction(async (tx) => {
+      await lockOrganizationScopes(tx, [{ ageGroupId }]);
+      const parent = await tx.get<Row>(
+        "SELECT id FROM partner_age_groups WHERE id = ? AND archived_at IS NULL AND deleted_at IS NULL",
+        [ageGroupId],
+      );
+      if (!parent) throw new PartnerError("not_found", "Resource not found.", 404);
+      const existing = await tx.get<Row>(
+        "SELECT COALESCE(MAX(sort_order), -1) AS max_sort FROM partner_groups WHERE age_group_id = ?",
+        [ageGroupId],
+      );
+      const start = Number(existing?.max_sort ?? -1) + 1;
+      const createdGroups = [];
+      for (const [groupIndex, group] of normalized.entries()) {
+        const groupId = newId("grp");
+        try {
+          await tx.run(
+            `INSERT INTO partner_groups
+              (id, age_group_id, name, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [groupId, ageGroupId, group.name, start + groupIndex, createdAt, createdAt],
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message.toLowerCase() : "";
+          if (message.includes("unique") || message.includes("duplicate")) {
+            throw new PartnerError("duplicate_name", `Group ${group.name} already exists.`, 409);
+          }
+          throw error;
+        }
+        const createdUnits = [];
+        for (const [unitIndex, unitName] of group.units.entries()) {
+          const unitId = newId("unt");
+          await tx.run(
+            `INSERT INTO partner_units
+              (id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [unitId, ageGroupId, groupId, unitName, unitIndex, createdAt, createdAt],
+          );
+          createdUnits.push({ id: unitId, name: unitName });
+        }
+        createdGroups.push({ id: groupId, name: group.name, units: createdUnits });
+      }
+      await audit(tx, actor.user.id, ageGroupId, "organization.create_bulk", "group", null, null, {
+        groups: createdGroups.map((group) => ({
+          id: group.id,
+          unitIds: group.units.map((unit) => unit.id),
+        })),
+      });
+      return { type, ageGroupId, groups: createdGroups };
+    });
+  }
+
+  if (type === "unit") {
+    const groupId = requiredId(input.groupId, "group");
+    const names = Array.isArray(input.names) ? input.names.map(cleanName) : [];
+    if (names.length < 1 || names.length > 52) {
+      throw new PartnerError("invalid_count", "Create between 1 and 52 units at a time.");
+    }
+    const group = await getGroup(db, groupId);
+    if (!actor.isAppAdmin && !actor.managedGroupIds.includes(groupId)) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    return db.transaction(async (tx) => {
+      const ageGroupId = String(group.age_group_id);
+      await lockOrganizationScopes(tx, [{ ageGroupId, groupId }]);
+      await getGroup(tx, groupId);
+      const existing = await tx.get<Row>(
+        "SELECT COALESCE(MAX(sort_order), -1) AS max_sort FROM partner_units WHERE group_id = ?",
+        [groupId],
+      );
+      const start = Number(existing?.max_sort ?? -1) + 1;
+      const units = [];
+      for (const [index, name] of names.entries()) {
+        const id = newId("unt");
+        try {
+          await tx.run(
+            `INSERT INTO partner_units
+              (id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [id, ageGroupId, groupId, name, start + index, createdAt, createdAt],
+          );
+        } catch (error) {
+          const message = error instanceof Error ? error.message.toLowerCase() : "";
+          if (message.includes("unique") || message.includes("duplicate")) {
+            throw new PartnerError("duplicate_name", `Unit ${name} already exists.`, 409);
+          }
+          throw error;
+        }
+        units.push({ id, name });
+      }
+      await audit(tx, actor.user.id, ageGroupId, "organization.create_bulk", "unit", null, null, {
+        groupId,
+        unitIds: units.map((unit) => unit.id),
+      });
+      return { type, ageGroupId, groupId, units };
+    });
+  }
+  throw new PartnerError("invalid_request", "Bulk creation supports groups or units.");
+}
+
 export async function updateOrganization(
   actor: PartnerActor,
   input: { type?: unknown; id?: unknown; name?: unknown; sortOrder?: unknown }
@@ -790,6 +1077,548 @@ export async function updateOrganization(
 
 type OrganizationKind = "age_group" | "group" | "unit";
 type ArchiveBlockerKind = "people" | "leaders" | "invitations";
+
+function organizationTable(type: OrganizationKind): string {
+  return type === "age_group"
+    ? "partner_age_groups"
+    : type === "group"
+      ? "partner_groups"
+      : "partner_units";
+}
+
+async function organizationDeleteImpact(
+  db: PartnerSql,
+  actor: PartnerActor,
+  input: Row,
+) {
+  const type = String(input.type ?? "") as OrganizationKind;
+  if (!["age_group", "group", "unit"].includes(type)) {
+    throw new PartnerError("invalid_request", "Choose an age group, group, or unit.");
+  }
+  const id = requiredId(input.id, "organization id");
+  const table = organizationTable(type);
+  const row = await db.get<Row>(
+    `SELECT * FROM ${table} WHERE id = ? AND deleted_at IS NULL`,
+    [id],
+  );
+  if (!row) throw new PartnerError("not_found", "Resource not found.", 404);
+  const groupId = type === "unit" ? String(row.group_id) : type === "group" ? id : null;
+  if (!actor.isAppAdmin && (type !== "unit" || !groupId || !actor.managedGroupIds.includes(groupId))) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  const scopeColumn = type === "age_group"
+    ? "age_group_id"
+    : type === "group"
+      ? "group_id"
+      : "unit_id";
+  const auditReference = `%${id}%`;
+  const [people, leaders, invitations, assignments, audits, descendants] = await Promise.all([
+    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_memberships WHERE ${scopeColumn} = ?`, [id]),
+    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE ${scopeColumn} = ?`, [id]),
+    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_invitations WHERE ${scopeColumn} = ?`, [id]),
+    db.get<Row>(
+      `SELECT COUNT(DISTINCT assignment.id) AS count
+         FROM partner_assignments assignment
+         JOIN partner_assignment_members member ON member.assignment_id = assignment.id
+        WHERE member.${type === "unit" ? "unit_id_snapshot" : "group_id_snapshot"} = ?`,
+      [type === "age_group" ? "__age_group_uses_assignment_column_below__" : id],
+    ).catch(() => ({ count: 0 })),
+    db.get<Row>(
+      `SELECT COUNT(*) AS count
+         FROM partner_audit_events
+        WHERE (
+          resource_id = ? OR age_group_id = ?
+          OR CAST(before_json AS TEXT) LIKE ?
+          OR CAST(after_json AS TEXT) LIKE ?
+        )
+          AND action NOT IN ('organization.create', 'organization.create_bulk')`,
+      [
+        id,
+        type === "age_group" ? id : "__not_age_group__",
+        auditReference,
+        auditReference,
+      ],
+    ),
+    type === "age_group"
+      ? db.get<Row>(
+        `SELECT
+           (SELECT COUNT(*) FROM partner_groups WHERE age_group_id = ? AND deleted_at IS NULL) +
+           (SELECT COUNT(*) FROM partner_units WHERE age_group_id = ? AND deleted_at IS NULL) AS count`,
+        [id, id],
+      )
+      : type === "group"
+        ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_units WHERE group_id = ? AND deleted_at IS NULL", [id])
+        : Promise.resolve({ count: 0 }),
+  ]);
+  const impact = {
+    people: Number(people?.count ?? 0),
+    leaders: Number(leaders?.count ?? 0),
+    invitations: Number(invitations?.count ?? 0),
+    assignments: type === "age_group"
+      ? Number((await db.get<Row>("SELECT COUNT(*) AS count FROM partner_assignments WHERE age_group_id = ?", [id]))?.count ?? 0)
+      : Number(assignments?.count ?? 0),
+    audits: Number(audits?.count ?? 0),
+    descendants: Number(descendants?.count ?? 0),
+  };
+  const historyFree = impact.people === 0 &&
+    impact.leaders === 0 &&
+    impact.invitations === 0 &&
+    impact.assignments === 0 &&
+    impact.audits === 0 &&
+    impact.descendants === 0;
+  return {
+    id,
+    type,
+    name: String(row.name),
+    impact,
+    requiresTypedName: actor.isAppAdmin,
+    canDelete: actor.isAppAdmin || historyFree,
+    warning: actor.isAppAdmin
+      ? "Permanent deletion removes active descendants and accounts. Schedule and audit history becomes anonymous."
+      : historyFree
+        ? "This unused record has no history and can be permanently deleted."
+        : "Only unused, history-free records can be deleted by a group leader.",
+  };
+}
+
+export async function previewOrganizationDelete(actor: PartnerActor, input: Row) {
+  return organizationDeleteImpact(getPartnerDb(), actor, input);
+}
+
+async function anonymizeMember(
+  tx: PartnerSql,
+  actor: PartnerActor,
+  userId: string,
+  reason: string,
+): Promise<void> {
+  if (tx.dialect === "postgres") {
+    await tx.run("SELECT pg_advisory_xact_lock(?)", [728014520191]);
+    const adminRole = await tx.get<Row>(
+      `SELECT id FROM partner_global_role_appointments
+        WHERE user_id = ? AND role = 'app_admin' AND ended_at IS NULL`,
+      [userId],
+    );
+    if (adminRole) {
+      const count = await tx.get<Row>(
+        `SELECT COUNT(*) AS count FROM partner_global_role_appointments
+          WHERE role = 'app_admin' AND ended_at IS NULL`,
+      );
+      if (Number(count?.count ?? 0) <= 1) {
+        throw new PartnerError("last_admin", "Appoint another administrator before deleting this account.", 409);
+      }
+    }
+  }
+  const deletedAt = now();
+  const membershipRows = await tx.all<Row>(
+    "SELECT id FROM partner_memberships WHERE user_id = ?",
+    [userId],
+  );
+  await scrubAuditDetails(tx, {
+    actorUserId: userId,
+    resourceIds: [
+      userId,
+      ...membershipRows.map((membership) => String(membership.id)),
+    ],
+  });
+  await tx.run(
+    `UPDATE partner_sessions
+        SET revoked_at = COALESCE(revoked_at, ?), credential_id = NULL
+      WHERE user_id = ?`,
+    [deletedAt, userId],
+  );
+  if (tx.dialect === "postgres") {
+    await tx.run(
+      `UPDATE partner_auth_attempts
+          SET credential_id = NULL, user_id = NULL
+        WHERE user_id = ? OR credential_id IN (
+          SELECT id FROM partner_webauthn_credentials WHERE user_id = ?
+        )`,
+      [userId, userId],
+    );
+  }
+  await tx.run("DELETE FROM partner_pin_credentials WHERE user_id = ?", [userId]);
+  await tx.run("DELETE FROM partner_webauthn_credentials WHERE user_id = ?", [userId]);
+  await tx.run(
+    "UPDATE partner_memberships SET active = 0, ended_at = ? WHERE user_id = ? AND active = 1",
+    [deletedAt, userId],
+  );
+  await tx.run(
+    "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE user_id = ? AND ended_at IS NULL",
+    [deletedAt, actor.user.id, userId],
+  );
+  if (tx.dialect === "postgres") {
+    await tx.run(
+      `UPDATE partner_roster_placements
+          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+        WHERE user_id = ? AND ended_at IS NULL`,
+      [deletedAt, actor.user.id, reason, userId],
+    );
+    await tx.run(
+      `UPDATE partner_scoped_role_appointments
+          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+        WHERE user_id = ? AND ended_at IS NULL`,
+      [deletedAt, actor.user.id, reason, userId],
+    );
+    await tx.run(
+      `UPDATE partner_global_role_appointments
+          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+        WHERE user_id = ? AND ended_at IS NULL`,
+      [deletedAt, actor.user.id, reason, userId],
+    );
+    await tx.run(
+      `UPDATE partner_reminder_jobs
+          SET contact_preference_id = NULL,
+              status = CASE WHEN status IN ('queued', 'processing') THEN 'cancelled' ELSE status END,
+              updated_at = ?
+        WHERE user_id = ?`,
+      [deletedAt, userId],
+    );
+    await tx.run(
+      `DELETE FROM partner_contact_preferences
+        WHERE phone_identity_id IN (
+          SELECT id FROM partner_phone_identities WHERE user_id = ?
+        )`,
+      [userId],
+    );
+    await tx.run(
+      `UPDATE partner_contact_preferences
+          SET consent_recorded_by_user_id = NULL
+        WHERE consent_recorded_by_user_id = ?`,
+      [userId],
+    );
+    await tx.run(
+      `UPDATE partner_phone_identities
+          SET bound_by_user_id = NULL
+        WHERE bound_by_user_id = ? AND user_id <> ?`,
+      [userId, userId],
+    );
+    await tx.run(
+      `UPDATE partner_phone_identities
+          SET replaced_by_identity_id = NULL
+        WHERE replaced_by_identity_id IN (
+          SELECT id FROM partner_phone_identities WHERE user_id = ?
+        )`,
+      [userId],
+    );
+    await tx.run("DELETE FROM partner_phone_identities WHERE user_id = ?", [userId]);
+    await tx.run("DELETE FROM partner_phone_verification_attempts WHERE user_id = ?", [userId]);
+    await tx.run("DELETE FROM partner_webauthn_challenges WHERE user_id = ?", [userId]);
+    await tx.run(
+      `UPDATE partner_recovery_tokens
+          SET revoked_at = COALESCE(revoked_at, ?),
+              revoked_by_user_id = COALESCE(revoked_by_user_id, ?),
+              revocation_reason = COALESCE(revocation_reason, ?)
+        WHERE target_user_id = ? AND consumed_at IS NULL`,
+      [deletedAt, actor.user.id, reason, userId],
+    );
+    await tx.run(
+      `UPDATE partner_restricted_enrollment_sessions
+          SET consumed_at = COALESCE(consumed_at, ?)
+        WHERE user_id = ?`,
+      [deletedAt, userId],
+    );
+    await tx.run(
+      `DELETE FROM partner_invitation_contacts
+        WHERE invitation_id IN (
+          SELECT id FROM partner_invitations
+           WHERE accepted_by_user_id = ? OR inviter_user_id = ?
+        )`,
+      [userId, userId],
+    );
+    await tx.run("DELETE FROM partner_mutation_requests WHERE actor_user_id = ?", [userId]);
+    await tx.run(
+      `UPDATE partner_support_requests
+          SET requester_user_id = NULL,
+              reply_contact_ciphertext = NULL, reply_contact_iv = NULL,
+              reply_contact_tag = NULL, reply_contact_key_version = NULL,
+              masked_reply_contact = NULL, updated_at = ?
+        WHERE requester_user_id = ?`,
+      [deletedAt, userId],
+    );
+  }
+  await tx.run(
+    `UPDATE partner_invitations
+        SET revoked_at = CASE WHEN accepted_at IS NULL THEN COALESCE(revoked_at, ?) ELSE revoked_at END,
+            revoked_by_user_id = CASE WHEN accepted_at IS NULL THEN ? ELSE revoked_by_user_id END,
+            recipient_label = 'Deleted member', recipient_title = NULL,
+            intended_recipient_hash = NULL,
+            contact_ciphertext = NULL, contact_iv = NULL, contact_tag = NULL,
+            contact_key_version = NULL, masked_email = NULL, masked_phone = NULL,
+            contacts_purge_after = NULL, delivery_status = 'purged'
+      WHERE accepted_by_user_id = ? OR inviter_user_id = ?`,
+    [deletedAt, actor.user.id, userId, userId],
+  );
+  await tx.run("DELETE FROM partner_identities WHERE user_id = ?", [userId]);
+  await tx.run(
+    tx.dialect === "postgres"
+      ? `UPDATE partner_profiles
+          SET display_name = 'Deleted member', member_title = NULL,
+              login_name_normalized = NULL, username = NULL, username_normalized = NULL,
+              support_notification_email_ciphertext = NULL,
+              support_notification_email_iv = NULL,
+              support_notification_email_tag = NULL,
+              support_notification_email_key_version = NULL,
+              support_notification_email_masked = NULL,
+              support_notification_email_consented_at = NULL,
+              active = 0, deleted_at = ?, deleted_by_user_id = ?, deletion_reason = ?,
+              auth_generation = auth_generation + 1, updated_at = ?
+        WHERE id = ? AND deleted_at IS NULL`
+      : `UPDATE partner_profiles
+          SET display_name = 'Deleted member', member_title = NULL,
+              login_name_normalized = NULL, username = NULL, username_normalized = NULL,
+              support_notification_email_ciphertext = NULL,
+              support_notification_email_iv = NULL,
+              support_notification_email_tag = NULL,
+              support_notification_email_key_version = NULL,
+              support_notification_email_masked = NULL,
+              support_notification_email_consented_at = NULL,
+              active = 0, deleted_at = ?, deleted_by_user_id = ?, deletion_reason = ?,
+              updated_at = ?
+        WHERE id = ? AND deleted_at IS NULL`,
+    [deletedAt, actor.user.id, reason, deletedAt, userId],
+  );
+  await tx.run(
+    `INSERT INTO partner_deletion_tombstones
+      (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
+     VALUES (?, 'member', ?, 'Deleted member', ?, '{}', ?)
+     ON CONFLICT(resource_type, resource_id) DO NOTHING`,
+    [newId("del"), userId, actor.user.id, deletedAt],
+  );
+}
+
+export async function deleteOrganization(actor: PartnerActor, input: Row) {
+  await requireRecentPasskey(actor, "permanently deleting this organization");
+  const db = getPartnerDb();
+  return db.transaction(async (tx) => {
+    const preview = await organizationDeleteImpact(tx, actor, input);
+    if (!preview.canDelete) throw new PartnerError("delete_blocked", preview.warning, 409);
+    if (actor.isAppAdmin && String(input.confirmName ?? "").trim() !== preview.name) {
+      throw new PartnerError("confirmation_mismatch", `Type “${preview.name}” to confirm permanent deletion.`);
+    }
+    const scopeColumn = preview.type === "age_group"
+      ? "age_group_id"
+      : preview.type === "group"
+        ? "group_id"
+        : "unit_id";
+    const members = actor.isAppAdmin
+      ? await tx.all<Row>(
+        `SELECT DISTINCT user_id FROM partner_memberships WHERE ${scopeColumn} = ?`,
+        [preview.id],
+      )
+      : [];
+    for (const member of members) {
+      await anonymizeMember(tx, actor, String(member.user_id), `Deleted with ${preview.type}`);
+    }
+    const deletedAt = now();
+    await tx.run(
+      `UPDATE partner_invitations
+          SET revoked_at = CASE WHEN accepted_at IS NULL THEN COALESCE(revoked_at, ?) ELSE revoked_at END,
+              revoked_by_user_id = CASE WHEN accepted_at IS NULL THEN ? ELSE revoked_by_user_id END,
+              recipient_label = 'Deleted member', recipient_title = NULL,
+              intended_recipient_hash = NULL,
+              contact_ciphertext = NULL, contact_iv = NULL, contact_tag = NULL,
+              contact_key_version = NULL, masked_email = NULL, masked_phone = NULL,
+              contacts_purge_after = NULL, delivery_status = 'purged'
+        WHERE ${scopeColumn} = ?`,
+      [deletedAt, actor.user.id, preview.id],
+    );
+    const descendantUnits = preview.type === "age_group"
+      ? await tx.all<Row>("SELECT id FROM partner_units WHERE age_group_id = ? AND deleted_at IS NULL", [preview.id])
+      : preview.type === "group"
+        ? await tx.all<Row>("SELECT id FROM partner_units WHERE group_id = ? AND deleted_at IS NULL", [preview.id])
+        : [];
+    const descendantGroups = preview.type === "age_group"
+      ? await tx.all<Row>("SELECT id FROM partner_groups WHERE age_group_id = ? AND deleted_at IS NULL", [preview.id])
+      : [];
+    if (descendantUnits.length > 0) {
+      const column = preview.type === "age_group" ? "age_group_id" : "group_id";
+      await tx.run(
+        `UPDATE partner_units
+            SET name = 'Deleted unit', deleted_at = ?, deleted_by_user_id = ?,
+                archived_at = COALESCE(archived_at, ?), updated_at = ?
+          WHERE ${column} = ? AND deleted_at IS NULL`,
+        [deletedAt, actor.user.id, deletedAt, deletedAt, preview.id],
+      );
+    }
+    if (descendantGroups.length > 0) {
+      await tx.run(
+        `UPDATE partner_groups
+            SET name = 'Deleted group', deleted_at = ?, deleted_by_user_id = ?,
+                archived_at = COALESCE(archived_at, ?), updated_at = ?
+          WHERE age_group_id = ? AND deleted_at IS NULL`,
+        [deletedAt, actor.user.id, deletedAt, deletedAt, preview.id],
+      );
+    }
+    for (const descendant of descendantUnits) {
+      await tx.run(
+        `INSERT INTO partner_deletion_tombstones
+          (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
+         VALUES (?, 'unit', ?, 'Deleted unit', ?, '{}', ?)
+         ON CONFLICT(resource_type, resource_id) DO NOTHING`,
+        [newId("del"), descendant.id, actor.user.id, deletedAt],
+      );
+    }
+    for (const descendant of descendantGroups) {
+      await tx.run(
+        `INSERT INTO partner_deletion_tombstones
+          (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
+         VALUES (?, 'group', ?, 'Deleted group', ?, '{}', ?)
+         ON CONFLICT(resource_type, resource_id) DO NOTHING`,
+        [newId("del"), descendant.id, actor.user.id, deletedAt],
+      );
+    }
+    await tx.run(
+      `UPDATE ${organizationTable(preview.type)}
+          SET name = ?, deleted_at = ?, deleted_by_user_id = ?, archived_at = COALESCE(archived_at, ?), updated_at = ?
+        WHERE id = ? AND deleted_at IS NULL`,
+      [
+        preview.type === "age_group" ? "Deleted age group" : preview.type === "group" ? "Deleted group" : "Deleted unit",
+        deletedAt,
+        actor.user.id,
+        deletedAt,
+        deletedAt,
+        preview.id,
+      ],
+    );
+    await scrubAuditDetails(tx, {
+      resourceIds: [
+        preview.id,
+        ...descendantGroups.map((descendant) => String(descendant.id)),
+        ...descendantUnits.map((descendant) => String(descendant.id)),
+      ],
+    });
+    await tx.run(
+      `INSERT INTO partner_deletion_tombstones
+        (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(resource_type, resource_id) DO NOTHING`,
+      [
+        newId("del"),
+        preview.type,
+        preview.id,
+        preview.type === "age_group" ? "Deleted age group" : preview.type === "group" ? "Deleted group" : "Deleted unit",
+        actor.user.id,
+        JSON.stringify(preview.impact),
+        deletedAt,
+      ],
+    );
+    await audit(tx, actor.user.id, preview.type === "age_group" ? preview.id : null, "organization.delete", preview.type, preview.id, null, { tombstone: true, impact: preview.impact });
+    return { id: preview.id, type: preview.type, deleted: true };
+  });
+}
+
+async function memberDeleteImpact(db: PartnerSql, actor: PartnerActor, input: Row) {
+  const membershipId = requiredId(input.membershipId, "membership");
+  const member = await db.get<Row>(
+    `SELECT membership.*, profile.display_name, profile.deleted_at
+       FROM partner_memberships membership
+       JOIN partner_profiles profile ON profile.id = membership.user_id
+      WHERE membership.id = ? AND profile.deleted_at IS NULL`,
+    [membershipId],
+  );
+  if (!member) throw new PartnerError("not_found", "Resource not found.", 404);
+  const ordinaryInGroup = actor.managedGroupIds.includes(String(member.group_id)) &&
+    member.role !== "group_leader";
+  const ordinaryInUnit = actor.managedUnitIds.includes(String(member.unit_id)) &&
+    member.role === "member";
+  if (!actor.isAppAdmin && !ordinaryInGroup && !ordinaryInUnit) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  const membershipHistory = await db.all<Row>(
+    "SELECT id FROM partner_memberships WHERE user_id = ?",
+    [member.user_id],
+  );
+  const auditResourceIds = [
+    String(member.user_id),
+    ...membershipHistory.map((membership) => String(membership.id)),
+  ];
+  const auditJsonConditions = auditResourceIds.flatMap(() => [
+    "CAST(before_json AS TEXT) LIKE ?",
+    "CAST(after_json AS TEXT) LIKE ?",
+  ]);
+  const auditJsonParams = auditResourceIds.flatMap((resourceId) => [
+    `%${resourceId}%`,
+    `%${resourceId}%`,
+  ]);
+  const [assignments, audits, globalRoles, scopedRoles] = await Promise.all([
+    db.get<Row>("SELECT COUNT(*) AS count FROM partner_assignment_members WHERE user_id = ?", [member.user_id]),
+    db.get<Row>(
+      `SELECT COUNT(*) AS count
+         FROM partner_audit_events
+        WHERE (
+          actor_user_id = ?
+          OR resource_id IN (${auditResourceIds.map(() => "?").join(",")})
+          OR ${auditJsonConditions.join(" OR ")}
+        )
+          AND action NOT IN ('invitation.claim', 'invitation.activate', 'pin.set')`,
+      [member.user_id, ...auditResourceIds, ...auditJsonParams],
+    ),
+    db.dialect === "postgres"
+      ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_global_role_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id])
+      : Promise.resolve({ count: member.role === "app_admin" ? 1 : 0 }),
+    db.dialect === "postgres"
+      ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_scoped_role_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id])
+      : db.get<Row>("SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id]),
+  ]);
+  const impact = {
+    assignments: Number(assignments?.count ?? 0),
+    audits: Number(audits?.count ?? 0),
+    globalRoles: Number(globalRoles?.count ?? 0),
+    scopedRoles: Number(scopedRoles?.count ?? 0),
+  };
+  const historyFree = impact.assignments === 0 && impact.audits === 0 &&
+    impact.globalRoles === 0 && impact.scopedRoles === 0;
+  let lastAdmin = false;
+  if (db.dialect === "postgres" && impact.globalRoles > 0) {
+    const admin = await db.get<Row>(
+      "SELECT id FROM partner_global_role_appointments WHERE user_id = ? AND role = 'app_admin' AND ended_at IS NULL",
+      [member.user_id],
+    );
+    if (admin) {
+      const count = await db.get<Row>(
+        "SELECT COUNT(*) AS count FROM partner_global_role_appointments WHERE role = 'app_admin' AND ended_at IS NULL",
+      );
+      lastAdmin = Number(count?.count ?? 0) <= 1;
+    }
+  }
+  return {
+    membershipId,
+    userId: String(member.user_id),
+    name: String(member.display_name),
+    impact,
+    requiresTypedName: actor.isAppAdmin,
+    canDelete: !lastAdmin && (actor.isAppAdmin || historyFree),
+    warning: lastAdmin
+      ? "Appoint another administrator before deleting the last administrator."
+      : actor.isAppAdmin
+        ? "This permanently removes credentials, contact settings, placements, and active roles. History becomes anonymous."
+        : historyFree
+          ? "This account has no schedule or audit history and can be permanently deleted."
+          : "Only history-free ordinary members can be deleted within your scope.",
+  };
+}
+
+export async function previewMemberDelete(actor: PartnerActor, input: Row) {
+  return memberDeleteImpact(getPartnerDb(), actor, input);
+}
+
+export async function deleteMember(actor: PartnerActor, input: Row) {
+  await requireRecentPasskey(actor, "permanently deleting this member");
+  const db = getPartnerDb();
+  return db.transaction(async (tx) => {
+    const preview = await memberDeleteImpact(tx, actor, input);
+    if (!preview.canDelete) throw new PartnerError("delete_blocked", preview.warning, 409);
+    if (actor.isAppAdmin && String(input.confirmName ?? "").trim() !== preview.name) {
+      throw new PartnerError("confirmation_mismatch", `Type “${preview.name}” to confirm permanent deletion.`);
+    }
+    await anonymizeMember(tx, actor, preview.userId, "Account permanently deleted");
+    await audit(tx, actor.user.id, null, "member.delete", "member", preview.userId, null, {
+      tombstone: true,
+      impact: preview.impact,
+    });
+    return { id: preview.userId, deleted: true };
+  });
+}
 
 async function organizationArchivePreview(
   db: PartnerSql,
@@ -1023,12 +1852,24 @@ export async function setOrganizationArchived(
 
 export async function getMembers(
   actor: PartnerActor,
-  filters: { ageGroupId: string; groupId?: string; unitId?: string; includeInactive?: boolean }
+  filters: {
+    ageGroupId: string;
+    groupId?: string;
+    unitId?: string;
+    includeInactive?: boolean;
+    fullIdentity?: boolean;
+  }
 ) {
   requireAgeGroup(actor, filters.ageGroupId);
   const db = getPartnerDb();
   const leaderPlanning = canSchedule(actor, filters.ageGroupId);
   const canManagePeople = leaderPlanning || actor.managedUnitIds.length > 0;
+  const managesRequestedIdentityScope = actor.isAppAdmin ||
+    Boolean(filters.groupId && actor.managedGroupIds.includes(filters.groupId)) ||
+    Boolean(filters.unitId && actor.managedUnitIds.includes(filters.unitId));
+  if (filters.fullIdentity && !managesRequestedIdentityScope) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
   const params: unknown[] = [filters.ageGroupId];
   let where = "m.age_group_id = ? AND m.active = 1 AND p.active = 1";
   if (filters.includeInactive && canManagePeople) {
@@ -1086,17 +1927,68 @@ export async function getMembers(
         p.display_name`,
     params
   );
+  const compactNames = compactMemberNames(rows.map((row) => ({
+    id: String(row.user_id),
+    displayName: String(row.display_name),
+  })));
+  const mayManageRow = (row: Row) => actor.isAppAdmin ||
+    (
+      actor.managedGroupIds.includes(String(row.group_id)) &&
+      (row.role === "member" || row.role === "unit_leader")
+    ) ||
+    (
+      row.role === "member" &&
+      row.unit_id &&
+      actor.managedUnitIds.includes(String(row.unit_id))
+    );
+  const manageableUserIds = [...new Set(
+    rows.filter(mayManageRow).map((row) => String(row.user_id)),
+  )];
+  const globalRoleRows = db.dialect === "postgres" && manageableUserIds.length > 0
+    ? await db.all<Row>(
+      `SELECT user_id, role FROM partner_global_role_appointments
+        WHERE user_id IN (${manageableUserIds.map(() => "?").join(",")}) AND ended_at IS NULL`,
+      manageableUserIds,
+    )
+    : [];
+  const scopedRoleRows = db.dialect === "postgres" && manageableUserIds.length > 0
+    ? await db.all<Row>(
+      `SELECT user_id, role, age_group_id, group_id, unit_id
+         FROM partner_scoped_role_appointments
+        WHERE user_id IN (${manageableUserIds.map(() => "?").join(",")}) AND ended_at IS NULL`,
+      manageableUserIds,
+    )
+    : [];
+  const maySeeFullIdentity = Boolean(filters.fullIdentity && managesRequestedIdentityScope);
   return {
     members: rows.map((row) => ({
       id: row.user_id,
-      displayName: row.display_name,
+      displayName: maySeeFullIdentity
+        ? row.display_name
+        : compactNames.get(String(row.user_id)) ?? row.display_name,
       title: cleanMemberTitle(row.member_title, false),
       status: truthy(row.active) ? "active" : "inactive",
       group: { id: row.group_id, name: row.group_name },
-      ...(canManagePeople
+      ...(mayManageRow(row)
         ? {
           membershipId: row.membership_id,
           role: row.role,
+          placement: {
+            ageGroupId: row.age_group_id,
+            groupId: row.group_id,
+            unitId: row.unit_id ?? null,
+          },
+          globalRoles: globalRoleRows
+            .filter((role) => role.user_id === row.user_id)
+            .map((role) => role.role),
+          scopedRoles: scopedRoleRows
+            .filter((role) => role.user_id === row.user_id)
+            .map((role) => ({
+              role: role.role,
+              ageGroupId: role.age_group_id,
+              groupId: role.group_id,
+              unitId: role.unit_id ?? null,
+            })),
           unit: row.unit_id ? { id: row.unit_id, name: row.unit_name } : null,
           language: row.language,
         }
@@ -1133,9 +2025,6 @@ async function validateInviteAuthority(
   if (placement.role === "unit_leader" && !placement.unitId) {
     throw new PartnerError("invalid_placement", "A unit leader invitation needs a unit.");
   }
-  if (placement.role === "group_leader" && placement.unitId) {
-    throw new PartnerError("invalid_placement", "A group leader invitation cannot include a unit.");
-  }
   if (actor.isAppAdmin) return;
   if (placement.role === "group_leader") throw new PartnerError("not_found", "Resource not found.", 404);
   if (actor.managedGroupIds.includes(placement.groupId!)) return;
@@ -1148,6 +2037,12 @@ async function validateInviteAuthority(
   throw new PartnerError("not_found", "Resource not found.", 404);
 }
 
+type InvitationReplacements = {
+  primary: string | null;
+  group: string | null;
+  unit: string | null;
+};
+
 async function createInvitationRecord(
   db: PartnerSql,
   actor: PartnerActor,
@@ -1155,14 +2050,16 @@ async function createInvitationRecord(
   recipientLabel: string | null,
   recipientTitle: ReturnType<typeof cleanMemberTitle>,
   expiresInHours: number,
-  replacementAppointmentId: string | null
+  replacements: InvitationReplacements,
+  grants: { appAdmin: boolean; groupLeader: boolean; unitLeader: boolean },
+  contacts: InvitationContacts,
 ) {
   await lockOrganizationScopes(db, [{
     ageGroupId: String(placement.ageGroupId),
     groupId: placement.groupId,
     unitId: placement.unitId,
   }]);
-  await validateInviteAuthority(db, actor, placement, replacementAppointmentId);
+  await validateInviteAuthority(db, actor, placement, replacements.primary);
   if (expiresInHours < 1 || expiresInHours > DEFAULT_INVITE_HOURS) {
     throw new PartnerError("invalid_expiry", "Invitation expiry must be between 1 and 72 hours.");
   }
@@ -1170,29 +2067,53 @@ async function createInvitationRecord(
   if (normalizedLabel && (normalizedLabel.length < 2 || normalizedLabel.length > 80)) {
     throw new PartnerError("invalid_recipient_label", "Recipient name must be between 2 and 80 characters.");
   }
-  if (placement.role === "group_leader" || placement.role === "unit_leader") {
+  const scopedGrants = [
+    ...(grants.groupLeader || placement.role === "group_leader"
+      ? [{
+        role: "group_leader" as const,
+        replacementId: placement.role === "group_leader"
+          ? replacements.primary
+          : replacements.group,
+      }]
+      : []),
+    ...(grants.unitLeader || placement.role === "unit_leader"
+      ? [{
+        role: "unit_leader" as const,
+        replacementId: placement.role === "unit_leader"
+          ? replacements.primary
+          : replacements.unit,
+      }]
+      : []),
+  ];
+  for (const grant of scopedGrants) {
+    const scopedPlacement: InvitationPlacement = {
+      ...placement,
+      role: grant.role,
+      unitId: grant.role === "group_leader" ? null : placement.unitId,
+    };
+    await validateInviteAuthority(db, actor, scopedPlacement, grant.replacementId);
     await lockLeadershipScope(
       db,
-      placement.role,
+      grant.role,
       String(placement.groupId),
-      placement.unitId,
+      scopedPlacement.unitId,
     );
-    const scopeColumn = placement.role === "group_leader" ? "group_id" : "unit_id";
-    const scopeId = placement.role === "group_leader" ? placement.groupId : placement.unitId;
-    if (replacementAppointmentId) {
+    const scopeColumn = grant.role === "group_leader" ? "group_id" : "unit_id";
+    const scopeId = grant.role === "group_leader" ? placement.groupId : placement.unitId;
+    if (grant.replacementId) {
       const replacement = await db.get<Row>(
         `SELECT id FROM partner_leader_appointments
           WHERE id = ? AND role = ? AND age_group_id = ? AND group_id = ?
-            AND ${placement.role === "group_leader" ? "unit_id IS NULL" : "unit_id = ?"}
+            AND ${grant.role === "group_leader" ? "unit_id IS NULL" : "unit_id = ?"}
             AND ended_at IS NULL`,
-        placement.role === "group_leader" ? [
-          replacementAppointmentId,
-          placement.role,
+        grant.role === "group_leader" ? [
+          grant.replacementId,
+          grant.role,
           placement.ageGroupId,
           placement.groupId,
         ] : [
-          replacementAppointmentId,
-          placement.role,
+          grant.replacementId,
+          grant.role,
           placement.ageGroupId,
           placement.groupId,
           placement.unitId,
@@ -1208,15 +2129,18 @@ async function createInvitationRecord(
     } else {
       const active = await db.get<Row>(
         `SELECT id FROM partner_leader_appointments WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL`,
-        [scopeId, placement.role],
+        [scopeId, grant.role],
       );
       if (active) throw new PartnerError("leader_exists", "Use leader replacement for an occupied leadership role.", 409);
     }
+    const grantColumn = grant.role === "group_leader"
+      ? "grant_group_leader"
+      : "grant_unit_leader";
     const pending = await db.get<Row>(
       `SELECT id FROM partner_invitations
-        WHERE role = ? AND ${scopeColumn} = ?
+        WHERE (role = ? OR ${grantColumn} = TRUE) AND ${scopeColumn} = ?
           AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?`,
-      [placement.role, scopeId, now()],
+      [grant.role, scopeId, now()],
     );
     if (pending) {
       throw new PartnerError(
@@ -1230,11 +2154,19 @@ async function createInvitationRecord(
   const id = newId("inv");
   const createdAt = now();
   const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000).toISOString();
+  const encryptedContacts = encryptInvitationContacts(contacts, id);
+  const contactsPurgeAfter = contacts.email || contacts.phone
+    ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    : null;
   await db.run(
     `INSERT INTO partner_invitations
       (id, token_hash, intended_recipient_hash, recipient_label, recipient_title, inviter_user_id, role, age_group_id, group_id, unit_id,
-       replacement_appointment_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       replacement_appointment_id, grant_app_admin, grant_group_leader, grant_unit_leader,
+       group_replacement_appointment_id, unit_replacement_appointment_id,
+       contact_ciphertext, contact_iv, contact_tag, contact_key_version,
+       masked_email, masked_phone, delivery_status, contacts_purge_after,
+       expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       hashSecret(token),
@@ -1246,7 +2178,24 @@ async function createInvitationRecord(
       placement.ageGroupId,
       placement.groupId,
       placement.unitId,
-      replacementAppointmentId,
+      replacements.primary,
+      grants.appAdmin,
+      grants.groupLeader,
+      grants.unitLeader,
+      replacements.group,
+      replacements.unit,
+      encryptedContacts?.ciphertext ?? null,
+      encryptedContacts?.iv ?? null,
+      encryptedContacts?.tag ?? null,
+      encryptedContacts?.keyVersion ?? null,
+      maskEmail(contacts.email),
+      maskPhone(contacts.phone),
+      contacts.email || contacts.phone
+        ? encryptedContacts
+          ? "pending"
+          : "unavailable"
+        : "not_requested",
+      contactsPurgeAfter,
       expiresAt,
       createdAt,
     ]
@@ -1256,7 +2205,9 @@ async function createInvitationRecord(
     groupId: placement.groupId,
     unitId: placement.unitId,
     expiresAt,
-    replacementAppointmentId,
+    replacementAppointmentId: replacements.primary,
+    groupReplacementAppointmentId: replacements.group,
+    unitReplacementAppointmentId: replacements.unit,
   });
   return {
     invitation: {
@@ -1269,6 +2220,16 @@ async function createInvitationRecord(
       status: "pending",
       recipientLabel: normalizedLabel,
       recipientTitle,
+      grantAppAdmin: grants.appAdmin,
+      grantGroupLeader: grants.groupLeader,
+      grantUnitLeader: grants.unitLeader,
+      maskedEmail: maskEmail(contacts.email),
+      maskedPhone: maskPhone(contacts.phone),
+      deliveryStatus: contacts.email || contacts.phone
+        ? encryptedContacts
+          ? "pending"
+          : "unavailable"
+        : "not_requested",
     },
     token,
     acceptPath: `/partner/join/${token}`,
@@ -1277,36 +2238,144 @@ async function createInvitationRecord(
 
 export async function createInvitation(actor: PartnerActor, input: Row) {
   const placement = invitationPlacementFromInput(input);
+  const grants = {
+    appAdmin: input.grantAppAdmin === true,
+    groupLeader: input.grantGroupLeader === true || placement.role === "group_leader",
+    unitLeader: input.grantUnitLeader === true || placement.role === "unit_leader",
+  };
+  if (grants.appAdmin && !actor.isAppAdmin) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  if (
+    !actor.isAppAdmin &&
+    (
+      (grants.groupLeader && placement.role !== "group_leader") ||
+      (grants.unitLeader && placement.role !== "unit_leader")
+    )
+  ) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  if (grants.appAdmin) {
+    await requireRecentPasskey(actor, "inviting another administrator");
+  }
+  if (grants.unitLeader && !placement.unitId) {
+    throw new PartnerError("invalid_placement", "A unit leader invitation needs a unit.");
+  }
+  const contacts = normalizeInvitationContacts({
+    email: input.email,
+    phone: input.phone,
+  });
   const recipientTitle = cleanMemberTitle(input.recipientTitle);
   const recipientLabel = typeof input.recipientLabel === "string" && input.recipientLabel.trim()
     ? input.recipientLabel
     : null;
-  const replacement = input.replacementForAppointmentId
-    ? requiredId(input.replacementForAppointmentId, "replacement appointment")
-    : null;
-  if (replacement && !actor.isAppAdmin) {
-    const appointment = await getPartnerDb().get<Row>(
-      "SELECT * FROM partner_leader_appointments WHERE id = ? AND ended_at IS NULL",
-      [replacement]
-    );
-    if (!appointment || appointment.role === "group_leader" || !actor.managedGroupIds.includes(String(appointment.group_id))) {
-      throw new PartnerError("not_found", "Resource not found.", 404);
+  const db = getPartnerDb();
+  const replacements: InvitationReplacements = {
+    primary: input.replacementForAppointmentId
+      ? requiredId(input.replacementForAppointmentId, "replacement appointment")
+      : null,
+    group: input.groupReplacementForAppointmentId
+      ? requiredId(input.groupReplacementForAppointmentId, "group replacement appointment")
+      : null,
+    unit: input.unitReplacementForAppointmentId
+      ? requiredId(input.unitReplacementForAppointmentId, "unit replacement appointment")
+      : null,
+  };
+  if (!actor.isAppAdmin) {
+    const replacementIds = [...new Set(
+      Object.values(replacements).filter((value): value is string => Boolean(value)),
+    )];
+    for (const replacementId of replacementIds) {
+      const appointment = await db.get<Row>(
+        "SELECT * FROM partner_leader_appointments WHERE id = ? AND ended_at IS NULL",
+        [replacementId],
+      );
+      if (
+        !appointment
+        || appointment.role !== "unit_leader"
+        || !actor.managedGroupIds.includes(String(appointment.group_id))
+      ) {
+        throw new PartnerError("not_found", "Resource not found.", 404);
+      }
     }
   }
-  const db = getPartnerDb();
-  return db.transaction((tx) => createInvitationRecord(
+  if (grants.groupLeader && placement.role !== "group_leader") {
+    await validateInviteAuthority(
+      db,
+      actor,
+      { ...placement, role: "group_leader", unitId: null },
+      replacements.group,
+    );
+  }
+  if (grants.unitLeader && placement.role !== "unit_leader") {
+    await validateInviteAuthority(
+      db,
+      actor,
+      { ...placement, role: "unit_leader" },
+      replacements.unit,
+    );
+  }
+  const result = await db.transaction((tx) => createInvitationRecord(
     tx,
     actor,
     placement,
     recipientLabel,
     recipientTitle,
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
-    replacement,
+    replacements,
+    grants,
+    contacts,
   ));
+  const delivery = await deliverInvitation(contacts, result.acceptPath);
+  try {
+    await db.run(
+      `UPDATE partner_invitations
+          SET delivery_status = ?, delivery_error_code = ?,
+              delivery_attempted_at = ?, delivered_at = ?
+        WHERE id = ?`,
+      [
+        delivery.status,
+        delivery.errorCode,
+        contacts.email || contacts.phone ? now() : null,
+        delivery.status === "sent" || delivery.status === "partially_sent" ? now() : null,
+        result.invitation.id,
+      ],
+    );
+  } catch {
+    // The invitation already committed. Returning it prevents a retry from creating
+    // another invitation or sending the same delivery twice.
+    console.warn("partner_invitation_delivery_status_write_failed", {
+      invitationId: result.invitation.id,
+      deliveryStatus: delivery.status,
+    });
+  }
+  return {
+    ...result,
+    invitation: {
+      ...result.invitation,
+      deliveryStatus: delivery.status,
+      deliveryFallback: delivery.status !== "sent",
+    },
+  };
+}
+
+export async function purgeExpiredInvitationContacts(): Promise<{ purged: number }> {
+  const db = getPartnerDb();
+  const purged = await db.run(
+    `UPDATE partner_invitations
+        SET contact_ciphertext = NULL, contact_iv = NULL, contact_tag = NULL,
+            contact_key_version = NULL, masked_email = NULL, masked_phone = NULL,
+            contacts_purge_after = NULL, delivery_status = 'purged'
+      WHERE contacts_purge_after <= ?
+        AND (contact_ciphertext IS NOT NULL OR masked_email IS NOT NULL OR masked_phone IS NOT NULL)`,
+    [now()],
+  );
+  return { purged: purged.changes };
 }
 
 export async function listInvitations(actor: PartnerActor, ageGroupId?: string) {
   const db = getPartnerDb();
+  await purgeExpiredInvitationContacts();
   if (ageGroupId) requireAgeGroup(actor, ageGroupId);
   const conditions: string[] = [];
   const params: unknown[] = [];
@@ -1328,9 +2397,11 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
     conditions.push(`(${scopeParts.join(" OR ")})`);
   }
   const rows = await db.all<Row>(
-    `SELECT i.id, i.role, i.age_group_id, i.group_id, i.unit_id, i.expires_at, i.created_at,
+    `SELECT i.id, i.role, i.inviter_user_id, i.age_group_id, i.group_id, i.unit_id, i.expires_at, i.created_at,
             i.accepted_at, i.accepted_by_user_id, i.revoked_at, i.intended_recipient_hash,
-            i.recipient_label, i.recipient_title,
+            i.recipient_label, i.recipient_title, i.grant_app_admin,
+            i.grant_group_leader, i.grant_unit_leader,
+            i.masked_email, i.masked_phone, i.delivery_status,
             ag.name AS age_group_name, g.name AS group_name, u.name AS unit_name,
             p.display_name AS inviter_name
        FROM partner_invitations i
@@ -1343,6 +2414,21 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
     params
   );
   const current = now();
+  const inviterNames = new Map<string, string>();
+  for (const row of rows) {
+    const key = `${row.age_group_id}:${row.inviter_user_id}`;
+    if (!inviterNames.has(key)) {
+      inviterNames.set(
+        key,
+        await compactNameWithinAgeGroup(
+          db,
+          String(row.inviter_user_id),
+          String(row.age_group_id),
+          row.inviter_name,
+        ),
+      );
+    }
+  }
   return {
     invitations: rows.map((row) => ({
       id: row.id,
@@ -1352,10 +2438,19 @@ export async function listInvitations(actor: PartnerActor, ageGroupId?: string) 
         group: { id: row.group_id, name: row.group_name },
         unit: row.unit_id ? { id: row.unit_id, name: row.unit_name } : null,
       },
-      inviterDisplayName: row.inviter_name,
+      inviterDisplayName:
+        inviterNames.get(`${row.age_group_id}:${row.inviter_user_id}`) ?? "Leader",
       recipientVerificationRequired: Boolean(row.intended_recipient_hash),
       recipientLabel: row.recipient_label ?? null,
       recipientTitle: cleanMemberTitle(row.recipient_title, false),
+      globalRoles: truthy(row.grant_app_admin) ? ["app_admin"] : [],
+      scopedRoles: [
+        ...(truthy(row.grant_group_leader) ? ["group_leader"] : []),
+        ...(truthy(row.grant_unit_leader) ? ["unit_leader"] : []),
+      ],
+      maskedEmail: row.masked_email ?? null,
+      maskedPhone: row.masked_phone ?? null,
+      deliveryStatus: row.delivery_status,
       expiresAt: row.expires_at,
       createdAt: row.created_at,
       status: row.accepted_at
@@ -1433,6 +2528,39 @@ async function requireInvitationStillAuthorized(db: PartnerSql, invite: Row): Pr
     },
     invite.replacement_appointment_id ? String(invite.replacement_appointment_id) : null
   );
+  if (truthy(invite.grant_app_admin) && !inviter.isAppAdmin) {
+    throw new PartnerError("not_found", "Invitation not found.", 404);
+  }
+  if (truthy(invite.grant_group_leader) && invite.role !== "group_leader") {
+    await validateInviteAuthority(
+      db,
+      inviter,
+      {
+        role: "group_leader",
+        ageGroupId: String(invite.age_group_id),
+        groupId: String(invite.group_id),
+        unitId: null,
+      },
+      invite.group_replacement_appointment_id
+        ? String(invite.group_replacement_appointment_id)
+        : null,
+    );
+  }
+  if (truthy(invite.grant_unit_leader) && invite.role !== "unit_leader") {
+    await validateInviteAuthority(
+      db,
+      inviter,
+      {
+        role: "unit_leader",
+        ageGroupId: String(invite.age_group_id),
+        groupId: String(invite.group_id),
+        unitId: invite.unit_id ? String(invite.unit_id) : null,
+      },
+      invite.unit_replacement_appointment_id
+        ? String(invite.unit_replacement_appointment_id)
+        : null,
+    );
+  }
 }
 
 export async function previewInvitation(token: string, enrollmentToken?: string) {
@@ -1445,14 +2573,20 @@ export async function previewInvitation(token: string, enrollmentToken?: string)
       : undefined);
   if (!row || (row.unit_id && !row.unit_name)) throw new PartnerError("not_found", "Invitation not found.", 404);
   await requireInvitationStillAuthorized(db, row);
+  const inviterName = await compactNameWithinAgeGroup(
+    db,
+    String(row.inviter_user_id),
+    String(row.age_group_id),
+    row.inviter_name,
+  );
   return {
     invitation: {
       role: row.role,
       ageGroupName: row.age_group_name,
       groupName: row.group_name,
       unitName: row.unit_name ?? null,
-      inviterName: row.inviter_name,
-      inviterDisplayName: row.inviter_name,
+      inviterName,
+      inviterDisplayName: inviterName,
       recipientTitle: cleanMemberTitle(row.recipient_title, false),
       placement: {
         ageGroup: { id: row.age_group_id, name: row.age_group_name },
@@ -1613,25 +2747,45 @@ export async function activateClaimedInvitation(
     );
   }
 
-  let appointmentId: string | null = null;
-  if (invite.role === "group_leader" || invite.role === "unit_leader") {
+  const appointmentIds: string[] = [];
+  const scopedRoles = [
+    ...(truthy(invite.grant_group_leader) || invite.role === "group_leader"
+      ? ["group_leader" as const]
+      : []),
+    ...(truthy(invite.grant_unit_leader) || invite.role === "unit_leader"
+      ? ["unit_leader" as const]
+      : []),
+  ];
+  for (const scopedRole of scopedRoles) {
+    if (scopedRole === "unit_leader" && !invite.unit_id) {
+      throw new PartnerError(
+        "leadership_conflict",
+        "This unit leadership invitation no longer has a unit.",
+        409,
+      );
+    }
+    const replacementAppointmentId = invite.role === scopedRole
+      ? invite.replacement_appointment_id
+      : scopedRole === "group_leader"
+        ? invite.group_replacement_appointment_id
+        : invite.unit_replacement_appointment_id;
     await lockLeadershipScope(
       tx,
-      invite.role,
+      scopedRole,
       String(invite.group_id),
       invite.unit_id ? String(invite.unit_id) : null,
     );
-    const scopeColumn = invite.role === "group_leader" ? "group_id" : "unit_id";
-    const scopeId = invite.role === "group_leader" ? invite.group_id : invite.unit_id;
+    const scopeColumn = scopedRole === "group_leader" ? "group_id" : "unit_id";
+    const scopeId = scopedRole === "group_leader" ? invite.group_id : invite.unit_id;
     const activeAppointment = await tx.get<Row>(
       `SELECT id FROM partner_leader_appointments
         WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL
         FOR UPDATE`,
-      [scopeId, invite.role],
+      [scopeId, scopedRole],
     );
     if (
       activeAppointment &&
-      String(activeAppointment.id) !== String(invite.replacement_appointment_id ?? "")
+      String(activeAppointment.id) !== String(replacementAppointmentId ?? "")
     ) {
       throw new PartnerError(
         "leadership_conflict",
@@ -1646,31 +2800,27 @@ export async function activateClaimedInvitation(
            WHERE id <> ? AND role = ? AND ${scopeColumn} = ?
              AND accepted_at IS NULL AND revoked_at IS NULL
         ) AND consumed_at IS NULL`,
-      [activatedAt, invitationId, invite.role, scopeId],
+      [activatedAt, invitationId, scopedRole, scopeId],
     );
     await tx.run(
       `UPDATE partner_invitations SET revoked_at = ?
         WHERE id <> ? AND role = ? AND ${scopeColumn} = ?
           AND accepted_at IS NULL AND revoked_at IS NULL`,
-      [activatedAt, invitationId, invite.role, scopeId],
+      [activatedAt, invitationId, scopedRole, scopeId],
     );
-    if (invite.replacement_appointment_id) {
+    if (replacementAppointmentId) {
       const old = await tx.get<Row>(
         `SELECT * FROM partner_leader_appointments
           WHERE id = ? AND ended_at IS NULL AND role = ? AND age_group_id = ? AND group_id = ?
           FOR UPDATE`,
-        [invite.replacement_appointment_id, invite.role, invite.age_group_id, invite.group_id],
+        [replacementAppointmentId, scopedRole, invite.age_group_id, invite.group_id],
       );
-      if (!old || (invite.role === "unit_leader" && old.unit_id !== invite.unit_id)) {
+      if (!old || (scopedRole === "unit_leader" && old.unit_id !== invite.unit_id)) {
         throw new PartnerError("leadership_conflict", "The leadership assignment changed. Ask the inviter for a new link.", 409);
       }
       await tx.run(
         "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
         [activatedAt, invite.inviter_user_id, old.id],
-      );
-      await tx.run(
-        "UPDATE partner_memberships SET role = 'member', ended_at = NULL WHERE id = ?",
-        [old.membership_id],
       );
       if (tx.dialect === "postgres") {
         await tx.run(
@@ -1682,12 +2832,13 @@ export async function activateClaimedInvitation(
             activatedAt,
             invite.inviter_user_id,
             old.user_id,
-            invite.role,
+            scopedRole,
             invite.group_id,
             invite.unit_id ?? null,
           ],
         );
       }
+      await syncLegacyMembershipRole(tx, String(old.membership_id), String(old.user_id));
     }
     if (tx.dialect === "postgres" && rosterPlacementId) {
       await tx.run(
@@ -1699,10 +2850,10 @@ export async function activateClaimedInvitation(
           newId("sra"),
           userId,
           rosterPlacementId,
-          invite.role,
+          scopedRole,
           invite.age_group_id,
           invite.group_id,
-          invite.unit_id,
+          scopedRole === "unit_leader" ? invite.unit_id : null,
           activatedAt,
           invite.inviter_user_id,
           "Activated after PIN setup",
@@ -1710,7 +2861,7 @@ export async function activateClaimedInvitation(
         ],
       );
     }
-    appointmentId = newId("apt");
+    const appointmentId = newId("apt");
     await tx.run(
       `INSERT INTO partner_leader_appointments
         (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
@@ -1719,19 +2870,32 @@ export async function activateClaimedInvitation(
         appointmentId,
         membership.id,
         userId,
-        invite.role,
+        scopedRole,
         invite.age_group_id,
         invite.group_id,
-        invite.unit_id,
+        scopedRole === "unit_leader" ? invite.unit_id : null,
         activatedAt,
       ],
     );
-    if (invite.replacement_appointment_id) {
+    appointmentIds.push(appointmentId);
+    if (replacementAppointmentId) {
       await tx.run(
         "UPDATE partner_leader_appointments SET replaced_by_id = ? WHERE id = ?",
-        [appointmentId, invite.replacement_appointment_id],
+        [appointmentId, replacementAppointmentId],
       );
     }
+  }
+  if (scopedRoles.length > 0) {
+    await syncLegacyMembershipRole(tx, String(membership.id), userId);
+  }
+  if (tx.dialect === "postgres" && truthy(invite.grant_app_admin)) {
+    await tx.run(
+      `INSERT INTO partner_global_role_appointments
+        (id, user_id, role, started_at, appointed_by_user_id, appointment_reason, created_at)
+       VALUES (?, ?, 'app_admin', ?, ?, 'Activated from administrator invitation', ?)
+       ON CONFLICT DO NOTHING`,
+      [newId("gra"), userId, activatedAt, invite.inviter_user_id, activatedAt],
+    );
   }
   const completed = await tx.run(
     `UPDATE partner_invitations SET accepted_at = ?
@@ -1750,7 +2914,7 @@ export async function activateClaimedInvitation(
     "invitation",
     invitationId,
     null,
-    { membershipId: membership.id, rosterPlacementId, appointmentId },
+    { membershipId: membership.id, rosterPlacementId, appointmentIds },
   );
 }
 
@@ -1828,7 +2992,21 @@ export async function resendInvitation(
       row.recipient_label ? String(row.recipient_label) : null,
       recipientTitle,
       DEFAULT_INVITE_HOURS,
-      row.replacement_appointment_id ? String(row.replacement_appointment_id) : null
+      {
+        primary: row.replacement_appointment_id ? String(row.replacement_appointment_id) : null,
+        group: row.group_replacement_appointment_id
+          ? String(row.group_replacement_appointment_id)
+          : null,
+        unit: row.unit_replacement_appointment_id
+          ? String(row.unit_replacement_appointment_id)
+          : null,
+      },
+      {
+        appAdmin: truthy(row.grant_app_admin),
+        groupLeader: truthy(row.grant_group_leader) || row.role === "group_leader",
+        unitLeader: truthy(row.grant_unit_leader) || row.role === "unit_leader",
+      },
+      { email: null, phone: null },
     );
     await audit(tx, actor.user.id, String(row.age_group_id), "invitation.resend", "invitation", invitationId, null, {
       replacementInvitationId: result.invitation.id,
@@ -1863,7 +3041,17 @@ export async function replaceLeader(actor: PartnerActor, input: Row) {
     typeof input.recipientLabel === "string" ? input.recipientLabel : null,
     cleanMemberTitle(input.recipientTitle),
     Number(input.expiresInHours ?? DEFAULT_INVITE_HOURS),
-    appointmentId,
+    {
+      primary: appointmentId,
+      group: null,
+      unit: null,
+    },
+    {
+      appAdmin: false,
+      groupLeader: appointment.role === "group_leader",
+      unitLeader: appointment.role === "unit_leader",
+    },
+    normalizeInvitationContacts({ email: input.email, phone: input.phone }),
   ));
 }
 
@@ -2036,7 +3224,6 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
     const startedAt = now();
     if (current) {
       await tx.run("UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL", [startedAt, actor.user.id, current.id]);
-      await tx.run("UPDATE partner_memberships SET role = 'member' WHERE id = ? AND active = 1", [current.membership_id]);
       if (tx.dialect === "postgres") {
         await tx.run(
           `UPDATE partner_scoped_role_appointments
@@ -2045,8 +3232,8 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
           [startedAt, actor.user.id, current.user_id, groupId],
         );
       }
+      await syncLegacyMembershipRole(tx, String(current.membership_id), String(current.user_id));
     }
-    await tx.run("UPDATE partner_memberships SET role = 'group_leader' WHERE id = ? AND active = 1", [lockedMembership.id]);
     const appointmentId = newId("apt");
     await tx.run(
       `INSERT INTO partner_leader_appointments
@@ -2054,6 +3241,7 @@ export async function appointGroupLeader(actor: PartnerActor, input: Row) {
        VALUES (?, ?, ?, 'group_leader', ?, ?, NULL, ?)`,
       [appointmentId, lockedMembership.id, userId, lockedGroup.age_group_id, groupId, startedAt]
     );
+    await syncLegacyMembershipRole(tx, String(lockedMembership.id), userId);
     if (tx.dialect === "postgres") {
       const placement = await tx.get<Row>(
         "SELECT id FROM partner_roster_placements WHERE user_id = ? AND ended_at IS NULL",
@@ -2114,11 +3302,7 @@ export async function appointUnitLeader(actor: PartnerActor, input: Row) {
         FOR UPDATE`,
       [userId, groupId, unitId, lockedUnit.age_group_id],
     );
-    if (
-      !lockedMembership ||
-      lockedMembership.role === "app_admin" ||
-      lockedMembership.role === "group_leader"
-    ) {
+    if (!lockedMembership || lockedMembership.role === "app_admin") {
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
     const current = await tx.get<Row>(
@@ -2138,10 +3322,6 @@ export async function appointUnitLeader(actor: PartnerActor, input: Row) {
         "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
         [startedAt, actor.user.id, current.id],
       );
-      await tx.run(
-        "UPDATE partner_memberships SET role = 'member' WHERE id = ? AND active = 1",
-        [current.membership_id],
-      );
       if (tx.dialect === "postgres") {
         await tx.run(
           `UPDATE partner_scoped_role_appointments
@@ -2150,11 +3330,8 @@ export async function appointUnitLeader(actor: PartnerActor, input: Row) {
           [startedAt, actor.user.id, current.user_id, unitId],
         );
       }
+      await syncLegacyMembershipRole(tx, String(current.membership_id), String(current.user_id));
     }
-    await tx.run(
-      "UPDATE partner_memberships SET role = 'unit_leader' WHERE id = ? AND active = 1",
-      [lockedMembership.id],
-    );
     const appointmentId = newId("apt");
     await tx.run(
       `INSERT INTO partner_leader_appointments
@@ -2162,6 +3339,7 @@ export async function appointUnitLeader(actor: PartnerActor, input: Row) {
        VALUES (?, ?, ?, 'unit_leader', ?, ?, ?, ?)`,
       [appointmentId, lockedMembership.id, userId, lockedUnit.age_group_id, groupId, unitId, startedAt],
     );
+    await syncLegacyMembershipRole(tx, String(lockedMembership.id), userId);
     if (tx.dialect === "postgres") {
       const placement = await tx.get<Row>(
         "SELECT id FROM partner_roster_placements WHERE user_id = ? AND ended_at IS NULL",
@@ -2233,7 +3411,6 @@ export async function endLeaderAppointment(actor: PartnerActor, appointmentIdVal
       "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
       [endedAt, actor.user.id, appointmentId]
     );
-    await tx.run("UPDATE partner_memberships SET role = 'member' WHERE id = ? AND active = 1", [appointment.membership_id]);
     if (tx.dialect === "postgres") {
       await tx.run(
         `UPDATE partner_scoped_role_appointments
@@ -2250,6 +3427,11 @@ export async function endLeaderAppointment(actor: PartnerActor, appointmentIdVal
         ],
       );
     }
+    await syncLegacyMembershipRole(
+      tx,
+      String(appointment.membership_id),
+      String(appointment.user_id),
+    );
     await audit(tx, actor.user.id, String(appointment.age_group_id), "leader.end", "leader_appointment", appointmentId);
   });
   return { id: appointmentId, endedAt };
@@ -2375,13 +3557,20 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
      WHERE am.user_id = ? AND am.active = 1 AND a.status <> 'cancelled' AND a.date >= ?`,
     [current.user_id, now().slice(0, 10)]
   );
-  const appointment = await db.get<Row>(
-    "SELECT id FROM partner_leader_appointments WHERE membership_id = ? AND ended_at IS NULL",
+  const appointments = await db.all<Row>(
+    "SELECT id, role, group_id, unit_id FROM partner_leader_appointments WHERE membership_id = ? AND ended_at IS NULL",
     [membershipId]
   );
-  const impact = { futureAssignments: future.length, activeLeadership: Boolean(appointment), crossGroup };
+  const leadershipFitsDestination = appointments.every((appointment) =>
+    appointment.role === "group_leader"
+      ? String(appointment.group_id) === groupId
+      : String(appointment.unit_id) === String(unitId),
+  );
+  const impact = { futureAssignments: future.length, activeLeadership: appointments.length > 0, crossGroup, rolePreserving: leadershipFitsDestination };
   if (input.preview === true) return { preview: true, impact };
-  if (appointment) throw new PartnerError("move_blocked", "Replace or end this leader appointment first.", 409);
+  if (appointments.length > 0 && (!actor.isAppAdmin || !leadershipFitsDestination)) {
+    throw new PartnerError("move_blocked", "Choose a placement that remains inside the leader’s current scope, or change the leadership appointment first.", 409);
+  }
   if (current.age_group_id !== ageGroupId && future.length > 0) {
     throw new PartnerError("move_blocked", "Resolve future assignments before moving to another age group.", 409);
   }
@@ -2426,14 +3615,19 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
       }
     }
     if (tx.dialect === "postgres") {
-      const activeScopedRole = await tx.get<Row>(
-        `SELECT id FROM partner_scoped_role_appointments
+      const activeScopedRoles = await tx.all<Row>(
+        `SELECT id, role, group_id, unit_id FROM partner_scoped_role_appointments
           WHERE user_id = ? AND ended_at IS NULL
           FOR UPDATE`,
         [lockedCurrent.user_id],
       );
-      if (activeScopedRole) {
-        throw new PartnerError("move_blocked", "Replace or end this leader appointment first.", 409);
+      const scopedRolesFit = activeScopedRoles.every((role) =>
+        role.role === "group_leader"
+          ? String(role.group_id) === groupId
+          : String(role.unit_id) === String(unitId),
+      );
+      if (activeScopedRoles.length > 0 && (!actor.isAppAdmin || !scopedRolesFit)) {
+        throw new PartnerError("move_blocked", "Choose a placement inside the current leadership scope, or change the leadership appointment first.", 409);
       }
     }
     const activeLegacyAppointment = await tx.get<Row>(
@@ -2444,7 +3638,7 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
             WHERE membership_id = ? AND ended_at IS NULL`,
       [membershipId],
     );
-    if (activeLegacyAppointment) {
+    if (activeLegacyAppointment && (!actor.isAppAdmin || !leadershipFitsDestination)) {
       throw new PartnerError("move_blocked", "Replace or end this leader appointment first.", 409);
     }
     const moved = await tx.run(
@@ -2455,6 +3649,7 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
       throw new PartnerError("stale_membership", "This membership changed. Refresh before moving it.", 409);
     }
     if (tx.dialect === "postgres") {
+      const newPlacementId = newId("plc");
       await tx.run(
         `UPDATE partner_roster_placements
             SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Placement changed',
@@ -2466,7 +3661,13 @@ export async function moveMembership(actor: PartnerActor, membershipIdValue: unk
         `INSERT INTO partner_roster_placements
           (id, user_id, age_group_id, group_id, unit_id, started_at, created_by_user_id)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [newId("plc"), lockedCurrent.user_id, ageGroupId, groupId, unitId, now(), actor.user.id],
+        [newPlacementId, lockedCurrent.user_id, ageGroupId, groupId, unitId, now(), actor.user.id],
+      );
+      await tx.run(
+        `UPDATE partner_scoped_role_appointments
+            SET roster_placement_id = ?
+          WHERE user_id = ? AND ended_at IS NULL`,
+        [newPlacementId, lockedCurrent.user_id],
       );
     }
     if (lockedCurrent.age_group_id === ageGroupId) {
@@ -3820,7 +5021,7 @@ export async function listLocationRequests(
   ageGroupIdValue: unknown,
 ) {
   const ageGroupId = requiredId(ageGroupIdValue, "age group");
-  requireSchedule(actor, ageGroupId);
+  if (!actor.isAppAdmin) requireSchedule(actor, ageGroupId);
   const db = getPartnerDb();
   if (db.dialect !== "postgres") return { requests: [] };
   const rows = await db.all<Row>(
@@ -3828,7 +5029,7 @@ export async function listLocationRequests(
             request.requested_location_label, request.requested_address,
             request.request_reason, request.status, request.approved_location_id,
             request.review_reason, request.created_at, request.reviewed_at,
-            profile.display_name AS requester_name
+            profile.id AS requester_id, profile.display_name AS requester_name
        FROM partner_location_requests request
        JOIN partner_profiles profile ON profile.id = request.requested_by_user_id
       WHERE request.age_group_id = ?
@@ -3838,10 +5039,16 @@ export async function listLocationRequests(
       LIMIT 200`,
     [ageGroupId],
   );
+  const requesterNames = compactMemberNames([
+    ...new Map(rows.map((row) => [
+      String(row.requester_id),
+      { id: String(row.requester_id), displayName: String(row.requester_name) },
+    ])).values(),
+  ]);
   return {
     requests: rows.map((row) => ({
       id: row.id,
-      requesterName: row.requester_name,
+      requesterName: requesterNames.get(String(row.requester_id)) ?? row.requester_name,
       requestedLocationId: row.requested_location_id,
       requestedLocationLabel: row.requested_location_label,
       requestedAddress: row.requested_address,
@@ -4005,7 +5212,7 @@ export async function reviewLocationRequest(
       [requestId],
     );
     if (!request) throw new PartnerError("not_found", "Resource not found.", 404);
-    requireSchedule(actor, String(request.age_group_id));
+    if (!actor.isAppAdmin) requireSchedule(actor, String(request.age_group_id));
     if (
       status === "approved" &&
       !Number.isInteger(approvedLocationId) &&
@@ -4768,6 +5975,17 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
   }
   const leader = canSchedule(actor, filters.ageGroupId);
   const db = getPartnerDb();
+  const visibleProfiles = await db.all<Row>(
+    `SELECT DISTINCT p.id, p.display_name
+       FROM partner_memberships m
+       JOIN partner_profiles p ON p.id = m.user_id
+      WHERE m.age_group_id = ? AND m.active = 1 AND p.active = 1`,
+    [filters.ageGroupId],
+  );
+  const compactNames = compactMemberNames(visibleProfiles.map((profile) => ({
+    id: String(profile.id),
+    displayName: String(profile.display_name),
+  })));
   const statuses = leader ? ["draft", "published", "changed"] : ["published", "changed"];
   const publicationBoundary = leader ? "" : " AND a.published_at IS NOT NULL";
   const assignments = await db.all<Row>(
@@ -4819,7 +6037,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
         : null,
       members: seats.map((seat) => ({
         id: seat.user_id,
-        displayName: seat.display_name,
+        displayName: compactNames.get(String(seat.user_id)) ?? seat.display_name,
         title: cleanMemberTitle(seat.member_title, false),
         group: { id: seat.group_id_snapshot, name: seat.group_name },
         ...(leader ? {
@@ -4862,10 +6080,21 @@ export async function getAudit(actor: PartnerActor, ageGroupId: string | undefin
       ORDER BY e.created_at DESC LIMIT ?`,
     ageGroupId ? [ageGroupId, limit] : [limit]
   );
+  const actorNames = compactMemberNames(rows
+    .filter((row) => row.actor_user_id && row.actor_name)
+    .map((row) => ({
+      id: String(row.actor_user_id),
+      displayName: String(row.actor_name),
+    })));
   return {
     events: rows.map((row) => ({
       id: row.id,
-      actor: row.actor_user_id ? { id: row.actor_user_id, displayName: row.actor_name } : null,
+      actor: row.actor_user_id
+        ? {
+          id: row.actor_user_id,
+          displayName: actorNames.get(String(row.actor_user_id)) ?? row.actor_name,
+        }
+        : null,
       ageGroupId: row.age_group_id ?? null,
       action: row.action,
       resourceType: row.resource_type,

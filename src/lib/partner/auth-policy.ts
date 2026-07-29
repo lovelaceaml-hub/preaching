@@ -36,10 +36,10 @@ export interface SessionLifetimePolicy {
 }
 
 export const SESSION_LIFETIMES = Object.freeze({
-  member: Object.freeze({ idleTtlMs: 30 * DAY, absoluteTtlMs: 90 * DAY }),
-  scopedLeader: Object.freeze({ idleTtlMs: 14 * DAY, absoluteTtlMs: 30 * DAY }),
-  globalScheduler: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 14 * DAY }),
-  appAdmin: Object.freeze({ idleTtlMs: 8 * HOUR, absoluteTtlMs: 7 * DAY }),
+  member: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
+  scopedLeader: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
+  globalScheduler: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
+  appAdmin: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
 });
 
 export function sessionLifetimeFor(
@@ -69,6 +69,7 @@ export interface RateLimitRule {
     | "recovery_accept"
     | "bootstrap"
     | "phone_verify"
+    | "support_request"
     | "legacy_admin"
     | "legacy_signup";
   dimension: RateLimitDimension;
@@ -90,6 +91,7 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "recovery_issue", dimension: "issuer", maxAttempts: 10, windowMs: DAY },
   { operation: "bootstrap", dimension: "ip", maxAttempts: 3, windowMs: 15 * MINUTE },
   { operation: "phone_verify", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
+  { operation: "support_request", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },
@@ -119,6 +121,10 @@ export const REQUIRED_REAUTHENTICATION_ACTIONS = Object.freeze([
   "recovery_issue_for_global_role",
   "session_revoke_other_device",
   "passkey_remove_last",
+  "administrator_invitation_create",
+  "support_notification_email_change",
+  "organization_delete",
+  "member_delete",
 ] as const);
 
 export const AUTH_RESPONSE_POLICY = Object.freeze({

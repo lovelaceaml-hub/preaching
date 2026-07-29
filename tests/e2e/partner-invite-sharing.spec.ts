@@ -22,6 +22,7 @@ async function mockManagementApi(
         user: {
           id: "usr_11111111111111111111111111111111",
           displayName: "Pilot Administrator",
+          username: "pilot.admin",
         },
         memberships: [{
           id: "mem_11111111111111111111111111111111",
@@ -173,6 +174,7 @@ test("retries PIN setup without consuming the invitation twice", async ({ page }
 
   await page.goto("/partner/join/private-test-token");
   await page.getByLabel("Your full name").fill("Jordan Member");
+  await page.getByLabel("Choose username").fill("jordan.member");
   await page.getByLabel("Choose six-digit PIN").fill("123456");
   await page.getByLabel("Confirm PIN").fill("123456");
   await page.getByRole("button", { name: "Accept invitation and save PIN" }).click();
@@ -209,8 +211,9 @@ test("creates an invite without email and shares it through the device", async (
   await page.getByRole("button", { name: "Create invitation" }).click();
 
   const createDialog = page.getByRole("dialog", { name: "Create invitation" });
-  await expect(createDialog).toContainText("No email address is needed");
-  await expect(createDialog.getByLabel(/email/i)).toHaveCount(0);
+  await expect(createDialog).toContainText("Contact details are optional");
+  await expect(createDialog.getByLabel("Email (optional)")).toBeVisible();
+  await expect(createDialog.getByLabel("Phone (optional)")).toBeVisible();
   await createDialog.getByLabel("Title").selectOption("brother");
   await createDialog.getByLabel("Recipient name").fill("Jordan Member");
   await createDialog.getByRole("button", { name: "Create invite link" }).click();
@@ -250,8 +253,9 @@ test("invites a new group leader by private link without email", async ({ page }
   await leaderDialog.getByRole("button", { name: "Invite new leader" }).click();
 
   const inviteDialog = page.getByRole("dialog", { name: "Invite group leader" });
-  await expect(inviteDialog).toContainText("No email address is needed");
-  await expect(inviteDialog.getByLabel(/email/i)).toHaveCount(0);
+  await expect(inviteDialog).toContainText("Contact details are optional");
+  await expect(inviteDialog.getByLabel("Email (optional)")).toBeVisible();
+  await expect(inviteDialog.getByLabel("Phone (optional)")).toBeVisible();
   await inviteDialog.getByLabel("Title").selectOption("brother");
   await inviteDialog.getByLabel("Recipient name").fill("Jordan Leader");
 
@@ -369,4 +373,111 @@ test("keeps a stale archive 409 visible inside the archive dialog", async ({ pag
   await expect(dialog.getByRole("alert")).toContainText("Review the people, leaders, or invitations");
   await expect(dialog).toContainText("Archive is blocked");
   await expect(dialog.getByRole("button", { name: "Review invitations" })).toBeVisible();
+});
+
+test("creates multiple groups with units once and shows immediate progress", async ({ page }) => {
+  await mockManagementApi(page);
+  let createCalls = 0;
+  let requestBody: Record<string, unknown> | null = null;
+  await page.route("**/api/partner/organization/bulk", async (route) => {
+    createCalls += 1;
+    requestBody = route.request().postDataJSON() as Record<string, unknown>;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await json(route, {
+      type: "group",
+      groups: [
+        {
+          id: "grp_33333333333333333333333333333333",
+          name: "Group 2",
+          units: [
+            { id: "unt_33333333333333333333333333333333", name: "Unit A" },
+            { id: "unt_44444444444444444444444444444444", name: "Unit B" },
+          ],
+        },
+        {
+          id: "grp_44444444444444444444444444444444",
+          name: "Group 3",
+          units: [
+            { id: "unt_55555555555555555555555555555555", name: "Unit A" },
+            { id: "unt_66666666666666666666666666666666", name: "Unit B" },
+          ],
+        },
+      ],
+    }, 201);
+  });
+
+  await page.goto("/partner/manage");
+  await page
+    .getByRole("navigation", { name: "Organization sections" })
+    .getByRole("button", { name: "Structure" })
+    .click();
+  await page.getByRole("button", { name: "Add group" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Add group" });
+  await dialog.getByLabel("How many groups?").fill("2");
+  await dialog.getByLabel("Units per group").fill("2");
+  await expect(dialog.locator('input[value="Group 2"]')).toBeVisible();
+  await expect(dialog.locator('input[value="Group 3"]')).toBeVisible();
+  await expect(dialog.locator('input[value="Unit B"]')).toHaveCount(2);
+
+  const create = dialog.getByRole("button", { name: "Add 2 groups" });
+  await create.click();
+  await expect(dialog.getByRole("button", { name: "Creating groups…" })).toBeDisabled();
+  await expect(page.getByRole("status")).toContainText("2 groups added");
+  expect(createCalls).toBe(1);
+  expect(requestBody).toMatchObject({
+    type: "group",
+    ageGroupId: "age_11111111111111111111111111111111",
+    groups: [
+      { name: "Group 2", units: ["Unit A", "Unit B"] },
+      { name: "Group 3", units: ["Unit A", "Unit B"] },
+    ],
+  });
+});
+
+test("creates a group and units inside an overlapping admin invitation", async ({ page }) => {
+  await mockManagementApi(page);
+  await page.route("**/api/partner/organization/bulk", (route) => json(route, {
+    type: "group",
+    groups: [{
+      id: "grp_77777777777777777777777777777777",
+      name: "Group 7",
+      units: [
+        { id: "unt_77777777777777777777777777777777", name: "Unit A" },
+        { id: "unt_88888888888888888888888888888888", name: "Unit B" },
+      ],
+    }],
+  }, 201));
+
+  await page.goto("/partner/manage");
+  await page.getByRole("button", { name: "Invite person" }).click();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Create invitation" });
+  await dialog.getByLabel("Title").selectOption("elder");
+  await dialog.getByLabel("Recipient name").fill("Jordan Admin");
+  await dialog.getByRole("button", { name: "Create new group" }).click();
+  await dialog.getByLabel("New group name").fill("Group 7");
+  await dialog.getByLabel("Units in this group").fill("2");
+  await expect(dialog).toContainText("Unit A, Unit B");
+  await dialog.getByRole("button", { name: "Create group" }).click();
+  await dialog.getByRole("checkbox", { name: "Group leader" }).check();
+  await dialog.getByRole("checkbox", { name: "Unit leader" }).check();
+  await dialog.getByRole("checkbox", { name: "App administrator" }).check();
+
+  const invitationRequest = page.waitForRequest((request) =>
+    request.url().endsWith("/api/partner/invitations") && request.method() === "POST");
+  await page.getByRole("dialog", { name: "Invite app administrator" })
+    .getByRole("button", { name: "Create invite link" })
+    .click();
+  expect((await invitationRequest).postDataJSON()).toMatchObject({
+    recipientLabel: "Jordan Admin",
+    recipientTitle: "elder",
+    role: "member",
+    groupId: "grp_77777777777777777777777777777777",
+    unitId: "unt_77777777777777777777777777777777",
+    grantAppAdmin: true,
+    grantGroupLeader: true,
+    grantUnitLeader: true,
+  });
 });

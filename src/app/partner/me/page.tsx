@@ -9,7 +9,7 @@ import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 
 type MemberTitle = "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister";
 type MeResponse = {
-  user: { displayName: string; memberTitle?: MemberTitle | null; language?: string };
+  user: { displayName: string; username?: string | null; memberTitle?: MemberTitle | null; language?: string };
   memberships: Array<{ id: string; role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>;
   scopes: { isAppAdmin: boolean };
 };
@@ -21,6 +21,7 @@ export default function PartnerProfilePage() {
   const [hasPin, setHasPin] = useState(false);
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  const [username, setUsername] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -32,6 +33,7 @@ export default function PartnerProfilePage() {
       partnerFetch<{ hasPin: boolean }>("/api/partner/auth/pin/status", {}, { fallbackMessage: "PIN status could not be loaded." }),
     ]).then(([meData, pinData]) => {
       setMe(meData);
+      setUsername(meData.user.username ?? "");
       setHasPin(Boolean(pinData?.hasPin));
     }).catch((reason) => {
       if (reason instanceof PartnerHttpError && reason.status === 401) {
@@ -89,6 +91,26 @@ export default function PartnerProfilePage() {
     }
   }
 
+  async function saveUsername(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await partnerFetch<{ username: string }>("/api/partner/auth/username", {
+        method: "PUT",
+        body: JSON.stringify({ username }),
+      }, { fallbackMessage: "Your username could not be saved." });
+      setMe((current) => current ? { ...current, user: { ...current.user, username: result.username } } : current);
+      setUsername(result.username);
+      setMessage("Your username is ready. Use it with your PIN when you sign in.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Your username could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function signOut() {
     setBusy(true);
     setError("");
@@ -107,7 +129,7 @@ export default function PartnerProfilePage() {
   if (loading) return <div className="mx-auto max-w-2xl animate-pulse space-y-4"><div className="h-8 w-48 rounded-lg bg-[#e4ded7]" /><div className="h-48 rounded-3xl bg-[#e9e4de]" /></div>;
   const titledName = me?.user.memberTitle ? `${TITLE_LABELS[me.user.memberTitle]} ${me.user.displayName}` : me?.user.displayName;
 
-  return <div className="mx-auto max-w-2xl space-y-6"><header><p className="text-sm font-semibold text-[#9b472f]">Account</p><h1 className="mt-1 text-3xl font-semibold">Your profile</h1></header>{error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm text-[#862f22]">{error}</p>}{message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}{me && <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 sm:p-8"><div className="flex items-center gap-4"><span className="grid size-14 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><UserRound className="size-7" /></span><div><h2 className="text-xl font-semibold">{titledName}</h2><p className={`mt-1 text-sm ${me.user.memberTitle ? "text-[#716b63]" : "font-semibold text-amber-700"}`}>{me.user.memberTitle ? (me.scopes.isAppAdmin ? "App admin" : formatRole(me.memberships[0]?.role)) : "Title needed · ask an authorized leader to update it"}</p></div></div><div className="mt-7 rounded-2xl border border-[#ddd6ce] bg-white p-4"><p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-[#35614b]" />Private visibility</p><p className="mt-2 text-sm leading-6 text-[#716b63]">You only see the roster and schedule allowed by your placement and leadership scope.</p></div><form onSubmit={savePin} className="mt-6 rounded-2xl border border-[#ddd6ce] bg-white p-4"><p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-[#9b472f]" />{hasPin ? "Change personal PIN" : "Create personal PIN"}</p><p className="mt-1 text-xs leading-5 text-[#716b63]">Use six digits that are not a simple sequence or all the same number.</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">New PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] px-4 tracking-[0.25em]" /></label><label className="text-sm font-semibold">Confirm PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] px-4 tracking-[0.25em]" /></label></div><button disabled={busy || pin.length !== 6 || confirmPin.length !== 6} className="mt-4 min-h-12 w-full rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save personal PIN"}</button></form><button type="button" onClick={() => void addPasskey()} disabled={busy || !hasPin} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold disabled:opacity-60"><ScanFace className="size-4" />Add Face ID or fingerprint</button><button type="button" onClick={() => void signOut()} disabled={busy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold"><LogOut className="size-4" />Sign out</button></section>}{me && <TextingSettings />}</div>;
+  return <div className="mx-auto max-w-2xl space-y-6"><header><p className="text-sm font-semibold text-[#9b472f]">Account</p><h1 className="mt-1 text-3xl font-semibold">Your profile</h1></header>{error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm text-[#862f22]">{error}</p>}{message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}{me && <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 sm:p-8"><div className="flex items-center gap-4"><span className="grid size-14 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><UserRound className="size-7" /></span><div><h2 className="text-xl font-semibold">{titledName}</h2><p className={`mt-1 text-sm ${me.user.memberTitle ? "text-[#716b63]" : "font-semibold text-amber-700"}`}>{me.user.memberTitle ? (me.scopes.isAppAdmin ? "App admin" : formatRole(me.memberships[0]?.role)) : "Title needed · ask an authorized leader to update it"}</p></div></div><form onSubmit={saveUsername} className={`mt-7 rounded-2xl border p-4 ${me.user.username ? "border-[#ddd6ce] bg-white" : "border-amber-300 bg-amber-50"}`}><p className="text-sm font-semibold">{me.user.username ? "Username" : "Choose your username to continue"}</p><p className="mt-1 text-xs leading-5 text-[#716b63]">Use 3–30 letters, numbers, periods, underscores, or hyphens.</p><div className="mt-3 flex flex-col gap-2 sm:flex-row"><input required minLength={3} maxLength={30} pattern="[A-Za-z0-9._-]+" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className="min-h-12 flex-1 rounded-xl border border-[#cfc7bd] px-4" /><button disabled={busy || username.length < 3} className="min-h-12 rounded-xl bg-[#303941] px-5 font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : me.user.username ? "Change username" : "Save username"}</button></div></form><div className="mt-6 rounded-2xl border border-[#ddd6ce] bg-white p-4"><p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-[#35614b]" />Private visibility</p><p className="mt-2 text-sm leading-6 text-[#716b63]">You only see the roster and schedule allowed by your placement and leadership scope.</p></div><form onSubmit={savePin} className="mt-6 rounded-2xl border border-[#ddd6ce] bg-white p-4"><p className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4 text-[#9b472f]" />{hasPin ? "Change personal PIN" : "Create personal PIN"}</p><p className="mt-1 text-xs leading-5 text-[#716b63]">Use six digits that are not a simple sequence or all the same number.</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold">New PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] px-4 tracking-[0.25em]" /></label><label className="text-sm font-semibold">Confirm PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] px-4 tracking-[0.25em]" /></label></div><button disabled={busy || pin.length !== 6 || confirmPin.length !== 6} className="mt-4 min-h-12 w-full rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : "Save personal PIN"}</button></form><button type="button" onClick={() => void addPasskey()} disabled={busy || !hasPin} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold disabled:opacity-60"><ScanFace className="size-4" />Add Face ID or fingerprint</button><button type="button" onClick={() => void signOut()} disabled={busy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold"><LogOut className="size-4" />Sign out</button></section>}{me && <TextingSettings />}</div>;
 }
 
 function formatRole(role?: string) {

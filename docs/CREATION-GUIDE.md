@@ -8,8 +8,8 @@ This document explains how the launch candidate is built and why its boundaries 
 
 The main address and installed app enter Partner Scheduling at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. Partner Scheduling is a private, account-based workflow:
 
-1. An authorized leader creates a one-use placement-scoped invitation and shares it through a trusted channel.
-2. The member creates a personal six-digit PIN and may optionally add a passkey.
+1. An authorized leader creates a one-use placement-and-role invitation. Optional email/SMS delivery always falls back to Copy/Share.
+2. The member chooses a unique username and personal six-digit PIN and may optionally add a passkey.
 3. The member confirms weekly availability.
 4. Leaders generate and review private suggestions.
 5. An authorized publisher releases the schedule.
@@ -28,23 +28,23 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 - **Twilio Verify and Messaging Services** provide optional ownership verification and reminders.
 - **Vercel** hosts the app and invokes the reminder endpoint.
 
-Every private response is uncached. Sessions use secure `__Host-` cookies in production. PIN and passkey operations are rate-limited by IP and privacy-preserving name key, and audit only sanitized outcome codes.
+Every private response is uncached. Renewable secure `__Host-` cookies keep a device signed in until manual logout or a credential/account boundary; sensitive changes still require recent PIN/passkey proof. PIN and passkey operations are rate-limited by IP and privacy-preserving identity key, and audit only sanitized outcome codes.
 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 
-Invitation delivery is deliberately channel-neutral. The server returns the private one-use path only when an invitation is created or replaced. The leader can open the device share menu or copy the link into a one-to-one text, Signal, WhatsApp, or another trusted message. The app does not require or automatically send email, and it does not persist the invitation token for later display. Replacing a link is explicitly confirmed because it revokes the existing link and cancels any incomplete passkey enrollment tied to it.
+Invitation delivery is deliberately fail-safe. Optional email/phone contacts are validated, encrypted with AES-GCM, masked in responses, and purged after the delivery-retention period. Brevo email and carrier-gated Twilio delivery never control whether the invitation is saved; Copy/Share remains available. The one-use token is returned only when created or replaced. Replacing a link is explicitly confirmed because it revokes the existing link and cancels incomplete enrollment tied to it.
 
 Group- and unit-leader management exposes both safe paths in one place: an authorized leader may appoint an eligible active member immediately or invite someone new with a reviewed title and private link. A replacement invitation carries the current appointment ID, so the server keeps the existing leader active until the invited replacement completes PIN setup and then performs the handoff atomically.
 
-Titles are stored independently from names and use a fixed domain: Pastor, Elder, Missionary, Deacon, Brother, and Sister. Roster queries apply the same ministry-title sort order, and pre-migration members remain explicitly marked **Title needed** until an authorized leader reviews them.
+Titles are stored independently from names and use a fixed domain: Pastor, Elder, Missionary, Deacon, Brother, and Sister. Ordinary server responses abbreviate titles and calculate collision-safe compact names so hidden surnames are never sent merely for client-side formatting. Full identity appears only in authorized editing/selection responses.
 
-Archive is a preview-and-commit workflow. The preview returns structured blockers and empty descendants; commit locks the target, rechecks current state, and transactionally archives only the approved parent plus empty children. Restore validates the parent chain before reactivating a child.
+Archive is a preview-and-commit workflow. Permanent deletion has a separate impact preview, authority checks, and typed-name confirmation. Admin cascades remove active identity/credential/contact/role/invitation state while schedules and audits retain anonymous tombstones. The last active administrator cannot remove their own authority.
 
 ## Authorization and privacy
 
 The server derives capabilities from current canonical placements and appointments. It never accepts a client’s claimed age group, group, unit, or role as authority.
 
-- Roster placements, scoped leadership appointments, and global appointments are separate and historical.
+- A person has one placement; scoped leadership appointments and global appointments are separate, overlapping, and historical.
 - Unit leaders act inside their unit. Group leaders act inside their group.
 - Group leaders, overseers, and assistant overseers can publish.
 - App administrators manage organization and identity; they schedule only if separately appointed.
@@ -67,6 +67,8 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
 - `011` reapplies server-only database access after every launch table exists and closes final authorization, confirmation, and schedule-overlap races.
 - `012` adds the legacy coordinator-session store and applies the server-only database boundary to legacy tables.
 - `013` adds member/invitation titles, normalized login names, salted PIN credentials, PIN authentication operations, and PIN-authenticated sessions.
+- `014` adds case-insensitive usernames, renewable persistent sessions, encrypted/masked invitation delivery contacts, admin invitation grants, and mutation-idempotency records.
+- `015` adds support inbox records, encrypted active-administrator notification preferences, soft-deletion metadata, and immutable anonymous tombstones for historical references.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -108,7 +110,9 @@ The complete reasoning and source record are in [DESIGN-RESEARCH-2026-07-28.md](
 
 ## Location and confirmation design
 
-Members can save favorite regions/places or request a genuinely new place. Approved locations have traffic-based capacity warnings, not hard limits. An override must preserve its reason.
+Places separates Favorites, region/cluster Browse, My requests, and leader Review. Members can search/filter, save favorite regions/places, or request a genuinely new place. Approved locations have traffic-based capacity warnings, not hard limits. An override must preserve its reason.
+
+Support is globally reachable from normal, loading, error, and signed-out shells. Optional reply contacts are encrypted/masked, administrators track status in-app, and email notifications contain only a secure app link.
 
 Either assigned partner may change a location. The transaction writes immutable history, increments the assignment revision, resets both confirmation stages, and queues action-needed notices.
 

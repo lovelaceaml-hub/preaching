@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { actorFromSessionToken } from "./service";
+import { actorFromSessionToken, renewSessionIfNeeded } from "./service";
 import { PARTNER_SESSION_COOKIE_POLICY } from "./auth-policy";
 import { PartnerError, type PartnerActor } from "./types";
 import { isDatabaseUnavailable } from "@/lib/db/connection";
+import {
+  beginIdempotentMutation,
+  completeIdempotentMutation,
+  failIdempotentMutation,
+} from "./idempotency";
 
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
 export const PARTNER_ENROLLMENT_COOKIE = "__Host-preaching_partner_enrollment";
@@ -70,6 +75,8 @@ export function partnerRoute(
       route: req.nextUrl.pathname,
     };
     let stage = "request";
+    let mutationReservationId: string | null = null;
+    let handlerCompleted = false;
     console.info("partner_request_started", context);
     try {
       stage = "origin_check";
@@ -78,8 +85,71 @@ export function partnerRoute(
       const token = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
       const actor = options.loadActor === false ? null : await actorFromSessionToken(token);
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
+      if (options.write && actor && req.method !== "GET") {
+        const idempotencyKey = req.headers.get("idempotency-key");
+        if (idempotencyKey) {
+          stage = "idempotency";
+          const reservation = await beginIdempotentMutation(
+            actor.user.id,
+            `${req.method}:${req.nextUrl.pathname}`,
+            idempotencyKey,
+          );
+          if (reservation.kind === "completed") {
+            const response = json(reservation.response);
+            response.headers.set("X-Idempotent-Replay", "1");
+            response.headers.set("X-Request-Id", requestId);
+            return response;
+          }
+          mutationReservationId = reservation.id;
+        }
+      }
       stage = "handler";
       const response = await handler(req, actor);
+      handlerCompleted = true;
+      if (mutationReservationId) {
+        stage = "idempotency_complete";
+        let responseBody: unknown = null;
+        try {
+          responseBody = await response.clone().json();
+        } catch {
+          responseBody = { ok: response.ok };
+        }
+        let completionConfirmed = false;
+        try {
+          await completeIdempotentMutation(mutationReservationId, responseBody);
+          completionConfirmed = true;
+        } catch {
+          try {
+            await completeIdempotentMutation(mutationReservationId, responseBody);
+            completionConfirmed = true;
+          } catch {
+            // The handler already completed successfully. Returning that success
+            // prevents a completion-record outage from prompting a duplicate retry.
+            // The 24-hour key remains server-side as an uncertainty boundary.
+            response.headers.set("X-Idempotency-Status", "completion-unconfirmed");
+            console.warn("partner_mutation_completion_unconfirmed", {
+              ...context,
+              reservationId: mutationReservationId,
+              durationMs: Math.round(performance.now() - startedAt),
+            });
+          }
+        }
+        if (completionConfirmed) response.headers.set("X-Idempotency-Status", "confirmed");
+      }
+      if (actor && token) {
+        stage = "session_renewal";
+        try {
+          const renewedUntil = await renewSessionIfNeeded(actor, token);
+          if (renewedUntil) setPartnerSessionCookie(response, token, renewedUntil);
+        } catch (error) {
+          // Renewal is opportunistic. A still-valid 400-day session should not
+          // turn an already completed mutation into a retryable error.
+          console.warn("partner_session_renewal_skipped", {
+            ...context,
+            code: isDatabaseUnavailable(error) ? "database_unavailable" : "renewal_failed",
+          });
+        }
+      }
       response.headers.set("X-Request-Id", requestId);
       console.info("partner_request_completed", {
         ...context,
@@ -95,6 +165,12 @@ export function partnerRoute(
           503,
         )
         : error;
+      if (mutationReservationId && !handlerCompleted) {
+        await failIdempotentMutation(
+          mutationReservationId,
+          normalized instanceof PartnerError ? normalized.code : "internal_error",
+        ).catch(() => undefined);
+      }
       if (normalized instanceof PartnerError) {
         const response = json(
           { error: { code: normalized.code, message: normalized.message }, requestId },
@@ -119,6 +195,13 @@ export function partnerRoute(
         code: "internal_error",
         durationMs: Math.round(performance.now() - startedAt),
         name: error instanceof Error ? error.name : "UnknownError",
+        providerCode:
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          /^[A-Z0-9_]{1,32}$/.test(String(error.code))
+            ? String(error.code)
+            : undefined,
       });
       const response = json(
         {

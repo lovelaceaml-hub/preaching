@@ -15,7 +15,7 @@ export default defineConfig({
     { name: "phone-chromium", use: { ...devices["Pixel 5"] } },
   ],
   webServer: {
-    command: "npm run dev -- --hostname 127.0.0.1 --port 3212",
+    command: "npm run start -- --hostname 127.0.0.1 --port 3212",
     url: "http://127.0.0.1:3212/partner-preview",
     reuseExistingServer: true,
     timeout: 120_000,
@@ -23,6 +23,7 @@ export default defineConfig({
       ...process.env,
       SQLITE_PATH: `/tmp/preaching-partner-e2e-${process.pid}.sqlite`,
       ADMIN_PASSCODE: "local-e2e-only-passcode",
+      PARTNER_PIN_PEPPER: "local-e2e-only-pin-pepper",
       PARTNER_WEBAUTHN_ORIGIN: "http://localhost:3212",
       PARTNER_WEBAUTHN_RP_ID: "localhost",
     },
