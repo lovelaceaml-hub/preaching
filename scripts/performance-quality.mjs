@@ -20,6 +20,16 @@ export const DEFAULT_PERFORMANCE_BUDGETS = Object.freeze({
   maxLoadSlowdownRatio: 2,
 });
 
+const NETWORK_PROFILES = Object.freeze({
+  desktop: null,
+  "mobile-fast-4g": {
+    latency: 150,
+    downloadThroughput: 1_600_000 / 8,
+    uploadThroughput: 750_000 / 8,
+    connectionType: "cellular4g",
+  },
+});
+
 function invariant(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -101,7 +111,19 @@ export function normalizePerformanceConfig(input, configPath = "performance-qual
       primaryDataSelector: route.primaryDataSelector ?? route.readySelector ?? "body",
       viewport: route.viewport ?? { width: 390, height: 844 },
       measureINP: route.measureINP !== false,
+      testRepeatVisit: route.testRepeatVisit !== false,
+      networkProfile:
+        route.networkProfile ??
+        (route.viewport?.width <= 480 ? "mobile-fast-4g" : "desktop"),
     };
+    invariant(
+      Object.hasOwn(NETWORK_PROFILES, normalized.networkProfile),
+      `${route.id}: networkProfile must be desktop or mobile-fast-4g.`,
+    );
+    invariant(
+      normalized.testRepeatVisit === true,
+      `${route.id}: repeat-visit testing is required.`,
+    );
     invariant(
       Number.isInteger(normalized.viewport.width) &&
         Number.isInteger(normalized.viewport.height) &&
@@ -169,6 +191,7 @@ export function normalizePerformanceConfig(input, configPath = "performance-qual
     invariant(isObject(config.webServer), "webServer must be an object.");
     invariant(typeof config.webServer.command === "string" && config.webServer.command.trim(), "webServer.command is required.");
     config.webServer = {
+      buildCommand: config.webServer.buildCommand,
       command: config.webServer.command,
       url: cleanBaseUrl(config.webServer.url ?? config.baseURL, "webServer.url"),
       cwd: config.webServer.cwd
@@ -177,6 +200,16 @@ export function normalizePerformanceConfig(input, configPath = "performance-qual
       timeoutMs: Number(config.webServer.timeoutMs ?? 120_000),
       quiet: Boolean(config.webServer.quiet),
     };
+    invariant(
+      typeof config.webServer.buildCommand === "string" &&
+        config.webServer.buildCommand.trim() &&
+        !/\bdev\b/.test(config.webServer.buildCommand),
+      "webServer.buildCommand is required and must build a production artifact.",
+    );
+    invariant(
+      !/\bdev\b/.test(config.webServer.command),
+      "webServer.command must serve the production build rather than a development server.",
+    );
   }
   return config;
 }
@@ -209,9 +242,15 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
       Array.isArray(measured.samples) && measured.samples.length >= config.samples,
       `${route.id}: at least ${config.samples} samples are required.`,
     );
+    invariant(
+      Array.isArray(measured.repeatSamples) &&
+        measured.repeatSamples.length >= config.samples,
+      `${route.id}: at least ${config.samples} repeat-visit samples are required.`,
+    );
     const summary = {
       id: route.id,
       kind: route.kind,
+      networkProfile: route.networkProfile,
       lcpP75Ms: percentile(measured.samples.map((sample) => finite(sample.lcpMs, `${route.id}.lcpMs`)), 0.75),
       inpP75Ms: percentile(measured.samples.map((sample) => finite(sample.inpMs, `${route.id}.inpMs`)), 0.75),
       clsP75: percentile(measured.samples.map((sample) => finite(sample.cls, `${route.id}.cls`)), 0.75),
@@ -229,6 +268,28 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
       initialTransferBytes: Math.max(
         ...measured.samples.map((sample) => finite(sample.initialTransferBytes, `${route.id}.initialTransferBytes`)),
       ),
+      repeatVisit: {
+        lcpP75Ms: percentile(
+          measured.repeatSamples.map((sample) => finite(sample.lcpMs, `${route.id}.repeat.lcpMs`)),
+          0.75,
+        ),
+        inpP75Ms: percentile(
+          measured.repeatSamples.map((sample) => finite(sample.inpMs, `${route.id}.repeat.inpMs`)),
+          0.75,
+        ),
+        clsP75: percentile(
+          measured.repeatSamples.map((sample) => finite(sample.cls, `${route.id}.repeat.cls`)),
+          0.75,
+        ),
+        ttfbMs: percentile(
+          measured.repeatSamples.map((sample) => finite(sample.ttfbMs, `${route.id}.repeat.ttfbMs`)),
+          route.kind === "public-cached" ? 0.75 : 0.95,
+        ),
+        primaryDataP75Ms: percentile(
+          measured.repeatSamples.map((sample) => finite(sample.primaryDataMs, `${route.id}.repeat.primaryDataMs`)),
+          0.75,
+        ),
+      },
     };
     checkResult(checks, route.id, "lcpP75Ms", summary.lcpP75Ms, config.budgets.lcpP75Ms);
     checkResult(checks, route.id, "inpP75Ms", summary.inpP75Ms, config.budgets.inpP75Ms);
@@ -266,6 +327,25 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
       config.budgets.initialTransferWarningBytes,
       "<=",
       metricException(config, route.id, "initialTransferBytes"),
+    );
+    checkResult(checks, route.id, "repeatLcpP75Ms", summary.repeatVisit.lcpP75Ms, config.budgets.lcpP75Ms);
+    checkResult(checks, route.id, "repeatInpP75Ms", summary.repeatVisit.inpP75Ms, config.budgets.inpP75Ms);
+    checkResult(checks, route.id, "repeatClsP75", summary.repeatVisit.clsP75, config.budgets.clsP75);
+    checkResult(
+      checks,
+      route.id,
+      route.kind === "public-cached" ? "repeatCachedTtfbP75Ms" : "repeatDynamicTtfbP95Ms",
+      summary.repeatVisit.ttfbMs,
+      route.kind === "public-cached"
+        ? config.budgets.cachedTtfbP75Ms
+        : config.budgets.dynamicTtfbP95Ms,
+    );
+    checkResult(
+      checks,
+      route.id,
+      "repeatPrimaryDataP75Ms",
+      summary.repeatVisit.primaryDataP75Ms,
+      config.budgets.primaryDataP75Ms,
     );
     routeResults.push(summary);
   }
@@ -338,11 +418,40 @@ async function stopServer(child) {
   }
 }
 
+async function runCheckedCommand(command, cwd, quiet) {
+  await new Promise((resolve, reject) => {
+    const child = spawn(command, {
+      cwd,
+      env: process.env,
+      shell: true,
+      stdio: quiet ? "ignore" : "inherit",
+    });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(
+        `Production build failed${signal ? ` with signal ${signal}` : ` with code ${code}`}.`,
+      ));
+    });
+  });
+}
+
 async function withWebServer(config, targetBaseURL, callback) {
-  if (await fetchReady(targetBaseURL)) return callback();
+  if (await fetchReady(targetBaseURL)) {
+    invariant(
+      targetBaseURL !== config.baseURL || !config.webServer,
+      "The configured local performance URL is already running. Stop it so performance:verify can build and start the production artifact itself.",
+    );
+    return callback();
+  }
   invariant(
     targetBaseURL === config.baseURL && config.webServer,
     "The target is unavailable and no matching local web server is configured.",
+  );
+  await runCheckedCommand(
+    config.webServer.buildCommand,
+    config.webServer.cwd,
+    config.webServer.quiet,
   );
   const child = spawn(config.webServer.command, {
     cwd: config.webServer.cwd,
@@ -374,6 +483,15 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
   });
   const page = await context.newPage();
   try {
+    const network = NETWORK_PROFILES[route.networkProfile];
+    if (network) {
+      const session = await context.newCDPSession(page);
+      await session.send("Network.enable");
+      await session.send("Network.emulateNetworkConditions", {
+        offline: false,
+        ...network,
+      });
+    }
     await page.addInitScript(() => {
       window.__performanceQuality = { lcp: 0, cls: 0, inp: 0 };
       try {
@@ -396,42 +514,48 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
       }
     });
     if (route.beforeNavigate) await route.beforeNavigate({ page, sampleIndex });
-    const url = new URL(route.path, baseURL);
-    url.searchParams.set("__performance_sample", String(sampleIndex));
-    await page.goto(url.toString(), { waitUntil: "networkidle" });
-    await page.locator(route.readySelector).first().waitFor({ state: "visible" });
-    const primaryDataMs = await page.evaluate(
-      (selector) => {
-        const element = document.querySelector(selector);
-        if (!element) throw new Error(`Primary data selector not found: ${selector}`);
-        return performance.now();
-      },
-      route.primaryDataSelector,
-    );
-    if (route.measureINP) {
-      await page.locator(route.primaryActionSelector).first().click();
-      await page.waitForTimeout(250);
-    }
-    return await page.evaluate(({ primaryDataMs: measuredPrimaryData }) => {
-      const navigation = performance.getEntriesByType("navigation")[0];
-      const resources = performance.getEntriesByType("resource");
-      const transfer = [navigation, ...resources].reduce(
-        (sum, entry) => sum + Number(entry?.transferSize ?? 0),
-        0,
+    const captureVisit = async (visit) => {
+      const url = new URL(route.path, baseURL);
+      url.searchParams.set("__performance_sample", String(sampleIndex));
+      url.searchParams.set("__performance_visit", visit);
+      await page.goto(url.toString(), { waitUntil: "networkidle" });
+      await page.locator(route.readySelector).first().waitFor({ state: "visible" });
+      const primaryDataMs = await page.evaluate(
+        (selector) => {
+          const element = document.querySelector(selector);
+          if (!element) throw new Error(`Primary data selector not found: ${selector}`);
+          return performance.now();
+        },
+        route.primaryDataSelector,
       );
-      const scripts = resources
-        .filter((entry) => entry.initiatorType === "script")
-        .reduce((sum, entry) => sum + Number(entry.transferSize ?? 0), 0);
-      return {
-        lcpMs: Number(window.__performanceQuality?.lcp ?? 0),
-        inpMs: Number(window.__performanceQuality?.inp ?? 0),
-        cls: Number(window.__performanceQuality?.cls ?? 0),
-        ttfbMs: Number(navigation?.responseStart ?? 0) - Number(navigation?.requestStart ?? 0),
-        primaryDataMs: measuredPrimaryData,
-        initialJavaScriptBytes: scripts,
-        initialTransferBytes: transfer,
-      };
-    }, { primaryDataMs });
+      if (route.measureINP) {
+        await page.locator(route.primaryActionSelector).first().click();
+        await page.waitForTimeout(250);
+      }
+      return page.evaluate(({ primaryDataMs: measuredPrimaryData }) => {
+        const navigation = performance.getEntriesByType("navigation")[0];
+        const resources = performance.getEntriesByType("resource");
+        const transfer = [navigation, ...resources].reduce(
+          (sum, entry) => sum + Number(entry?.transferSize ?? 0),
+          0,
+        );
+        const scripts = resources
+          .filter((entry) => entry.initiatorType === "script")
+          .reduce((sum, entry) => sum + Number(entry.transferSize ?? 0), 0);
+        return {
+          lcpMs: Number(window.__performanceQuality?.lcp ?? 0),
+          inpMs: Number(window.__performanceQuality?.inp ?? 0),
+          cls: Number(window.__performanceQuality?.cls ?? 0),
+          ttfbMs: Number(navigation?.responseStart ?? 0) - Number(navigation?.requestStart ?? 0),
+          primaryDataMs: measuredPrimaryData,
+          initialJavaScriptBytes: scripts,
+          initialTransferBytes: transfer,
+        };
+      }, { primaryDataMs });
+    };
+    const first = await captureVisit("first");
+    const repeat = await captureVisit("repeat");
+    return { first, repeat };
   } finally {
     await context.close();
   }
@@ -479,10 +603,13 @@ async function collectMeasurements(config, targetBaseURL) {
     const routes = [];
     for (const route of config.routes) {
       const samples = [];
+      const repeatSamples = [];
       for (let index = 0; index < config.samples; index += 1) {
-        samples.push(await measureRoute(browser, targetBaseURL, route, index + 1));
+        const measurement = await measureRoute(browser, targetBaseURL, route, index + 1);
+        samples.push(measurement.first);
+        repeatSamples.push(measurement.repeat);
       }
-      routes.push({ id: route.id, samples });
+      routes.push({ id: route.id, samples, repeatSamples });
     }
     const coldStartSamplesMs = [];
     if (config.coldStart.strategy === "live-first-request") {
