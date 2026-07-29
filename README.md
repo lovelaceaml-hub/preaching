@@ -5,11 +5,12 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 ## Quick links and release status
 
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
+- **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 29 Companion implementation adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, shared assignment reports, encrypted private contacts, collaborator and optional group sharing, seven-day follow-up, studies, DNC, complete curriculum subjects, append-only history, and a rollback feature flag. The production database has a verified protected pre-Companion snapshot and is current through additive security-hardening migration `017`, with zero contacts or assignment reports. The feature remains disabled; protected preview, first-time-user testing, and one real pilot week are still release gates.
+The July 29 Companion implementation adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, shared assignment reports, encrypted private contacts, collaborator and optional group sharing, seven-day follow-up, studies, DNC, complete curriculum subjects, append-only history, and a rollback feature flag. The production database has a verified protected pre-Companion snapshot and is current through additive security-hardening migration `017`, with zero contacts or assignment reports. The protected visual preview is live, while the feature remains disabled; isolated full-journey preview, first-time-user testing, and one real pilot week are still release gates.
 
 ## Documentation
 

@@ -11,6 +11,7 @@ Last updated: July 29, 2026
 - **Production database:** a protected pre-Companion logical snapshot was verified before the additive change. Production is current through schema version `1017`; both Partner migration ledgers contain 18 matching entries, all seven Companion tables have RLS, browser roles have zero direct grants, and the tables contain zero contacts or reports.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
+- **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions serves commit `8afab78` with fictional data behind Vercel authentication.
 
 Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
 
@@ -28,7 +29,7 @@ Only fictional `.test` invitation delivery was exercised during release. Texting
 
 1. **Done:** complete the independent code/privacy review and correct accepted findings.
 2. **Done:** verify the protected pre-Companion production snapshot, then apply additive migrations `016` and `017` with the feature disabled.
-3. Deploy a protected preview with fictional data and complete the full automated plus physical-phone journey.
+3. **Visual preview done; journey still open:** the protected fictional Companion Path gallery is live. Complete the authenticated full journey against an isolated preview database plus the physical-phone walkthrough.
 4. Conduct no-instructions testing with 5–8 representative members and correct blocking usability findings.
 5. Enable only the Male Young Adults pilot and complete one real Monday–Thursday week successfully.
 
@@ -43,7 +44,7 @@ Production release, old-tracker retirement, other age groups, analytics, transfe
 - All 81 applicable Playwright journeys passed on desktop and Pixel-size Chromium; 5 duplicate phone-project checks were intentionally skipped.
 - A fresh independent reviewer’s original P1/P2 findings were corrected and re-reviewed.
 
-The source, protected pre-Companion database snapshot, and additive production schema are verified. The feature remains disabled; protected preview, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
+The source, protected visual preview, pre-Companion database snapshot, and additive production schema are verified. The feature remains disabled; isolated authenticated preview journey, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
 
 ### July 29 production database record
 
@@ -51,6 +52,7 @@ The source, protected pre-Companion database snapshot, and additive production s
 - Additive migrations `016` and `017` completed with the Companion feature disabled. No contact key was added to the deployed app and no contact/report record was created.
 - Production reports schema version `1017`, 18 ordered migration checksums, 18 schema-ledger versions, seven of seven Companion tables under RLS, and zero browser-role grants.
 - The Supabase security advisor no longer reports a mutable search path for `partner_reject_ministry_event_mutation`. Its seven Companion notices are informational because these server-only tables deliberately use deny-all RLS with no browser policies.
+- Vercel built commit `8afab78` as a non-production branch deployment. The Companion Path route returned `200`, `noindex`, no-store caching, and the expected CSP, frame, referrer, content-type, and permissions headers through authenticated preview access.
 
 ## July 28 reliability and organization upgrade
 

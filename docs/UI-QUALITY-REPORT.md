@@ -6,7 +6,7 @@ Last updated: July 29, 2026
 
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Preaching Companion UI:** Anthony approved Companion Path. The implementation and additive database foundation are suitable for a protected fictional preview, but not production contact use until physical-device, representative-user, restoration, and pilot-week gates pass.
+- **Preaching Companion UI:** Anthony approved Companion Path. The protected fictional direction preview is live, and the implementation plus additive database foundation are ready for isolated journey testing. Production contact use still waits on physical-device, representative-user, restoration, and pilot-week gates.
 - **Fictional preview:** sample-only and safe to explore.
 
 ## July 29 Companion Path evidence
@@ -36,8 +36,9 @@ Fresh final branch evidence on July 29:
 - Next.js production build: passed
 - Production dependency audit: 0 known vulnerabilities
 - Fresh independent review: all original P1/P2 findings corrected and re-reviewed; the remaining concurrency-evidence request was added and passed
+- Protected branch preview: commit `8afab78` built successfully; `/companion-directions` returned `200` with fictional data, `noindex`, no-store caching, and expected security headers
 
-These checks verify the branch; they do not grant permission to enable production contact data. The protected pre-Companion snapshot and additive schema are verified. Protected-preview, physical-device, representative-user, restoration-rehearsal, and pilot-week gates remain open.
+These checks verify the branch; they do not grant permission to enable production contact data. The protected visual preview, pre-Companion snapshot, and additive schema are verified. Isolated authenticated journey, physical-device, representative-user, restoration-rehearsal, and pilot-week gates remain open.
 
 ## July 28 visual integration evidence
 

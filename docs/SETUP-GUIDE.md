@@ -8,7 +8,7 @@ This guide is for Anthony or a trusted technical operator. Members do not need t
 
 - Public production: https://lv-preaching.vercel.app — currently opens the verified scheduling release.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
-- Companion direction gallery: `/companion-directions` in the branch build — fictional data only.
+- Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Production branch: `main`.
 - Companion implementation branch: `codex/preaching-companion`.
 
@@ -75,6 +75,8 @@ Required when texting is enabled:
 | `TWILIO_MESSAGING_SERVICE_SID` | Approved toll-free reminder sender |
 
 Use different database, origin, RP ID, secrets, and Twilio test configuration for previews. A preview must never point at production Supabase.
+
+The protected design gallery does not need a database and is safe to review as fictional static content. Do not use the rest of that branch deployment for authenticated testing until an isolated preview database and preview-only secrets are configured.
 
 ## Safe migration procedure
 
