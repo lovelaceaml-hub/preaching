@@ -3,13 +3,44 @@ import { partnerFetch } from "@/lib/partner/client-http";
 import { compactTitledName } from "@/lib/partner/display-names";
 
 type Row = Record<string, unknown>;
+type DirectoryPayload = {
+  clusters: Array<{
+    name: string;
+    locations: Array<{
+      id: number;
+      name: string;
+      address: string;
+      active: boolean;
+    }>;
+  }>;
+};
 let activeSnapshot: PartnerSnapshot | null = null;
 let activeAgeGroupId = "";
 let activePlanningWeekId = "";
 let activePlanningRevision = 1;
+let activeSnapshotIsPrivatePilot = false;
+let directoryCache: { expiresAt: number; value: DirectoryPayload } | null = null;
+let directoryRequest: Promise<DirectoryPayload> | null = null;
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return partnerFetch<T>(path, init, { fallbackMessage: "The schedule could not be updated." });
+}
+
+async function loadDirectory(): Promise<DirectoryPayload> {
+  if (directoryCache && directoryCache.expiresAt > Date.now()) {
+    return directoryCache.value;
+  }
+  if (!directoryRequest) {
+    directoryRequest = api<DirectoryPayload>("/api/directory")
+      .then((value) => {
+        directoryCache = { value, expiresAt: Date.now() + 60_000 };
+        return value;
+      })
+      .finally(() => {
+        directoryRequest = null;
+      });
+  }
+  return directoryRequest;
 }
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -57,9 +88,37 @@ const addHalfHour = (value: string) => {
 };
 
 export const partnerSchedulingClient = {
+  cachedSnapshot(): PartnerSnapshot | null {
+    if (
+      !activeSnapshot ||
+      !activeSnapshotIsPrivatePilot ||
+      typeof window === "undefined"
+    ) {
+      return null;
+    }
+    const currentMonday = currentWeekStart();
+    const upcomingMonday = planningWeekStart();
+    const requestedWeekStart = new URLSearchParams(window.location.search).get("weekStart");
+    const expectedWeekStart = window.location.pathname === "/partner"
+      ? currentMonday
+      : requestedWeekStart === currentMonday || requestedWeekStart === upcomingMonday
+        ? requestedWeekStart
+        : upcomingMonday;
+    const selectedAgeGroupId = window.sessionStorage.getItem("partner.ageGroupId");
+    if (
+      activeSnapshot.weekStart !== expectedWeekStart ||
+      (selectedAgeGroupId && activeSnapshot.ageGroupId !== selectedAgeGroupId)
+    ) {
+      return null;
+    }
+    return structuredClone(activeSnapshot);
+  },
+
   async loadSnapshot(): Promise<PartnerSnapshot> {
-    const me = await api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[]; companionEnabled?: boolean } }>("/api/partner/me");
-    const organization = await api<{ ageGroups: Row[] }>("/api/partner/organization");
+    const [me, organization] = await Promise.all([
+      api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[]; companionEnabled?: boolean; privatePilotAutoAdmin?: boolean } }>("/api/partner/me"),
+      api<{ ageGroups: Row[] }>("/api/partner/organization"),
+    ]);
     const membership = me.memberships.find((item) => item.ageGroupId);
     const savedAgeGroupId = typeof window !== "undefined" ? window.sessionStorage.getItem("partner.ageGroupId") : null;
     const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups.find((item) => item.id === savedAgeGroupId) ?? organization.ageGroups[0];
@@ -84,18 +143,26 @@ export const partnerSchedulingClient = {
       month: "2-digit",
       day: "2-digit",
     }).format(new Date());
-    const [memberData, calendar, directory, availabilityTemplate] = await Promise.all([
+    const leader = me.scopes.canScheduleAgeGroupIds.includes("*") ||
+      me.scopes.canScheduleAgeGroupIds.includes(activeAgeGroupId);
+    const [memberData, calendar, directory, availabilityTemplate, planning] = await Promise.all([
       api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(activeAgeGroupId)}`),
       api<{ assignments: Row[]; availability?: Row[]; notifications?: PartnerSnapshot["notifications"] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${sunday}`),
-      api<{ clusters: Array<{ name: string; locations: Array<{ id: number; name: string; address: string; active: boolean }> }> }>("/api/directory"),
+      loadDirectory(),
       membership
         ? api<{ confirmed: boolean; requiresWeeklyConfirmation?: boolean; slots: Array<{ weekday: number; slot: string; status: AvailabilityStatus }> }>(`/api/partner/availability/confirm?weekStart=${encodeURIComponent(monday)}`)
         : Promise.resolve({ confirmed: false, requiresWeeklyConfirmation: false, slots: [] }),
+      leader
+        ? api<{ planningWeek: { id: string; revision: number } }>(
+          "/api/partner/planning-weeks",
+          {
+            method: "POST",
+            body: JSON.stringify({ ageGroupId: activeAgeGroupId, weekStart: monday }),
+          },
+        )
+        : Promise.resolve(null),
     ]);
-    const leader = me.scopes.canScheduleAgeGroupIds.includes("*") ||
-      me.scopes.canScheduleAgeGroupIds.includes(activeAgeGroupId);
-    if (leader) {
-      const planning = await api<{ planningWeek: { id: string; revision: number } }>("/api/partner/planning-weeks", { method: "POST", body: JSON.stringify({ ageGroupId: activeAgeGroupId, weekStart: monday }) });
+    if (planning) {
       activePlanningWeekId = planning.planningWeek.id;
       activePlanningRevision = planning.planningWeek.revision;
     }
@@ -219,6 +286,8 @@ export const partnerSchedulingClient = {
       companionEnabled: me.scopes.companionEnabled !== false,
     };
     activeSnapshot = snapshot;
+    activeSnapshotIsPrivatePilot =
+      me.scopes.privatePilotAutoAdmin === true;
     return structuredClone(snapshot);
   },
   async saveAvailability(

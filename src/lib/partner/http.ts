@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { actorFromSessionToken, renewSessionIfNeeded } from "./service";
 import { PARTNER_SESSION_COOKIE_POLICY } from "./auth-policy";
+import { privatePilotActorForRequest } from "./private-pilot";
 import { PartnerError, type PartnerActor } from "./types";
 import { isDatabaseUnavailable } from "@/lib/db/connection";
 import {
@@ -113,7 +114,9 @@ export function partnerRoute(
       if (options.write) assertSameOrigin(req);
       stage = "session";
       const token = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
-      const actor = options.loadActor === false ? null : await actorFromSessionToken(token);
+      const actor = options.loadActor === false
+        ? null
+        : await privatePilotActorForRequest(req) ?? await actorFromSessionToken(token);
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
       if (options.write && actor && req.method !== "GET") {
         const idempotencyKey = req.headers.get("idempotency-key");

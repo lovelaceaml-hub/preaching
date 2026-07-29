@@ -67,7 +67,7 @@ The current branch contains broader schedule, count, compact-contact, and Me wor
 Fresh final branch evidence on July 29:
 
 - ESLint and TypeScript: passed
-- Vitest: 72 passed, including the older-local-database upgrade, ministry authorization/encryption/report suite, and PostgreSQL completion-versus-write race
+- Vitest: 80 passed, including the loopback-only private-pilot boundary, real-launcher/key setup, fictional fixture idempotency, nonempty-database preservation, older-local-database upgrade, ministry authorization/encryption/report suite, and PostgreSQL completion-versus-write race
 - Legacy migration inventory: 1
 - Partner migration inventory and rehearsal: 22 migrations through `021`, including an exact production `017` → `018` → `019` → `020` → `021` upgrade, RLS, direct-grant, append-only-trigger, and safe-function-search-path assertions
 - Playwright: 81 passed across desktop and Pixel-size Chromium; 5 intentional duplicate-phone cases skipped
@@ -75,6 +75,10 @@ Fresh final branch evidence on July 29:
 - Production dependency audit: 0 known vulnerabilities
 - Fresh independent review: all original P1/P2 findings corrected and re-reviewed; the remaining concurrency-evidence request was added and passed
 - Protected branch preview: commit `8afab78` built successfully; `/companion-directions` returned `200` with fictional data, `noindex`, no-store caching, and expected security headers
+
+The later local-pilot convenience passed 4 of 4 dedicated desktop/Pixel browser checks through `start:pilot`: `/partner/access` redirects to Today, no Sign in control appears, **Anthony**, Organization, Contacts, all 3 fictional groups, 13 members including Anthony, and 10 two-person schedules are available; logout re-enters automatically, and a return path back to the access screen cannot create a spinner loop. Normal Playwright authentication runs explicitly disable the bypass.
+
+Local loading evidence after the July 29 optimization: the auto-warmed static page shell returned in 48 ms, the warmed authenticated API returned in 180 ms, a fresh phone browser showed primary Today data in 3.46 seconds, and returning from Contacts to the cached Today schedule took 55 ms. The first-browser result is materially better but remains above the 1.5-second primary-data completion target; it is an open optimization item rather than a claimed performance pass.
 
 These checks verify the branch; they do not grant permission to enable production contact data. The protected visual preview, pre-Companion snapshot, and additive schema are verified. Isolated authenticated journey, physical-device, representative-user, restoration-rehearsal, and pilot-week gates remain open.
 

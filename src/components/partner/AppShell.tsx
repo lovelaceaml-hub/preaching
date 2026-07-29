@@ -16,11 +16,18 @@ import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
+import { safePartnerReturnTo } from "@/lib/partner/navigation";
 import { SupportButton } from "./SupportButton";
 
 type SessionSummary = {
   user: { displayName: string; compactDisplayName?: string; username?: string | null; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
-  scopes: { isAppAdmin: boolean; managedGroupIds: string[]; managedUnitIds: string[]; companionEnabled?: boolean };
+  scopes: {
+    isAppAdmin: boolean;
+    managedGroupIds: string[];
+    managedUnitIds: string[];
+    companionEnabled?: boolean;
+    privatePilotAutoAdmin?: boolean;
+  };
 };
 
 const TITLE_LABELS = { pastor: "P.", elder: "E.", missionary: "M.", deacon: "D.", brother: "B.", sister: "S." };
@@ -57,8 +64,11 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/partner/join-group/") ||
     pathname.startsWith("/partner/join-request/") ||
     pathname.startsWith("/partner/recover/");
+  const privatePilotSessionReady =
+    session?.scopes.privatePilotAutoAdmin === true;
 
   useEffect(() => {
+    if (privatePilotSessionReady) return;
     const controller = new AbortController();
     partnerFetch<SessionSummary>("/api/partner/me", { signal: controller.signal }, {
       fallbackMessage: "Your private schedule could not be opened.",
@@ -67,6 +77,11 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (!isSessionSummary(data)) throw new Error("The sign-in response was incomplete.");
         setSession(data);
+        if (pathname === "/partner/access" && data.scopes.privatePilotAutoAdmin) {
+          const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
+          router.replace(safePartnerReturnTo(requestedReturnTo));
+          return;
+        }
         if (!data.user.username && !publicRoute && pathname !== "/partner/me") {
           router.replace("/partner/me?setupUsername=1");
         }
@@ -83,14 +98,27 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
         );
       });
     return () => controller.abort();
-  }, [pathname, publicRoute, router, sessionAttempt]);
+  }, [pathname, privatePilotSessionReady, publicRoute, router, sessionAttempt]);
 
-  if (!publicRoute && session === undefined && !sessionError) {
+  const checkingPrivatePilot = pathname === "/partner/access" && session === undefined;
+  const enteringPrivatePilot = pathname === "/partner/access" &&
+    session?.scopes.privatePilotAutoAdmin === true;
+
+  if (
+    (
+      (!publicRoute && session === undefined) ||
+      checkingPrivatePilot ||
+      enteringPrivatePilot
+    ) &&
+    !sessionError
+  ) {
     return (
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
         <div className="text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
-          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Checking your secure sign-in…</p>
+          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">
+            {enteringPrivatePilot ? "Opening your private pilot…" : "Checking your secure sign-in…"}
+          </p>
           <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
         </div>
         <SupportButton />

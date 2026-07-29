@@ -8,6 +8,10 @@ The separate preview at https://lv-preaching-partner-preview.vercel.app contains
 
 The protected Companion branch also includes a complete clickable approval model at `/companion-directions/companion-path`. Use its screen chooser to try Today, report, contact, follow-up, empty, loading, error, and success moments on phone or desktop. Everything in that model is fictional and cannot change the real schedule or contact database.
 
+### Anthony’s private local pilot
+
+The local Mac pilot at http://localhost:3012/partner intentionally has no sign-in step. It opens automatically as **Anthony** with app-administrator authority and Male Young Adults member access, so Anthony can review Organization, Contacts, and the member workflow without entering a PIN. Silver Harbor, Copper Meadow, Quiet Summit, their units, and names such as Cedar Lantern and Meadow Compass are fictional word combinations; the two weeks of availability and partner schedules are sample activity, not real member information. This applies only to the loopback-only `npm run start:pilot` preview. Production, protected shared previews, and ordinary local development keep normal username/PIN/passkey access.
+
 ## Join and sign in
 
 1. A leader may create a one-person invitation or share the reusable join link for the group/unit.

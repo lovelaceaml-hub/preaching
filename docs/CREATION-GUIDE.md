@@ -34,7 +34,15 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 
 Every private response is uncached. Renewable secure `__Host-` cookies keep a device signed in until manual logout or a credential/account boundary; sensitive changes still require recent PIN/passkey proof. PIN and passkey operations are rate-limited by IP and privacy-preserving identity key, and audit only sanitized outcome codes.
 
+Anthony’s local pilot uses a deliberately separate authentication boundary. The `dev:pilot` and `start:pilot` scripts set the bypass only for that process and force Next.js to bind to `127.0.0.1`; the flag is removed from persistent `.env.local`. The server also requires both the request URL and Host header to be loopback, rejects Vercel and `DATABASE_URL`, and uses only SQLite. It idempotently provisions a dedicated Anthony member placement, then derives a synthetic app-administrator grant server-side. Ordinary development, shared previews, and production continue through the normal session system.
+
+The same local-only transaction adds a clearly marked fictional weekly dataset: Silver Harbor, Copper Meadow, and Quiet Summit; six fictional units; 12 word-combination members; two weeks of availability; and 10 two-person schedules. A week-specific audit marker makes the seed retry-safe while allowing a later week to receive current sample schedules. These fixtures never run on Postgres, Vercel, or a non-loopback request.
+
 Contact and private preaching-profile data use a separate versioned AES-256-GCM utility. Names, phone numbers, meeting details, home/work locations, work details, and free-text notes are ciphertext at rest; production fails closed without `PARTNER_MINISTRY_ENCRYPTION_KEY_V1`. Audit records contain only action names, opaque IDs, and safe counts/status facts. Sensitive values never enter URLs or notification payloads.
+
+`pilot:setup` generates and persists a random 32-byte local ministry key in the ignored, mode-`600` `.env.local`. The sign-in bypass never weakens the encryption-key requirement or derives contact encryption from a public/default value.
+
+The production page shell is statically prebuilt because it contains no private request data; authenticated information still arrives from server-owned `no-store` APIs. Private-pilot actor setup is cached only through the current planning week, account and organization reads begin together, independent schedule reads run in parallel, and the non-personal location directory has a short client cache. Only the fixed Anthony private-pilot identity may reuse its same-week snapshot while refreshing; normal signed-in accounts never receive module-cached schedule data. `start:pilot` polls and warms the page shell and actor before announcing that the local pilot is ready.
 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 

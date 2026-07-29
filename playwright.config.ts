@@ -30,6 +30,7 @@ export default defineConfig({
       PARTNER_WEBAUTHN_RP_ID: "localhost",
       PREACHING_COMPANION_ENABLED: "true",
       PREACHING_COMPANION_PILOT_AGE_GROUP_ID: "age_11111111111111111111111111111111",
+      PREACHING_PRIVATE_PILOT_AUTO_ADMIN: "false",
     },
   },
 });

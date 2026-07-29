@@ -5,9 +5,11 @@ import { partnerSchedulingClient } from "./partner-client";
 import type { PartnerSnapshot } from "./types";
 
 export function usePartnerSnapshot() {
-  const [data, setData] = useState<PartnerSnapshot | null>(null);
+  const [data, setData] = useState<PartnerSnapshot | null>(
+    () => partnerSchedulingClient.cachedSnapshot(),
+  );
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(data === null);
 
   const load = useCallback(async () => {
     setLoading(true);

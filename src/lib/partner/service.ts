@@ -44,6 +44,7 @@ import {
   type PartnerProfile,
   type PartnerRole,
 } from "./types";
+import { PRIVATE_PILOT_SESSION_ID } from "./private-pilot";
 
 type Row = Record<string, unknown>;
 
@@ -153,6 +154,7 @@ export async function actorDto(actor: PartnerActor) {
       managedGroupIds: actor.managedGroupIds,
       managedUnitIds: actor.managedUnitIds,
       companionEnabled,
+      privatePilotAutoAdmin: actor.sessionId === PRIVATE_PILOT_SESSION_ID,
       canPublishAgeGroupIds: actor.capabilities.publish.all
         ? ["*"]
         : actor.capabilities.publish.ageGroupIds,

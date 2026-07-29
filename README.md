@@ -5,6 +5,7 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 ## Quick links and release status
 
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
+- **Anthony’s local private pilot:** http://localhost:3012/partner — `npm run start:pilot` binds only to this Mac, skips sign-in, opens as Anthony administrator, and fills the pilot with clearly fictional groups, members, availability, and partner schedules.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
@@ -68,7 +69,18 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The legacy app uses local SQLite automatically. Partner Scheduling uses SQLite for ordinary local UI work and Postgres for migration and service integration tests.
+Open http://localhost:3000 for the normal authenticated development app.
+
+For Anthony’s private local pilot:
+
+```bash
+npm run build
+npm run start:pilot
+```
+
+Then open http://localhost:3012/partner. The pilot command generates a private local encryption key when needed, binds only to `127.0.0.1`, skips sign-in, grants the dedicated Anthony pilot identity app-administrator plus Male Young Adults member access, and warms the page before use. It also adds 3 fictional word-combination groups, 12 fictional members, two weeks of availability, and 10 paired schedules without touching production. The bypass flag must not be placed in `.env.local`, Vercel, or an ordinary `npm run dev` command.
+
+The legacy app uses local SQLite automatically. Partner Scheduling uses SQLite for ordinary local UI work and Postgres for migration and service integration tests.
 
 Run the release checks:
 

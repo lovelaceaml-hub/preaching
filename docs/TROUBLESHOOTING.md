@@ -1,8 +1,14 @@
 # Preaching Companion — Troubleshooting
 
-Last updated: July 28, 2026
+Last updated: July 29, 2026
 
 The main address is https://lv-preaching.vercel.app. Signed-out people are sent to the Partner access screen.
+
+## The local private pilot shows sign-in
+
+Confirm the app was started with `npm run start:pilot`, not `npm run start` or `npm run dev`. The pilot must be opened at http://localhost:3012/partner on the same Mac. Run `npm run pilot:setup`, rebuild if source changed, then start the pilot again. Do not “fix” this by adding the bypass flag to `.env.local` or Vercel; the dedicated command is what keeps automatic administrator access loopback-only.
+
+Wait for `Private pilot is warmed and ready` before judging the first load after a rebuild. Once warmed, the page shell and Anthony identity are already initialized; tab-to-tab schedule navigation reuses the current snapshot while it refreshes.
 
 ## An invitation does not work
 

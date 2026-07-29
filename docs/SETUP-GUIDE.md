@@ -28,6 +28,21 @@ Open http://localhost:3000.
 
 Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen; after that, normal access uses username plus PIN or a passkey.
 
+### Anthony’s sign-in-free private pilot
+
+Use the dedicated command; do not enable the bypass in ordinary development:
+
+```bash
+npm run build
+npm run start:pilot
+```
+
+Open http://localhost:3012/partner. `start:pilot` runs `pilot:setup`, creates a random local ministry-encryption key if one is missing, removes any persistent auto-admin flag from `.env.local`, binds Next.js only to `127.0.0.1`, and warms the first page before announcing that it is ready. The app provisions one dedicated local **Anthony** identity with Male Young Adults placement and grants that request app-administrator authority on the server. Reopening the pilot, visiting the access screen, or logging out returns to Anthony automatically.
+
+The local pilot also supplies realistic but unmistakably fictional sample use: 3 groups, 6 units, 12 word-combination member names, availability across the current and next week, and 10 two-person schedules. These rows are SQLite-only and carry a `private_pilot.mock_seed` audit marker. They must never be copied to production.
+
+Never add `PREACHING_PRIVATE_PILOT_AUTO_ADMIN=true` to `.env.local`, Vercel, a shared preview, or the ordinary `npm run dev` command. The approved bypass exists only inside `npm run dev:pilot` and `npm run start:pilot`, both of which bind to loopback. Production and shared Postgres are denied even if the flag is set accidentally.
+
 ## Environment variables
 
 Store real values only in Vercel’s encrypted environment settings or a local untracked `.env.local`.
@@ -54,6 +69,7 @@ Companion rollout controls:
 |---|---|
 | `PREACHING_COMPANION_ENABLED` | Must be exactly `true` to show contact/report screens; omitted or `false` hides them without deleting recorded data |
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | Stable database ID of the Male Young Adults age group; names are never used as an authorization boundary |
+| `PREACHING_PRIVATE_PILOT_AUTO_ADMIN` | Local loopback-only Anthony pilot bypass. Set only by the dedicated `dev:pilot`/`start:pilot` commands; never persist or deploy it |
 
 Required for stored invitation contacts and support replies:
 

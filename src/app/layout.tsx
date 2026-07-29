@@ -3,7 +3,6 @@ import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import { AppFrame } from "@/components/AppFrame";
-import { connection } from "next/server";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -36,12 +35,11 @@ export const viewport: Viewport = {
   themeColor: "#303941",
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  await connection();
   return (
     <html lang="en" className={`${instrumentSans.variable} h-full antialiased`}>
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">

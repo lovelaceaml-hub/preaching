@@ -6,6 +6,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/brow
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { partnerFetch } from "@/lib/partner/client-http";
+import { safePartnerReturnTo } from "@/lib/partner/navigation";
 
 const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
 
@@ -14,7 +15,7 @@ export default function PartnerAccessPage() {
   const searchParams = useSearchParams();
   const stepUp = searchParams.get("stepUp") === "1";
   const requestedReturnTo = searchParams.get("returnTo");
-  const returnTo = requestedReturnTo?.startsWith("/partner") ? requestedReturnTo : "/partner";
+  const returnTo = safePartnerReturnTo(requestedReturnTo);
   const [username, setUsername] = useState("");
   const [pin, setPin] = useState("");
   const [setupName, setSetupName] = useState("");
