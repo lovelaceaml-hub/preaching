@@ -9,6 +9,11 @@ Last updated: July 29, 2026
   secure coordinator/member APIs, canonical Sheet preview/import/publish,
   member schedule actions, encrypted retention/backup workers, and three
   fictional clickable design directions.
+- **Protected Worship design preview:**
+  https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions
+  returned `200` from commit `45e4bd4`, carries `noindex`, CSP, frame denial,
+  no-referrer, content-type, and permissions headers, and contains fictional
+  data only. Vercel authentication remains enabled.
 - **Current Worship verification:** 150 Vitest checks, ESLint, TypeScript,
   optimized Next.js production build, dependency audit, migration inventory,
   and empty/exact-`017` migration rehearsals pass. The second independent

@@ -4,10 +4,10 @@ One private, installable app for Worship Duty and, when released, Preaching.
 
 ## Quick links and release status
 
-- **Worship Duty implementation:** the secure shared-app branch is in progress.
-  It has not changed the live Firebase app, production Sheet, or production
-  database.
-- **Worship design review:** `/worship-directions` includes Command Board,
+- **Worship Duty foundation:** the secure shared-app branch is implemented and
+  verified, but not released. It has not changed the live Firebase app,
+  production Sheet, or production database.
+- **Protected Worship design review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions includes Command Board,
   Service Timeline, and Department Desk as complete phone/desktop journeys with
   fictional data. Anthony’s selection is required before production styling.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
