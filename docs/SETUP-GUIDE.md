@@ -10,7 +10,14 @@ six-digit PIN.
 
 - Public production: https://lv-preaching.vercel.app — commit `f77ef88` is live with Companion enabled only for the exact Male Young Adults pilot.
 - Intended shared production: `https://lvzion.vercel.app`. It is not assigned yet.
-- Current Worship Firebase app: preserve as the rollback system.
+  The project must **not** be renamed to get it — renaming releases
+  `lv-preaching.vercel.app` to strangers. Add it as an additional domain and
+  308-redirect the old one. Passkeys are bound to the origin, so everyone signs
+  in once on the new address and re-registers Face ID/fingerprint; username plus
+  PIN is unaffected.
+- Current Worship Firebase app: preserve as the rollback system. This launch
+  deliberately does **not** retire https://lv-zion-duties.web.app and does
+  **not** rewire the Signal song-ingest daemon that its song sub-app feeds.
 - Worship design record: `/worship-directions` on the protected branch preview.
   Anthony selected Service Timeline; `/worship-preview` is the fictional
   implementation walkthrough after the latest branch deploy.
@@ -21,11 +28,31 @@ six-digit PIN.
 - Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
 
-Production is current through Partner migration `021`/schema `1021`. Protected backup schema `private_backup_pre_018_20260730` contains 68 copied tables and 930 rows with zero count mismatches and no browser-role access. Companion is enabled only when both production settings resolve to the exact Male Young Adults ID; omitting, disabling, or mismatching either value fails closed without deleting data.
+Production is current through Partner migration `021`/schema `1021`. Protected backup schema `private_backup_pre_018_20260730` contains 68 copied tables and 930 rows with zero count mismatches and no browser-role access.
 
 Branch migrations `022`–`025` are additive Worship migrations and must remain
-unapplied until a fresh verified backup, a rehearsed restore, and a release
-decision. Do not point a branch preview at production Supabase.
+unapplied until a fresh verified backup and a release decision. Do not point a
+branch preview at production Supabase.
+
+### Feature switches
+
+| Variable | Effect |
+|---|---|
+| `PREACHING_COMPANION_ENABLED` | Master Companion switch. Anything other than exactly `true` hides every Companion screen without deleting data. |
+| `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing, so a typo cannot accidentally open the module. |
+| `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
+
+Opening Companion to all age groups is therefore an environment change, not a
+deployment of new code: delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and
+redeploy. Re-adding it re-confines the module immediately.
+
+### Routes that must not appear in production
+
+`/worship-preview`, `/worship-directions`, `/companion-directions`,
+`/partner-preview`, and their direction and implementation-state sub-routes
+return `404` whenever `VERCEL_ENV=production`. They deliberately key off
+`VERCEL_ENV` rather than `NODE_ENV`, because the local design gates run against
+production builds and still need these routes to render.
 
 ## Local setup
 
@@ -160,7 +187,12 @@ monitoring. Migration `024` adds the isolated Worship-invitation enrollment
 bridge for new shared accounts. Migration `025` adds request-bound
 unavailable-duty confirmations, cross-department account locking, the
 corrected notification constraint, and final release-integrity indexes/RLS.
-None may run in production before the copied-Sheet pilot and restore rehearsal.
+
+Run them against production only inside the launch sequence below, after a fresh
+verified backup schema. **Use the Supabase session pooler on port `5432` for the
+migration run**, never the transaction pooler on `6543`: the runner takes a
+session-level advisory lock that the transaction pooler cannot hold. The app's
+own `DATABASE_URL` stays on `6543`.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -192,12 +224,26 @@ On a new database, the first command creates the shared Prime Time tables that P
     migrations to production and move the live Sheet.
 11. Keep Firebase available until post-cutover parity is verified.
 
-Production currently stops at `1017`. Before applying `018`–`025`, create and
-verify a fresh backup, keep `PREACHING_COMPANION_ENABLED=false`, rehearse the
-exact `1017` upgrade in an isolated database, and verify schema `1025`,
-RLS/revokes, unchanged legacy counts, and every existing scheduling journey.
+Production currently stops at `1021`. Migrations `018`–`021` are already applied.
+Before applying `022`–`025`, create and verify a fresh backup schema, confirm the
+`1021`→`1025` rehearsal passes locally, and then verify schema `1025`, 26 ledger
+rows, RLS/revokes, unchanged legacy counts, and every existing scheduling
+journey. The migrations are purely additive, so the currently deployed build
+(`f77ef88`) keeps running correctly against `1025` until the new build ships.
 
-### Copied-Sheet pilot
+### Copied-Sheet pilot (skipped for this launch — reference only)
+
+Anthony decided on July 30, 2026 to skip the copied-Sheet pilot and share the
+service account straight into the live "LV Zion Worship Duty Schedule". The
+accepted mitigations are: the Sheet layer only ever writes columns it owns and
+verifies each write by reading it back, it refuses to write against a stale
+revision and rolls back compensatingly on failure, Anthony confirms the
+`import-preview` output before any import, and the Sheet's own version history is
+the whole-Sheet rollback. No `sheet-write` or publish happens except on an
+explicit human action, and every Sheet action requires a passkey step-up.
+
+The original procedure is kept here in case a future change warrants a copied
+Sheet again:
 
 1. Copy the master Worship Sheet.
 2. Create a dedicated Google service account with no domain-wide authority.
@@ -209,12 +255,30 @@ RLS/revokes, unchanged legacy counts, and every existing scheduling journey.
 6. Compare every app result with the copied Sheet before the live Sheet is
    shared.
 
-The copied-Sheet pilot is not complete merely because the local mock journey
-passes. Record the copied Sheet ID privately, the preview deployment, the
-before/after revision, the exact department columns changed, and a successful
-rollback or reconciliation test.
-
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
+
+### Restore rehearsal
+
+```bash
+npm run backup:rehearse-restore -- /path/outside/the/repo/lv-zion-critical-2026-07-31.json.enc
+```
+
+This is the release gate that proves a backup can actually be recovered. It
+decrypts a real downloaded envelope with the production code path, builds a
+throwaway in-memory PostgreSQL from the checked-in migrations through `025`,
+restores every row with all foreign keys deferred so `COMMIT` validates the whole
+dataset at once, then checks row counts against the envelope and confirms the
+representative accounts, departments, services, assignments, and encrypted
+accommodations survived. It never connects to Supabase and never writes to
+production.
+
+`npm run backup:rehearse-restore -- --self-test` exercises the same path
+with a synthetic envelope and is useful for confirming the script itself still
+works after a schema change. It is **not** a substitute for the real run.
+
+`LV_ZION_BACKUP_ENCRYPTION_KEY_V1` must be the same key the envelope was written
+with. Keep the downloaded envelope outside the repository and delete it when the
+rehearsal is done — the script refuses to read one from inside the repo.
 
 ### July 28 production migration record
 
