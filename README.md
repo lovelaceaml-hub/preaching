@@ -4,26 +4,26 @@ One private, installable app for Worship Duty and, when released, Preaching.
 
 ## Quick links and release status
 
+- **Live Preaching Companion:** https://lv-preaching.vercel.app — production commit `f77ef88` is deployed. Companion features are enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**. The
-  secure coordinator, member, and administrator journeys are implemented and
-  are not released. The previous 22-case phone/desktop suite passed; the
-  expanded 26-case suite is compiled but must rerun after the final integrity
-  repairs because this session could not relaunch Chromium. The live Firebase
+  secure coordinator, member, and administrator journeys are implemented on the
+  `codex/lv-zion-worship-duty` branch and are not released. The live Firebase
   app, production Sheet, and production database are unchanged.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
-- **Intended production address:** `https://lvzion.vercel.app`, with
-  `https://lv-zion.vercel.app` as the free fallback. Neither address has been
+- **Intended production address:** `https://lvzion.vercel.app`. It has not been
   assigned to production yet.
-- **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
-- **Anthony’s local private pilot:** http://localhost:3012/partner — `npm run start:pilot` binds only to this Mac, skips sign-in, opens as Anthony administrator, and fills the pilot with clearly fictional groups, members, availability, and partner schedules.
+- **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
+- **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 29 shared-app branch adds the Anthony-approved Preaching Companion foundation plus the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations run through `025`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. An isolated database, copied-Sheet pilot, real restore, final browser/fidelity checks, first-user testing, and one real pilot schedule remain release gates.
+The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Production was protected by a verified 68-table/930-row logical backup before checked migrations `018`–`021` advanced it to schema `1021`. The release is fail-closed to the exact Male Young Adults age-group ID and had zero production contacts or reports at release. Anthony’s current shared-production administrator account has no Male Young Adults roster placement, so its personal Companion Contacts/profile controls correctly remain hidden; changing real member placement is explicitly deferred.
+
+The unreleased `codex/lv-zion-worship-duty` branch adds the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations `022`–`025` have been rehearsed locally but have **not** been applied to production, which stays at schema `1021`. A real restore rehearsal, the final browser/fidelity checks, and the live Sheet connection remain release gates.
 
 ## Documentation
 
@@ -84,14 +84,17 @@ npm run dev
 
 Open http://localhost:3000 for the normal authenticated development app.
 
-For Anthony’s private local pilot:
+Install or refresh Anthony’s supervised private app:
 
 ```bash
-npm run build
-npm run start:pilot
+./scripts/install-private-pilot.sh
 ```
 
-Then open http://localhost:3012/partner. The pilot command generates a private local encryption key when needed, binds only to `127.0.0.1`, skips sign-in, grants the dedicated Anthony pilot identity app-administrator plus Male Young Adults member access, and warms the page before use. It also adds 3 fictional word-combination groups, 12 fictional members, two weeks of availability, and 10 paired schedules without touching production. The bypass flag must not be placed in `.env.local`, Vercel, or an ordinary `npm run dev` command.
+Then open http://localhost:3012/partner. The installer builds the app, supervises it with a Mac LaunchAgent, binds only to `127.0.0.1`, and uses `data/private-pilot.sqlite` instead of the legacy or production database. It creates private mode-`600` runtime keys outside source control and preserves them across upgrades.
+
+The sample journey includes 3 fictional groups, 12 fictional members, 11 paired schedules, one completed report, Jordan Sample’s overdue follow-up, and Casey Sample’s study history and next appointment. Anthony can safely add more sample plans, reports, contacts, follow-ups, and studies; reloads and Mac service restarts preserve them.
+
+On Anthony’s iPhone, turn on Tailscale and open the private iPhone address printed by the installer in Safari. Choose **Share → Add to Home Screen → Add**. Tailscale Serve keeps the app private, strips spoofed identity headers, and supplies Anthony’s verified identity to the loopback-only backend. The server requires the exact configured `.ts.net` host and Tailscale login; another tailnet user, a public request, Vercel, or shared Postgres cannot receive the pilot administrator.
 
 The legacy app uses local SQLite automatically. Partner Scheduling uses SQLite for ordinary local UI work and Postgres for migration and service integration tests.
 
@@ -110,10 +113,14 @@ npm run build
 npm run test:e2e:worship
 npm run design:worship:verify
 npm run test:e2e
+npm run test:e2e:private-pilot
+npm run design:contract
 npm run design:verify
 npm run design:review
 npm run performance:verify
 ```
+
+`performance:verify` remains the fail-closed protected-production gate and needs production-only cookie/provider evidence. The private app’s 1.5-second primary-data and 50-concurrent-request checks run inside `test:e2e:private-pilot`.
 
 Never commit `.env.local`, database connection strings, Twilio credentials, encryption keys, passcodes, exported member data, or database backups.
 
@@ -121,7 +128,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `021_reusable_group_join_links.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production remains at `017` until the additive `018`–`021` rollout is separately backed up, approved, and executed. Legacy free-text sign-ups are preserved as history and are never converted into member identities.
+The complete install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `021_reusable_group_join_links.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `021`/schema `1021`. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
 

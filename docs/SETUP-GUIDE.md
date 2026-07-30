@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: July 29, 2026
+Last updated: July 30, 2026
 
 This guide is for Anthony or a trusted technical operator. Members do not need
 to install software; they use a private invitation link and create a personal
@@ -8,12 +8,9 @@ six-digit PIN.
 
 ## Current release boundary
 
-- Intended shared production: `https://lvzion.vercel.app`, with
-  `https://lv-zion.vercel.app` as the fallback. Neither is assigned yet.
-- Current Preaching production: https://lv-preaching.vercel.app — preserve
-  unchanged until shared-app cutover.
-- Current Worship Firebase app: preserve as the rollback system until the
-  copied-Sheet pilot proves parity.
+- Public production: https://lv-preaching.vercel.app — commit `f77ef88` is live with Companion enabled only for the exact Male Young Adults pilot.
+- Intended shared production: `https://lvzion.vercel.app`. It is not assigned yet.
+- Current Worship Firebase app: preserve as the rollback system.
 - Worship design record: `/worship-directions` on the protected branch preview.
   Anthony selected Service Timeline; `/worship-preview` is the fictional
   implementation walkthrough after the latest branch deploy.
@@ -21,12 +18,14 @@ six-digit PIN.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.
+- Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
 
-Production is current through Partner migration `017`. Branch migrations
-`018`–`025` are additive and must remain unapplied until a fresh encrypted
-backup, isolated database rehearsal, copied-Sheet pilot, and release decision.
-Do not point a branch preview at production Supabase.
+Production is current through Partner migration `021`/schema `1021`. Protected backup schema `private_backup_pre_018_20260730` contains 68 copied tables and 930 rows with zero count mismatches and no browser-role access. Companion is enabled only when both production settings resolve to the exact Male Young Adults ID; omitting, disabling, or mismatching either value fails closed without deleting data.
+
+Branch migrations `022`–`025` are additive Worship migrations and must remain
+unapplied until a fresh verified backup, a rehearsed restore, and a release
+decision. Do not point a branch preview at production Supabase.
 
 ## Local setup
 
@@ -43,18 +42,27 @@ Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a tes
 
 ### Anthony’s sign-in-free private pilot
 
-Use the dedicated command; do not enable the bypass in ordinary development:
+Install or refresh the dedicated supervised app; do not enable the bypass in ordinary development:
 
 ```bash
-npm run build
-npm run start:pilot
+./scripts/install-private-pilot.sh
 ```
 
-Open http://localhost:3012/partner. `start:pilot` runs `pilot:setup`, creates a random local ministry-encryption key if one is missing, removes any persistent auto-admin flag from `.env.local`, binds Next.js only to `127.0.0.1`, and warms the first page before announcing that it is ready. The app provisions one dedicated local **Anthony** identity with Male Young Adults placement and grants that request app-administrator authority on the server. Reopening the pilot, visiting the access screen, or logging out returns to Anthony automatically.
+The installer discovers the current absolute nvm Node path, creates private runtime keys at `data/private-pilot.runtime.env` with mode `600`, builds the app, and installs `com.anthony.preaching-companion` as a Mac LaunchAgent. The supervised process binds only to `127.0.0.1:3012`, warms the app, and stores activity only in `data/private-pilot.sqlite`. It starts after Mac login and restarts if the process exits.
 
-The local pilot also supplies realistic but unmistakably fictional sample use: 3 groups, 6 units, 12 word-combination member names, availability across the current and next week, and 10 two-person schedules. These rows are SQLite-only and carry a `private_pilot.mock_seed` audit marker. They must never be copied to production.
+The installer reads the exact Mac hostname and Anthony login from the signed-in Tailscale client, configures only private HTTPS port `10000`, and verifies the local and tailnet paths. It preserves existing Tailscale ports `443` and `8443`. Do not use Funnel.
 
-Never add `PREACHING_PRIVATE_PILOT_AUTO_ADMIN=true` to `.env.local`, Vercel, a shared preview, or the ordinary `npm run dev` command. The approved bypass exists only inside `npm run dev:pilot` and `npm run start:pilot`, both of which bind to loopback. Production and shared Postgres are denied even if the flag is set accidentally.
+Then turn on Tailscale on the iPhone and open the private iPhone address printed by the installer in Safari. Choose **Share → Add to Home Screen → Add**.
+
+The local app supplies realistic but unmistakably fictional sample use: 3 groups, 6 units, 12 word-combination member names, availability across the current and next week, 11 two-person schedules, a completed report, an overdue follow-up, and Bible-study progress plus a next appointment. The idempotent rows carry a versioned `private_pilot.mock_seed` audit marker and must never be copied to production.
+
+To stop only this private app while preserving its database and runtime keys:
+
+```bash
+./scripts/uninstall-private-pilot.sh
+```
+
+Never add `PREACHING_PRIVATE_PILOT_AUTO_ADMIN=true` or the two Tailscale trust values to `.env.local`, Vercel, a shared preview, or the ordinary `npm run dev` command. They belong only in the installer-created, gitignored runtime file used by the loopback service. Production and shared Postgres are denied even if the flag is set accidentally.
 
 ## Environment variables
 
@@ -215,6 +223,10 @@ Before migration, a private production backup was verified. The checked legacy m
 ### July 29 Companion production migration record
 
 Before migration `016`, protected schema `private_backup_pre_016_20260729` copied all 61 public tables. Its manifest and every row count matched the source, and browser roles have no access to it. Migrations `016` and `017` were then applied with the feature disabled. Production verification found schema version `1017`, 18 exact ordered checksums, 18 schema-ledger versions, seven of seven Companion tables under RLS, zero browser-role grants, zero contacts, and zero reports. The server-only deny-all tables intentionally produce informational “RLS enabled, no policy” advisor notices.
+
+### July 30 Companion production release record
+
+Before migration `018`, protected schema `private_backup_pre_018_20260730` copied all 68 public tables and all 930 rows. Source and backup counts matched, and anonymous/authenticated roles cannot access the backup. Checked migrations `018`–`021` advanced production to schema `1021` with 22 ordered checksum matches, required RLS, zero browser-role grants, unchanged legacy sign-ups, and zero contacts/reports. Production settings enable Companion only for the exact Male Young Adults ID. Commit `f77ef88` passed 89 Vitest tests, 83 applicable production browser journeys across desktop/phone, 8 private-pilot browser journeys, TypeScript, ESLint, dependency audit, design contract, build, migration checks, and independent review before deployment.
 
 ## Twilio setup
 

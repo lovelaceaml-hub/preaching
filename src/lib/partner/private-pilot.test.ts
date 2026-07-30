@@ -11,6 +11,8 @@ const previousEnvironment = {
   databaseUrl: process.env.DATABASE_URL,
   pilotAgeGroup: process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID,
   sqlitePath: process.env.SQLITE_PATH,
+  tailscaleHost: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_HOST,
+  tailscaleLogin: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN,
   vercel: process.env.VERCEL,
 };
 
@@ -27,6 +29,11 @@ const {
   privatePilotAutoAdminAllowed,
 } = await import("./private-pilot");
 const { actorDto } = await import("./service");
+const {
+  companionPilotAgeGroupId,
+  isCompanionPilotAgeGroup,
+  requireCompanionPilotAgeGroup,
+} = await import("./companion-access");
 const { getPartnerDb, setPartnerDbForTests } = await import("./db");
 const {
   privatePilotFixtureWeekStart,
@@ -56,11 +63,13 @@ describe("private pilot automatic administrator", () => {
     restoreEnvironment("databaseUrl", "DATABASE_URL");
     restoreEnvironment("pilotAgeGroup", "PREACHING_COMPANION_PILOT_AGE_GROUP_ID");
     restoreEnvironment("sqlitePath", "SQLITE_PATH");
+    restoreEnvironment("tailscaleHost", "PREACHING_PRIVATE_PILOT_TAILSCALE_HOST");
+    restoreEnvironment("tailscaleLogin", "PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN");
     restoreEnvironment("vercel", "VERCEL");
     rmSync(testDirectory, { recursive: true, force: true });
   });
 
-  it("permits only an explicit loopback SQLite pilot", () => {
+  it("permits only explicit loopback or trusted Tailscale SQLite pilots", () => {
     expect(privatePilotFixtureWeekStart("2026-08-02")).toBe("2026-07-27");
     expect(privatePilotFixtureWeekStart("2026-08-03")).toBe("2026-08-03");
     expect(privatePilotAutoAdminAllowed({
@@ -85,6 +94,30 @@ describe("private pilot automatic administrator", () => {
     })).toBe(false);
     expect(privatePilotAutoAdminAllowed({
       autoAdmin: "true",
+      hostHeader: "anthonys-macbook-pro.example.ts.net:10000",
+      hostname: "127.0.0.1",
+      tailscaleUserLogin: "anthony@example.com",
+      trustedTailscaleHost: "anthonys-macbook-pro.example.ts.net",
+      trustedTailscaleLogin: "anthony@example.com",
+    })).toBe(true);
+    expect(privatePilotAutoAdminAllowed({
+      autoAdmin: "true",
+      hostHeader: "anthonys-macbook-pro.example.ts.net:10000",
+      hostname: "anthonys-macbook-pro.example.ts.net",
+      tailscaleUserLogin: "other@example.com",
+      trustedTailscaleHost: "anthonys-macbook-pro.example.ts.net",
+      trustedTailscaleLogin: "anthony@example.com",
+    })).toBe(false);
+    expect(privatePilotAutoAdminAllowed({
+      autoAdmin: "true",
+      hostHeader: "spoofed.example.ts.net:10000",
+      hostname: "spoofed.example.ts.net",
+      tailscaleUserLogin: "anthony@example.com",
+      trustedTailscaleHost: "anthonys-macbook-pro.example.ts.net",
+      trustedTailscaleLogin: "anthony@example.com",
+    })).toBe(false);
+    expect(privatePilotAutoAdminAllowed({
+      autoAdmin: "true",
       databaseUrl: "postgres://shared",
       hostHeader: "localhost:3012",
       hostname: "localhost",
@@ -95,6 +128,24 @@ describe("private pilot automatic administrator", () => {
       hostname: "localhost",
       vercel: "1",
     })).toBe(false);
+  });
+
+  it("fails the Companion boundary closed and permits only the configured pilot age group", () => {
+    const pilotAgeGroupId = "age_11111111111111111111111111111111";
+    expect(companionPilotAgeGroupId()).toBe(pilotAgeGroupId);
+    expect(isCompanionPilotAgeGroup(pilotAgeGroupId)).toBe(true);
+    expect(isCompanionPilotAgeGroup("age_22222222222222222222222222222222")).toBe(false);
+    expect(() =>
+      requireCompanionPilotAgeGroup("age_22222222222222222222222222222222")
+    ).toThrow("Resource not found.");
+
+    process.env.PREACHING_COMPANION_ENABLED = "false";
+    try {
+      expect(companionPilotAgeGroupId()).toBeNull();
+      expect(isCompanionPilotAgeGroup(pilotAgeGroupId)).toBe(false);
+    } finally {
+      process.env.PREACHING_COMPANION_ENABLED = "true";
+    }
   });
 
   it("provisions Anthony once with member placement and administrator authority", async () => {
@@ -164,6 +215,9 @@ describe("private pilot automatic administrator", () => {
       groups: number;
       locations: number;
       mockSeeds: number;
+      contacts: number;
+      completedReports: number;
+      studySubjects: number;
     }>(
       `SELECT
         (SELECT COUNT(*) FROM partner_profiles) AS profiles,
@@ -174,17 +228,35 @@ describe("private pilot automatic administrator", () => {
           WHERE action = 'private_pilot.mock_seed') AS mockSeeds,
         (SELECT COUNT(*) FROM partner_groups) AS groups,
         (SELECT COUNT(*) FROM partner_assignments) AS assignments,
+        (SELECT COUNT(*) FROM partner_ministry_contacts) AS contacts,
+        (SELECT COUNT(*) FROM partner_assignment_reports
+          WHERE status = 'completed') AS completedReports,
+        (SELECT COUNT(*) FROM partner_ministry_event_subjects) AS studySubjects,
         (SELECT COUNT(*) FROM locations) AS locations`,
     );
     expect(counts).toMatchObject({
-      assignments: 10,
+      assignments: 11,
       audits: 1,
+      completedReports: 1,
+      contacts: 2,
       groups: 3,
       memberships: 14,
       mockSeeds: 1,
       profiles: 15,
+      studySubjects: 2,
     });
     expect(counts?.locations).toBeGreaterThan(0);
+    const encryptedContacts = await db.all<{
+      encrypted_payload: Buffer;
+    }>(
+      "SELECT encrypted_payload FROM partner_ministry_contacts",
+    );
+    const encryptedText = Buffer.concat(
+      encryptedContacts.map((row) => Buffer.from(row.encrypted_payload)),
+    ).toString("utf8");
+    expect(encryptedText).not.toContain("Jordan Sample");
+    expect(encryptedText).not.toContain("Casey Sample");
+    expect(encryptedText).not.toContain("+17025550123");
     await expect(db.get(
       `SELECT active, ended_at FROM partner_memberships
         WHERE id = 'mem_e0000000000000000000000000000001'`,
@@ -240,5 +312,36 @@ describe("private pilot automatic administrator", () => {
         }),
       ),
     ).resolves.toBeNull();
+  });
+
+  it("accepts only the configured Tailscale Serve identity", async () => {
+    process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_HOST =
+      "anthonys-macbook-pro.example.ts.net";
+    process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN =
+      "anthony@example.com";
+    const trustedRequest = new NextRequest(
+      "http://127.0.0.1:3012/api/partner/me",
+      {
+        headers: {
+          host: "anthonys-macbook-pro.example.ts.net:10000",
+          "tailscale-user-login": "anthony@example.com",
+        },
+      },
+    );
+    const otherUserRequest = new NextRequest(
+      "http://127.0.0.1:3012/api/partner/me",
+      {
+        headers: {
+          host: "anthonys-macbook-pro.example.ts.net:10000",
+          "tailscale-user-login": "other@example.com",
+        },
+      },
+    );
+
+    await expect(privatePilotActorForRequest(trustedRequest)).resolves.toMatchObject({
+      isAppAdmin: true,
+      user: { displayName: "Anthony" },
+    });
+    await expect(privatePilotActorForRequest(otherUserRequest)).resolves.toBeNull();
   });
 });

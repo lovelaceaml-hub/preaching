@@ -29,7 +29,7 @@ const designFidelityConfig = {
     approvalNote: "Anthony selected Companion Path; revision 3 keeps the same design while using a deterministic real loading-state target.",
   },
   webServer: {
-    command: "npm run dev -- --hostname 127.0.0.1 --port 3013",
+    command: "npm run build && npm run start -- --hostname 127.0.0.1 --port 3013",
     url: "http://127.0.0.1:3013",
     timeoutMs: 120000,
   },

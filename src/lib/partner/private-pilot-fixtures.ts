@@ -1,9 +1,21 @@
 import { newId } from "./crypto";
 import type { PartnerSql } from "./db";
+import { encryptMinistryPayload } from "./ministry-crypto";
 
 const PILOT_USER_ID = "usr_f0000000000000000000000000000001";
 const PILOT_GROUP_ID = "grp_f0000000000000000000000000000001";
 const PILOT_UNIT_ID = "unt_f0000000000000000000000000000001";
+const SAMPLE_ASSIGNMENT_ID = sampleId("asn", 1);
+const SAMPLE_REPORT_ID = sampleId("rpt", 1);
+const SAMPLE_FOLLOW_UP_CONTACT_ID = sampleId("cnt", 1);
+const SAMPLE_STUDY_CONTACT_ID = sampleId("cnt", 2);
+
+function sampleId(
+  prefix: "asn" | "asm" | "rpt" | "cnt" | "evt" | "pce",
+  index: number,
+): string {
+  return `${prefix}_f2${index.toString(16).padStart(30, "0")}`;
+}
 
 function fixtureId(
   prefix: "usr" | "mem" | "grp" | "unt" | "ldr",
@@ -447,6 +459,446 @@ async function seedAssignments(
   }
 }
 
+function isoAt(date: string, time: string): string {
+  return new Date(`${date}T${time}:00.000Z`).toISOString();
+}
+
+function ministryPayloadValues(
+  value: ReturnType<typeof encryptMinistryPayload>,
+): unknown[] {
+  return [
+    value.ciphertext,
+    value.iv,
+    value.authTag,
+    value.keyVersion,
+  ];
+}
+
+async function ensureSampleAssignmentReport(
+  tx: PartnerSql,
+  ageGroupId: string,
+  weekStart: string,
+  today: string,
+  partner: MockMember,
+  locationId: number | null,
+  createdAt: string,
+): Promise<void> {
+  const planningWeekId = await ensurePlanningWeek(
+    tx,
+    ageGroupId,
+    weekStart,
+    createdAt,
+  );
+  const assignment = await tx.get<{ id: string }>(
+    "SELECT id FROM partner_assignments WHERE id = ?",
+    [SAMPLE_ASSIGNMENT_ID],
+  );
+  const sampleStartedAt = isoAt(today, "07:00");
+  if (!assignment) {
+    await tx.run(
+      `INSERT INTO partner_assignments
+        (id, planning_week_id, age_group_id, date, start_time, end_time,
+         location_id, status, origin, leader_review_status, version,
+         exception_reason, created_by_user_id, published_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, '07:00', '08:30', ?, 'published', 'leader',
+               'confirmed', 1, 'Fictional private-pilot completed journey',
+               ?, ?, ?, ?)`,
+      [
+        SAMPLE_ASSIGNMENT_ID,
+        planningWeekId,
+        ageGroupId,
+        today,
+        locationId,
+        PILOT_USER_ID,
+        sampleStartedAt,
+        sampleStartedAt,
+        sampleStartedAt,
+      ],
+    );
+    for (const [seat, person] of [
+      {
+        id: PILOT_USER_ID,
+        groupId: PILOT_GROUP_ID,
+        unitId: PILOT_UNIT_ID,
+      },
+      partner,
+    ].entries()) {
+      await tx.run(
+        `INSERT INTO partner_assignment_members
+          (id, assignment_id, user_id, seat_number, group_id_snapshot,
+           unit_id_snapshot, active, confirmation_status, confirmation_version,
+           responded_at, recorded_by_user_id, recorded_method, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 'confirmed', 1, ?, ?, 'self', ?)`,
+        [
+          sampleId("asm", seat + 1),
+          SAMPLE_ASSIGNMENT_ID,
+          person.id,
+          seat + 1,
+          person.groupId,
+          person.unitId,
+          sampleStartedAt,
+          person.id,
+          sampleStartedAt,
+        ],
+      );
+    }
+  }
+
+  const report = await tx.get<{ id: string }>(
+    "SELECT id FROM partner_assignment_reports WHERE id = ?",
+    [SAMPLE_REPORT_ID],
+  );
+  if (!report) {
+    const completedAt = isoAt(today, "09:00");
+    await tx.run(
+      `INSERT INTO partner_assignment_reports
+        (id, assignment_id, age_group_id, location_id, created_by_user_id,
+         status, outcome, contact_count, activity_count, version, completed_at,
+         completed_by_user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'completed', 'mixed', 1, 1, 6, ?, ?, ?, ?)`,
+      [
+        SAMPLE_REPORT_ID,
+        SAMPLE_ASSIGNMENT_ID,
+        ageGroupId,
+        locationId,
+        PILOT_USER_ID,
+        completedAt,
+        PILOT_USER_ID,
+        sampleStartedAt,
+        completedAt,
+      ],
+    );
+    for (const person of [PILOT_USER_ID, partner.id]) {
+      await tx.run(
+        `INSERT INTO partner_assignment_report_members
+          (report_id, user_id, added_at)
+         VALUES (?, ?, ?)`,
+        [SAMPLE_REPORT_ID, person, sampleStartedAt],
+      );
+    }
+    const preachingCounts = [
+      ["male_adult", "20s"],
+      ["male_adult", "30s"],
+      ["young_adult", "office_worker_m"],
+      ["student", "high_school_m"],
+    ] as const;
+    for (const [index, [category, segment]] of preachingCounts.entries()) {
+      await tx.run(
+        `INSERT INTO partner_preaching_count_events
+          (id, report_id, actor_user_id, audience_category, audience_segment,
+           delta, created_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?)`,
+        [
+          sampleId("pce", index + 1),
+          SAMPLE_REPORT_ID,
+          PILOT_USER_ID,
+          category,
+          segment,
+          completedAt,
+        ],
+      );
+    }
+  }
+}
+
+async function ensureSampleContact(
+  tx: PartnerSql,
+  input: {
+    ageGroupId: string;
+    contactId: string;
+    eventId: string;
+    name: string;
+    phone?: string;
+    meetingDetails: string;
+    notes: string;
+    visibility: "collaborators" | "group";
+    status: "follow_up" | "studying";
+    responseRating: number;
+    followUpDueAt: string;
+    occurredAt: string;
+    reportId?: string | null;
+    initialAssignmentId?: string | null;
+    initialLocationId?: number | null;
+  },
+): Promise<void> {
+  const existing = await tx.get<{ id: string }>(
+    "SELECT id FROM partner_ministry_contacts WHERE id = ?",
+    [input.contactId],
+  );
+  if (existing) return;
+  const encrypted = encryptMinistryPayload(
+    {
+      name: input.name,
+      phone: input.phone ?? "",
+      meetingDetails: input.meetingDetails,
+      notes: input.notes,
+    },
+    `contact:${input.contactId}`,
+  );
+  await tx.run(
+    `INSERT INTO partner_ministry_contacts
+      (id, owner_user_id, age_group_id, initial_assignment_id,
+       initial_location_id, visibility, status, response_rating,
+       follow_up_due_at, last_activity_at, encrypted_payload, encryption_iv,
+       encryption_auth_tag, encryption_key_version, version, created_at,
+       updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+    [
+      input.contactId,
+      PILOT_USER_ID,
+      input.ageGroupId,
+      input.initialAssignmentId ?? null,
+      input.initialLocationId ?? null,
+      input.visibility,
+      input.status,
+      input.responseRating,
+      input.followUpDueAt,
+      input.occurredAt,
+      ...ministryPayloadValues(encrypted),
+      input.occurredAt,
+      input.occurredAt,
+    ],
+  );
+  const eventPayload = encryptMinistryPayload(
+    { notes: "", meetingDetails: input.meetingDetails },
+    `event:${input.eventId}:${input.contactId}`,
+  );
+  await tx.run(
+    `INSERT INTO partner_ministry_events
+      (id, contact_id, report_id, actor_user_id, event_type, occurred_at,
+       scheduled_for, response_rating, encrypted_payload, encryption_iv,
+       encryption_auth_tag, encryption_key_version, created_at)
+     VALUES (?, ?, ?, ?, 'contact_created', ?, NULL, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.eventId,
+      input.contactId,
+      input.reportId ?? null,
+      PILOT_USER_ID,
+      input.occurredAt,
+      input.responseRating,
+      ...ministryPayloadValues(eventPayload),
+      input.occurredAt,
+    ],
+  );
+}
+
+async function ensureSampleEvent(
+  tx: PartnerSql,
+  input: {
+    id: string;
+    contactId: string;
+    type: "visit" | "study" | "study_scheduled" | "follow_up_scheduled";
+    occurredAt: string;
+    scheduledFor?: string | null;
+    responseRating?: number | null;
+    notes: string;
+    meetingDetails: string;
+    reportId?: string | null;
+    subjects?: ReadonlyArray<{ curriculum: "ea" | "som" | "pa"; number: number }>;
+  },
+): Promise<void> {
+  const existing = await tx.get<{ id: string }>(
+    "SELECT id FROM partner_ministry_events WHERE id = ?",
+    [input.id],
+  );
+  if (existing) return;
+  const encrypted = encryptMinistryPayload(
+    { notes: input.notes, meetingDetails: input.meetingDetails },
+    `event:${input.id}:${input.contactId}`,
+  );
+  await tx.run(
+    `INSERT INTO partner_ministry_events
+      (id, contact_id, report_id, actor_user_id, event_type, occurred_at,
+       scheduled_for, response_rating, encrypted_payload, encryption_iv,
+       encryption_auth_tag, encryption_key_version, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.id,
+      input.contactId,
+      input.reportId ?? null,
+      PILOT_USER_ID,
+      input.type,
+      input.occurredAt,
+      input.scheduledFor ?? null,
+      input.responseRating ?? null,
+      ...ministryPayloadValues(encrypted),
+      input.occurredAt,
+    ],
+  );
+  for (const subject of input.subjects ?? []) {
+    await tx.run(
+      `INSERT INTO partner_ministry_event_subjects
+        (event_id, curriculum_key, subject_number)
+       VALUES (?, ?, ?)`,
+      [input.id, subject.curriculum, subject.number],
+    );
+  }
+}
+
+async function seedMinistryJourney(
+  tx: PartnerSql,
+  ageGroupId: string,
+  currentWeekStart: string,
+  today: string,
+  members: MockMember[],
+  createdAt: string,
+): Promise<void> {
+  const location = await tx.get<{ id: number }>(
+    "SELECT id FROM locations WHERE active = 1 ORDER BY traffic DESC, id LIMIT 1",
+  );
+  const locationId = location?.id ?? null;
+  const preachingPartner = members[0];
+  const bibleTeacher = members[1];
+  await ensureSampleAssignmentReport(
+    tx,
+    ageGroupId,
+    currentWeekStart,
+    today,
+    preachingPartner,
+    locationId,
+    createdAt,
+  );
+
+  const metAt = isoAt(addDays(today, -8), "18:30");
+  const overdueAt = isoAt(addDays(today, -1), "18:00");
+  await ensureSampleContact(tx, {
+    ageGroupId,
+    contactId: SAMPLE_FOLLOW_UP_CONTACT_ID,
+    eventId: sampleId("evt", 1),
+    name: "Jordan Sample",
+    phone: "+17025550123",
+    meetingDetails: "Fictional Boca Park library entrance",
+    notes: "Interested in the Staff of Moses study. Fictional sample only.",
+    visibility: "collaborators",
+    status: "follow_up",
+    responseRating: 4,
+    followUpDueAt: overdueAt,
+    occurredAt: metAt,
+    reportId: SAMPLE_REPORT_ID,
+    initialAssignmentId: SAMPLE_ASSIGNMENT_ID,
+    initialLocationId: locationId,
+  });
+  await tx.run(
+    `INSERT INTO partner_ministry_contact_collaborators
+      (contact_id, user_id, source, collaborator_role, added_by_user_id,
+       added_at, removed_at)
+     VALUES (?, ?, 'assignment', 'partner', ?, ?, NULL)
+     ON CONFLICT(contact_id, user_id)
+     DO UPDATE SET removed_at = NULL`,
+    [
+      SAMPLE_FOLLOW_UP_CONTACT_ID,
+      preachingPartner.id,
+      PILOT_USER_ID,
+      metAt,
+    ],
+  );
+  await tx.run(
+    `INSERT INTO partner_assignment_report_contacts
+      (report_id, contact_id, link_type, linked_by_user_id, linked_at)
+     VALUES (?, ?, 'new', ?, ?)
+     ON CONFLICT(report_id, contact_id) DO NOTHING`,
+    [
+      SAMPLE_REPORT_ID,
+      SAMPLE_FOLLOW_UP_CONTACT_ID,
+      PILOT_USER_ID,
+      metAt,
+    ],
+  );
+  await ensureSampleEvent(tx, {
+    id: sampleId("evt", 2),
+    contactId: SAMPLE_FOLLOW_UP_CONTACT_ID,
+    type: "follow_up_scheduled",
+    occurredAt: metAt,
+    scheduledFor: overdueAt,
+    responseRating: 4,
+    notes: "Call to offer the first Staff of Moses study.",
+    meetingDetails: "Fictional phone follow-up",
+  });
+
+  const studyCreatedAt = isoAt(addDays(today, -12), "17:00");
+  const studyAt = isoAt(addDays(today, -3), "18:00");
+  const nextStudyAt = isoAt(addDays(today, 1), "18:30");
+  await ensureSampleContact(tx, {
+    ageGroupId,
+    contactId: SAMPLE_STUDY_CONTACT_ID,
+    eventId: sampleId("evt", 3),
+    name: "Casey Sample",
+    meetingDetails: "Fictional Sunrise Library study room",
+    notes: "Working through Staff of Moses. Fictional sample only.",
+    visibility: "group",
+    status: "studying",
+    responseRating: 5,
+    followUpDueAt: nextStudyAt,
+    occurredAt: studyCreatedAt,
+  });
+  await tx.run(
+    `INSERT INTO partner_ministry_contact_collaborators
+      (contact_id, user_id, source, collaborator_role, added_by_user_id,
+       added_at, removed_at)
+     VALUES (?, ?, 'manual', 'bible_teacher', ?, ?, NULL)
+     ON CONFLICT(contact_id, user_id)
+     DO UPDATE SET collaborator_role = 'bible_teacher', removed_at = NULL`,
+    [
+      SAMPLE_STUDY_CONTACT_ID,
+      bibleTeacher.id,
+      PILOT_USER_ID,
+      studyCreatedAt,
+    ],
+  );
+  await ensureSampleEvent(tx, {
+    id: sampleId("evt", 4),
+    contactId: SAMPLE_STUDY_CONTACT_ID,
+    type: "visit",
+    occurredAt: studyCreatedAt,
+    responseRating: 5,
+    notes: "Reconnected and agreed to begin studying.",
+    meetingDetails: "Fictional Sunrise Library",
+    reportId: SAMPLE_REPORT_ID,
+  });
+  await ensureSampleEvent(tx, {
+    id: sampleId("evt", 5),
+    contactId: SAMPLE_STUDY_CONTACT_ID,
+    type: "study",
+    occurredAt: studyAt,
+    responseRating: 5,
+    notes: "Completed the first two Staff of Moses subjects.",
+    meetingDetails: "Fictional Sunrise Library study room",
+    subjects: [
+      { curriculum: "som", number: 1 },
+      { curriculum: "som", number: 2 },
+    ],
+  });
+  await ensureSampleEvent(tx, {
+    id: sampleId("evt", 6),
+    contactId: SAMPLE_STUDY_CONTACT_ID,
+    type: "study_scheduled",
+    occurredAt: studyAt,
+    scheduledFor: nextStudyAt,
+    responseRating: 5,
+    notes: "Continue with Staff of Moses subject 3.",
+    meetingDetails: "Fictional Sunrise Library study room",
+  });
+  await tx.run(
+    `UPDATE partner_ministry_contacts
+        SET status = 'studying', response_rating = 5, follow_up_due_at = ?,
+            last_activity_at = ?, updated_at = ?
+      WHERE id = ?`,
+    [nextStudyAt, studyAt, studyAt, SAMPLE_STUDY_CONTACT_ID],
+  );
+  await tx.run(
+    `INSERT INTO partner_assignment_report_contacts
+      (report_id, contact_id, link_type, linked_by_user_id, linked_at)
+     VALUES (?, ?, 'existing', ?, ?)
+     ON CONFLICT(report_id, contact_id) DO NOTHING`,
+    [
+      SAMPLE_REPORT_ID,
+      SAMPLE_STUDY_CONTACT_ID,
+      PILOT_USER_ID,
+      studyCreatedAt,
+    ],
+  );
+}
+
 export async function seedPrivatePilotFixtures(
   tx: PartnerSql,
   ageGroupId: string,
@@ -454,7 +906,7 @@ export async function seedPrivatePilotFixtures(
   today = losAngelesDate(),
 ): Promise<void> {
   const currentWeekStart = privatePilotFixtureWeekStart(today);
-  const marker = `${ageGroupId}:${currentWeekStart}`;
+  const marker = `${ageGroupId}:${currentWeekStart}:v2`;
   const seeded = await tx.get<{ id: string }>(
     `SELECT id FROM partner_audit_events
       WHERE action = 'private_pilot.mock_seed' AND resource_id = ?`,
@@ -481,6 +933,14 @@ export async function seedPrivatePilotFixtures(
     members,
     createdAt,
   );
+  await seedMinistryJourney(
+    tx,
+    ageGroupId,
+    currentWeekStart,
+    today,
+    members,
+    createdAt,
+  );
   await tx.run(
     `INSERT INTO partner_audit_events
       (id, actor_user_id, age_group_id, action, resource_type, resource_id,
@@ -495,7 +955,9 @@ export async function seedPrivatePilotFixtures(
         fictional: true,
         groups: GROUPS.length,
         members: MOCK_MEMBERS.length,
-        assignments: 10,
+        assignments: 11,
+        contacts: 2,
+        completedReports: 1,
       }),
       createdAt,
     ],

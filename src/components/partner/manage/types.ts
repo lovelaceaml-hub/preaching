@@ -73,6 +73,8 @@ export interface ManagementSnapshot {
     name: string;
     role: "app_admin" | "group_leader" | "unit_leader";
     scopeLabel: string;
+    companionEnabled: boolean;
+    companionAgeGroupId?: string;
     groupId?: string;
     unitId?: string;
   };

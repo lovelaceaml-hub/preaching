@@ -34,21 +34,44 @@ interface PrivatePilotEnvironment {
   databaseUrl?: string;
   hostHeader?: string | null;
   hostname: string;
+  tailscaleUserLogin?: string | null;
+  trustedTailscaleHost?: string;
+  trustedTailscaleLogin?: string;
   vercel?: string;
 }
 
+function normalizedHostname(hostname: string): string {
+  return hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+}
+
 function loopbackHostname(hostname: string): boolean {
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  const normalized = normalizedHostname(hostname);
   return normalized === "localhost" || normalized === "127.0.0.1" || normalized === "::1";
 }
 
-function loopbackHostHeader(hostHeader: string | null | undefined): boolean {
-  if (!hostHeader) return false;
+function hostHeaderHostname(hostHeader: string | null | undefined): string | null {
+  if (!hostHeader) return null;
   try {
-    return loopbackHostname(new URL(`http://${hostHeader}`).hostname);
+    return normalizedHostname(new URL(`http://${hostHeader}`).hostname);
   } catch {
-    return false;
+    return null;
   }
+}
+
+function trustedTailscaleRequest(input: PrivatePilotEnvironment): boolean {
+  const trustedHost = normalizedHostname(input.trustedTailscaleHost ?? "");
+  const trustedLogin = input.trustedTailscaleLogin?.trim().toLowerCase() ?? "";
+  const requestLogin = input.tailscaleUserLogin?.trim().toLowerCase() ?? "";
+  return (
+    trustedHost.endsWith(".ts.net") &&
+    trustedLogin.length > 0 &&
+    requestLogin === trustedLogin &&
+    (
+      normalizedHostname(input.hostname) === trustedHost ||
+      loopbackHostname(input.hostname)
+    ) &&
+    hostHeaderHostname(input.hostHeader) === trustedHost
+  );
 }
 
 export function privatePilotAutoAdminAllowed(input: PrivatePilotEnvironment): boolean {
@@ -56,8 +79,13 @@ export function privatePilotAutoAdminAllowed(input: PrivatePilotEnvironment): bo
     input.autoAdmin === "true" &&
     !input.databaseUrl &&
     input.vercel !== "1" &&
-    loopbackHostname(input.hostname) &&
-    loopbackHostHeader(input.hostHeader)
+    (
+      (
+        loopbackHostname(input.hostname) &&
+        loopbackHostname(hostHeaderHostname(input.hostHeader) ?? "")
+      ) ||
+      trustedTailscaleRequest(input)
+    )
   );
 }
 
@@ -318,6 +346,9 @@ export async function privatePilotActorForRequest(
     databaseUrl: process.env.DATABASE_URL,
     hostHeader: request.headers.get("host"),
     hostname: request.nextUrl.hostname,
+    tailscaleUserLogin: request.headers.get("tailscale-user-login"),
+    trustedTailscaleHost: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_HOST,
+    trustedTailscaleLogin: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN,
     vercel: process.env.VERCEL,
   })) {
     return null;

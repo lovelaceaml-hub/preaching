@@ -5,6 +5,8 @@ export const MOCK_MANAGEMENT_SNAPSHOT: ManagementSnapshot = {
     name: "Anthony Lovelace",
     role: "app_admin",
     scopeLabel: "All age groups",
+    companionEnabled: true,
+    companionAgeGroupId: "male-young-adult",
   },
   ageGroups: [
     {

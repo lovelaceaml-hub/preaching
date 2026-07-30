@@ -4,6 +4,7 @@ import {
   applyThroughReusableJoinLink,
   previewReusableJoinLink,
 } from "@/lib/partner/join-link-service";
+import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export async function POST(
 ) {
   const { token } = await context.params;
   return partnerRoute(async (request) => {
+    await enforceAuthRateLimit(request, "join_application", { subject: token });
     return json(
       await applyThroughReusableJoinLink(token, await bodyObject(request)),
       201,

@@ -64,9 +64,17 @@ people are sent to the shared access screen.
 
 ## The local private pilot shows sign-in
 
-Confirm the app was started with `npm run start:pilot`, not `npm run start` or `npm run dev`. The pilot must be opened at http://localhost:3012/partner on the same Mac. Run `npm run pilot:setup`, rebuild if source changed, then start the pilot again. Do not “fix” this by adding the bypass flag to `.env.local` or Vercel; the dedicated command is what keeps automatic administrator access loopback-only.
+Run `./scripts/install-private-pilot.sh` again. It rebuilds, reinstalls, starts, and verifies the supervised loopback service without replacing the sample database. Do not “fix” this by adding the bypass flag to `.env.local` or Vercel.
 
-Wait for `Private pilot is warmed and ready` before judging the first load after a rebuild. Once warmed, the page shell and Anthony identity are already initialized; tab-to-tab schedule navigation reuses the current snapshot while it refreshes.
+For diagnosis, run `launchctl print gui/$(id -u)/com.anthony.preaching-companion` and inspect the gitignored `data/private-pilot.stderr.log`. Never paste the runtime environment file or its keys into chat, source control, or screenshots.
+
+## The iPhone says there is no connection
+
+`localhost` on an iPhone means the iPhone itself, not the Mac. Turn on Tailscale on the iPhone and open the private iPhone address printed by `./scripts/install-private-pilot.sh` instead. The Mac must be awake. If the page still does not open, run the installer on the Mac to restore and verify the LaunchAgent plus private port `10000`. Do not replace Serve with Funnel or bind Companion to the Wi-Fi network.
+
+## The Home Screen icon opens in Safari
+
+Delete that shortcut, reopen the private address directly in Safari, then use **Share → Add to Home Screen → Add**. The installed icon uses the Companion manifest and standalone display mode. Keep Tailscale on before opening it.
 
 ## An invitation does not work
 

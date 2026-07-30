@@ -4,6 +4,10 @@ import {
   decryptMinistryPayload,
   encryptMinistryPayload,
 } from "./ministry-crypto";
+import {
+  requireCompanionPilotActor,
+  requireCompanionPilotAgeGroup,
+} from "./companion-access";
 import { createApprovedJoinInvitationRecord } from "./service";
 import { cleanMemberTitle } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
@@ -67,10 +71,12 @@ async function linkByToken(db: PartnerSql, token: string) {
     [hashSecret(token)],
   );
   if (!link) throw new PartnerError("not_found", "Join link not found.", 404);
+  requireCompanionPilotAgeGroup(String(link.age_group_id));
   return link;
 }
 
 export async function createReusableJoinLink(actor: PartnerActor, raw: Row) {
+  requireCompanionPilotActor(actor);
   const groupId = requiredId(raw.groupId, "group");
   const unitId = raw.unitId ? requiredId(raw.unitId, "unit") : null;
   const db = getPartnerDb();
@@ -85,6 +91,7 @@ export async function createReusableJoinLink(actor: PartnerActor, raw: Row) {
   if (!group || !canManageScope(actor, groupId, unitId)) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
+  requireCompanionPilotAgeGroup(String(group.age_group_id));
   if (unitId) {
     const unit = await db.get<Row>(
       "SELECT id FROM partner_units WHERE id = ? AND group_id = ? AND archived_at IS NULL",
@@ -173,7 +180,7 @@ export async function reusableJoinApplicationStatus(receipt: string) {
     throw new PartnerError("not_found", "Join request not found.", 404);
   }
   const row = await getPartnerDb().get<Row>(
-    `SELECT application.*, group_row.name AS group_name
+    `SELECT application.*, link.age_group_id, group_row.name AS group_name
        FROM partner_group_join_applications application
        JOIN partner_group_join_links link ON link.id = application.join_link_id
        JOIN partner_groups group_row ON group_row.id = link.group_id
@@ -181,6 +188,7 @@ export async function reusableJoinApplicationStatus(receipt: string) {
     [hashSecret(receipt)],
   );
   if (!row) throw new PartnerError("not_found", "Join request not found.", 404);
+  requireCompanionPilotAgeGroup(String(row.age_group_id));
   const payload = readPayload(row);
   return {
     status: row.status === "reviewing" ? "pending" : row.status,
@@ -191,6 +199,7 @@ export async function reusableJoinApplicationStatus(receipt: string) {
 }
 
 export async function listReusableJoinApplications(actor: PartnerActor) {
+  const pilotAgeGroupId = requireCompanionPilotActor(actor);
   const db = getPartnerDb();
   const rows = await db.all<Row>(
     `SELECT application.*, link.age_group_id, link.group_id, link.unit_id,
@@ -201,8 +210,10 @@ export async function listReusableJoinApplications(actor: PartnerActor) {
        JOIN partner_age_groups age_group ON age_group.id = link.age_group_id
        JOIN partner_groups group_row ON group_row.id = link.group_id
        LEFT JOIN partner_units unit ON unit.id = link.unit_id
-      WHERE application.status IN ('pending', 'reviewing')
+      WHERE link.age_group_id = ?
+        AND application.status IN ('pending', 'reviewing')
       ORDER BY application.created_at`,
+    [pilotAgeGroupId],
   );
   return {
     applications: rows
@@ -234,6 +245,7 @@ export async function reviewReusableJoinApplication(
   applicationIdValue: unknown,
   raw: Row,
 ) {
+  requireCompanionPilotActor(actor);
   const applicationId = requiredId(applicationIdValue, "join application");
   const decision = raw.decision === "approved" ? "approved" : raw.decision === "declined" ? "declined" : "";
   const reason = typeof raw.reason === "string" ? raw.reason.trim().slice(0, 500) : "";
@@ -260,6 +272,7 @@ export async function reviewReusableJoinApplication(
     ) {
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
+    requireCompanionPilotAgeGroup(String(application.age_group_id));
     if (application.status !== "pending") {
       throw new PartnerError("stale_review", "This join request was already reviewed.", 409);
     }

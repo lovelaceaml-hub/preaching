@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SLOT_KEYS } from "@/lib/constants";
 import {
   COMPANION_DAY_END,
   COMPANION_SLOT_KEYS,
@@ -23,7 +24,7 @@ const timeLabel = (value: string) => new Intl.DateTimeFormat("en", {
 
 export function AvailabilityEditor() {
   const { data, error, loading, reload } = usePartnerSnapshot();
-  if (loading) return <PartnerPageShell eyebrow="Next week" title="Loading availability" description="Preparing Monday through Sunday."><StatePanel state="loading" title="Loading your week" description="Checking your latest saved availability." /></PartnerPageShell>;
+  if (loading) return <PartnerPageShell eyebrow="Next week" title="Loading availability" description="Preparing your preaching week."><StatePanel state="loading" title="Loading your week" description="Checking your latest saved availability." /></PartnerPageShell>;
   if (error || !data) return <PartnerPageShell eyebrow="Next week" title="Your availability" description="Tell leaders when you can preach."><StatePanel state="error" title="Availability didn’t load" description={error} action={<button type="button" onClick={() => void reload()} className={primaryButton}><Icon name="refresh" />Try again</button>} /></PartnerPageShell>;
 
   return <AvailabilityForm key={data.weekStart} data={data} />;
@@ -40,6 +41,7 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
   const [targetMemberId, setTargetMemberId] = useState(data.currentUser.id);
   const [delegatedReason, setDelegatedReason] = useState("");
   const canDelegate = ["group_leader", "unit_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
+  const slotKeys = data.companionEnabled ? COMPANION_SLOT_KEYS : SLOT_KEYS;
 
   function updateDay(id: string, change: Partial<AvailabilityDay>) {
     setDays((current) => current.map((day) => day.id === id ? { ...day, ...change } : day));
@@ -74,7 +76,7 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
   const viewingCurrentWeek = data.weekStart === currentMonday;
 
   return (
-    <PartnerPageShell eyebrow={`${data.ageGroupName} · Week of ${data.weekLabel}`} title="When are you available?" description="Set any day from 6:00 AM to 10:00 PM. Your recurring week stays in place until you change it." action={<button type="button" disabled={saving || (targetMemberId !== data.currentUser.id && delegatedReason.trim().length < 2)} onClick={() => void save()} className={primaryButton}><Icon name="check" />{saving ? "Saving…" : targetMemberId !== data.currentUser.id ? "Record member availability" : data.availabilityConfirmed ? "Save changes" : "Save availability"}</button>}>
+    <PartnerPageShell eyebrow={`${data.ageGroupName} · Week of ${data.weekLabel}`} title="When are you available?" description={data.companionEnabled ? "Set any day from 6:00 AM to 10:00 PM. Your recurring week stays in place until you change it." : "Set your Monday–Thursday availability from 4:00 PM to 8:00 PM."} action={<button type="button" disabled={saving || (targetMemberId !== data.currentUser.id && delegatedReason.trim().length < 2)} onClick={() => void save()} className={primaryButton}><Icon name="check" />{saving ? "Saving…" : targetMemberId !== data.currentUser.id ? "Record member availability" : data.availabilityConfirmed ? "Save changes" : "Save availability"}</button>}>
       <PartnerSubnav active="availability" />
       {currentMonday !== nextPlanningMonday && (
         <nav aria-label="Availability week" className="mb-5 inline-flex rounded-2xl border border-[var(--pp-line)] bg-white p-1">
@@ -85,13 +87,13 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
       {notice && <StatusMessage notice={notice} />}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="space-y-3">
-          {canDelegate && <Surface className="p-4 sm:p-5"><label className="block text-sm font-semibold">Record for<select value={targetMemberId} onChange={(event) => { const next = event.target.value; setTargetMemberId(next); setDelegatedReason(""); if (next !== data.currentUser.id) setDays((current) => current.map((day) => ({ ...day, status: "unavailable", slots: Object.fromEntries(COMPANION_SLOT_KEYS.map((slot) => [slot, "unavailable"])) }))); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3"><option value={data.currentUser.id}>Myself</option>{data.members.filter((member) => member.id !== data.currentUser.id).map((member) => <option key={member.id} value={member.id}>{member.name} · {member.groupName}</option>)}</select></label>{targetMemberId !== data.currentUser.id && <label className="mt-3 block text-sm font-semibold">How you received this response<input required minLength={2} maxLength={500} value={delegatedReason} onChange={(event) => setDelegatedReason(event.target.value)} placeholder="Example: Confirmed with me in person" className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3" /></label>}</Surface>}
-          {days.map((day) => <AvailabilityDayCard key={day.id} day={day} update={(change) => updateDay(day.id, change)} />)}
+          {canDelegate && <Surface className="p-4 sm:p-5"><label className="block text-sm font-semibold">Record for<select value={targetMemberId} onChange={(event) => { const next = event.target.value; setTargetMemberId(next); setDelegatedReason(""); if (next !== data.currentUser.id) setDays((current) => current.map((day) => ({ ...day, status: "unavailable", slots: Object.fromEntries(slotKeys.map((slot) => [slot, "unavailable"])) }))); }} className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3"><option value={data.currentUser.id}>Myself</option>{data.members.filter((member) => member.id !== data.currentUser.id).map((member) => <option key={member.id} value={member.id}>{member.name} · {member.groupName}</option>)}</select></label>{targetMemberId !== data.currentUser.id && <label className="mt-3 block text-sm font-semibold">How you received this response<input required minLength={2} maxLength={500} value={delegatedReason} onChange={(event) => setDelegatedReason(event.target.value)} placeholder="Example: Confirmed with me in person" className="mt-2 min-h-11 w-full rounded-xl border border-[#d3cbc1] bg-white px-3" /></label>}</Surface>}
+          {days.map((day) => <AvailabilityDayCard key={day.id} day={day} companionEnabled={data.companionEnabled} update={(change) => updateDay(day.id, change)} />)}
           <div className="space-y-2">
             <label className="flex min-h-14 items-start gap-3 rounded-2xl border border-[#ddd6cc] bg-[#fffdf9] p-4"><input type="checkbox" checked={saveAsTemplate} onChange={(event) => setSaveAsTemplate(event.target.checked)} className="mt-0.5 size-5 accent-[#9f4f39]" /><span><span className="block text-sm font-semibold">Repeat this schedule every week</span><span className="mt-1 block text-xs leading-5 text-[#74726d]">It stays active until you change or remove it.</span></span></label>
-            {saveAsTemplate && <label className="flex min-h-14 items-start gap-3 rounded-2xl border border-[#ddd6cc] bg-white p-4"><input type="checkbox" checked={requiresWeeklyConfirmation} onChange={(event) => setRequiresWeeklyConfirmation(event.target.checked)} className="mt-0.5 size-5 accent-[#9f4f39]" /><span><span className="block text-sm font-semibold">Ask me to confirm it each week</span><span className="mt-1 block text-xs leading-5 text-[#74726d]">Optional. Until confirmed, other members will not see those recurring times as available.</span></span></label>}
+            {data.companionEnabled && saveAsTemplate && <label className="flex min-h-14 items-start gap-3 rounded-2xl border border-[#ddd6cc] bg-white p-4"><input type="checkbox" checked={requiresWeeklyConfirmation} onChange={(event) => setRequiresWeeklyConfirmation(event.target.checked)} className="mt-0.5 size-5 accent-[#9f4f39]" /><span><span className="block text-sm font-semibold">Ask me to confirm it each week</span><span className="mt-1 block text-xs leading-5 text-[#74726d]">Optional. Until confirmed, other members will not see those recurring times as available.</span></span></label>}
           </div>
-          {!days.length && <StatePanel state="empty" title="No preaching days are open" description="The next Monday–Sunday week will appear here." />}
+          {!days.length && <StatePanel state="empty" title="No preaching days are open" description={data.companionEnabled ? "The next Monday–Sunday week will appear here." : "The next Monday–Thursday week will appear here."} />}
           <button type="submit" disabled={saving || (targetMemberId !== data.currentUser.id && delegatedReason.trim().length < 2)} className={`${primaryButton} mt-3 w-full sm:w-auto`}><Icon name="check" />{saving ? "Saving…" : targetMemberId !== data.currentUser.id ? "Record member availability" : data.availabilityConfirmed ? "Save changes" : "Save availability"}</button>
         </form>
         <aside aria-label="Availability guidance" className="space-y-4">
@@ -104,7 +106,7 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#e9e2d9]"><div className="h-full rounded-full bg-[#b76249] transition-all" style={{ width: `${(availableCount / Math.max(days.length, 1)) * 100}%` }} /></div>
           </Surface>
           <Surface className="p-5">
-            <div className="flex gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#efe1db] text-[#9f4f39]"><Icon name="clock" /></span><div><h2 className="font-semibold">What happens next</h2><p className="mt-1 text-sm leading-6 text-[#686965]">Members can use confirmed times to partner themselves. Leaders review the full weekly schedule on Saturday.</p></div></div>
+            <div className="flex gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#efe1db] text-[#9f4f39]"><Icon name="clock" /></span><div><h2 className="font-semibold">What happens next</h2><p className="mt-1 text-sm leading-6 text-[#686965]">{data.companionEnabled ? "Members can use confirmed times to partner themselves. Leaders review the full weekly schedule on Saturday." : "Leaders use the confirmed times to build and publish the preaching schedule."}</p></div></div>
           </Surface>
           <Surface className="p-5">
             <p className="text-sm font-semibold">Need to change it later?</p><p className="mt-1 text-sm leading-6 text-[#6d6e69]">Update the day here. If you are already scheduled, also choose <strong>Plans changed</strong> on the assignment so your leader sees it immediately.</p>
@@ -115,8 +117,10 @@ function AvailabilityForm({ data }: { data: NonNullable<ReturnType<typeof usePar
   );
 }
 
-function AvailabilityDayCard({ day, update }: { day: AvailabilityDay; update: (change: Partial<AvailabilityDay>) => void }) {
-  const endOptions = [...COMPANION_SLOT_KEYS.slice(1), COMPANION_DAY_END];
+function AvailabilityDayCard({ day, companionEnabled, update }: { day: AvailabilityDay; companionEnabled: boolean; update: (change: Partial<AvailabilityDay>) => void }) {
+  const slotKeys = companionEnabled ? COMPANION_SLOT_KEYS : SLOT_KEYS;
+  const dayEnd = companionEnabled ? COMPANION_DAY_END : "20:00";
+  const endOptions = [...slotKeys.slice(1), dayEnd];
 
   function slotsFor(
     status: Exclude<AvailabilityStatus, "unknown">,
@@ -124,7 +128,7 @@ function AvailabilityDayCard({ day, update }: { day: AvailabilityDay; update: (c
     end = day.end,
   ): AvailabilityDay["slots"] {
     return Object.fromEntries(
-      COMPANION_SLOT_KEYS.map((slot) => [
+      slotKeys.map((slot) => [
         slot,
         status !== "unavailable" && slot >= start && slot < end
           ? status
@@ -138,10 +142,10 @@ function AvailabilityDayCard({ day, update }: { day: AvailabilityDay; update: (c
   }
 
   function updateStart(start: string) {
-    const startIndex = COMPANION_SLOT_KEYS.indexOf(start);
+    const startIndex = slotKeys.indexOf(start);
     const minimumEnd =
       startIndex >= 0
-        ? COMPANION_SLOT_KEYS[startIndex + 1] ?? COMPANION_DAY_END
+        ? slotKeys[startIndex + 1] ?? dayEnd
         : day.end;
     const end = day.end <= start ? minimumEnd : day.end;
     update({ start, end, slots: slotsFor(day.status === "unsure" ? "unsure" : "available", start, end) });
@@ -189,7 +193,7 @@ function AvailabilityDayCard({ day, update }: { day: AvailabilityDay; update: (c
                 onChange={(event) => updateStart(event.target.value)}
                 className="mt-2 min-h-12 w-full rounded-xl border border-[var(--pp-line)] bg-white px-3"
               >
-                {COMPANION_SLOT_KEYS.map((slot) => (
+                {slotKeys.map((slot) => (
                   <option key={slot} value={slot}>{timeLabel(slot)}</option>
                 ))}
               </select>

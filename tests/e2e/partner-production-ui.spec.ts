@@ -91,10 +91,12 @@ async function mockPartnerApi(
   page: Page,
   role: Role,
   options: {
+    companionEnabled?: boolean;
     withHiddenConfirmationAssignment?: boolean;
     withCrossGroupAssignment?: boolean;
   } = {},
 ) {
+  const companionEnabled = options.companionEnabled ?? true;
   const me = {
     user: {
       id: "usr_11111111111111111111111111111111",
@@ -115,7 +117,10 @@ async function mockPartnerApi(
       managedUnitIds: role === "unit_leader" ? ["unt_11111111111111111111111111111111"] : [],
       canScheduleAgeGroupIds: role === "member" ? [] : ["age_11111111111111111111111111111111"],
       canPublishAgeGroupIds: role === "group_leader" ? ["age_11111111111111111111111111111111"] : [],
-      companionEnabled: true,
+      companionEnabled,
+      companionAgeGroupId: companionEnabled
+        ? "age_11111111111111111111111111111111"
+        : null,
     },
   };
 
@@ -496,4 +501,15 @@ test("real profile page completes optional phone verification without displaying
   await expect(page.getByText("Verified phone connected")).toBeVisible();
   await expect(page.getByText("The number is intentionally hidden.")).toBeVisible();
   await expect(page.getByText("702")).toHaveCount(0);
+});
+
+test("non-pilot accounts fail closed without Companion navigation, profiles, or direct Contacts access", async ({ page }) => {
+  await mockPartnerApi(page, "member", { companionEnabled: false });
+  await page.goto("/partner/me");
+  await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "My preaching availability" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Contacts" })).toHaveCount(0);
+
+  await page.goto("/partner/contacts");
+  await expect(page).toHaveURL(/\/partner$/);
 });

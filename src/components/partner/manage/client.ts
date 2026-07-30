@@ -13,7 +13,7 @@ const dateLabel = (value: string) => new Intl.DateTimeFormat("en", { month: "sho
 export const partnerManagementClient: PartnerManagementClient = {
   async load() {
     const [me, organization] = await Promise.all([
-      api<{ user: { displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; scopes: { isAppAdmin: boolean; managedGroupIds: string[]; managedUnitIds: string[] } }>("/api/partner/me"),
+      api<{ user: { displayName: string }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; scopes: { isAppAdmin: boolean; managedGroupIds: string[]; managedUnitIds: string[]; companionEnabled?: boolean; companionAgeGroupId?: string | null } }>("/api/partner/me"),
       api<{ ageGroups: Row[] }>("/api/partner/organization?includeArchived=1"),
     ]);
     const ageGroups: AgeGroupRecord[] = organization.ageGroups.map((age) => ({
@@ -81,7 +81,20 @@ export const partnerManagementClient: PartnerManagementClient = {
     }));
     const role = me.scopes.isAppAdmin ? "app_admin" : (me.memberships[0]?.role ?? "unit_leader");
     const primaryMembership = me.memberships[0] as (typeof me.memberships)[number] & { groupId?: string | null; unitId?: string | null };
-    return { viewer: { name: me.user.displayName, role: role as ManagementSnapshot["viewer"]["role"], scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope", groupId: primaryMembership?.groupId ?? undefined, unitId: primaryMembership?.unitId ?? undefined }, ageGroups, members, invitations };
+    return {
+      viewer: {
+        name: me.user.displayName,
+        role: role as ManagementSnapshot["viewer"]["role"],
+        scopeLabel: me.scopes.isAppAdmin ? "All age groups" : visible[0]?.name ?? "Assigned scope",
+        companionEnabled: me.scopes.companionEnabled === true,
+        companionAgeGroupId: me.scopes.companionAgeGroupId ?? undefined,
+        groupId: primaryMembership?.groupId ?? undefined,
+        unitId: primaryMembership?.unitId ?? undefined,
+      },
+      ageGroups,
+      members,
+      invitations,
+    };
   },
   async createInvitation(input: NewInvitation) {
     const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ recipientLabel: input.recipient, recipientTitle: input.title, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, replacementForAppointmentId: input.replacementForAppointmentId, groupReplacementForAppointmentId: input.groupReplacementForAppointmentId, unitReplacementForAppointmentId: input.unitReplacementForAppointmentId, grantAppAdmin: input.grantAppAdmin, grantGroupLeader: input.grantGroupLeader, grantUnitLeader: input.grantUnitLeader, email: input.email, phone: input.phone, expiresInHours: 72 }) });

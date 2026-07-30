@@ -41,7 +41,12 @@ legacy.exec(`
 legacy.close();
 
 const { getPartnerDb } = await import("./db");
-const { actorFromSessionToken, createSession } = await import("./service");
+const {
+  actorFromSessionToken,
+  createSession,
+  getAvailabilityTemplate,
+  getCalendar,
+} = await import("./service");
 const {
   beginIdempotentMutation,
   completeIdempotentMutation,
@@ -410,6 +415,48 @@ describe.sequential("Preaching Companion ministry privacy", () => {
       ...saved.profile,
       version: 0,
     })).rejects.toMatchObject({ code: "stale_version" });
+  });
+
+  it("keeps non-pilot members on the existing Monday–Thursday schedule without Companion profiles", async () => {
+    const template = await getAvailabilityTemplate(actors.crossAge, "2026-07-27");
+    expect(template.requiresWeeklyConfirmation).toBe(false);
+    expect(template.slots).toHaveLength(32);
+    expect([...new Set(template.slots.map((slot) => slot.weekday))]).toEqual([1, 2, 3, 4]);
+    expect(template.slots[0]?.slot).toBe("16:00");
+    expect(template.slots.at(-1)?.slot).toBe("19:30");
+    const updatedAt = "2026-07-20T12:00:00.000Z";
+    for (const [index, date, slot] of [
+      [1, "2026-07-27", "06:00"],
+      [2, "2026-07-28", "16:00"],
+      [3, "2026-07-31", "16:00"],
+    ] as const) {
+      await getPartnerDb().run(
+        `INSERT INTO partner_availability
+          (id, user_id, age_group_id, date, slot, status,
+           recorded_by_user_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'available', ?, ?)`,
+        [
+          `avl_${String(index).repeat(32)}`,
+          ids.crossAge,
+          ids.otherAge,
+          date,
+          slot,
+          ids.crossAge,
+          updatedAt,
+        ],
+      );
+    }
+    const calendar = await getCalendar(actors.crossAge, {
+      ageGroupId: ids.otherAge,
+      from: "2026-07-27",
+      to: "2026-08-02",
+    });
+    expect(calendar.availability).toEqual([
+      expect.objectContaining({ date: "2026-07-28", slot: "16:00" }),
+    ]);
+    await expect(getMemberPreachingProfile(actors.crossAge)).rejects.toMatchObject({
+      code: "not_found",
+    });
   });
 
   it("makes assigned partners collaborators and shares one idempotent assignment report", async () => {
