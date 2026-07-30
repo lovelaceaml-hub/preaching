@@ -1,8 +1,11 @@
 "use client";
 
 import { ArrowRight, KeyRound, LoaderCircle, ShieldCheck, ScanFace } from "lucide-react";
-import { startAuthentication } from "@simplewebauthn/browser";
-import type { PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
+import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import type {
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { partnerFetch } from "@/lib/partner/client-http";
@@ -13,7 +16,9 @@ const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-w
 export default function PartnerAccessPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const stepUp = searchParams.get("stepUp") === "1";
+  const stepUpValue = searchParams.get("stepUp");
+  const stepUp = stepUpValue === "1" || stepUpValue === "passkey";
+  const passkeyOnly = stepUpValue === "passkey";
   const requestedReturnTo = searchParams.get("returnTo");
   const returnTo = safePartnerReturnTo(requestedReturnTo);
   const [username, setUsername] = useState("");
@@ -26,6 +31,7 @@ export default function PartnerAccessPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [requiresPasskeySetup, setRequiresPasskeySetup] = useState(false);
 
   function finishSignIn(destination = returnTo) {
     router.replace(destination);
@@ -87,7 +93,7 @@ export default function PartnerAccessPage() {
         method: "POST",
         body: JSON.stringify({ username: setupUsername, pin: setupPin, confirmPin }),
       }, { fallbackMessage: "Your PIN could not be saved.", redirectForStepUp: false });
-      finishSignIn("/partner/manage");
+      setRequiresPasskeySetup(true);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "First-time setup could not finish.");
     } finally {
@@ -95,30 +101,76 @@ export default function PartnerAccessPage() {
     }
   }
 
+  async function finishRequiredPasskeySetup() {
+    setError("");
+    setPasskeyBusy(true);
+    try {
+      await partnerFetch("/api/partner/auth/passkeys/enroll", { method: "POST" }, {
+        fallbackMessage: "Passkey setup could not start.",
+        redirectForStepUp: false,
+      });
+      const options = await partnerFetch<
+        PublicKeyCredentialCreationOptionsJSON & { challenge: string }
+      >(
+        "/api/partner/auth/passkeys/register/options",
+        { method: "POST" },
+        { fallbackMessage: "Passkey setup could not start.", redirectForStepUp: false },
+      );
+      const credential = await startRegistration({ optionsJSON: options });
+      await partnerFetch("/api/partner/auth/passkeys/register/verify", {
+        method: "POST",
+        body: JSON.stringify({ challenge: options.challenge, response: credential }),
+      }, { fallbackMessage: "The passkey could not be added.", redirectForStepUp: false });
+      finishSignIn("/worship");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Passkey setup did not finish.");
+    } finally {
+      setPasskeyBusy(false);
+    }
+  }
+
+  if (requiresPasskeySetup) {
+    return (
+      <div className="mx-auto max-w-lg py-10 sm:py-20">
+        <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-7 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-9">
+          <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><ShieldCheck className="size-6" aria-hidden="true" /></div>
+          <h1 className="mt-5 text-3xl font-semibold tracking-[-0.02em]">Add the administrator passkey</h1>
+          <p className="mt-3 text-sm leading-6 text-[#716b63]">Administrators sign in and approve sensitive changes with Face ID, fingerprint, or the device passkey. Your account is not finished until this is added.</p>
+          {error ? <p role="alert" className="mt-5 rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p> : null}
+          <button type="button" onClick={() => void finishRequiredPasskeySetup()} disabled={passkeyBusy} className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60">
+            {passkeyBusy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ScanFace className="size-4" aria-hidden="true" />}
+            {passkeyBusy ? "Adding passkey…" : "Add passkey and finish"}
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto grid max-w-5xl gap-6 py-4 lg:grid-cols-[1fr_420px] lg:items-start lg:py-12">
       <section className="rounded-[28px] bg-[#303941] p-7 text-white sm:p-10">
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]"><ShieldCheck className="size-4" aria-hidden="true" />Private by age group</span>
-        <h1 className="mt-8 max-w-lg text-3xl font-semibold tracking-[-0.03em] sm:text-5xl">Plan the week together. Know exactly what happens today.</h1>
-        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Your personal PIN works on any device. Face ID or fingerprint can be added afterward as an optional shortcut.</p>
+        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]"><ShieldCheck className="size-4" aria-hidden="true" />Private member account</span>
+        <h1 className="mt-8 max-w-lg text-3xl font-semibold tracking-[-0.03em] sm:text-5xl">One sign-in for Worship Duty and Preaching.</h1>
+        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Members can use a personal PIN on any device. Coordinators and administrators sign in with a passkey.</p>
         <div className="mt-10 grid gap-3 text-sm text-[#e7e9e9] sm:grid-cols-3">
-          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Saturday</strong>Pair people, choose times, and set locations.</p>
-          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">During the week</strong>Confirm the pair is still available and going.</p>
-          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Every day</strong>See the schedule across your own age group.</p>
+          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Worship Duty</strong>See the published service schedule and your highlighted duties.</p>
+          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Private details</strong>Open assignments and changes only after authentication.</p>
+          <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Preaching</strong>Use the same account when that module is released.</p>
         </div>
       </section>
 
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
-        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to Preaching Companion"}</h2>
-        <p className="mt-2 text-sm leading-6 text-[#716b63]">{stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "Enter your username and personal six-digit PIN. If you have not chosen a username yet, use your full name once."}</p>
-        <form onSubmit={signInWithPin} className="mt-6 space-y-4">
+        <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to LV Zion"}</h2>
+        <p className="mt-2 text-sm leading-6 text-[#716b63]">{passkeyOnly ? "This coordinator or administrator action requires Face ID, fingerprint, or your device passkey." : stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "One account opens Worship Duty and, when released, Preaching. Enter your username and personal six-digit PIN."}</p>
+        {!passkeyOnly && <form onSubmit={signInWithPin} className="mt-6 space-y-4">
           <label className="block text-sm font-semibold">Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={inputClass} placeholder="Your username" /></label>
           <label className="block text-sm font-semibold">Personal PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={`${inputClass} tracking-[0.35em]`} placeholder="••••••" /></label>
           {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
           <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
-        </form>
-        <button type="button" onClick={() => void signInWithPasskey()} disabled={submitting || passkeyBusy} aria-busy={passkeyBusy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60">{passkeyBusy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ScanFace className="size-4" aria-hidden="true" />}{passkeyBusy ? "Checking…" : "Use Face ID or fingerprint"}</button>
+        </form>}
+        {passkeyOnly && error ? <p role="alert" className="mt-5 rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p> : null}
+        <button type="button" onClick={() => void signInWithPasskey()} disabled={submitting || passkeyBusy} aria-busy={passkeyBusy} className={`${passkeyOnly ? "mt-6 bg-[#9b472f] text-white" : "mt-3 border border-[#cfc7bd] bg-white text-[#514c46]"} flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 font-semibold hover:border-[#9b472f] disabled:opacity-60`}>{passkeyBusy ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <ScanFace className="size-4" aria-hidden="true" />}{passkeyBusy ? "Checking…" : "Use Face ID or fingerprint"}</button>
 
         {!stepUp && <details className="mt-7 border-t border-[#e2dcd5] pt-6">
           <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">First-time administrator setup</summary>
@@ -130,7 +182,7 @@ export default function PartnerAccessPage() {
             <button disabled={submitting || setupPin.length !== 6 || confirmPin.length !== 6} className="min-h-12 w-full rounded-xl bg-[#303941] px-4 font-semibold text-white disabled:opacity-60">{submitting ? "Setting up…" : "Set up administrator"}</button>
           </form>
         </details>}
-        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Need an account or a PIN reset? Ask your group or unit leader for a private 15-minute setup link.</p>
+        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Need an account or a PIN reset? Ask your department coordinator or Preaching leader for a private setup link.</p>
       </section>
     </div>
   );

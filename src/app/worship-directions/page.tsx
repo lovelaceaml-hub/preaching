@@ -1,0 +1,12 @@
+import type { Metadata } from "next";
+import { WorshipDirectionGallery } from "@/components/worship/design/WorshipDirectionGallery";
+
+export const metadata: Metadata = {
+  title: "Worship Duty — Design Directions",
+  description: "Three fictional, interactive design directions for the LV Zion Worship Duty workspace.",
+  robots: { index: false, follow: false },
+};
+
+export default function WorshipDirectionsPage() {
+  return <WorshipDirectionGallery />;
+}

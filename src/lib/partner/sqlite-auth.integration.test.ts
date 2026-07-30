@@ -16,7 +16,7 @@ describe("SQLite username enrollment", () => {
     rmSync(testDirectory, { recursive: true, force: true });
   });
 
-  it("completes administrator bootstrap with a username and signs in", async () => {
+  it("completes administrator bootstrap and requires passkey sign-in", async () => {
     const bootstrap = await bootstrapAdmin("Pilot Administrator");
     const setup = await setPersonalPin(
       { username: "pilot.admin", pin: "640275", confirmPin: "640275" },
@@ -25,11 +25,15 @@ describe("SQLite username enrollment", () => {
     );
     expect(setup.hasPin).toBe(true);
 
-    const signedIn = await verifyPersonalPin({
-      username: "PILOT.ADMIN",
-      pin: "640275",
+    await expect(
+      verifyPersonalPin({
+        username: "PILOT.ADMIN",
+        pin: "640275",
+      }),
+    ).rejects.toMatchObject({
+      code: "passkey_required",
+      status: 403,
     });
-    expect(signedIn.needsUsername).toBe(false);
 
     const profile = await getPartnerDb().get<Record<string, unknown>>(
       "SELECT username, username_normalized FROM partner_profiles WHERE display_name = ?",

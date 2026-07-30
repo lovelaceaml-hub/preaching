@@ -680,7 +680,7 @@ describe.sequential("Postgres pilot workflow", () => {
       reason: "Pilot-wide schedule reviewer",
     } as const;
     await expect(appointGlobalRole(leader, globalRoleInput)).rejects.toMatchObject({
-      code: "step_up_required",
+      code: "passkey_step_up_required",
     });
     const steppedUpLeaderSession = await createSession(sql, leader.user.id, "passkey");
     const steppedUpLeader = await actorFromSessionToken(steppedUpLeaderSession.token);
@@ -1155,7 +1155,10 @@ describe.sequential("Postgres pilot workflow", () => {
       type: "unit",
       id: emptyUnit.id,
       confirmName: "Unit A",
-    })).rejects.toMatchObject({ code: "step_up_required", status: 403 });
+    })).rejects.toMatchObject({
+      code: "passkey_step_up_required",
+      status: 403,
+    });
     await sql.run(
       "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
       [new Date().toISOString(), admin.sessionId],

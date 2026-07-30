@@ -1,8 +1,8 @@
 import type { NextRequest } from "next/server";
 import {
-  PARTNER_ENROLLMENT_COOKIE,
   bodyObject,
   clearPartnerEnrollmentCookie,
+  enrollmentTokenFromRequest,
   json,
   partnerRoute,
   setPartnerSessionCookie,
@@ -20,7 +20,7 @@ export const POST = partnerRoute(async (request: NextRequest) => {
   await enforceAuthRateLimit(request, "passkey_verify", {
     credential: typeof credentialResponse.id === "string" ? credentialResponse.id : "invalid",
   });
-  const enrollmentToken = request.cookies.get(PARTNER_ENROLLMENT_COOKIE)?.value;
+  const enrollmentToken = enrollmentTokenFromRequest(request);
   const result = await verifyRegistration(
     enrollmentToken,
     input.challenge,

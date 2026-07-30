@@ -15,7 +15,7 @@ import {
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import { PartnerError, type PartnerActor } from "./types";
-import { requireRecentPasskey } from "./reauth";
+import { requireRecentAuthentication } from "./reauth";
 
 type Row = Record<string, unknown>;
 type ReminderPreferences = {
@@ -159,7 +159,7 @@ export async function startPhoneVerification(
     [actor.user.id],
   );
   if (currentIdentity) {
-    await requireRecentPasskey(actor, "replacing your phone number");
+    await requireRecentAuthentication(actor, "replacing your phone number");
   }
   const config = requiredTwilioConfig();
   if (!config.verifyServiceSid) throw new Error("TWILIO_VERIFY_SERVICE_SID is not configured.");

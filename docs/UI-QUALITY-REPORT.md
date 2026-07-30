@@ -1,13 +1,40 @@
-# UI Quality Report — Preaching Companion
+# UI Quality Report — LV Zion
 
 Last updated: July 29, 2026
 
 ## Decision
 
+- **Worship Duty:** three complete clickable directions are ready for Anthony’s
+  phone/desktop selection. Production coordinator styling is intentionally
+  paused until that choice.
+- **Worship member schedule:** secure server-rendered route exists, opens on
+  Schedule, uses **Not published yet** truthfully, and highlights the signed-in
+  member’s published duties.
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
 - **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Production remains unchanged and waits on isolated browser/physical-device, representative-user, restoration, and pilot-week gates.
 - **Fictional preview:** sample-only and safe to explore.
+
+## July 29 Worship Duty direction evidence
+
+- `/worship-directions` compares Command Board, Service Timeline, and Department
+  Desk without blending their composition, density, typography, or material.
+- Every direction includes coordinator Services → roster confirmation → Assign
+  → Review → Publish, plus member Schedule → Duty → Acknowledge → Request.
+- Every direction exposes empty, loading, stale-revision error, and verified
+  success states.
+- Canonical checks passed at 390 × 844 and 1440 × 900.
+- Focused axe scans reported zero violations; primary controls are keyboard
+  operable, visibly focused, labeled, and at least 44 CSS pixels.
+- Page-level overflow checks passed. No emoji, church, cross, or external visual
+  asset is used.
+- The final service verification contains 150 passing automated tests. ESLint,
+  TypeScript, the dependency audit, and all 25 branch migration checks and
+  rehearsals pass. The optimized Next.js production build also passes with 29
+  generated pages.
+- **Open gate:** Anthony must try all three on phone and desktop and explicitly
+  select one. Only then may the privacy-safe references be frozen and
+  `design:approve` run for Worship.
 
 ## July 29 Companion Path evidence
 

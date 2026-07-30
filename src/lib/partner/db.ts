@@ -17,7 +17,7 @@ export interface PartnerSql {
 }
 
 const MIGRATION_VERSION = 13;
-const REQUIRED_POSTGRES_SCHEMA_VERSION = 1021;
+const REQUIRED_POSTGRES_SCHEMA_VERSION = 1024;
 
 const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS partner_schema_migrations (

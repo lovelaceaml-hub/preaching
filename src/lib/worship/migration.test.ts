@@ -1,0 +1,240 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PartnerSql, SqlRunResult } from "@/lib/partner/db";
+import {
+  getWorshipAuthorizationSnapshot,
+  getWorshipSnapshot,
+} from "./db";
+
+let db: PGlite;
+
+function pgQuery(query: string): string {
+  let index = 0;
+  return query.replace(/\?/g, () => `$${++index}`);
+}
+
+function worshipTestSql(): PartnerSql {
+  return {
+    dialect: "postgres",
+    async all<T extends Record<string, unknown>>(
+      query: string,
+      params: unknown[] = [],
+    ): Promise<T[]> {
+      const result = await db.query<T>(pgQuery(query), params);
+      return result.rows;
+    },
+    async get<T extends Record<string, unknown>>(
+      query: string,
+      params: unknown[] = [],
+    ): Promise<T | undefined> {
+      return (await this.all<T>(query, params))[0];
+    },
+    async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
+      const result = await db.query(pgQuery(query), params);
+      return { changes: result.affectedRows ?? 0 };
+    },
+    async transaction<T>(): Promise<T> {
+      throw new Error("This read-only adapter does not open transactions.");
+    },
+  };
+}
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec(`
+    CREATE TABLE partner_schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
+    CREATE TABLE partner_profiles (
+      id TEXT PRIMARY KEY,
+      display_name TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE partner_global_role_appointments (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+      role TEXT NOT NULL,
+      started_at TIMESTAMPTZ NOT NULL,
+      ended_at TIMESTAMPTZ
+    );
+    CREATE TABLE partner_webauthn_credentials (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+      revoked_at TIMESTAMPTZ
+    );
+    INSERT INTO partner_schema_migrations(version, applied_at)
+    VALUES (1021, CURRENT_TIMESTAMP::TEXT);
+  `);
+  const migration = await readFile(
+    join(process.cwd(), "migrations/partner/022_worship_duty.sql"),
+    "utf8",
+  );
+  await db.exec(migration);
+}, 60_000);
+
+afterAll(async () => {
+  await db.close();
+});
+
+describe("Worship Duty migration", () => {
+  it("creates the complete server-only schema with safe trigger search paths", async () => {
+    const tables = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM information_schema.tables
+       WHERE table_schema = 'public'
+         AND table_name LIKE 'worship_%'
+    `);
+    expect(Number(tables.rows[0]?.count)).toBeGreaterThanOrEqual(20);
+
+    const unprotected = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM pg_class class
+        JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+       WHERE namespace.nspname = 'public'
+         AND class.relname LIKE 'worship_%'
+         AND class.relkind = 'r'
+         AND NOT class.relrowsecurity
+    `);
+    expect(Number(unprotected.rows[0]?.count)).toBe(0);
+
+    const unsafeFunctions = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM pg_proc procedure
+        JOIN pg_namespace namespace ON namespace.oid = procedure.pronamespace
+       WHERE namespace.nspname = 'public'
+         AND procedure.proname LIKE 'worship_%'
+         AND NOT (
+           COALESCE(procedure.proconfig, ARRAY[]::TEXT[])
+           @> ARRAY['search_path=public, pg_temp']
+         )
+    `);
+    expect(Number(unsafeFunctions.rows[0]?.count)).toBe(0);
+
+    const publicFunctionGrants = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM information_schema.routine_privileges
+       WHERE specific_schema = 'public'
+         AND routine_name LIKE 'worship_%'
+         AND grantee = 'PUBLIC'
+    `);
+    expect(Number(publicFunctionGrants.rows[0]?.count)).toBe(0);
+  });
+
+  it("invalidates roster confirmation by advancing the department revision", async () => {
+    await db.exec(`
+      INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+      VALUES ('usr_admin', 'Test Administrator', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO worship_departments
+        (id, name, slug, created_by_user_id)
+      VALUES ('wdep_test', 'Test Worship', 'test-worship', 'usr_admin');
+      INSERT INTO worship_roster_entries
+        (id, department_id, user_id, display_name, created_by_user_id)
+      VALUES ('wrost_one', 'wdep_test', 'usr_admin', 'Test Member', 'usr_admin');
+      INSERT INTO worship_department_memberships
+        (id, department_id, user_id, roster_entry_id, membership_role,
+         invited_by_user_id)
+      VALUES
+        ('wmem_test', 'wdep_test', 'usr_admin', 'wrost_one', 'member',
+         'usr_admin');
+    `);
+    const revision = await db.query<{ roster_revision: number }>(
+      "SELECT roster_revision FROM worship_departments WHERE id = 'wdep_test'",
+    );
+    expect(Number(revision.rows[0]?.roster_revision)).toBe(2);
+  });
+
+  it("recognizes a worship-only profile through the shared identity", async () => {
+    const sql = worshipTestSql();
+    const authorization = await getWorshipAuthorizationSnapshot(
+      "usr_admin",
+      sql,
+    );
+    expect(authorization.memberships).toHaveLength(1);
+    expect(authorization.isAppAdmin).toBe(false);
+
+    const snapshot = await getWorshipSnapshot("usr_admin", {
+      db: sql,
+      fromDate: "2026-08-01",
+      throughDate: "2026-08-31",
+    });
+    expect(snapshot.capabilities.accountRole).toBe("member");
+    expect(snapshot.departments.map((department) => department.id)).toContain(
+      "wdep_test",
+    );
+  });
+
+  it("blocks unconfirmed unavailable assignments and incompatible double duty", async () => {
+    await db.exec(`
+      INSERT INTO worship_duty_roles
+        (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+         created_by_user_id)
+      VALUES
+        ('wrole_one', 'wdep_test', 'First Duty', 'first_duty',
+         'first_duty', 'First Duty', 'usr_admin'),
+        ('wrole_two', 'wdep_test', 'Second Duty', 'second_duty',
+         'second_duty', 'Second Duty', 'usr_admin');
+      INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, state, source,
+         published_at, published_by_user_id, created_by_user_id)
+      VALUES
+        ('wsvc_test', '2026-08-01', 'saturday_morning', 'Saturday Morning',
+         '10:00', 'published', 'generated', CURRENT_TIMESTAMP, 'usr_admin', 'usr_admin');
+      INSERT INTO worship_unavailability
+        (id, roster_entry_id, department_id, starts_at, ends_at,
+         created_by_user_id)
+      VALUES
+        ('wun_test', 'wrost_one', 'wdep_test',
+         '2026-08-01T16:00:00Z', '2026-08-01T20:00:00Z', 'usr_admin');
+      INSERT INTO worship_unavailability_override_confirmations
+        (id, roster_entry_id, service_id, duty_role_id, position,
+         confirmed_by_user_id)
+      VALUES
+        ('wuoc_one', 'wrost_one', 'wsvc_test', 'wrole_one', 1, 'usr_admin'),
+        ('wuoc_two', 'wrost_one', 'wsvc_test', 'wrole_two', 1, 'usr_admin');
+    `);
+
+    await expect(db.exec(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, source,
+         created_by_user_id, updated_by_user_id)
+      VALUES
+        ('wasn_blocked', 'wsvc_test', 'wrole_one', 'wrost_one', 'manual',
+         'usr_admin', 'usr_admin');
+    `)).rejects.toThrow(/member confirmation/i);
+
+    await db.exec(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, source,
+         availability_override_confirmation_id,
+         created_by_user_id, updated_by_user_id)
+      VALUES
+        ('wasn_one', 'wsvc_test', 'wrole_one', 'wrost_one', 'manual',
+         'wuoc_one', 'usr_admin', 'usr_admin');
+    `);
+    await expect(db.exec(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, source,
+         availability_override_confirmation_id,
+         created_by_user_id, updated_by_user_id)
+      VALUES
+        ('wasn_two', 'wsvc_test', 'wrole_two', 'wrost_one', 'manual',
+         'wuoc_two', 'usr_admin', 'usr_admin');
+    `)).rejects.toThrow(/Double duty/i);
+  });
+
+  it("keeps audit history append-only", async () => {
+    await db.exec(`
+      INSERT INTO worship_audit_events
+        (id, actor_user_id, action, resource_type, resource_id)
+      VALUES ('waud_test', 'usr_admin', 'test_action', 'test_resource', 'test');
+    `);
+    await expect(
+      db.exec("DELETE FROM worship_audit_events WHERE id = 'waud_test'"),
+    ).rejects.toThrow(/append-only/i);
+  });
+});

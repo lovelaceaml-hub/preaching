@@ -3,15 +3,15 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Preaching Companion",
-    short_name: "Companion",
+    name: "LV Zion",
+    short_name: "LV Zion",
     description:
-      "Private preaching assignments, contacts, follow-ups, and Bible studies.",
-    start_url: "/partner",
+      "Private schedules and ministry tools for LV Zion members.",
+    start_url: "/worship",
     scope: "/",
     display: "standalone",
     background_color: "#fbfbfa",
-    theme_color: "#303941",
+    theme_color: "#27343d",
     icons: [
       {
         src: "/icon-192.png",

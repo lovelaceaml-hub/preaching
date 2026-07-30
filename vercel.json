@@ -5,6 +5,18 @@
     {
       "path": "/api/partner/reminders/process",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/internal/lv-zion-backup",
+      "schedule": "30 11 * * *"
+    },
+    {
+      "path": "/api/internal/lv-zion-maintenance",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/internal/worship-notifications/process",
+      "schedule": "30 12 * * *"
     }
   ]
 }

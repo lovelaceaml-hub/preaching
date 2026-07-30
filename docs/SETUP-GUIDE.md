@@ -1,19 +1,31 @@
-# Preaching Companion — Setup Guide
+# LV Zion — Setup Guide
 
 Last updated: July 29, 2026
 
-This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a personal six-digit PIN.
+This guide is for Anthony or a trusted technical operator. Members do not need
+to install software; they use a private invitation link and create a personal
+six-digit PIN.
 
 ## Current release boundary
 
-- Public production: https://lv-preaching.vercel.app — currently opens the verified scheduling release.
+- Intended shared production: `https://lvzion.vercel.app`, with
+  `https://lv-zion.vercel.app` as the fallback. Neither is assigned yet.
+- Current Preaching production: https://lv-preaching.vercel.app — preserve
+  unchanged until shared-app cutover.
+- Current Worship Firebase app: preserve as the rollback system until the
+  copied-Sheet pilot proves parity.
+- Worship direction gallery: `/worship-directions` on the protected branch
+  preview; fictional data only.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.
-- Companion implementation branch: `codex/preaching-companion`.
+- Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
 
-Production is current through Partner migration `017`. Branch migrations `018`–`021` are rehearsed but not applied there. A protected pre-Companion logical snapshot was verified before migrations `016` and `017`; the Companion feature remains disabled. Do not apply or enable the expanded Companion features in production before a new backup, isolated preview, and pilot release decision.
+Production is current through Partner migration `017`. Branch migrations
+`018`–`024` are additive and must remain unapplied until a fresh encrypted
+backup, isolated database rehearsal, copied-Sheet pilot, and release decision.
+Do not point a branch preview at production Supabase.
 
 ## Local setup
 
@@ -26,7 +38,7 @@ npm run dev
 
 Open http://localhost:3000.
 
-Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen; after that, normal access uses username plus PIN or a passkey.
+Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen and must finish passkey registration. Members may use username plus PIN; administrators and Worship coordinators sign in with a passkey.
 
 ### Anthony’s sign-in-free private pilot
 
@@ -63,6 +75,32 @@ Required for production:
 | `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` | Versioned AES-256-GCM key for contact identity/notes and private member home/work preaching details |
 | `CRON_SECRET` | Protects reminder processing |
 
+Required for Worship Duty:
+
+| Name | Purpose |
+|---|---|
+| `WORSHIP_ENCRYPTION_KEY_V1` | Base64 32-byte AES-256-GCM key for accommodations, instructions, push subscriptions, and change-request details |
+| `WORSHIP_GOOGLE_SHEET_ID` | ID of the approved canonical master Sheet or copied pilot Sheet |
+| `WORSHIP_GOOGLE_SHEET_TAB` | Exact schedule worksheet title |
+| `WORSHIP_GOOGLE_SERVICE_ACCOUNT_EMAIL` | Restricted Google service account shared only into the approved Sheet and private backup folder |
+| `WORSHIP_GOOGLE_PRIVATE_KEY` | Google service-account private key stored only as a Vercel secret |
+| `LV_ZION_BACKUP_ENCRYPTION_KEY_V1` | Independent base64 32-byte key for complete encrypted backup envelopes |
+| `LV_ZION_BACKUP_DRIVE_FOLDER_ID` | Private Drive folder shared only with the backup service account |
+| `LV_ZION_FUNCTION_BUDGET` | Current Vercel plan function-invocation allowance used for 50/70/85% alerts |
+| `LV_ZION_BANDWIDTH_BUDGET_BYTES` | Current Vercel plan bandwidth allowance used for 50/70/85% alerts |
+| `PARTNER_CONTACT_RETENTION_HMAC_KEY` | Independent base64 32-byte HMAC key used to preserve only a non-reversible DNC phone marker after contact deletion |
+| `WORSHIP_WEB_PUSH_VAPID_PUBLIC_KEY` | Public browser push key |
+| `WORSHIP_WEB_PUSH_VAPID_PRIVATE_KEY` | Private server push key |
+| `WORSHIP_WEB_PUSH_SUBJECT` | Administrator `mailto:` or HTTPS contact URI used by Web Push |
+| `WORSHIP_WEB_PUSH_ALLOWED_HOSTS` | Optional comma-separated additional trusted push-provider hostnames; default Google, Mozilla, and Apple providers are already allowlisted |
+| `LV_ZION_DATABASE_BUDGET_MB` | Monitoring budget; defaults to the documented free-tier allowance |
+| `LV_ZION_FUNCTION_INVOCATIONS` | Optional trusted provider usage total supplied to the daily snapshot; leave unset rather than guessing |
+| `LV_ZION_BANDWIDTH_BYTES` | Optional trusted provider bandwidth total supplied to the daily snapshot; leave unset rather than guessing |
+
+Use separate keys for database fields and backup envelopes. Generate keys with
+a trusted password manager or `openssl rand -base64 32`; never paste them into
+the repository, a screenshot, or chat.
+
 Companion rollout controls:
 
 | Name | Purpose |
@@ -93,11 +131,25 @@ Required when texting is enabled:
 
 Use different database, origin, RP ID, secrets, and Twilio test configuration for previews. A preview must never point at production Supabase.
 
-The protected design gallery does not need a database and is safe to review as fictional static content. Do not use the rest of that branch deployment for authenticated testing until an isolated preview database and preview-only secrets are configured.
+The protected Worship and Preaching design galleries do not need a database and
+are safe to review as fictional static content. Do not use authenticated branch
+routes until an isolated preview database and preview-only secrets exist.
+
+Before production, open the Vercel account privacy settings and opt out of model
+training. Recheck the current Hobby terms and confirm the app remains
+non-commercial.
 
 ## Safe migration procedure
 
-The complete branch install path applies `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through `021`. The Partner runner refuses to start when the shared legacy tables are absent. Both runners reject missing files, changed checksums, or failed transactions. Migrations `014`–`017` add the verified production identity/Companion foundation. Migration `018` adds append-only preaching counts; `019` adds seven-day member scheduling and review notifications; `020` adds encrypted member preaching profiles, calendar feeds, group-default contact visibility, and Bible teachers; `021` adds reusable group/unit join links with per-person approval.
+The complete branch install path applies
+`migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
+`024`. The Partner runner refuses to start when the shared legacy tables are
+absent. Both runners reject missing files, changed checksums, or failed
+transactions. Migration `022` adds the server-only Worship domain. Migration
+`023` adds retention, generic push-delivery bookkeeping, and capacity
+monitoring. Migration `024` adds the isolated Worship-invitation enrollment
+bridge for new shared accounts. None may run in production before the copied-Sheet
+pilot and restore rehearsal.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -119,13 +171,32 @@ npm run migrate:partner
 
 On a new database, the first command creates the shared Prime Time tables that Partner assignment foreign keys require. On an existing Prime Time database, it uses `CREATE IF NOT EXISTS`, adds a protected checksum ledger, enables the server-only boundary, and preserves all existing rows; review before/after counts anyway.
 
-6. Deploy the branch preview with preview-only variables.
-7. Run the complete browser smoke test and inspect authorization/audit logs.
-8. Confirm existing same-name legacy records and all historical rows survive the upgrade.
-9. Only after the preview passes, apply the same checked migrations to production.
-10. Smoke-test the remediated Prime Time app before inviting anyone.
+6. Share only a copied Sheet and private test backup folder with the preview
+   service account.
+7. Deploy the branch preview with preview-only variables.
+8. Run the complete browser smoke test, cross-department denial checks, Sheet
+   publish verification, retention preview, and encrypted backup restore.
+9. Confirm existing same-name legacy records and all historical rows survive.
+10. Only after the pilot and Anthony’s release approval, apply the same checked
+    migrations to production and move the live Sheet.
+11. Keep Firebase available until post-cutover parity is verified.
 
-Production currently stops at `1017`. Before applying `018`–`021`, create and verify a fresh backup, keep `PREACHING_COMPANION_ENABLED=false`, rehearse the exact `1017` upgrade in an isolated database, and verify schema `1021`, RLS/revokes, unchanged legacy counts, and the existing scheduling/Prime Time journeys.
+Production currently stops at `1017`. Before applying `018`–`024`, create and
+verify a fresh backup, keep `PREACHING_COMPANION_ENABLED=false`, rehearse the
+exact `1017` upgrade in an isolated database, and verify schema `1024`,
+RLS/revokes, unchanged legacy counts, and every existing scheduling journey.
+
+### Copied-Sheet pilot
+
+1. Copy the master Worship Sheet.
+2. Create a dedicated Google service account with no domain-wide authority.
+3. Share only the copied Sheet and one private backup folder with that account.
+4. Configure the preview-only Sheet ID, tab, service-account email, and private
+   key.
+5. Confirm role-column preview, protected `_LVZION_META`, stale-version
+   blocking, owned-column writes, reread verification, and failure recovery.
+6. Compare every app result with the copied Sheet before the live Sheet is
+   shared.
 
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 
@@ -152,7 +223,26 @@ Do not enable reminders merely because code tests pass. Carrier approval and rea
 
 The app exposes `/api/partner/reminders/process` for authenticated scheduled processing. Its checked-in Vercel cron runs daily so expired invitation delivery contacts are purged even while reminders are disabled. Administrators opt into privacy-safe support alerts from the support inbox; the address is encrypted and only active administrators with that preference receive the secure app link.
 
-Before enabling reminders, configure an approved scheduler to call the same endpoint at least every ten minutes with `CRON_SECRET`. The current Vercel Hobby plan permits only one cron run per day, so it cannot meet reminder timing. Upgrade to Vercel Pro or configure another authenticated scheduler before enabling member reminders.
+Before enabling reminders, configure an approved scheduler to call the same
+endpoint at least every ten minutes with `CRON_SECRET`. Vercel Hobby allows
+many cron definitions but each definition may run only once per day and with
+hour-level timing precision, so it cannot deliver timely reminders or Worship
+pushes. Use Supabase Cron plus Vault/`pg_net` to call the authenticated
+notification processor. Keep daily backup and retention work on Vercel Cron.
+
+The checked-in backup job runs once daily. Confirm that it uploads an encrypted
+envelope from one repeatable-read snapshot, follows every Drive listing page,
+prunes files older than 30 days, and passes decryption/integrity validation.
+That validation is not a substitute for the release-gate restore into an
+isolated database with foreign-key and representative-record checks.
+Vercel does not retry failed cron invocations, so the next-day check and
+operator alert are required.
+
+Do not call the Worship pilot restored until a fresh envelope has been imported
+into a separate migrated database and its foreign keys plus representative
+accounts, departments, services, assignments, and encrypted accommodations
+have been checked. The application deliberately does not restore into the live
+database.
 
 ## Release verification
 

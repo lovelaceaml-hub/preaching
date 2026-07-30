@@ -1,6 +1,94 @@
-# Preaching Companion — User Manual
+# LV Zion — User Manual
 
 Last updated: July 29, 2026
+
+Worship Duty is the first module in the shared LV Zion app. Preaching remains
+hidden until its separate release is ready.
+
+## Open Worship Duty
+
+1. Sign in with the shared username and six-digit PIN, or use a registered
+   passkey.
+2. Choose **Worship Duty**. A member opens directly to **Schedule**.
+3. If no schedule has been published, the page says **Not published yet**.
+4. When a schedule is available, every published duty is visible and your own
+   duties are highlighted.
+
+## Acknowledge or request a change
+
+1. Open your highlighted duty.
+2. Choose **Acknowledge** to tell the coordinator you received it.
+3. Choose **Request change** when a replacement is needed.
+4. A request is approved only after the coordinator saves the replacement.
+5. You may cancel your pending request before it is reviewed. A coordinator
+   may approve it after saving the exact replacement, or decline it.
+
+## Coordinator roster setup
+
+1. Sign in with Face ID, fingerprint, or your device passkey.
+2. Before the first assignment, review every current roster member,
+   unavailability record, and accommodation.
+3. Add, edit, archive, or CSV-import roster members as needed.
+4. Choose **Roster is current**. Any later roster change requires another
+   confirmation.
+5. Department instructions and sensitive accommodations remain private to the
+   member, appropriate coordinators, and administrators.
+
+## Assign Worship duties
+
+1. Manual assignment opens by default. A department may choose Auto Assign as
+   its opening mode in Settings.
+2. Auto Assign supports **Balanced**, **Fixed order**, and **Cast lots**. It
+   always creates an unpublished draft.
+3. Unavailable members remain blocked unless that member confirms an override.
+4. Same-service double duty remains blocked unless the role pair is compatible
+   or the coordinator records an override reason.
+5. Review every draft before publishing.
+
+## Publish to the master Sheet
+
+1. Review shows the Sheet revision and only the department columns that will
+   change.
+2. A stale draft cannot publish; refresh it to see the current Sheet.
+3. Publishing writes the owned columns, reads them back, and succeeds only when
+   they match.
+4. Editing a published duty returns it to draft and requires another publish.
+
+## Import the canonical master Sheet
+
+1. An administrator opens **Sheet import preview**.
+2. The preview checks stable service and role IDs, dates, times, roster names,
+   role capacity, and unpublished app conflicts without changing data.
+3. Correct unknown or duplicate roster names in the copied Sheet or roster.
+4. Apply only the exact previewed revision. The server reads the Sheet again;
+   any intervening edit blocks the import.
+5. Imported published assignments receive a verified publish record. Draft
+   rows remain unpublished.
+6. Renaming a service in the Sheet updates the app. Removing a Sheet-owned
+   service cancels it in the app while preserving its audit history; the
+   preview blocks removal when an unpublished app edit still exists.
+
+## Prepare a Presider song plan
+
+1. The assigned Presider opens the service’s saved song plan.
+2. Choose songs manually or use rules/optional AI suggestions.
+3. Save and reopen without losing the draft. A stale browser cannot overwrite a
+   newer plan.
+4. Finalize when ready. Authorized coordinator or administrator help requires a
+   recorded reason.
+5. Manual selection still works if AI is unavailable or its budget is reached.
+
+## Worship invitation structure
+
+- An administrator sends a private invitation to a coordinator.
+- A coordinator sends private invitations to department members.
+- One account may join several departments.
+- Coordinators and administrators need a passkey for management actions.
+- Members may use a PIN and may add a passkey later.
+- Invitation links keep the private token out of browser history and hosting
+  access logs after the join screen opens. Do not forward the link.
+
+## Preaching Companion
 
 Preaching Companion is the next version of the private app at https://lv-preaching.vercel.app. Its protected database foundation is ready, but contact features remain disabled until the Male Young Adults preview, first-time-user test, and pilot-week checks are complete. Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
 

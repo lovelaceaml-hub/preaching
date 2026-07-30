@@ -7,6 +7,9 @@ const developmentScriptPolicy = process.env.NODE_ENV === "production"
 const nextConfig: NextConfig = {
   devIndicators: false,
   serverExternalPackages: ["better-sqlite3"],
+  experimental: {
+    webpackBuildWorker: false,
+  },
   turbopack: {
     root: process.cwd(),
   },
@@ -31,9 +34,13 @@ const nextConfig: NextConfig = {
       { source: "/admin", headers: privateHeaders },
       { source: "/dispatch", headers: privateHeaders },
       { source: "/partner/:path*", headers: privateHeaders },
+      { source: "/worship", headers: privateHeaders },
+      { source: "/worship/:path*", headers: privateHeaders },
       { source: "/api/signups", headers: privateHeaders },
       { source: "/api/admin", headers: privateHeaders },
       { source: "/api/partner/:path*", headers: privateHeaders },
+      { source: "/api/worship/:path*", headers: privateHeaders },
+      { source: "/api/internal/:path*", headers: privateHeaders },
     ];
   },
 };

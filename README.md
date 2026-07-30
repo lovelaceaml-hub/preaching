@@ -1,9 +1,19 @@
-# Preaching Companion
+# LV Zion
 
-One private, installable app for the complete Las Vegas preaching workflow: availability, partner/place assignment, results, contacts, follow-up, and Bible studies.
+One private, installable app for Worship Duty and, when released, Preaching.
 
 ## Quick links and release status
 
+- **Worship Duty implementation:** the secure shared-app branch is in progress.
+  It has not changed the live Firebase app, production Sheet, or production
+  database.
+- **Worship design review:** `/worship-directions` includes Command Board,
+  Service Timeline, and Department Desk as complete phone/desktop journeys with
+  fictional data. Anthony’s selection is required before production styling.
+- **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
+- **Intended production address:** `https://lvzion.vercel.app`, with
+  `https://lv-zion.vercel.app` as the free fallback. Neither address has been
+  assigned to production yet.
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
 - **Anthony’s local private pilot:** http://localhost:3012/partner — `npm run start:pilot` binds only to this Mac, skips sign-in, opens as Anthony administrator, and fills the pilot with clearly fictional groups, members, availability, and partner schedules.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
@@ -12,7 +22,7 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 29 Companion branch now adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Additive branch migrations run through `021`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. Isolated full-journey testing, 5–8 first-time users, and one real seven-day pilot week remain release gates.
+The July 29 shared-app branch adds the Anthony-approved Preaching Companion foundation plus the repaired Worship Duty backend, shared account invitations, passkey enforcement, bounded Google Sheet synchronization, rosters and assignments, song plans, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations run through `024`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. Anthony’s Worship console selection, an isolated copied-Sheet/database pilot, first-user testing, and a real pilot schedule remain release gates.
 
 ## Documentation
 
@@ -28,6 +38,8 @@ The July 29 Companion branch now adds the Anthony-approved Companion Path, Today
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
+- [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
+- [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — the three clickable directions awaiting Anthony’s selection
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 

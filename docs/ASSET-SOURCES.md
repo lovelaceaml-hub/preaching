@@ -13,8 +13,14 @@ The two required suggestion rounds, exact candidate links, license links, perfor
 | July 11 preaching UI prototype | Internal `Preaching app UI redesign.zip` | Anthony's prior app-design work | Project-owned internal reference | July 11, 2026 | Visual direction and interaction reference only; never shipped as production code | Not applicable |
 | Companion Path direction gallery | Original project work at `/companion-directions` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Phone/desktop decision record; no external images | Not applicable |
 | Companion Path clickable approval model | Original project work at `/companion-directions/companion-path` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Approved journey, important states, and fidelity references; no external images | Not applicable |
+| Worship Duty direction gallery | Original project work at `/worship-directions` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Command Board, Service Timeline, and Department Desk comparison; no external images | Not applicable |
+| Worship Duty clickable approval models | Original project work under `/worship-directions/*` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Fictional phone/desktop coordinator and member journeys plus important states | Not applicable |
 
 ## Notes
 
 - The archived prototype uses Unicode symbols; production should replace them with accessible Lucide icons plus visible text where the icon is not universally understood.
 - `next/font` avoids a runtime request to Google Fonts; the generated font files are served with the app.
+- Worship Duty deliberately uses no external illustration, photography, video,
+  icon set, font, template, or motion package beyond the existing Instrument
+  Sans and Lucide system. Its direction-specific character comes from
+  composition and material rules.

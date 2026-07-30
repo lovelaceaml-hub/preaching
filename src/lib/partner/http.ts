@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { actorFromSessionToken, renewSessionIfNeeded } from "./service";
-import { PARTNER_SESSION_COOKIE_POLICY } from "./auth-policy";
+import {
+  LEGACY_PREACHING_SESSION_COOKIE,
+  PARTNER_SESSION_COOKIE_POLICY,
+} from "./auth-policy";
 import { privatePilotActorForRequest } from "./private-pilot";
 import { PartnerError, type PartnerActor } from "./types";
 import { isDatabaseUnavailable } from "@/lib/db/connection";
@@ -11,7 +14,17 @@ import {
 } from "./idempotency";
 
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
-export const PARTNER_ENROLLMENT_COOKIE = "__Host-preaching_partner_enrollment";
+export const PARTNER_LEGACY_SESSION_COOKIE = LEGACY_PREACHING_SESSION_COOKIE;
+export const PARTNER_ENROLLMENT_COOKIE = "__Host-lv_zion_enrollment";
+export const PARTNER_LEGACY_ENROLLMENT_COOKIE =
+  "__Host-preaching_partner_enrollment";
+
+export function enrollmentTokenFromRequest(req: NextRequest): string | undefined {
+  return (
+    req.cookies.get(PARTNER_ENROLLMENT_COOKIE)?.value ||
+    req.cookies.get(PARTNER_LEGACY_ENROLLMENT_COOKIE)?.value
+  );
+}
 
 export type PartnerHandler = (req: NextRequest, actor: PartnerActor | null) => Promise<NextResponse>;
 
@@ -54,6 +67,14 @@ export function privacySafePartnerRoute(pathname: string): string {
     [
       /^\/api\/partner\/recovery\/[^/]+\/accept$/,
       "/api/partner/recovery/[secret]/accept",
+    ],
+    [
+      /^\/api\/worship\/invitations\/preview\/[^/]+$/,
+      "/api/worship/invitations/preview/[secret]",
+    ],
+    [
+      /^\/api\/worship\/invitations\/[^/]+\/(accept|revoke)$/,
+      "/api/worship/invitations/[secret]/$1",
     ],
   ];
   for (const [pattern, replacement] of patterns) {
@@ -113,7 +134,9 @@ export function partnerRoute(
       stage = "origin_check";
       if (options.write) assertSameOrigin(req);
       stage = "session";
-      const token = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
+      const currentToken = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
+      const legacyToken = req.cookies.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
+      const token = currentToken || legacyToken;
       const actor = options.loadActor === false
         ? null
         : await privatePilotActorForRequest(req) ?? await actorFromSessionToken(token);
@@ -177,7 +200,14 @@ export function partnerRoute(
         stage = "session_renewal";
         try {
           const renewedUntil = await renewSessionIfNeeded(actor, token);
-          if (renewedUntil) setPartnerSessionCookie(response, token, renewedUntil);
+          if (renewedUntil || (!currentToken && legacyToken)) {
+            setPartnerSessionCookie(
+              response,
+              token,
+              renewedUntil || actor.sessionExpiresAt || new Date(Date.now() + 60_000).toISOString(),
+            );
+          }
+          if (!currentToken && legacyToken) clearLegacyPartnerSessionCookie(response);
         } catch (error) {
           // Renewal is opportunistic. A still-valid 400-day session should not
           // turn an already completed mutation into a retryable error.
@@ -276,6 +306,19 @@ export function clearPartnerSessionCookie(response: NextResponse): void {
     path: "/",
     expires: new Date(0),
   });
+  clearLegacyPartnerSessionCookie(response);
+}
+
+function clearLegacyPartnerSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: PARTNER_LEGACY_SESSION_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: true,
+    path: "/",
+    expires: new Date(0),
+  });
 }
 
 export function setPartnerEnrollmentCookie(
@@ -298,6 +341,15 @@ export function setPartnerEnrollmentCookie(
 export function clearPartnerEnrollmentCookie(response: NextResponse): void {
   response.cookies.set({
     name: PARTNER_ENROLLMENT_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "strict",
+    secure: true,
+    path: "/",
+    expires: new Date(0),
+  });
+  response.cookies.set({
+    name: PARTNER_LEGACY_ENROLLMENT_COOKIE,
     value: "",
     httpOnly: true,
     sameSite: "strict",

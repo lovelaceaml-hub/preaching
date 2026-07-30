@@ -156,13 +156,16 @@ export async function partnerFetch<T>(
       const payload = data as ApiErrorPayload | null;
       const code = payload?.error?.code ?? "request_failed";
       if (
-        code === "step_up_required" &&
+        (code === "step_up_required" ||
+          code === "passkey_step_up_required") &&
         options.redirectForStepUp !== false &&
         typeof window !== "undefined"
       ) {
         const returnTo = `${window.location.pathname}${window.location.search}`;
         window.location.assign(
-          `/partner/access?stepUp=1&returnTo=${encodeURIComponent(returnTo)}`,
+          `/partner/access?stepUp=${
+            code === "passkey_step_up_required" ? "passkey" : "1"
+          }&returnTo=${encodeURIComponent(returnTo)}`,
         );
       }
       if (

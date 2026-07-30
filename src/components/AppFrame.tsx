@@ -5,9 +5,15 @@ import { BottomNav, TopBar } from "@/components/Nav";
 
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isPartnerApp = pathname.startsWith("/partner") || pathname.startsWith("/companion-directions");
+  const isIndependentApp =
+    pathname === "/" ||
+    pathname === "/offline" ||
+    pathname.startsWith("/partner") ||
+    pathname.startsWith("/companion-directions") ||
+    pathname.startsWith("/worship") ||
+    pathname.startsWith("/worship-directions");
 
-  if (isPartnerApp) {
+  if (isIndependentApp) {
     return <>{children}</>;
   }
 

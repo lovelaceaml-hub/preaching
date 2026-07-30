@@ -11,6 +11,12 @@ describe("privacy-safe Partner route labels", () => {
       .toBe("/api/partner/invitations/[secret]/accept");
     expect(privacySafePartnerRoute("/api/partner/recovery/private-token/accept"))
       .toBe("/api/partner/recovery/[secret]/accept");
+    expect(privacySafePartnerRoute("/api/worship/invitations/preview/private-token"))
+      .toBe("/api/worship/invitations/preview/[secret]");
+    expect(privacySafePartnerRoute("/api/worship/invitations/private-token/accept"))
+      .toBe("/api/worship/invitations/[secret]/accept");
+    expect(privacySafePartnerRoute("/api/worship/invitations/private-token/revoke"))
+      .toBe("/api/worship/invitations/[secret]/revoke");
   });
 
   it("keeps ordinary route labels unchanged", () => {

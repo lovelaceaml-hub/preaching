@@ -21,13 +21,20 @@ export const AUTH_POLICY = Object.freeze({
   contactEncryptionTagBytes: 16,
 });
 
-export const PARTNER_SESSION_COOKIE_POLICY = Object.freeze({
-  name: "__Host-preaching_partner_session",
+export const LV_ZION_SESSION_COOKIE_POLICY = Object.freeze({
+  name: "__Host-lv_zion_session",
   httpOnly: true,
   secure: true,
   sameSite: "lax" as const,
   path: "/",
 });
+
+// Accepted temporarily so the existing Preaching pilot can move to the
+// shared LV Zion session without signing everybody out at once.
+export const LEGACY_PREACHING_SESSION_COOKIE =
+  "__Host-preaching_partner_session";
+
+export const PARTNER_SESSION_COOKIE_POLICY = LV_ZION_SESSION_COOKIE_POLICY;
 
 export interface SessionLifetimePolicy {
   idleTtlMs: number;
@@ -36,10 +43,10 @@ export interface SessionLifetimePolicy {
 }
 
 export const SESSION_LIFETIMES = Object.freeze({
-  member: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
-  scopedLeader: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
-  globalScheduler: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
-  appAdmin: Object.freeze({ idleTtlMs: 400 * DAY, absoluteTtlMs: 400 * DAY }),
+  member: Object.freeze({ idleTtlMs: 30 * DAY, absoluteTtlMs: 180 * DAY }),
+  scopedLeader: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
+  globalScheduler: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
+  appAdmin: Object.freeze({ idleTtlMs: 12 * HOUR, absoluteTtlMs: 12 * HOUR }),
 });
 
 export function sessionLifetimeFor(
@@ -71,6 +78,9 @@ export interface RateLimitRule {
     | "phone_verify"
     | "support_request"
     | "partner_lookup"
+    | "worship_invite_preview"
+    | "worship_invite_accept"
+    | "worship_write"
     | "legacy_admin"
     | "legacy_signup";
   dimension: RateLimitDimension;
@@ -95,6 +105,12 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "support_request", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
   { operation: "partner_lookup", dimension: "ip", maxAttempts: 20, windowMs: HOUR },
   { operation: "partner_lookup", dimension: "subject", maxAttempts: 10, windowMs: HOUR },
+  { operation: "worship_invite_preview", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
+  { operation: "worship_invite_preview", dimension: "subject", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "worship_invite_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "worship_invite_accept", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "worship_write", dimension: "ip", maxAttempts: 240, windowMs: 10 * MINUTE },
+  { operation: "worship_write", dimension: "subject", maxAttempts: 120, windowMs: 10 * MINUTE },
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },

@@ -4,6 +4,7 @@ import { newId, newOpaqueToken } from "./crypto";
 import { getPartnerDb } from "./db";
 import { createEnrollmentSession } from "./passkeys";
 import { requireRecoveryAuthority } from "./recovery-authority";
+import { requireRecentPasskey } from "./reauth";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -51,20 +52,7 @@ export async function issueRecoveryLink(actor: PartnerActor, input: Row) {
     (role) => role.role === "group_leader" && role.groupId === target.group_id,
   );
   if (globalAuthority) {
-    const session = await db.get<Row>(
-      "SELECT last_authenticated_at FROM partner_sessions WHERE id = ? AND revoked_at IS NULL",
-      [actor.sessionId],
-    );
-    const authenticatedAt = session?.last_authenticated_at
-      ? new Date(String(session.last_authenticated_at)).getTime()
-      : 0;
-    if (Date.now() - authenticatedAt > AUTH_POLICY.recentStepUpTtlMs) {
-      throw new PartnerError(
-        "step_up_required",
-        "Confirm your PIN or use Face ID/fingerprint again before recovering a protected account.",
-        403,
-      );
-    }
+    await requireRecentPasskey(actor, "recovering an account");
   }
   if (
     (!globalAuthority && !scopedAuthority) ||

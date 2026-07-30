@@ -4,6 +4,28 @@ Last updated: July 29, 2026
 
 ## Release decisions
 
+- **Shared LV Zion Worship branch:** `codex/lv-zion-worship-duty` contains
+  additive Worship migrations `022`–`024`, the shared account/session bridge,
+  secure coordinator/member APIs, canonical Sheet preview/import/publish,
+  member schedule actions, encrypted retention/backup workers, and three
+  fictional clickable design directions.
+- **Current Worship verification:** 150 Vitest checks, ESLint, TypeScript,
+  optimized Next.js production build, dependency audit, migration inventory,
+  and empty/exact-`017` migration rehearsals pass. The second independent
+  review found no P0 issue. Its
+  cross-department accommodation, published Sheet import, canonical service
+  reconciliation, publish-manifest race, Presider-plan, invitation-token URL,
+  contact-undo, roster-revision, custom-visibility, and promoted-session
+  findings were corrected.
+- **Still not a live pilot:** the encrypted backup envelope is integrity-tested,
+  but a real restore into an isolated migrated database remains an external
+  release gate. Rule/AI song suggestions, reusable special-service templates,
+  and broader event notifications remain completion work; manual songs,
+  one-off special drafts, and publication notifications work without them.
+- **Worship production boundary:** Anthony has not selected Command Board,
+  Service Timeline, or Department Desk. No production styling reference has
+  been frozen, no copied-Sheet pilot has run, migrations `022`–`024` are not in
+  production, and Firebase has not been retired.
 - **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
 - **Companion implementation:** lives on `codex/preaching-companion`; Anthony approved Companion Path for the final member UI.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.

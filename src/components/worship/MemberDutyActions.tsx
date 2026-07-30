@@ -1,0 +1,151 @@
+"use client";
+
+import { Check, LoaderCircle, MessageSquareText, X } from "lucide-react";
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+
+import { partnerFetch } from "@/lib/partner/client-http";
+
+export function MemberDutyActions({
+  assignmentId,
+  acknowledgedAt,
+  state,
+}: {
+  assignmentId: string;
+  acknowledgedAt: string | null;
+  state: string;
+}) {
+  const router = useRouter();
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState<"acknowledge" | "request" | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function acknowledge() {
+    setBusy("acknowledge");
+    setError("");
+    try {
+      await partnerFetch(
+        `/api/worship/assignments/${encodeURIComponent(assignmentId)}/acknowledge`,
+        { method: "POST" },
+        { fallbackMessage: "Your acknowledgement could not be saved." },
+      );
+      setMessage("Acknowledged");
+      router.refresh();
+    } catch (reasonValue) {
+      setError(
+        reasonValue instanceof Error
+          ? reasonValue.message
+          : "Your acknowledgement could not be saved.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function requestChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("request");
+    setError("");
+    try {
+      await partnerFetch(
+        `/api/worship/assignments/${encodeURIComponent(assignmentId)}/change-request`,
+        { method: "POST", body: JSON.stringify({ reason }) },
+        { fallbackMessage: "Your change request could not be sent." },
+      );
+      setMessage("Change requested");
+      setRequestOpen(false);
+      router.refresh();
+    } catch (reasonValue) {
+      setError(
+        reasonValue instanceof Error
+          ? reasonValue.message
+          : "Your change request could not be sent.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (state === "change_requested") {
+    return (
+      <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-sm font-semibold text-[#713827]">
+        Change requested
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-3">
+      <div className="flex flex-wrap gap-2">
+        {acknowledgedAt || message === "Acknowledged" ? (
+          <span className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/70 px-3 py-2 text-sm font-semibold text-[#315b48]">
+            <Check className="size-4" aria-hidden="true" />
+            Acknowledged
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void acknowledge()}
+            disabled={busy !== null}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#27343d] px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy === "acknowledge" ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Check className="size-4" aria-hidden="true" />
+            )}
+            Acknowledge
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setRequestOpen((current) => !current)}
+          disabled={busy !== null}
+          aria-expanded={requestOpen}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#b98976] bg-white px-3 py-2 text-sm font-semibold text-[#713827] disabled:opacity-60"
+        >
+          {requestOpen ? (
+            <X className="size-4" aria-hidden="true" />
+          ) : (
+            <MessageSquareText className="size-4" aria-hidden="true" />
+          )}
+          {requestOpen ? "Cancel" : "Request a change"}
+        </button>
+      </div>
+      {requestOpen ? (
+        <form onSubmit={requestChange} className="mt-3 rounded-xl bg-white/75 p-3">
+          <label className="block text-sm font-semibold">
+            What needs to change?
+            <textarea
+              required
+              minLength={2}
+              maxLength={2_000}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              className="mt-2 min-h-24 w-full rounded-xl border border-[#c9c1b7] bg-white p-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={busy !== null || reason.trim().length < 2}
+            className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#713827] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          >
+            {busy === "request" ? (
+              <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <MessageSquareText className="size-4" aria-hidden="true" />
+            )}
+            Send request
+          </button>
+        </form>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm font-medium text-[#862f22]">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,12 +1,30 @@
-# Preaching Companion — Creation Guide
+# LV Zion — Creation Guide
 
 Last updated: July 29, 2026
 
-This document explains how the launch candidate is built and why its boundaries matter.
+This document explains how the shared Worship Duty and Preaching app is built
+and why its boundaries matter.
 
 ## Product shape
 
-The main address and installed app enter Preaching Companion at `/partner`. The previous public Prime Time home is preserved temporarily at `/prime-time` as a controlled fallback. The same private account now supports one complete workflow:
+The installed app starts at `/`. Members choose Worship Duty, while Preaching
+remains hidden until its own release gate opens. One manifest and service worker
+cover the same origin so members do not install competing apps.
+
+Worship Duty uses the shared identity tables and adds:
+
+1. Administrator-to-coordinator and coordinator-to-member department invites.
+2. Multi-department membership with server-derived authorization.
+3. Roster management, encrypted accommodations, and mandatory current-roster
+   confirmation before assignment.
+4. Manual and reviewable automatic assignment strategies.
+5. A canonical Google Sheet contract with stable role IDs, owned columns,
+   revision checks, reread verification, and append-only audits.
+6. Member acknowledgement/change requests and versioned Presider song plans.
+7. Generic Web Push, six-month schedule retention, and encrypted daily backups.
+
+Preaching Companion remains the second module. The previous public Prime Time
+home is preserved temporarily at `/prime-time` as a controlled fallback:
 
 1. An authorized leader creates a one-use invitation or reusable group/unit join link. Every reusable-link applicant still requires an authorized approval and a private one-use setup link.
 2. The member chooses a unique username and personal six-digit PIN and may optionally add a passkey.
@@ -29,10 +47,30 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
 - **Checked SQL migrations** create and upgrade the Partner Scheduling schema.
 - **Node’s built-in scrypt** protects PIN credentials with per-user salts and a Vercel-managed pepper.
 - **SimpleWebAuthn** provides optional Face ID/fingerprint registration and authentication.
+- **SimpleWebAuthn is mandatory for privileged Worship writes** by administrators
+  and coordinators; members may remain PIN-only.
+- **Google Sheets API** reads the canonical schedule and writes only
+  authorization-checked role columns. Administrator imports are previewed,
+  require an unchanged revision, and reread the Sheet before the database
+  transaction.
+- The canonical schedule contract reserves columns A–H for Service ID, Service
+  Date, Service Slot, Service Name, Local Start Time, Timezone, Service State,
+  and Revision. Stable role columns begin at I; `_LVZION_META` maps immutable
+  role IDs so display-name changes do not move assignments.
+- **Web Push** delivers generic lock-screen notices without names, duties, or
+  schedule details.
+- **Google Drive API** stores independently encrypted daily backup envelopes in
+  one private folder for 30 days. Collection uses a repeatable-read database
+  transaction and cleanup follows every Drive result page.
 - **Twilio Verify and Messaging Services** provide optional ownership verification and reminders.
 - **Vercel** hosts the app and invokes the reminder endpoint.
 
-Every private response is uncached. Renewable secure `__Host-` cookies keep a device signed in until manual logout or a credential/account boundary; sensitive changes still require recent PIN/passkey proof. PIN and passkey operations are rate-limited by IP and privacy-preserving identity key, and audit only sanitized outcome codes.
+Every private response is uncached. The shared
+`__Host-lv_zion_session` cookie has a role-sensitive absolute boundary: 12
+hours for administrators, 30 days for coordinators, and 180 days for members.
+Privileged writes require an actual recent passkey session, not merely a recent
+PIN. PIN and passkey operations are rate-limited by IP and
+privacy-preserving identity key, and audit only sanitized outcome codes.
 
 Anthony’s local pilot uses a deliberately separate authentication boundary. The `dev:pilot` and `start:pilot` scripts set the bypass only for that process and force Next.js to bind to `127.0.0.1`; the flag is removed from persistent `.env.local`. The server also requires both the request URL and Host header to be loopback, rejects Vercel and `DATABASE_URL`, and uses only SQLite. It idempotently provisions a dedicated Anthony member placement, then derives a synthetic app-administrator grant server-side. Ordinary development, shared previews, and production continue through the normal session system.
 
@@ -47,6 +85,11 @@ The production page shell is statically prebuilt because it contains no private 
 Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
 
 Invitation delivery is deliberately fail-safe. Optional email/phone contacts are validated, encrypted with AES-GCM, masked in responses, and purged after the delivery-retention period. Brevo email and carrier-gated Twilio delivery never control whether the invitation is saved; Copy/Share remains available. The one-use token is returned only when created or replaced. Replacing a link is explicitly confirmed because it revokes the existing link and cancels incomplete enrollment tied to it.
+
+Worship invitation links place their one-use bearer token in the URL fragment,
+which browsers do not send to Vercel access logs. The join page removes the
+fragment from browser history immediately and sends the token only inside
+same-origin HTTPS POST bodies.
 
 Group- and unit-leader management exposes both safe paths in one place: an authorized leader may appoint an eligible active member immediately or invite someone new with a reviewed title and private link. A replacement invitation carries the current appointment ID, so the server keeps the existing leader active until the invited replacement completes PIN setup and then performs the handoff atomically.
 
@@ -91,6 +134,15 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
 - `019` expands scheduling to all seven days/6 AM–10 PM and adds member-created schedule review plus privacy-safe notifications.
 - `020` adds encrypted member preaching details, private calendar feeds, group-default contact visibility, and Bible-teacher collaborators.
 - `021` adds reusable group/unit join links and encrypted per-person approval requests.
+- `022` adds the complete server-only Worship Duty domain: departments, stable
+  roles, multi-department memberships, rosters, encrypted accommodations,
+  unavailability, seasonal windows, services, assignment constraints,
+  revisioned publishing, change requests, song plans, generic notifications,
+  retention aggregates, and append-only audits.
+- `023` adds retention workers, do-not-contact tombstones, per-subscription push
+  delivery, and database/function/bandwidth usage snapshots.
+- `024` adds a server-only Worship enrollment bridge so a Worship invitation
+  can create the shared account without creating a fake Preaching placement.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -99,6 +151,19 @@ Important constraints cover active placement scope, all 224 weekly half-hour res
 Assignment reports are locked to the published assignment and created once inside a transaction. The report snapshots the assignment date, location, and team membership, while contact creation automatically grants those partners collaborator access. Event rows and completed-subject rows reject update/delete operations. Contact/report mutations use idempotency keys and contact identity/settings updates require the current record version, so safe retries cannot duplicate work and stale screens cannot silently overwrite the owner’s changes.
 
 Legacy free-text sign-ups remain historical records. A matching typed name never becomes proof of identity.
+
+Worship records remain server-only even though the production database is
+Supabase. Every `worship_*` table has RLS enabled, with grants removed from
+`PUBLIC`, `anon`, and `authenticated`. Application routes use the server
+connection only. Accommodations, department instruction source text, change
+request details, and push subscription JSON are encrypted with
+versioned AES-256-GCM and record-bound additional authenticated data.
+
+The master Sheet remains authoritative. Role creation writes a header and a
+protected `_LVZION_META` row that binds the database role ID to its column.
+Publishing validates a deterministic revision and a coordinator-owned patch,
+writes only those cells with `RAW` input, rereads them, and marks records
+published only after verification.
 
 ## Scheduling design
 
@@ -128,7 +193,8 @@ Publishing is deliberately two-step. **Review & publish** opens a seven-day summ
 
 The July 28 design pass adapts the supplied prototype’s visual language without importing its legacy behavior:
 
-- Instrument Sans is served through `next/font`.
+- The app uses a local system sans-serif stack so production builds and page
+  rendering never depend on a third-party font request.
 - Semantic tokens in `src/app/globals.css` define the warm canvas, paper/card surfaces, slate text, terracotta accent, focus, success, warning, and danger colors.
 - Light terracotta is decorative; darker terracotta is used for small text and primary controls to preserve contrast.
 - Phone navigation floats above the safe area; desktop retains the role-aware planning rail.

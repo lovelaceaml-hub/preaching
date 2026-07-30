@@ -1,30 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import { AppFrame } from "@/components/AppFrame";
-
-const instrumentSans = Instrument_Sans({
-  subsets: ["latin"],
-  weight: "variable",
-  variable: "--font-instrument-sans",
-  display: "swap",
-});
+import { PwaRegistration } from "@/components/PwaRegistration";
 
 export const metadata: Metadata = {
-  title: "Preaching Companion",
+  title: {
+    default: "LV Zion",
+    template: "%s · LV Zion",
+  },
   description:
-    "Private preaching assignments, contacts, follow-ups, and Bible studies.",
+    "Private schedules and ministry tools for LV Zion members.",
   openGraph: {
-    title: "Preaching Companion",
+    title: "LV Zion",
     description:
-      "Private preaching assignments, contacts, follow-ups, and Bible studies.",
-    siteName: "Preaching Companion",
+      "Private schedules and ministry tools for LV Zion members.",
+    siteName: "LV Zion",
     locale: "en_US",
     type: "website",
   },
   appleWebApp: {
-    title: "Preaching Companion",
+    title: "LV Zion",
     statusBarStyle: "default",
   },
 };
@@ -32,7 +28,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#303941",
+  themeColor: "#27343d",
 };
 
 export default function RootLayout({
@@ -41,10 +37,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${instrumentSans.variable} h-full antialiased`}>
+    <html lang="en" className="h-full antialiased">
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">
         <LangProvider>
           <AppFrame>{children}</AppFrame>
+          <PwaRegistration />
         </LangProvider>
       </body>
     </html>
