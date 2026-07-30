@@ -10,6 +10,7 @@ import {
   requirePublishedScheduleAccess,
 } from "./authorization";
 import { decryptWorshipPayload, encryptWorshipPayload } from "./crypto";
+import { lasVegasDate } from "./service-calendar";
 import type {
   WorshipAppSnapshot,
   WorshipAuditEventInput,
@@ -141,11 +142,13 @@ function mapScheduleAssignment(
       : null,
     acknowledgedAt: nullableIso(row.acknowledged_at),
     roleName: String(row.role_name),
+    isPresider: truthy(row.is_presider),
     departmentId: String(row.department_id),
     departmentName: String(row.department_name),
     memberUserId: row.member_user_id ? String(row.member_user_id) : null,
     memberDisplayName: String(row.member_display_name),
     isOwnDuty: row.member_user_id === userId,
+    changeRequestedByMember: truthy(row.member_change_requested),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -262,10 +265,16 @@ async function listPublishedServices(
   if (services.length === 0) return [];
 
   const assignments = await db.all<Row>(
-    `SELECT assignment.*, role.name AS role_name, role.department_id,
+    `SELECT assignment.*, role.name AS role_name, role.is_presider,
+            role.department_id,
             department.name AS department_name,
             roster.user_id AS member_user_id,
-            roster.display_name AS member_display_name
+            roster.display_name AS member_display_name,
+            EXISTS (
+              SELECT 1 FROM worship_change_requests change_request
+               WHERE change_request.assignment_id = assignment.id
+                 AND change_request.state = 'pending'
+            ) AS member_change_requested
        FROM worship_assignments assignment
        JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
        JOIN worship_departments department ON department.id = role.department_id
@@ -323,6 +332,90 @@ async function rosterConfirmationStatuses(
   });
 }
 
+async function ownRosterEntries(
+  db: PartnerSql,
+  userId: string,
+): Promise<WorshipAppSnapshot["ownRosterEntries"]> {
+  const rows = await db.all<Row>(
+    `SELECT membership.department_id, membership.roster_entry_id,
+            department.name AS department_name, roster.display_name
+       FROM worship_department_memberships membership
+       JOIN worship_departments department
+         ON department.id = membership.department_id
+        AND department.archived_at IS NULL
+       JOIN worship_roster_entries roster
+         ON roster.id = membership.roster_entry_id
+        AND roster.department_id = membership.department_id
+        AND roster.active = TRUE
+        AND roster.archived_at IS NULL
+      WHERE membership.user_id = ?
+        AND membership.ended_at IS NULL
+        AND membership.roster_entry_id IS NOT NULL
+      ORDER BY department.sort_order, department.name, roster.display_name`,
+    [userId],
+  );
+  return rows.map((row) => ({
+    departmentId: String(row.department_id),
+    rosterEntryId: String(row.roster_entry_id),
+    departmentName: String(row.department_name),
+    displayName: String(row.display_name),
+  }));
+}
+
+async function ownUnavailabilityOverrideOptions(
+  db: PartnerSql,
+  userId: string,
+  today: string,
+): Promise<WorshipAppSnapshot["unavailabilityOverrideOptions"]> {
+  const rows = await db.all<Row>(
+    `SELECT request.id AS request_id,
+            department.id AS department_id,
+            department.name AS department_name,
+            roster.id AS roster_entry_id,
+            service.id AS service_id, service.service_date,
+            service.name AS service_name, service.local_start_time,
+            role.id AS duty_role_id, role.name AS role_name,
+            request.position, request.confirmed_at, role.sort_order
+       FROM worship_unavailability_override_requests request
+       JOIN worship_roster_entries roster
+         ON roster.id = request.roster_entry_id
+       JOIN worship_departments department
+         ON department.id = roster.department_id
+        AND department.archived_at IS NULL
+       JOIN worship_duty_roles role
+         ON role.id = request.duty_role_id
+        AND role.department_id = roster.department_id
+        AND role.archived_at IS NULL
+       JOIN worship_services service
+         ON service.id = request.service_id
+        AND service.state <> 'cancelled'
+      WHERE roster.user_id = ?
+        AND roster.active = TRUE
+        AND roster.archived_at IS NULL
+        AND request.state IN ('pending', 'confirmed')
+        AND service.service_date >= ?::DATE
+        AND service.service_date <= ?::DATE + INTERVAL '400 days'
+      ORDER BY service.service_date, service.local_start_time,
+               department.name, role.sort_order, role.name
+      LIMIT 250`,
+    [userId, today, today],
+  );
+  return rows.map((row) => ({
+    requestId: String(row.request_id),
+    departmentId: String(row.department_id),
+    departmentName: String(row.department_name),
+    rosterEntryId: String(row.roster_entry_id),
+    serviceId: String(row.service_id),
+    serviceDate: dateOnly(row.service_date),
+    serviceName: String(row.service_name),
+    localStartTime: String(row.local_start_time).slice(0, 8),
+    dutyRoleId: String(row.duty_role_id),
+    roleName: String(row.role_name),
+    position: Number(row.position),
+    confirmedAt: nullableIso(row.confirmed_at),
+  }));
+}
+
 export async function getWorshipSnapshot(
   userId: string,
   options: {
@@ -334,7 +427,7 @@ export async function getWorshipSnapshot(
   const db = options.db ?? getPartnerDb();
   const capabilities = await getWorshipCapabilities(userId, db);
   requirePublishedScheduleAccess(capabilities);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = lasVegasDate(new Date());
   const fromDate = options.fromDate ?? today;
   const throughDate =
     options.throughDate ??
@@ -357,7 +450,14 @@ export async function getWorshipSnapshot(
       "Choose a schedule range of 18 months or less.",
     );
   }
-  const [departments, dutyRoles, services, rosterConfirmations] =
+  const [
+    departments,
+    dutyRoles,
+    services,
+    rosterConfirmations,
+    ownRoster,
+    overrideOptions,
+  ] =
     await Promise.all([
       listDepartments(db),
       listDutyRoles(db),
@@ -367,6 +467,8 @@ export async function getWorshipSnapshot(
         userId,
         capabilities.coordinatedDepartmentIds,
       ),
+      ownRosterEntries(db, userId),
+      ownUnavailabilityOverrideOptions(db, userId, today),
     ]);
   return {
     capabilities,
@@ -374,6 +476,8 @@ export async function getWorshipSnapshot(
     dutyRoles,
     services,
     rosterConfirmations,
+    ownRosterEntries: ownRoster,
+    unavailabilityOverrideOptions: overrideOptions,
   };
 }
 

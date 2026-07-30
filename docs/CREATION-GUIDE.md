@@ -143,6 +143,10 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
   delivery, and database/function/bandwidth usage snapshots.
 - `024` adds a server-only Worship enrollment bridge so a Worship invitation
   can create the shared account without creating a fake Preaching placement.
+- `025` binds unavailable-duty confirmations to a coordinator’s exact request,
+  enforces same-account double-duty protection across departments, corrects
+  Worship notification types, and preserves the server-only RLS/revoke
+  boundary.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -159,11 +163,30 @@ connection only. Accommodations, department instruction source text, change
 request details, and push subscription JSON are encrypted with
 versioned AES-256-GCM and record-bound additional authenticated data.
 
+Rule-based song suggestions use the 509-entry catalog mechanically migrated
+from the earlier Worship Duty source. The server ranks retained anonymous song
+usage without receiving member identities or accommodations. The optional AI
+choice currently returns that rule result when no AI provider is configured,
+so an outage or missing budget cannot block manual song planning.
+
 The master Sheet remains authoritative. Role creation writes a header and a
 protected `_LVZION_META` row that binds the database role ID to its column.
 Publishing validates a deterministic revision and a coordinator-owned patch,
 writes only those cells with `RAW` input, rereads them, and marks records
 published only after verification.
+
+Manual assignment and Auto Assign share the same database constraints.
+Unavailable members require a confirmation tied to the exact member, service,
+role, and position. A second duty in one service requires an approved
+compatible-role pair or a recorded reason. Department scheduling locks,
+database triggers, and publish-time state updates keep those rules in force
+when requests arrive concurrently or bypass the browser.
+
+The real `/worship` module follows Anthony’s approved **Service Timeline**:
+a date rail, one continuous service sequence, and a single review/publish path.
+The coordinator navigation can switch departments without merging their
+workspaces. Member Schedule shows the complete published service and
+highlights only the signed-in member’s duties.
 
 ## Scheduling design
 
@@ -204,7 +227,17 @@ The complete reasoning and source record are in [DESIGN-RESEARCH-2026-07-28.md](
 
 ## Permanent design-to-build gate
 
-The protected branch now treats Anthony’s approved Companion Path as a versioned acceptance target:
+The protected branch treats Anthony’s approved Service Timeline and Companion
+Path as separate versioned acceptance targets:
+
+1. `/worship-directions` preserves all three Worship records, while
+   `/worship-directions/service-timeline` is the approved composition.
+2. `/worship-preview` walks the implemented coordinator/member states with
+   fictional data.
+3. `design:worship:approve`, `design:worship:verify`, and
+   `design:worship:review` manage the nine frozen Worship references.
+
+The Companion gate remains:
 
 1. `/companion-directions` keeps all three compositions and links to clickable key moments.
 2. `/companion-directions/companion-path` contains the complete fictional Today → report → contact → follow-up journey and important states for phone and desktop review.

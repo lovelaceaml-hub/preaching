@@ -1,0 +1,102 @@
+import type { Metadata } from "next";
+
+import {
+  type WorshipTimelineRole,
+  type WorshipTimelineScreen,
+  WorshipTimelineApp,
+} from "@/components/worship/WorshipTimelineApp";
+import {
+  worshipPreviewSnapshot,
+  worshipPreviewWorkspace,
+} from "@/lib/worship/preview-fixture";
+
+const roles: WorshipTimelineRole[] = ["coordinator", "member"];
+const screens: WorshipTimelineScreen[] = [
+  "schedule",
+  "assign",
+  "review",
+  "published",
+  "empty",
+  "loading",
+  "error",
+  "success",
+];
+
+export const metadata: Metadata = {
+  title: "Worship Duty implementation preview",
+  robots: { index: false, follow: false },
+};
+
+export default async function WorshipPreviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    role?: string;
+    screen?: string;
+    live?: string;
+    admin?: string;
+    multi?: string;
+  }>;
+}) {
+  const query = await searchParams;
+  const role = roles.includes(query.role as WorshipTimelineRole)
+    ? (query.role as WorshipTimelineRole)
+    : "coordinator";
+  const screen = screens.includes(query.screen as WorshipTimelineScreen)
+    ? (query.screen as WorshipTimelineScreen)
+    : "schedule";
+  const liveChrome = query.live === "1";
+  const baseSnapshot =
+    query.admin === "1"
+      ? {
+          ...worshipPreviewSnapshot,
+          capabilities: {
+            ...worshipPreviewSnapshot.capabilities,
+            accountRole: "admin" as const,
+            canManageOrganization: true,
+          },
+        }
+      : worshipPreviewSnapshot;
+  const snapshot =
+    query.multi === "1"
+      ? {
+          ...baseSnapshot,
+          capabilities: {
+            ...baseSnapshot.capabilities,
+            departmentIds: [
+              ...baseSnapshot.capabilities.departmentIds,
+              "wdep_audio",
+            ],
+            coordinatedDepartmentIds: [
+              ...baseSnapshot.capabilities.coordinatedDepartmentIds,
+              "wdep_audio",
+            ],
+          },
+          departments: [
+            ...baseSnapshot.departments,
+            {
+              ...baseSnapshot.departments[0],
+              id: "wdep_audio",
+              name: "Audio and Video",
+              slug: "audio-and-video",
+              sortOrder: 2,
+            },
+          ],
+        }
+      : baseSnapshot;
+
+  return (
+    <WorshipTimelineApp
+      snapshot={
+        role === "member" && screen === "empty"
+          ? { ...snapshot, services: [] }
+          : snapshot
+      }
+      displayName="Alexis Reed"
+      preview={!liveChrome}
+      initialRole={role}
+      initialScreen={screen}
+      initialWorkspace={worshipPreviewWorkspace}
+    />
+  );
+}

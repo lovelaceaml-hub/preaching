@@ -33,6 +33,8 @@ export interface WorshipMember {
   assignmentCountsByRole?: Record<string, number>;
   totalAssignmentCount?: number;
   lastAssignedDate?: string | null;
+  /** Stable role IDs that automatic assignment must never select. */
+  blockedRoleIds?: readonly string[];
 }
 
 export interface WorshipRosterConfirmationSnapshot {
@@ -99,6 +101,7 @@ export type AssignmentExclusionReason =
   | "inactive"
   | "unavailable"
   | "not_in_fixed_roster"
+  | "accommodation"
   | "incompatible_double_duty";
 
 export interface AssignmentCandidateAudit {
@@ -421,6 +424,10 @@ export function createWorshipAssignmentDraft(
         for (const member of candidateMembers) {
           if (member.active === false) {
             excluded.push({ memberId: member.id, reason: "inactive" });
+            continue;
+          }
+          if (member.blockedRoleIds?.includes(role.id)) {
+            excluded.push({ memberId: member.id, reason: "accommodation" });
             continue;
           }
           const availability = unavailabilityOverride(

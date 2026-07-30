@@ -4,12 +4,13 @@ One private, installable app for Worship Duty and, when released, Preaching.
 
 ## Quick links and release status
 
-- **Worship Duty foundation:** the secure shared-app branch is implemented and
-  verified, but not released. It has not changed the live Firebase app,
-  production Sheet, or production database.
-- **Protected Worship design review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions includes Command Board,
-  Service Timeline, and Department Desk as complete phone/desktop journeys with
-  fictional data. Anthony’s selection is required before production styling.
+- **Worship Duty implementation:** Anthony selected **Service Timeline**. The
+  secure coordinator, member, and administrator journeys are implemented and
+  are not released. The previous 22-case phone/desktop suite passed; the
+  expanded 26-case suite is compiled but must rerun after the final integrity
+  repairs because this session could not relaunch Chromium. The live Firebase
+  app, production Sheet, and production database are unchanged.
+- **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Intended production address:** `https://lvzion.vercel.app`, with
   `https://lv-zion.vercel.app` as the free fallback. Neither address has been
@@ -22,7 +23,7 @@ One private, installable app for Worship Duty and, when released, Preaching.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 29 shared-app branch adds the Anthony-approved Preaching Companion foundation plus the repaired Worship Duty backend, shared account invitations, passkey enforcement, bounded Google Sheet synchronization, rosters and assignments, song plans, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations run through `024`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. Anthony’s Worship console selection, an isolated copied-Sheet/database pilot, first-user testing, and a real pilot schedule remain release gates.
+The July 29 shared-app branch adds the Anthony-approved Preaching Companion foundation plus the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations run through `025`; they have been rehearsed locally but have **not** been applied to production. Production remains safely feature-disabled at migration `017`, with its verified backup and zero contacts or assignment reports. An isolated database, copied-Sheet pilot, real restore, final browser/fidelity checks, first-user testing, and one real pilot schedule remain release gates.
 
 ## Documentation
 
@@ -39,7 +40,7 @@ The July 29 shared-app branch adds the Anthony-approved Preaching Companion foun
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
 - [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
-- [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — the three clickable directions awaiting Anthony’s selection
+- [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — Service Timeline approval and the three preserved design records
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 
@@ -106,6 +107,8 @@ npm run migrate:partner:check
 npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
+npm run test:e2e:worship
+npm run design:worship:verify
 npm run test:e2e
 npm run design:verify
 npm run design:review

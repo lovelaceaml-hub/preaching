@@ -10,6 +10,8 @@ import {
   previewWorshipDutyRoleColumn,
   previewWorshipRosterCsv,
   publishPreviewToken,
+  rankWorshipSongSuggestions,
+  saveWorshipSongPlan,
 } from "./service";
 
 class WorshipServiceFakeDb implements PartnerSql {
@@ -95,6 +97,37 @@ class WorshipChangeRequestFakeDb extends WorshipServiceFakeDb {
   }
 }
 
+class WorshipSongPlanFakeDb extends WorshipServiceFakeDb {
+  override async get<T extends Record<string, unknown>>(
+    query: string,
+  ): Promise<T | undefined> {
+    if (query.includes("FROM worship_song_plans WHERE service_id")) {
+      return {
+        id: "wsng_33333333333333333333333333333333",
+        service_id: "wsvc_66666666666666666666666666666666",
+        presider_assignment_id: "wasn_44444444444444444444444444444444",
+        state: "draft",
+        suggestion_mode: "manual",
+        version: 2,
+      } as unknown as T;
+    }
+    if (
+      query.includes("FROM worship_assignments assignment") &&
+      query.includes("role.is_presider = TRUE")
+    ) {
+      return {
+        user_id: "usr_11111111111111111111111111111111",
+        department_id: "wdep_22222222222222222222222222222222",
+        is_presider: true,
+      } as unknown as T;
+    }
+    if (query.includes("SELECT version, state FROM worship_song_plans")) {
+      return { version: 2, state: "draft" } as unknown as T;
+    }
+    return super.get<T>(query);
+  }
+}
+
 const adminActor = {
   sessionId: "ses_test",
   user: {
@@ -175,6 +208,71 @@ describe("worship publish preview token", () => {
       ],
     );
     expect(left).toBe(right);
+  });
+
+  it("changes when a reviewed assignment fact changes", () => {
+    const original = publishPreviewToken("wdep_test", "revision-one", [
+      {
+        id: "wasn_test",
+        rosterEntryId: "wrost_first",
+        state: "draft",
+      },
+    ]);
+    const changed = publishPreviewToken("wdep_test", "revision-one", [
+      {
+        id: "wasn_test",
+        rosterEntryId: "wrost_second",
+        state: "draft",
+      },
+    ]);
+
+    expect(changed).not.toBe(original);
+  });
+});
+
+describe("worship rule-based song suggestions", () => {
+  it("uses the real catalog and moves frequently used songs behind unused songs", () => {
+    const suggestions = rankWorshipSongSuggestions(
+      [{ songKey: "001", useCount: 5, lastUsed: "2026-07-01" }],
+      3,
+    );
+
+    expect(suggestions).toHaveLength(3);
+    expect(suggestions[0]).toMatchObject({
+      songKey: "002",
+      songTitle: "002 · Blessings on the Sabbath",
+      reason: "Not used in retained song history",
+    });
+    expect(suggestions.map((song) => song.songKey)).not.toContain("001");
+  });
+
+  it("updates an existing Presider plan with a parameter for every SQL placeholder", async () => {
+    const db = new WorshipSongPlanFakeDb();
+    await saveWorshipSongPlan(
+      adminActor,
+      "wsvc_66666666666666666666666666666666",
+      {
+        expectedVersion: 2,
+        suggestionMode: "rules",
+        items: [
+          {
+            songKey: "002",
+            songTitle: "002 · Blessings on the Sabbath",
+            selectionSource: "rules",
+          },
+        ],
+      },
+      db,
+    );
+
+    for (const run of db.runs) {
+      expect(run.query.match(/\?/g)?.length ?? 0).toBe(run.params.length);
+    }
+    expect(
+      db.runs.find((run) =>
+        run.query.includes("UPDATE worship_song_plans"),
+      )?.query,
+    ).toContain("assistance_reason = ?");
   });
 });
 

@@ -155,11 +155,13 @@ export interface WorshipAssignment {
 
 export interface WorshipScheduleAssignment extends WorshipAssignment {
   roleName: string;
+  isPresider: boolean;
   departmentId: string;
   departmentName: string;
   memberUserId: string | null;
   memberDisplayName: string;
   isOwnDuty: boolean;
+  changeRequestedByMember: boolean;
 }
 
 export interface WorshipPublishedService extends WorshipService {
@@ -174,12 +176,36 @@ export interface WorshipRosterConfirmationStatus {
   isCurrent: boolean;
 }
 
+export interface WorshipOwnRosterEntry {
+  departmentId: string;
+  rosterEntryId: string;
+  departmentName: string;
+  displayName: string;
+}
+
+export interface WorshipUnavailabilityOverrideOption {
+  requestId: string;
+  departmentId: string;
+  departmentName: string;
+  rosterEntryId: string;
+  serviceId: string;
+  serviceDate: string;
+  serviceName: string;
+  localStartTime: string;
+  dutyRoleId: string;
+  roleName: string;
+  position: number;
+  confirmedAt: string | null;
+}
+
 export interface WorshipAppSnapshot {
   capabilities: WorshipCapabilities;
   departments: WorshipDepartment[];
   dutyRoles: WorshipDutyRole[];
   services: WorshipPublishedService[];
   rosterConfirmations: WorshipRosterConfirmationStatus[];
+  ownRosterEntries: WorshipOwnRosterEntry[];
+  unavailabilityOverrideOptions: WorshipUnavailabilityOverrideOption[];
 }
 
 export interface WorshipSensitivePayload {

@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:worship": "npm run build && playwright test --config=playwright.worship.config.ts",
     "test:e2e:private-pilot": "playwright test --config=playwright.private-pilot.config.ts",
     "design:contract": "node scripts/design-contract.mjs",
     "design:approve": "npm run design:contract && node scripts/design-fidelity.mjs approve",

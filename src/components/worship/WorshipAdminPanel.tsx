@@ -1,0 +1,913 @@
+"use client";
+
+import {
+  ArrowLeft,
+  CalendarPlus,
+  CheckCircle2,
+  Columns3,
+  FileCheck2,
+  LoaderCircle,
+  Plus,
+  RefreshCw,
+  Save,
+  Settings2,
+  Trash2,
+} from "lucide-react";
+import { FormEvent, useMemo, useState } from "react";
+
+import { partnerFetch } from "@/lib/partner/client-http";
+import { lasVegasDate } from "@/lib/worship/service-calendar";
+import type {
+  WorshipDepartment,
+  WorshipDutyRole,
+} from "@/lib/worship/types";
+import styles from "@/components/worship/design/worship-directions.module.css";
+
+type RoleColumnPreview = {
+  departmentId: string;
+  expectedHeaderRevision: string;
+  nextColumnNumber: number;
+  currentHeaders: string[];
+};
+
+type GeneratedService = {
+  id: string;
+  serviceDate: string;
+  slot: string;
+  name: string;
+  localStartTime: string;
+  timeProfile: string;
+  state: "draft";
+};
+
+type ServiceSheetPreview = {
+  expectedRevision: string;
+  rows: Array<{
+    serviceId: string;
+    serviceDate: string;
+    serviceSlot: string;
+    serviceName: string;
+    localStartTime: string;
+    version: number;
+    sheetRow: number;
+  }>;
+};
+
+type CanonicalImportPreview = {
+  expectedRevision: string;
+  serviceCount: number;
+  assignmentCount: number;
+  departmentCount: number;
+  removedServiceCount: number;
+  errors: Array<{ code: string; rowKey?: string; message: string }>;
+  canApply: boolean;
+};
+
+function dateInput(value: Date): string {
+  return lasVegasDate(value);
+}
+
+export function WorshipAdminPanel({
+  departments,
+  dutyRoles,
+  onClose,
+}: {
+  departments: WorshipDepartment[];
+  dutyRoles: WorshipDutyRole[];
+  onClose: () => void;
+}) {
+  const today = useMemo(() => new Date(), []);
+  const nextMonth = useMemo(
+    () => new Date(today.getTime() + 35 * 24 * 60 * 60_000),
+    [today],
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const [departmentName, setDepartmentName] = useState("");
+  const [archiveDepartmentConfirmId, setArchiveDepartmentConfirmId] =
+    useState("");
+  const [deleteDepartmentConfirmId, setDeleteDepartmentConfirmId] =
+    useState("");
+  const [editingDepartmentId, setEditingDepartmentId] = useState("");
+  const [editingDepartmentName, setEditingDepartmentName] = useState("");
+
+  const [roleDepartmentId, setRoleDepartmentId] = useState(
+    departments[0]?.id ?? "",
+  );
+  const [roleName, setRoleName] = useState("");
+  const [positionsPerService, setPositionsPerService] = useState("1");
+  const [isPresider, setIsPresider] = useState(false);
+  const [rolePreview, setRolePreview] = useState<RoleColumnPreview | null>(null);
+  const [editingRoleId, setEditingRoleId] = useState("");
+  const [editingRoleName, setEditingRoleName] = useState("");
+  const [archiveRoleConfirmId, setArchiveRoleConfirmId] = useState("");
+  const [deleteRoleConfirmId, setDeleteRoleConfirmId] = useState("");
+
+  const [startDate, setStartDate] = useState(dateInput(today));
+  const [endDateExclusive, setEndDateExclusive] = useState(dateInput(nextMonth));
+  const [trumpetsDate, setTrumpetsDate] = useState("");
+  const [passoverDate, setPassoverDate] = useState("");
+  const [specialName, setSpecialName] = useState("");
+  const [specialDate, setSpecialDate] = useState("");
+  const [specialTime, setSpecialTime] = useState("");
+  const [generated, setGenerated] = useState<GeneratedService[]>([]);
+  const [serviceSheetPreview, setServiceSheetPreview] =
+    useState<ServiceSheetPreview | null>(null);
+  const [importPreview, setImportPreview] =
+    useState<CanonicalImportPreview | null>(null);
+
+  function begin(actionMessage = "") {
+    setBusy(true);
+    setMessage(actionMessage);
+    setError("");
+  }
+
+  function fail(reason: unknown, fallback: string) {
+    setError(reason instanceof Error ? reason.message : fallback);
+  }
+
+  async function createDepartment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    begin();
+    try {
+      await partnerFetch("/api/worship/departments", {
+        method: "POST",
+        body: JSON.stringify({ name: departmentName }),
+      });
+      setDepartmentName("");
+      setMessage("Department created. Refresh the app before configuring its roster.");
+    } catch (reason) {
+      fail(reason, "The department could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renameDepartment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingDepartmentId) return;
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/departments/${encodeURIComponent(editingDepartmentId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ name: editingDepartmentName }),
+        },
+      );
+      setEditingDepartmentId("");
+      setEditingDepartmentName("");
+      setMessage("Department renamed. Refresh to load the verified name.");
+    } catch (reason) {
+      fail(reason, "The department could not be renamed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveDepartment(departmentId: string) {
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/departments/${encodeURIComponent(departmentId)}`,
+        { method: "DELETE" },
+      );
+      setMessage("Department archived with its history preserved. Refresh to continue.");
+      setArchiveDepartmentConfirmId("");
+    } catch (reason) {
+      fail(reason, "The department could not be archived.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteDepartment(departmentId: string) {
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/departments/${encodeURIComponent(departmentId)}?permanent=1`,
+        { method: "DELETE" },
+      );
+      setDeleteDepartmentConfirmId("");
+      setMessage("Unused department permanently deleted. Refresh to continue.");
+    } catch (reason) {
+      fail(
+        reason,
+        "This department could not be deleted. Used departments must be archived.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function previewRoleColumn() {
+    begin();
+    setRolePreview(null);
+    try {
+      setRolePreview(
+        await partnerFetch<RoleColumnPreview>(
+          `/api/worship/duty-roles/preview?departmentId=${encodeURIComponent(roleDepartmentId)}`,
+        ),
+      );
+      setMessage("Sheet column preview is ready. Confirm only if the department and role are correct.");
+    } catch (reason) {
+      fail(reason, "The Sheet column could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createRole() {
+    if (!rolePreview) return;
+    begin();
+    try {
+      await partnerFetch("/api/worship/duty-roles", {
+        method: "POST",
+        body: JSON.stringify({
+          departmentId: roleDepartmentId,
+          name: roleName,
+          positionsPerService: Number(positionsPerService),
+          isPresider,
+          sortOrder:
+            dutyRoles.filter((role) => role.departmentId === roleDepartmentId)
+              .length + 1,
+          expectedHeaderRevision: rolePreview.expectedHeaderRevision,
+        }),
+      });
+      setRoleName("");
+      setPositionsPerService("1");
+      setIsPresider(false);
+      setRolePreview(null);
+      setMessage("Role column created and verified in the Sheet. Refresh to load it.");
+    } catch (reason) {
+      fail(reason, "The role column could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function previewMasterSheet() {
+    begin();
+    setImportPreview(null);
+    try {
+      const result = await partnerFetch<CanonicalImportPreview>(
+        "/api/worship/services/import-preview",
+        { method: "POST", body: "{}" },
+      );
+      setImportPreview(result);
+      setMessage(
+        result.canApply
+          ? "Master Sheet import preview is clean."
+          : "Master Sheet import is blocked. Correct every listed issue first.",
+      );
+    } catch (reason) {
+      fail(reason, "The master Sheet could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingRoleId || !importPreview) return;
+    const role = dutyRoles.find((candidate) => candidate.id === editingRoleId);
+    if (!role) return;
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/duty-roles/${encodeURIComponent(editingRoleId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            name: editingRoleName,
+            positionsPerService: role.positionsPerService,
+            isPresider: role.isPresider,
+            sortOrder: role.sortOrder,
+            expectedSheetRevision: importPreview.expectedRevision,
+          }),
+        },
+      );
+      setEditingRoleId("");
+      setEditingRoleName("");
+      setImportPreview(null);
+      setArchiveRoleConfirmId("");
+      setMessage("Role renamed in the Sheet and app. Refresh to load it.");
+    } catch (reason) {
+      fail(reason, "The role could not be renamed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function archiveRole(roleId: string) {
+    if (!importPreview) return;
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/duty-roles/${encodeURIComponent(roleId)}?expectedSheetRevision=${encodeURIComponent(importPreview.expectedRevision)}`,
+        { method: "DELETE" },
+      );
+      setImportPreview(null);
+      setMessage("Role archived in the Sheet and app with its history preserved. Refresh to continue.");
+    } catch (reason) {
+      fail(reason, "The role could not be archived.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteRole(roleId: string) {
+    if (!importPreview) return;
+    begin();
+    try {
+      await partnerFetch(
+        `/api/worship/duty-roles/${encodeURIComponent(roleId)}?permanent=1&expectedSheetRevision=${encodeURIComponent(importPreview.expectedRevision)}`,
+        { method: "DELETE" },
+      );
+      setImportPreview(null);
+      setDeleteRoleConfirmId("");
+      setMessage("Unused role and its empty Sheet metadata were permanently deleted.");
+    } catch (reason) {
+      fail(
+        reason,
+        "This role could not be deleted. Used roles must be archived.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateServices(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    begin();
+    setGenerated([]);
+    setServiceSheetPreview(null);
+    try {
+      const result = await partnerFetch<{
+        created: GeneratedService[];
+        skipped: Array<Record<string, unknown>>;
+      }>("/api/worship/services/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          startDate,
+          endDateExclusive,
+          seasonalWindows:
+            trumpetsDate && passoverDate
+              ? [{ trumpetsDate, passoverDate }]
+              : undefined,
+          specialServices:
+            specialName && specialDate && specialTime
+              ? [
+                  {
+                    name: specialName,
+                    serviceDate: specialDate,
+                    localStartTime: specialTime,
+                  },
+                ]
+              : [],
+        }),
+      });
+      setGenerated(result.created);
+      setMessage(
+        `${result.created.length} service drafts created; ${result.skipped.length} existing services skipped.`,
+      );
+    } catch (reason) {
+      fail(reason, "Service drafts could not be generated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function previewGeneratedRows() {
+    begin();
+    setServiceSheetPreview(null);
+    try {
+      setServiceSheetPreview(
+        await partnerFetch<ServiceSheetPreview>(
+          "/api/worship/services/sheet-preview",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              serviceIds: generated.map((service) => service.id),
+            }),
+          },
+        ),
+      );
+      setMessage("Generated Sheet rows are ready for final review.");
+    } catch (reason) {
+      fail(reason, "Generated Sheet rows could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function writeGeneratedRows() {
+    if (!serviceSheetPreview) return;
+    begin();
+    try {
+      await partnerFetch("/api/worship/services/sheet-write", {
+        method: "POST",
+        body: JSON.stringify({
+          expectedRevision: serviceSheetPreview.expectedRevision,
+          serviceIds: serviceSheetPreview.rows.map((row) => row.serviceId),
+          reviewedVersions: serviceSheetPreview.rows.map((row) => ({
+            serviceId: row.serviceId,
+            version: row.version,
+          })),
+        }),
+      });
+      setGenerated([]);
+      setServiceSheetPreview(null);
+      setMessage("Generated service rows were written and verified in the master Sheet.");
+    } catch (reason) {
+      fail(reason, "Generated service rows could not be written.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyMasterSheetImport() {
+    if (!importPreview?.canApply) return;
+    begin();
+    try {
+      await partnerFetch("/api/worship/services/import", {
+        method: "POST",
+        body: JSON.stringify({
+          expectedRevision: importPreview.expectedRevision,
+        }),
+      });
+      setImportPreview(null);
+      setMessage("Master Sheet import applied at the exact reviewed revision. Refresh to see it.");
+    } catch (reason) {
+      fail(reason, "The master Sheet import could not be applied.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={styles.toolWorkspace}>
+      <header className={styles.toolHeader}>
+        <button type="button" onClick={onClose}>
+          <ArrowLeft aria-hidden="true" />
+          Services
+        </button>
+        <div>
+          <p>Administrator · master schedule controls</p>
+          <h2>Build the structure before coordinators assign.</h2>
+          <span>
+            Department changes stay in the app. Role and service changes use
+            reviewed Sheet revisions and verify every authorized write.
+          </span>
+        </div>
+        <Settings2 aria-hidden="true" />
+      </header>
+
+      {error ? (
+        <p role="alert" className={styles.toolError}>
+          {error}
+        </p>
+      ) : null}
+      {message ? (
+        <p role="status" className={styles.toolSuccess}>
+          <CheckCircle2 aria-hidden="true" />
+          {message}
+        </p>
+      ) : null}
+
+      <div className={styles.toolColumns}>
+        <section className={styles.toolCard}>
+          <p>Departments</p>
+          <h3>Create, rename, or archive</h3>
+          <form className={styles.toolForm} onSubmit={createDepartment}>
+            <label>
+              New department name
+              <input
+                required
+                minLength={2}
+                maxLength={80}
+                value={departmentName}
+                onChange={(event) => setDepartmentName(event.target.value)}
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              <Plus aria-hidden="true" />
+              Create department
+            </button>
+          </form>
+          <div className={styles.rosterEditorList}>
+            {departments.map((department) => (
+              <article key={department.id}>
+                <span>{department.sortOrder + 1}</span>
+                <div>
+                  <strong>{department.name}</strong>
+                  <small>{department.rosterRevision} roster revision</small>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditingDepartmentId(department.id);
+                    setEditingDepartmentName(department.name);
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={
+                    deleteDepartmentConfirmId === department.id
+                      ? styles.dangerButton
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (deleteDepartmentConfirmId === department.id) {
+                      void deleteDepartment(department.id);
+                    } else {
+                      setDeleteDepartmentConfirmId(department.id);
+                    }
+                  }}
+                >
+                  {deleteDepartmentConfirmId === department.id
+                    ? "Confirm permanent delete"
+                    : "Delete if unused"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={
+                    archiveDepartmentConfirmId === department.id
+                      ? styles.dangerButton
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (archiveDepartmentConfirmId === department.id) {
+                      void archiveDepartment(department.id);
+                    } else {
+                      setArchiveDepartmentConfirmId(department.id);
+                    }
+                  }}
+                >
+                  {archiveDepartmentConfirmId === department.id
+                    ? "Confirm archive"
+                    : "Archive"}
+                </button>
+              </article>
+            ))}
+          </div>
+          {editingDepartmentId ? (
+            <form className={styles.toolForm} onSubmit={renameDepartment}>
+              <label>
+                Updated department name
+                <input
+                  required
+                  value={editingDepartmentName}
+                  onChange={(event) => setEditingDepartmentName(event.target.value)}
+                />
+              </label>
+              <div className={styles.toolActions}>
+                <button type="submit" disabled={busy}>
+                  <Save aria-hidden="true" />
+                  Save department name
+                </button>
+                <button type="button" onClick={() => setEditingDepartmentId("")}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : null}
+        </section>
+
+        <section className={styles.toolCard}>
+          <p>Duty roles</p>
+          <h3>Preview the next protected Sheet column</h3>
+          <div className={styles.toolForm}>
+            <label>
+              Department
+              <select
+                value={roleDepartmentId}
+                onChange={(event) => {
+                  setRoleDepartmentId(event.target.value);
+                  setRolePreview(null);
+                }}
+              >
+                {departments.map((department) => (
+                  <option key={department.id} value={department.id}>
+                    {department.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Role name
+              <input
+                required
+                minLength={2}
+                maxLength={80}
+                value={roleName}
+                onChange={(event) => {
+                  setRoleName(event.target.value);
+                  setRolePreview(null);
+                }}
+              />
+            </label>
+            <label>
+              Positions per service
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={positionsPerService}
+                onChange={(event) => setPositionsPerService(event.target.value)}
+              />
+            </label>
+            <label className={styles.radioChoice}>
+              <input
+                type="checkbox"
+                checked={isPresider}
+                onChange={(event) => setIsPresider(event.target.checked)}
+              />
+              <span>
+                <strong>Presider role</strong>
+                <small>This role owns the service song plan.</small>
+              </span>
+            </label>
+            {!rolePreview ? (
+              <button
+                type="button"
+                disabled={busy || !roleDepartmentId || roleName.trim().length < 2}
+                onClick={() => void previewRoleColumn()}
+              >
+                <Columns3 aria-hidden="true" />
+                Preview Sheet column
+              </button>
+            ) : (
+              <>
+                <p className={styles.securityNote}>
+                  Column {rolePreview.nextColumnNumber} · protected metadata will
+                  preserve the role identity through future renames.
+                </p>
+                <button type="button" disabled={busy} onClick={() => void createRole()}>
+                  <FileCheck2 aria-hidden="true" />
+                  Confirm and create role column
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Existing duty roles</p>
+          <h3>Renames and archives require a fresh Sheet revision</h3>
+          <div className={styles.toolActions}>
+            <button type="button" disabled={busy} onClick={() => void previewMasterSheet()}>
+              <RefreshCw aria-hidden="true" />
+              Preview current master Sheet
+            </button>
+          </div>
+          <div className={styles.rosterEditorList}>
+            {dutyRoles.map((role) => (
+              <article key={role.id}>
+                <span>{role.sortOrder + 1}</span>
+                <div>
+                  <strong>{role.name}</strong>
+                  <small>
+                    {departments.find((department) => department.id === role.departmentId)?.name ??
+                      "Department"} · {role.positionsPerService} position
+                    {role.positionsPerService === 1 ? "" : "s"}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || !importPreview}
+                  onClick={() => {
+                    setEditingRoleId(role.id);
+                    setEditingRoleName(role.name);
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !importPreview}
+                  className={
+                    archiveRoleConfirmId === role.id
+                      ? styles.dangerButton
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (archiveRoleConfirmId === role.id) {
+                      void archiveRole(role.id);
+                    } else {
+                      setArchiveRoleConfirmId(role.id);
+                    }
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {archiveRoleConfirmId === role.id ? "Confirm archive" : "Archive"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !importPreview}
+                  className={
+                    deleteRoleConfirmId === role.id
+                      ? styles.dangerButton
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (deleteRoleConfirmId === role.id) {
+                      void deleteRole(role.id);
+                    } else {
+                      setDeleteRoleConfirmId(role.id);
+                    }
+                  }}
+                >
+                  {deleteRoleConfirmId === role.id
+                    ? "Confirm permanent delete"
+                    : "Delete if unused"}
+                </button>
+              </article>
+            ))}
+          </div>
+          {editingRoleId ? (
+            <form className={styles.toolForm} onSubmit={updateRole}>
+              <label>
+                Updated role name
+                <input
+                  required
+                  value={editingRoleName}
+                  onChange={(event) => setEditingRoleName(event.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={busy || !importPreview}>
+                <Save aria-hidden="true" />
+                Rename role in Sheet and app
+              </button>
+            </form>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Standard and special services</p>
+          <h3>Generate drafts, then review every Sheet row</h3>
+          <form className={styles.toolForm} onSubmit={generateServices}>
+            <div className={styles.inlineFields}>
+              <label>
+                Start date
+                <input
+                  type="date"
+                  required
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+              </label>
+              <label>
+                End date (not included)
+                <input
+                  type="date"
+                  required
+                  value={endDateExclusive}
+                  onChange={(event) => setEndDateExclusive(event.target.value)}
+                />
+              </label>
+              <label>
+                Trumpets date
+                <input
+                  type="date"
+                  value={trumpetsDate}
+                  onChange={(event) => setTrumpetsDate(event.target.value)}
+                />
+              </label>
+              <label>
+                Passover date
+                <input
+                  type="date"
+                  value={passoverDate}
+                  onChange={(event) => setPassoverDate(event.target.value)}
+                />
+              </label>
+            </div>
+            <p className={styles.securityNote}>
+              Trumpets through the day before Passover uses 7:30 PM Tuesday and
+              10:00 AM, 2:30 PM, and 7:30 PM Saturday. Normal times resume on
+              Passover.
+            </p>
+            <div className={styles.inlineFields}>
+              <label>
+                Special service name (optional)
+                <input
+                  value={specialName}
+                  onChange={(event) => setSpecialName(event.target.value)}
+                />
+              </label>
+              <label>
+                Special service date
+                <input
+                  type="date"
+                  value={specialDate}
+                  onChange={(event) => setSpecialDate(event.target.value)}
+                />
+              </label>
+              <label>
+                Special service time
+                <input
+                  type="time"
+                  value={specialTime}
+                  onChange={(event) => setSpecialTime(event.target.value)}
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              disabled={
+                busy ||
+                endDateExclusive <= startDate ||
+                Boolean(trumpetsDate) !== Boolean(passoverDate) ||
+                [specialName, specialDate, specialTime].filter(Boolean).length % 3 !== 0
+              }
+            >
+              <CalendarPlus aria-hidden="true" />
+              Generate service drafts
+            </button>
+          </form>
+
+          {generated.length ? (
+            <div className={styles.rosterEditorList}>
+              {generated.map((service) => (
+                <article key={service.id}>
+                  <span>{service.slot === "special" ? "SP" : "SV"}</span>
+                  <div>
+                    <strong>{service.serviceDate} · {service.name}</strong>
+                    <small>{service.localStartTime} · {service.timeProfile}</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
+          {generated.length && !serviceSheetPreview ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={busy}
+              onClick={() => void previewGeneratedRows()}
+            >
+              Preview {generated.length} Sheet rows
+            </button>
+          ) : null}
+          {serviceSheetPreview ? (
+            <div className={styles.toolActions}>
+              <button type="button" disabled={busy} onClick={() => void writeGeneratedRows()}>
+                <FileCheck2 aria-hidden="true" />
+                Write and verify {serviceSheetPreview.rows.length} Sheet rows
+              </button>
+              <button type="button" onClick={() => setServiceSheetPreview(null)}>
+                Refresh preview
+              </button>
+            </div>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Canonical master Sheet import</p>
+          <h3>Preview the whole revision before applying it</h3>
+          <div className={styles.toolActions}>
+            <button type="button" disabled={busy} onClick={() => void previewMasterSheet()}>
+              {busy ? (
+                <LoaderCircle className={styles.spinner} aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+              Preview master Sheet import
+            </button>
+            {importPreview?.canApply ? (
+              <button type="button" disabled={busy} onClick={() => void applyMasterSheetImport()}>
+                <FileCheck2 aria-hidden="true" />
+                Apply exact reviewed revision
+              </button>
+            ) : null}
+          </div>
+          {importPreview ? (
+            <div className={styles.reviewFacts}>
+              <span>{importPreview.serviceCount} services</span>
+              <span>{importPreview.assignmentCount} assignments</span>
+              <span>{importPreview.departmentCount} departments</span>
+              <span>{importPreview.removedServiceCount} removals</span>
+            </div>
+          ) : null}
+          {importPreview?.errors.length ? (
+            <ul className={styles.csvErrors}>
+              {importPreview.errors.map((item, index) => (
+                <li key={`${item.code}:${item.rowKey ?? index}`}>
+                  {item.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}

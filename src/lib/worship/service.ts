@@ -23,7 +23,10 @@ import {
   worshipSheetConfigFromEnv,
   type SheetValueRange,
 } from "./google-sheets";
-import { generateStandardWorshipServiceDrafts } from "./service-calendar";
+import {
+  generateStandardWorshipServiceDrafts,
+  lasVegasDate,
+} from "./service-calendar";
 import {
   validateWorshipSheetOwnedPatch,
   type WorshipSheetCellPatch,
@@ -42,6 +45,7 @@ import {
   type WorshipAssignmentDefault,
   type WorshipAutoAssignStrategy,
 } from "./types";
+import worshipSongCatalog from "./song-catalog.json";
 
 type Row = Record<string, unknown>;
 
@@ -408,6 +412,7 @@ export async function updateWorshipRosterEntry(
         : integer(input.fixedOrder, "Fixed order", 0, 10_000);
   const now = new Date().toISOString();
   await db.transaction(async (tx) => {
+    await lockDepartmentScheduling(tx, departmentId);
     await tx.run(
       `UPDATE worship_roster_entries
           SET display_name = ?, member_title = ?, fixed_order = ?, updated_at = ?
@@ -739,7 +744,7 @@ export async function getWorshipDepartmentWorkspace(
   const db = options.db ?? getPartnerDb();
   await requireCoordinator(actor, departmentId, db);
   const department = await activeDepartment(db, departmentId);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = lasVegasDate(new Date());
   const fromDate = options.fromDate ?? today;
   const throughDate =
     options.throughDate ??
@@ -791,6 +796,10 @@ export async function getWorshipDepartmentWorkspace(
             AND service.service_date >= ?::DATE
             AND service.service_date <= ?::DATE
             AND assignment.state <> 'cancelled'
+            AND NOT (
+              assignment.state = 'change_requested'
+              AND assignment.replaced_by_assignment_id IS NOT NULL
+            )
           ORDER BY service.service_date, service.local_start_time,
                    role.sort_order, assignment.position`,
         [departmentId, fromDate, throughDate],
@@ -841,6 +850,7 @@ export async function getWorshipDepartmentWorkspace(
     roles: roles.map((role) => ({
       id: String(role.id),
       name: String(role.name),
+      isPresider: Boolean(role.is_presider),
       sheetColumnKey: String(role.sheet_column_key),
       positionsPerService: Number(role.positions_per_service),
       sortOrder: Number(role.sort_order),
@@ -1189,6 +1199,7 @@ export async function replaceWorshipCompatibleRolePairs(
   }
   const now = new Date().toISOString();
   await db.transaction(async (tx) => {
+    await lockDepartmentScheduling(tx, departmentId);
     await tx.run(
       `DELETE FROM worship_compatible_role_pairs pair
         USING worship_duty_roles role
@@ -3072,6 +3083,7 @@ export async function createWorshipUnavailability(
     : null;
   const now = new Date().toISOString();
   await db.transaction(async (tx) => {
+    await lockDepartmentScheduling(tx, departmentId);
     await tx.run(
       `INSERT INTO worship_unavailability
         (id, roster_entry_id, department_id, starts_at, ends_at, source,
@@ -3132,6 +3144,7 @@ export async function revokeWorshipUnavailability(
       await requireCoordinator(actor, String(row.department_id), tx);
     }
     const now = new Date().toISOString();
+    await lockDepartmentScheduling(tx, String(row.department_id));
     await tx.run(
       `UPDATE worship_unavailability
           SET revoked_at = ?, revoked_by_user_id = ?
@@ -3154,20 +3167,23 @@ export async function confirmWorshipUnavailabilityOverride(
   input: Record<string, unknown>,
   db: PartnerSql = getPartnerDb(),
 ) {
-  const rosterEntryId = id(input.rosterEntryId, "roster member");
-  const serviceId = id(input.serviceId, "service");
-  const dutyRoleId = id(input.dutyRoleId, "duty role");
-  const position = integer(input.position ?? 1, "Position", 1, 20);
+  const requestId = id(input.requestId, "unavailable-duty request");
   return db.transaction(async (tx) => {
     const match = await tx.get<Row>(
-      `SELECT roster.department_id, roster.user_id,
+      `SELECT request.*, roster.department_id, roster.user_id,
               role.positions_per_service
-         FROM worship_roster_entries roster
+         FROM worship_unavailability_override_requests request
+         JOIN worship_roster_entries roster
+           ON roster.id = request.roster_entry_id
          JOIN worship_duty_roles role
-           ON role.id = ? AND role.department_id = roster.department_id
+           ON role.id = request.duty_role_id
+          AND role.department_id = roster.department_id
          JOIN worship_services service
-           ON service.id = ? AND service.state <> 'cancelled'
-        WHERE roster.id = ? AND roster.active = TRUE
+           ON service.id = request.service_id
+          AND service.state <> 'cancelled'
+        WHERE request.id = ?
+          AND request.state IN ('pending', 'confirmed')
+          AND roster.active = TRUE
           AND roster.archived_at IS NULL
           AND roster.user_id = ?
           AND EXISTS (
@@ -3184,16 +3200,35 @@ export async function confirmWorshipUnavailabilityOverride(
                    service.local_start_time::TEXT)::TIMESTAMP
                    AT TIME ZONE service.timezone)
           )
-        FOR UPDATE`,
-      [dutyRoleId, serviceId, rosterEntryId, actor.user.id],
+        FOR UPDATE OF request, roster`,
+      [requestId, actor.user.id],
     );
-    if (!match || position > Number(match.positions_per_service)) {
+    if (
+      !match ||
+      Number(match.position) > Number(match.positions_per_service)
+    ) {
       throw new WorshipDataError(
         "override_not_available",
-        "This unavailable duty cannot be confirmed for your account.",
+        "This requested unavailable duty cannot be confirmed for your account.",
         403,
       );
     }
+    if (
+      String(match.state) === "confirmed" &&
+      match.confirmation_id &&
+      match.confirmed_at
+    ) {
+      return {
+        id: String(match.confirmation_id),
+        requestId,
+        confirmedAt: iso(match.confirmed_at),
+      };
+    }
+    const rosterEntryId = String(match.roster_entry_id);
+    const serviceId = String(match.service_id);
+    const dutyRoleId = String(match.duty_role_id);
+    const position = Number(match.position);
+    await lockDepartmentScheduling(tx, String(match.department_id));
     const existing = await tx.get<Row>(
       `SELECT id, confirmed_at
          FROM worship_unavailability_override_confirmations
@@ -3203,8 +3238,21 @@ export async function confirmWorshipUnavailabilityOverride(
       [rosterEntryId, serviceId, dutyRoleId, position],
     );
     if (existing) {
+      await tx.run(
+        `UPDATE worship_unavailability_override_requests
+            SET state = 'confirmed', confirmation_id = ?,
+                confirmed_at = ?, closed_at = ?
+          WHERE id = ?`,
+        [
+          existing.id,
+          existing.confirmed_at,
+          existing.confirmed_at,
+          requestId,
+        ],
+      );
       return {
         id: String(existing.id),
+        requestId,
         confirmedAt: iso(existing.confirmed_at),
       };
     }
@@ -3225,15 +3273,132 @@ export async function confirmWorshipUnavailabilityOverride(
         now,
       ],
     );
+    await tx.run(
+      `UPDATE worship_unavailability_override_requests
+          SET state = 'confirmed', confirmation_id = ?,
+              confirmed_at = ?, closed_at = ?
+        WHERE id = ? AND state = 'pending'`,
+      [confirmationId, now, now, requestId],
+    );
     await audit(tx, {
       actorUserId: actor.user.id,
       departmentId: String(match.department_id),
       action: "unavailability_override_confirmed",
       resourceType: "unavailability_override_confirmation",
       resourceId: confirmationId,
+      after: { requestId, rosterEntryId, serviceId, dutyRoleId, position },
+    });
+    return { id: confirmationId, requestId, confirmedAt: now };
+  });
+}
+
+export async function requestWorshipUnavailabilityOverride(
+  actor: PartnerActor,
+  input: Record<string, unknown>,
+  db: PartnerSql = getPartnerDb(),
+) {
+  const rosterEntryId = id(input.rosterEntryId, "roster member");
+  const serviceId = id(input.serviceId, "service");
+  const dutyRoleId = id(input.dutyRoleId, "duty role");
+  const position = integer(input.position ?? 1, "Position", 1, 20);
+  return db.transaction(async (tx) => {
+    const match = await tx.get<Row>(
+      `SELECT roster.department_id, roster.user_id,
+              role.positions_per_service
+         FROM worship_roster_entries roster
+         JOIN worship_duty_roles role
+           ON role.id = ? AND role.department_id = roster.department_id
+          AND role.archived_at IS NULL
+         JOIN worship_services service
+           ON service.id = ? AND service.state <> 'cancelled'
+        WHERE roster.id = ? AND roster.active = TRUE
+          AND roster.archived_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM worship_unavailability unavailable
+             WHERE unavailable.roster_entry_id = roster.id
+               AND unavailable.revoked_at IS NULL
+               AND unavailable.starts_at <
+                 ((service.service_date::TEXT || ' ' ||
+                   service.local_start_time::TEXT)::TIMESTAMP
+                   AT TIME ZONE service.timezone)
+                 + service.duration_minutes * INTERVAL '1 minute'
+               AND unavailable.ends_at >
+                 ((service.service_date::TEXT || ' ' ||
+                   service.local_start_time::TEXT)::TIMESTAMP
+                   AT TIME ZONE service.timezone)
+          )
+        FOR UPDATE OF roster`,
+      [dutyRoleId, serviceId, rosterEntryId],
+    );
+    if (!match || position > Number(match.positions_per_service)) {
+      throw new WorshipDataError(
+        "override_not_available",
+        "This member is not unavailable for that exact duty.",
+        409,
+      );
+    }
+    const departmentId = String(match.department_id);
+    await requireCoordinator(actor, departmentId, tx);
+    await lockDepartmentScheduling(tx, departmentId);
+    const existing = await tx.get<Row>(
+      `SELECT id, requested_at
+         FROM worship_unavailability_override_requests
+        WHERE roster_entry_id = ? AND service_id = ?
+          AND duty_role_id = ? AND position = ? AND state = 'pending'
+        FOR UPDATE`,
+      [rosterEntryId, serviceId, dutyRoleId, position],
+    );
+    if (existing) {
+      return {
+        id: String(existing.id),
+        requestedAt: iso(existing.requested_at),
+        state: "pending" as const,
+      };
+    }
+    const requestId = newId("wuor");
+    const now = new Date().toISOString();
+    await tx.run(
+      `INSERT INTO worship_unavailability_override_requests
+        (id, roster_entry_id, service_id, duty_role_id, position,
+         requested_by_user_id, requested_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        requestId,
+        rosterEntryId,
+        serviceId,
+        dutyRoleId,
+        position,
+        actor.user.id,
+        now,
+      ],
+    );
+    if (match.user_id) {
+      await tx.run(
+        `INSERT INTO worship_notifications
+          (id, recipient_user_id, notification_type, service_id,
+           actor_user_id, dedupe_key, push_state, push_not_before, created_at)
+         VALUES (?, ?, 'availability_exception_requested', ?, ?, ?, 'queued', ?, ?)
+         ON CONFLICT (recipient_user_id, dedupe_key) DO NOTHING`,
+        [
+          newId("wntf"),
+          match.user_id,
+          serviceId,
+          actor.user.id,
+          `availability-exception:${requestId}`,
+          now,
+          now,
+        ],
+      );
+    }
+    await audit(tx, {
+      actorUserId: actor.user.id,
+      departmentId,
+      action: "unavailability_override_requested",
+      resourceType: "unavailability_override_request",
+      resourceId: requestId,
       after: { rosterEntryId, serviceId, dutyRoleId, position },
     });
-    return { id: confirmationId, confirmedAt: now };
+    return { id: requestId, requestedAt: now, state: "pending" as const };
   });
 }
 
@@ -3284,6 +3449,223 @@ function manualAssignmentInput(value: unknown): AssignmentDraftInput {
         ? null
         : id(row.replacesAssignmentId, "assignment being replaced"),
   };
+}
+
+async function validateManualAssignmentConstraints(
+  db: PartnerSql,
+  departmentId: string,
+  assignments: AssignmentDraftInput[],
+): Promise<void> {
+  const slotKeys = new Set<string>();
+  for (const assignment of assignments) {
+    const slotKey = `${assignment.serviceId}|${assignment.dutyRoleId}|${assignment.position}`;
+    if (slotKeys.has(slotKey)) {
+      throw new WorshipDataError(
+        "duplicate_assignment_slot",
+        "A duty slot appears more than once in this draft.",
+        409,
+      );
+    }
+    slotKeys.add(slotKey);
+  }
+
+  const serviceIds = [...new Set(assignments.map((row) => row.serviceId))];
+  const rosterIds = [...new Set(assignments.map((row) => row.rosterEntryId))];
+  const rosterIdentityRows = await db.all<Row>(
+    `SELECT id, user_id
+       FROM worship_roster_entries
+      WHERE id = ANY(?::TEXT[])
+      FOR UPDATE`,
+    [rosterIds],
+  );
+  const userIds = [
+    ...new Set(
+      rosterIdentityRows
+        .filter((row) => row.user_id)
+        .map((row) => String(row.user_id)),
+    ),
+  ];
+  const userIdByRosterId = new Map(
+    rosterIdentityRows.map((row) => [
+      String(row.id),
+      row.user_id ? String(row.user_id) : null,
+    ]),
+  );
+  const unavailableRows = await db.all<Row>(
+    `SELECT DISTINCT unavailable.roster_entry_id, service.id AS service_id
+           FROM worship_unavailability unavailable
+           JOIN worship_services service
+             ON service.id = ANY(?::TEXT[])
+            AND unavailable.starts_at <
+              ((service.service_date::TEXT || ' ' ||
+                service.local_start_time::TEXT)::TIMESTAMP
+                AT TIME ZONE service.timezone)
+              + service.duration_minutes * INTERVAL '1 minute'
+            AND unavailable.ends_at >
+              ((service.service_date::TEXT || ' ' ||
+                service.local_start_time::TEXT)::TIMESTAMP
+                AT TIME ZONE service.timezone)
+          WHERE unavailable.roster_entry_id = ANY(?::TEXT[])
+            AND unavailable.department_id = ?
+            AND unavailable.revoked_at IS NULL`,
+    [serviceIds, rosterIds, departmentId],
+  );
+  const confirmationRows = await db.all<Row>(
+    `SELECT id, roster_entry_id, service_id, duty_role_id, position
+           FROM worship_unavailability_override_confirmations
+          WHERE roster_entry_id = ANY(?::TEXT[])
+            AND service_id = ANY(?::TEXT[])
+            AND revoked_at IS NULL
+          FOR UPDATE`,
+    [rosterIds, serviceIds],
+  );
+  const compatibleRows = await db.all<Row>(
+    `SELECT pair.first_role_id, pair.second_role_id
+           FROM worship_compatible_role_pairs pair
+           JOIN worship_duty_roles first_role
+             ON first_role.id = pair.first_role_id
+          WHERE first_role.department_id = ?`,
+    [departmentId],
+  );
+  const existingRows = await db.all<Row>(
+    `SELECT assignment.id, assignment.service_id,
+                assignment.duty_role_id, assignment.roster_entry_id,
+                assignment.position, assignment.state,
+                assignment.double_duty_override_reason,
+                roster.user_id
+           FROM worship_assignments assignment
+           JOIN worship_roster_entries roster
+             ON roster.id = assignment.roster_entry_id
+          WHERE assignment.service_id = ANY(?::TEXT[])
+            AND assignment.state NOT IN ('replaced', 'cancelled')
+            AND (
+              assignment.roster_entry_id = ANY(?::TEXT[])
+              OR (
+                cardinality(?::TEXT[]) > 0
+                AND roster.user_id = ANY(?::TEXT[])
+              )
+            )
+          ORDER BY assignment.id
+          FOR UPDATE`,
+    [serviceIds, rosterIds, userIds, userIds],
+  );
+
+  const unavailable = new Set(
+    unavailableRows.map(
+      (row) => `${String(row.roster_entry_id)}|${String(row.service_id)}`,
+    ),
+  );
+  const confirmationByTuple = new Map(
+    confirmationRows.map((row) => [
+      `${String(row.roster_entry_id)}|${String(row.service_id)}|${String(row.duty_role_id)}|${Number(row.position)}`,
+      String(row.id),
+    ]),
+  );
+  const confirmationById = new Map(
+    confirmationRows.map((row) => [
+      String(row.id),
+      `${String(row.roster_entry_id)}|${String(row.service_id)}|${String(row.duty_role_id)}|${Number(row.position)}`,
+    ]),
+  );
+  const compatible = new Set(
+    compatibleRows.map((row) => {
+      const first = String(row.first_role_id);
+      const second = String(row.second_role_id);
+      return first < second ? `${first}|${second}` : `${second}|${first}`;
+    }),
+  );
+  let scheduled = existingRows.map((row) => ({
+    id: String(row.id),
+    serviceId: String(row.service_id),
+    dutyRoleId: String(row.duty_role_id),
+    rosterEntryId: String(row.roster_entry_id),
+    identityKey: row.user_id
+      ? `user:${String(row.user_id)}`
+      : `roster:${String(row.roster_entry_id)}`,
+    position: Number(row.position),
+    doubleDutyOverrideReason: row.double_duty_override_reason
+      ? String(row.double_duty_override_reason)
+      : null,
+  }));
+
+  for (const assignment of assignments) {
+    const confirmationTuple =
+      `${assignment.rosterEntryId}|${assignment.serviceId}|` +
+      `${assignment.dutyRoleId}|${assignment.position}`;
+    if (unavailable.has(`${assignment.rosterEntryId}|${assignment.serviceId}`)) {
+      const explicitConfirmation = assignment.availabilityOverrideConfirmationId;
+      const matchingConfirmation = explicitConfirmation
+        ? confirmationById.get(explicitConfirmation) === confirmationTuple
+          ? explicitConfirmation
+          : null
+        : confirmationByTuple.get(confirmationTuple) ?? null;
+      if (!matchingConfirmation) {
+        throw new WorshipDataError(
+          "unavailability_confirmation_required",
+          "This member is unavailable. They must confirm this exact duty exception before it can be saved.",
+          409,
+        );
+      }
+      assignment.availabilityOverrideConfirmationId = matchingConfirmation;
+    } else {
+      assignment.availabilityOverrideConfirmationId = null;
+    }
+
+    scheduled = scheduled.filter(
+      (existing) =>
+        existing.id !== assignment.replacesAssignmentId &&
+        !(
+          existing.serviceId === assignment.serviceId &&
+          existing.dutyRoleId === assignment.dutyRoleId &&
+          existing.position === assignment.position
+        ),
+    );
+    const sameServiceDuties = scheduled.filter(
+      (existing) =>
+        existing.serviceId === assignment.serviceId &&
+        existing.identityKey ===
+          (userIdByRosterId.get(assignment.rosterEntryId)
+            ? `user:${userIdByRosterId.get(assignment.rosterEntryId)}`
+            : `roster:${assignment.rosterEntryId}`),
+    );
+    for (const existing of sameServiceDuties) {
+      const first =
+        existing.dutyRoleId < assignment.dutyRoleId
+          ? existing.dutyRoleId
+          : assignment.dutyRoleId;
+      const second =
+        existing.dutyRoleId < assignment.dutyRoleId
+          ? assignment.dutyRoleId
+          : existing.dutyRoleId;
+      if (
+        first !== second &&
+        compatible.has(`${first}|${second}`)
+      ) {
+        continue;
+      }
+      if (
+        !assignment.doubleDutyOverrideReason &&
+        !existing.doubleDutyOverrideReason
+      ) {
+        throw new WorshipDataError(
+          "double_duty_blocked",
+          "This member already has a duty in the same service. Choose a compatible role pair or record an override reason.",
+          409,
+        );
+      }
+    }
+    scheduled.push({
+      id: `draft:${confirmationTuple}`,
+      serviceId: assignment.serviceId,
+      dutyRoleId: assignment.dutyRoleId,
+      rosterEntryId: assignment.rosterEntryId,
+      identityKey: userIdByRosterId.get(assignment.rosterEntryId)
+        ? `user:${userIdByRosterId.get(assignment.rosterEntryId)}`
+        : `roster:${assignment.rosterEntryId}`,
+      position: assignment.position,
+      doubleDutyOverrideReason: assignment.doubleDutyOverrideReason,
+    });
+  }
 }
 
 async function autoAssignmentInputs(
@@ -3347,7 +3729,12 @@ async function autoAssignmentInputs(
       409,
     );
   }
-  const unavailability = await db.all<Row>(
+  const memberUserIds = members
+    .filter((member) => member.user_id)
+    .map((member) => String(member.user_id));
+  const [unavailability, crossDepartmentAssignments, accommodationRows] =
+    await Promise.all([
+      db.all<Row>(
     `SELECT unavailable.roster_entry_id, service.id AS service_id,
             service.service_date
        FROM worship_unavailability unavailable
@@ -3363,7 +3750,80 @@ async function autoAssignmentInputs(
         AND unavailable.revoked_at IS NULL
         AND service.id = ANY(?::TEXT[])`,
     [departmentId, serviceIds],
-  );
+      ),
+      memberUserIds.length
+        ? db.all<Row>(
+            `SELECT roster.user_id, assignment.service_id,
+                    service.service_date
+               FROM worship_assignments assignment
+               JOIN worship_roster_entries roster
+                 ON roster.id = assignment.roster_entry_id
+               JOIN worship_duty_roles role
+                 ON role.id = assignment.duty_role_id
+               JOIN worship_services service
+                 ON service.id = assignment.service_id
+              WHERE assignment.service_id = ANY(?::TEXT[])
+                AND assignment.state NOT IN ('replaced', 'cancelled')
+                AND role.department_id <> ?
+                AND roster.user_id = ANY(?::TEXT[])`,
+            [serviceIds, departmentId, memberUserIds],
+          )
+        : Promise.resolve([] as Row[]),
+      db.all<Row>(
+        `SELECT accommodation.*
+           FROM worship_accommodations accommodation
+          WHERE accommodation.archived_at IS NULL
+            AND (
+              accommodation.roster_entry_id = ANY(?::TEXT[])
+              OR (
+                cardinality(?::TEXT[]) > 0
+                AND accommodation.subject_user_id = ANY(?::TEXT[])
+                AND (
+                  accommodation.department_id IS NULL
+                  OR accommodation.department_id = ?
+                )
+              )
+            )`,
+        [
+          members.map((member) => String(member.id)),
+          memberUserIds,
+          memberUserIds,
+          departmentId,
+        ],
+      ),
+    ]);
+  const memberIdsByUserId = new Map<string, string[]>();
+  for (const member of members) {
+    if (!member.user_id) continue;
+    const userId = String(member.user_id);
+    memberIdsByUserId.set(userId, [
+      ...(memberIdsByUserId.get(userId) ?? []),
+      String(member.id),
+    ]);
+  }
+  const blockedRolesByMemberId = new Map<string, Set<string>>();
+  for (const row of accommodationRows) {
+    const payload = decryptWorshipPayload(
+      {
+        ciphertext: Buffer.from(row.encrypted_payload as Uint8Array),
+        iv: Buffer.from(row.encryption_iv as Uint8Array),
+        authTag: Buffer.from(row.encryption_auth_tag as Uint8Array),
+        keyVersion: Number(row.encryption_key_version),
+      },
+      `accommodation:${String(row.id)}:v${Number(row.version)}`,
+    );
+    const targetMemberIds = row.roster_entry_id
+      ? [String(row.roster_entry_id)]
+      : memberIdsByUserId.get(String(row.subject_user_id)) ?? [];
+    for (const memberId of targetMemberIds) {
+      const blocked = blockedRolesByMemberId.get(memberId) ?? new Set<string>();
+      for (const limitation of payload.limitations ?? []) {
+        const match = /^role:([^:]+):blocked$/.exec(limitation);
+        if (match) blocked.add(match[1]);
+      }
+      blockedRolesByMemberId.set(memberId, blocked);
+    }
+  }
   const compatible = await db.all<Row>(
     `SELECT pair.first_role_id, pair.second_role_id
        FROM worship_compatible_role_pairs pair
@@ -3401,15 +3861,27 @@ async function autoAssignmentInputs(
       lastAssignedDate: member.last_assigned_date
         ? dateOnly(member.last_assigned_date)
         : null,
+      blockedRoleIds: [
+        ...(blockedRolesByMemberId.get(String(member.id)) ?? new Set<string>()),
+      ],
     })),
     mode,
     fixedRosterByRole,
     seed,
-    unavailability: unavailability.map((row) => ({
-      memberId: String(row.roster_entry_id),
-      serviceId: String(row.service_id),
-      date: dateOnly(row.service_date),
-    })),
+    unavailability: [
+      ...unavailability.map((row) => ({
+        memberId: String(row.roster_entry_id),
+        serviceId: String(row.service_id),
+        date: dateOnly(row.service_date),
+      })),
+      ...crossDepartmentAssignments.flatMap((row) =>
+        (memberIdsByUserId.get(String(row.user_id)) ?? []).map((memberId) => ({
+          memberId,
+          serviceId: String(row.service_id),
+          date: dateOnly(row.service_date),
+        })),
+      ),
+    ],
     compatibleRolePairs: compatible.map((row) => ({
       firstRoleId: String(row.first_role_id),
       secondRoleId: String(row.second_role_id),
@@ -3536,6 +4008,11 @@ export async function saveWorshipAssignmentDraft(
     await lockDepartmentScheduling(tx, departmentId);
     await activeDepartment(tx, departmentId, true);
     await confirmedRoster(tx, actor.user.id, departmentId);
+    await validateManualAssignmentConstraints(
+      tx,
+      departmentId,
+      assignments,
+    );
     const now = new Date().toISOString();
     const savedIds: string[] = [];
     for (const assignment of assignments) {
@@ -3607,9 +4084,25 @@ export async function saveWorshipAssignmentDraft(
           ],
         );
       }
-      const assignmentId = existing ? String(existing.id) : newId("wasn");
+      const publishedAssignmentId =
+        existing && String(existing.state) === "published"
+          ? String(existing.id)
+          : null;
+      const assignmentId =
+        publishedAssignmentId || !existing
+          ? newId("wasn")
+          : String(existing.id);
       savedIds.push(assignmentId);
-      if (existing) {
+      if (publishedAssignmentId) {
+        await tx.run(
+          `UPDATE worship_assignments
+              SET state = 'change_requested', updated_by_user_id = ?,
+                  updated_at = ?
+            WHERE id = ?`,
+          [actor.user.id, now, publishedAssignmentId],
+        );
+      }
+      if (existing && !publishedAssignmentId) {
         await tx.run(
           `UPDATE worship_assignments
               SET roster_entry_id = ?, state = 'draft', source = ?,
@@ -3654,6 +4147,29 @@ export async function saveWorshipAssignmentDraft(
             actor.user.id,
             now,
             now,
+          ],
+        );
+      }
+      if (publishedAssignmentId) {
+        await tx.run(
+          `UPDATE worship_assignments
+              SET replaced_by_assignment_id = ?, updated_by_user_id = ?,
+                  updated_at = ?
+            WHERE id = ?`,
+          [assignmentId, actor.user.id, now, publishedAssignmentId],
+        );
+      }
+      if (assignment.replacesAssignmentId) {
+        await tx.run(
+          `UPDATE worship_assignments
+              SET replaced_by_assignment_id = ?, updated_by_user_id = ?,
+                  updated_at = ?
+            WHERE id = ? AND state = 'change_requested'`,
+          [
+            assignmentId,
+            actor.user.id,
+            now,
+            assignment.replacesAssignmentId,
           ],
         );
       }
@@ -3785,6 +4301,10 @@ async function publishManifest(
             AND assignment.publish_batch_id IS NULL
           )
         )
+        AND NOT (
+          assignment.state = 'change_requested'
+          AND assignment.replaced_by_assignment_id IS NOT NULL
+        )
       ORDER BY assignment.service_id, role.sort_order, assignment.position`,
     [departmentId, serviceIds],
   );
@@ -3840,6 +4360,17 @@ async function publishManifest(
       state: String(assignment.state),
     })),
     changes,
+    previewFacts: [
+      ...assignments.map((assignment) => ({
+        id: String(assignment.id),
+        serviceId: String(assignment.service_id),
+        dutyRoleId: String(assignment.duty_role_id),
+        rosterEntryId: String(assignment.roster_entry_id),
+        position: Number(assignment.position),
+        state: String(assignment.state),
+      })),
+      ...changes.map((change) => ({ ...change })),
+    ],
     assignmentIds: pending.map((row) => String(row.id)),
     draftAssignmentIds: pending
       .filter((row) => String(row.state) === "draft")
@@ -3893,6 +4424,11 @@ export async function previewWorshipPublish(
     assignmentCount: manifest.assignmentIds.length,
     serviceCount: manifest.serviceIds.length,
     changes: validation.normalizedChanges,
+    previewToken: publishPreviewToken(
+      departmentId,
+      snapshot.revision,
+      manifest.previewFacts,
+    ),
   };
 }
 
@@ -3911,6 +4447,12 @@ export async function publishWorshipDepartment(
     "Expected Sheet revision",
     10,
     100,
+  );
+  const reviewedPreviewToken = text(
+    input.previewToken,
+    "Reviewed publish preview",
+    20,
+    200,
   );
   await requireCoordinator(actor, departmentId, db);
   await confirmedRoster(db, actor.user.id, departmentId);
@@ -3947,6 +4489,18 @@ export async function publishWorshipDepartment(
       409,
     );
   }
+  const currentPreviewToken = publishPreviewToken(
+    departmentId,
+    expectedRevision,
+    manifest.previewFacts,
+  );
+  if (currentPreviewToken !== reviewedPreviewToken) {
+    throw new WorshipDataError(
+      "publish_preview_stale",
+      "An assignment changed after review. Refresh the publish preview.",
+      409,
+    );
+  }
   const batchId = newId("wpub");
   const requestedAt = new Date().toISOString();
   await db.transaction(async (tx) => {
@@ -3961,6 +4515,7 @@ export async function publishWorshipDepartment(
         departmentId,
         expectedRevision,
         JSON.stringify({
+          previewToken: reviewedPreviewToken,
           assignmentIds: manifest.assignmentIds,
           serviceIds: manifest.serviceIds,
           changes: validation.normalizedChanges,
@@ -3970,8 +4525,11 @@ export async function publishWorshipDepartment(
       ],
     );
   });
+  let verifiedWrite:
+    | Awaited<ReturnType<typeof applyDepartmentOwnedWorshipSheetPatch>>
+    | undefined;
   try {
-    const verifiedWrite = await applyDepartmentOwnedWorshipSheetPatch({
+    const appliedWrite = await applyDepartmentOwnedWorshipSheetPatch({
       gateway,
       scheduleSheetTitle: scheduleSheetTitle(),
       departmentId,
@@ -3980,6 +4538,7 @@ export async function publishWorshipDepartment(
         changes: validation.normalizedChanges,
       },
     });
+    verifiedWrite = appliedWrite;
     const verifiedAt = new Date().toISOString();
     await db.transaction(async (tx) => {
       await lockDepartmentScheduling(tx, departmentId);
@@ -3989,7 +4548,7 @@ export async function publishWorshipDepartment(
         scheduleSheetTitle: scheduleSheetTitle(),
       });
       const finalSheetMatches =
-        finalSheetSnapshot.revision === verifiedWrite.observedRevision &&
+        finalSheetSnapshot.revision === appliedWrite.observedRevision &&
         validation.normalizedChanges.every((change) => {
           const observed = finalSheetSnapshot.rows.find(
             (row) => row.rowKey === change.rowKey,
@@ -4017,6 +4576,10 @@ export async function publishWorshipDepartment(
                 assignment.state = 'cancelled'
                 AND assignment.publish_batch_id IS NULL
               )
+            )
+            AND NOT (
+              assignment.state = 'change_requested'
+              AND assignment.replaced_by_assignment_id IS NOT NULL
             )
           ORDER BY assignment.id
           FOR UPDATE`,
@@ -4057,15 +4620,16 @@ export async function publishWorshipDepartment(
                 write_manifest = ?::JSONB
           WHERE id = ?`,
         [
-          verifiedWrite.observedRevision,
+          appliedWrite.observedRevision,
           actor.user.id,
           verifiedAt,
           JSON.stringify({
             assignmentCount: manifest.assignmentIds.length,
             serviceCount: manifest.serviceIds.length,
             changedCellCount: validation.normalizedChanges.length,
+            previewToken: reviewedPreviewToken,
             expectedRevision,
-            observedRevision: verifiedWrite.observedRevision,
+            observedRevision: appliedWrite.observedRevision,
           }),
           batchId,
         ],
@@ -4076,6 +4640,28 @@ export async function publishWorshipDepartment(
                 updated_by_user_id = ?, updated_at = ?
           WHERE id = ANY(?::TEXT[]) AND state = 'draft'`,
         [batchId, actor.user.id, verifiedAt, manifest.draftAssignmentIds],
+      );
+      const replacementTargets = [
+        ...manifest.draftAssignmentIds,
+        ...manifest.cancelledAssignmentIds,
+      ];
+      await tx.run(
+        `UPDATE worship_assignments original
+            SET state = 'replaced', publish_batch_id = ?,
+                updated_by_user_id = ?, updated_at = ?
+          WHERE original.state = 'change_requested'
+            AND original.replaced_by_assignment_id = ANY(?::TEXT[])`,
+        [batchId, actor.user.id, verifiedAt, replacementTargets],
+      );
+      await tx.run(
+        `UPDATE worship_song_plans plan
+            SET presider_assignment_id = original.replaced_by_assignment_id,
+                version = version + 1, updated_at = ?
+           FROM worship_assignments original
+          WHERE plan.presider_assignment_id = original.id
+            AND original.state = 'replaced'
+            AND original.replaced_by_assignment_id = ANY(?::TEXT[])`,
+        [verifiedAt, manifest.draftAssignmentIds],
       );
       await tx.run(
         `INSERT INTO worship_notifications
@@ -4109,6 +4695,38 @@ export async function publishWorshipDepartment(
         ],
       );
       await tx.run(
+        `INSERT INTO worship_notifications
+          (id, recipient_user_id, notification_type, service_id,
+           assignment_id, actor_user_id, dedupe_key, push_state,
+           push_not_before, created_at)
+         SELECT
+           'wntf_' || md5(assignment.id || ':cancelled:' || ?),
+           roster.user_id,
+           'assignment_changed',
+           assignment.service_id,
+           assignment.id,
+           ?,
+           'assignment-cancelled:' || assignment.id || ':' || ?,
+           'queued',
+           ?,
+           ?
+         FROM worship_assignments assignment
+         JOIN worship_roster_entries roster
+           ON roster.id = assignment.roster_entry_id
+        WHERE assignment.id = ANY(?::TEXT[])
+          AND assignment.state = 'cancelled'
+          AND roster.user_id IS NOT NULL
+        ON CONFLICT (recipient_user_id, dedupe_key) DO NOTHING`,
+        [
+          batchId,
+          actor.user.id,
+          batchId,
+          verifiedAt,
+          verifiedAt,
+          manifest.cancelledAssignmentIds,
+        ],
+      );
+      await tx.run(
         `UPDATE worship_assignments
             SET publish_batch_id = ?, updated_by_user_id = ?, updated_at = ?
           WHERE id = ANY(?::TEXT[]) AND state = 'cancelled'`,
@@ -4125,7 +4743,7 @@ export async function publishWorshipDepartment(
                 published_at = ?, published_by_user_id = ?, updated_at = ?
           WHERE id = ANY(?::TEXT[])`,
         [
-          verifiedWrite.observedRevision,
+          appliedWrite.observedRevision,
           verifiedAt,
           actor.user.id,
           verifiedAt,
@@ -4142,7 +4760,7 @@ export async function publishWorshipDepartment(
           assignmentIds: manifest.assignmentIds,
           serviceIds: manifest.serviceIds,
           expectedRevision,
-          observedRevision: verifiedWrite.observedRevision,
+          observedRevision: appliedWrite.observedRevision,
         },
       });
     });
@@ -4150,10 +4768,36 @@ export async function publishWorshipDepartment(
       batchId,
       state: "verified",
       publishedAssignmentCount: manifest.assignmentIds.length,
-      observedRevision: verifiedWrite.observedRevision,
+      observedRevision: appliedWrite.observedRevision,
     };
   } catch (error) {
+    let compensationVerified = false;
+    if (verifiedWrite) {
+      const reverseChanges = validation.normalizedChanges.map((change) => ({
+        rowKey: change.rowKey,
+        columnKey: change.columnKey,
+        value:
+          snapshot.rows.find((row) => row.rowKey === change.rowKey)?.values[
+            change.columnKey
+          ] ?? "",
+      }));
+      try {
+        await applyDepartmentOwnedWorshipSheetPatch({
+          gateway,
+          scheduleSheetTitle: scheduleSheetTitle(),
+          departmentId,
+          patch: {
+            baseRevision: verifiedWrite.observedRevision,
+            changes: reverseChanges,
+          },
+        });
+        compensationVerified = true;
+      } catch {
+        compensationVerified = false;
+      }
+    }
     const rollbackVerified =
+      compensationVerified ||
       error instanceof WorshipSheetSyncError &&
       error.code === "write_failed_rolled_back";
     const stale =
@@ -4164,7 +4808,11 @@ export async function publishWorshipDepartment(
           SET state = 'failed', error_code = ?, error_detail = ?
         WHERE id = ?`,
       [
-        rollbackVerified ? "write_failed_rolled_back" : "write_failed_recovery_needed",
+        rollbackVerified
+          ? verifiedWrite
+            ? "post_write_failed_rolled_back"
+            : "write_failed_rolled_back"
+          : "write_failed_recovery_needed",
         error instanceof Error ? error.name.slice(0, 1000) : "UnknownError",
         batchId,
       ],
@@ -4231,13 +4879,51 @@ export async function cancelWorshipAssignment(
       }
     }
     const now = new Date().toISOString();
-    await tx.run(
-      `UPDATE worship_assignments
-          SET state = 'cancelled', publish_batch_id = NULL,
-              updated_by_user_id = ?, updated_at = ?
-        WHERE id = ?`,
-      [actor.user.id, now, assignmentId],
-    );
+    let cancellationId = assignmentId;
+    if (String(assignment.state) === "published") {
+      cancellationId = newId("wasn");
+      await tx.run(
+        `INSERT INTO worship_assignments
+          (id, service_id, duty_role_id, roster_entry_id, position, state,
+           source, source_run_id, publish_batch_id,
+           availability_override_confirmation_id,
+           availability_override_confirmed_at,
+           availability_override_confirmed_by_user_id,
+           double_duty_override_reason, created_by_user_id,
+           updated_by_user_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'cancelled', ?, ?, NULL, NULL, NULL, NULL,
+                 ?, ?, ?, ?, ?)`,
+        [
+          cancellationId,
+          assignment.service_id,
+          assignment.duty_role_id,
+          assignment.roster_entry_id,
+          assignment.position,
+          assignment.source,
+          assignment.source_run_id,
+          assignment.double_duty_override_reason,
+          actor.user.id,
+          actor.user.id,
+          now,
+          now,
+        ],
+      );
+      await tx.run(
+        `UPDATE worship_assignments
+            SET state = 'change_requested', replaced_by_assignment_id = ?,
+                updated_by_user_id = ?, updated_at = ?
+          WHERE id = ?`,
+        [cancellationId, actor.user.id, now, assignmentId],
+      );
+    } else {
+      await tx.run(
+        `UPDATE worship_assignments
+            SET state = 'cancelled', publish_batch_id = NULL,
+                updated_by_user_id = ?, updated_at = ?
+          WHERE id = ?`,
+        [actor.user.id, now, assignmentId],
+      );
+    }
     await tx.run(
       `UPDATE worship_services
           SET state = CASE WHEN state = 'published' THEN 'changed' ELSE state END,
@@ -4255,10 +4941,14 @@ export async function cancelWorshipAssignment(
         state: assignment.state,
         rosterEntryId: assignment.roster_entry_id,
       },
-      after: { state: "cancelled", requiresRepublish: true },
+      after: {
+        state: "cancelled",
+        cancellationId,
+        requiresRepublish: true,
+      },
     });
     return {
-      id: assignmentId,
+      id: cancellationId,
       state: "cancelled",
       requiresRepublish: true,
     };
@@ -4456,22 +5146,15 @@ export async function approveWorshipChangeRequest(
     );
     await tx.run(
       `UPDATE worship_assignments
-          SET state = 'replaced', replaced_by_assignment_id = ?,
-              updated_by_user_id = ?, updated_at = ?
-        WHERE id = ?`,
+          SET replaced_by_assignment_id = ?, updated_by_user_id = ?,
+              updated_at = ?
+        WHERE id = ? AND state = 'change_requested'`,
       [
         replacementAssignmentId,
         actor.user.id,
         now,
         String(request.assignment_id),
       ],
-    );
-    await tx.run(
-      `UPDATE worship_song_plans
-          SET presider_assignment_id = ?, version = version + 1,
-              updated_at = ?
-        WHERE presider_assignment_id = ?`,
-      [replacementAssignmentId, now, String(request.assignment_id)],
     );
     await tx.run(
       `UPDATE worship_services
@@ -4567,7 +5250,8 @@ export async function declineWorshipChangeRequest(
   id(requestId, "change request");
   return db.transaction(async (tx) => {
     const request = await tx.get<Row>(
-      `SELECT request.*, role.department_id
+      `SELECT request.*, role.department_id,
+              assignment.replaced_by_assignment_id
          FROM worship_change_requests request
          JOIN worship_assignments assignment ON assignment.id = request.assignment_id
          JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
@@ -4592,10 +5276,23 @@ export async function declineWorshipChangeRequest(
     );
     await tx.run(
       `UPDATE worship_assignments
-          SET state = 'published', updated_by_user_id = ?, updated_at = ?
+          SET state = 'published', replaced_by_assignment_id = NULL,
+              updated_by_user_id = ?, updated_at = ?
         WHERE id = ? AND state = 'change_requested'`,
       [actor.user.id, now, request.assignment_id],
     );
+    if (request.replaced_by_assignment_id) {
+      await tx.run(
+        `UPDATE worship_assignments
+            SET state = 'cancelled', updated_by_user_id = ?, updated_at = ?
+          WHERE id = ? AND state = 'draft'`,
+        [
+          actor.user.id,
+          now,
+          request.replaced_by_assignment_id,
+        ],
+      );
+    }
     await audit(tx, {
       actorUserId: actor.user.id,
       departmentId,
@@ -4616,7 +5313,8 @@ export async function cancelWorshipChangeRequest(
   id(requestId, "change request");
   return db.transaction(async (tx) => {
     const request = await tx.get<Row>(
-      `SELECT request.*, roster.user_id, role.department_id
+      `SELECT request.*, roster.user_id, role.department_id,
+              assignment.replaced_by_assignment_id
          FROM worship_change_requests request
          JOIN worship_assignments assignment ON assignment.id = request.assignment_id
          JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
@@ -4645,10 +5343,23 @@ export async function cancelWorshipChangeRequest(
     );
     await tx.run(
       `UPDATE worship_assignments
-          SET state = 'published', updated_by_user_id = ?, updated_at = ?
+          SET state = 'published', replaced_by_assignment_id = NULL,
+              updated_by_user_id = ?, updated_at = ?
         WHERE id = ? AND state = 'change_requested'`,
       [actor.user.id, now, request.assignment_id],
     );
+    if (request.replaced_by_assignment_id) {
+      await tx.run(
+        `UPDATE worship_assignments
+            SET state = 'cancelled', updated_by_user_id = ?, updated_at = ?
+          WHERE id = ? AND state = 'draft'`,
+        [
+          actor.user.id,
+          now,
+          request.replaced_by_assignment_id,
+        ],
+      );
+    }
     await audit(tx, {
       actorUserId: actor.user.id,
       departmentId: String(request.department_id),
@@ -4665,6 +5376,138 @@ interface SongItemInput {
   songKey: string;
   songTitle: string;
   selectionSource: "manual" | "rules" | "ai";
+}
+
+export function rankWorshipSongSuggestions(
+  usage: readonly {
+    songKey: string;
+    useCount: number;
+    lastUsed: string | null;
+  }[],
+  count: number,
+) {
+  const usageByKey = new Map(
+    usage.map((row) => [
+      row.songKey,
+      { count: row.useCount, lastUsed: row.lastUsed },
+    ]),
+  );
+  return worshipSongCatalog
+    .map((song) => ({
+      song,
+      usage: usageByKey.get(song.id) ?? {
+        count: 0,
+        lastUsed: null,
+      },
+    }))
+    .sort(
+      (left, right) =>
+        left.usage.count - right.usage.count ||
+        String(left.usage.lastUsed ?? "").localeCompare(
+          String(right.usage.lastUsed ?? ""),
+        ) ||
+        left.song.number.localeCompare(right.song.number),
+    )
+    .slice(0, count)
+    .map(({ song, usage: songUsage }) => ({
+      songKey: song.id,
+      songTitle: `${song.number} · ${song.title}`,
+      category: song.category,
+      reason:
+        songUsage.count === 0
+          ? "Not used in retained song history"
+          : `Used ${songUsage.count} time${songUsage.count === 1 ? "" : "s"}; last ${songUsage.lastUsed}`,
+    }));
+}
+
+export async function suggestWorshipSongs(
+  actor: PartnerActor,
+  serviceId: string,
+  input: Record<string, unknown>,
+  db: PartnerSql = getPartnerDb(),
+) {
+  id(serviceId, "service");
+  const requestedMode = input.mode === "ai" ? "ai" : "rules";
+  const count = integer(input.count ?? 5, "Suggestion count", 1, 10);
+  const assignment = await db.get<Row>(
+    `SELECT roster.user_id, role.department_id
+       FROM worship_assignments assignment
+       JOIN worship_roster_entries roster
+         ON roster.id = assignment.roster_entry_id
+       JOIN worship_duty_roles role
+         ON role.id = assignment.duty_role_id
+      WHERE assignment.service_id = ?
+        AND assignment.state NOT IN ('replaced', 'cancelled')
+        AND role.is_presider = TRUE
+      ORDER BY CASE WHEN assignment.state = 'published' THEN 0 ELSE 1 END,
+               assignment.updated_at DESC
+      LIMIT 1`,
+    [serviceId],
+  );
+  if (!assignment) {
+    throw new WorshipDataError(
+      "presider_assignment_required",
+      "Assign a Presider before requesting song suggestions.",
+      409,
+    );
+  }
+  const capabilities = await getWorshipCapabilities(actor.user.id, db);
+  const isPresider = String(assignment.user_id ?? "") === actor.user.id;
+  if (
+    !isPresider &&
+    !capabilities.canManageOrganization &&
+    !capabilities.coordinatedDepartmentIds.includes(
+      String(assignment.department_id),
+    )
+  ) {
+    throw new WorshipDataError(
+      "forbidden",
+      "Only the assigned Presider or a Worship coordinator can request suggestions.",
+      403,
+    );
+  }
+  if (!capabilities.privilegedPasskeySatisfied) {
+    throw new WorshipDataError(
+      "passkey_required",
+      "Set up a passkey before managing worship song plans.",
+      403,
+    );
+  }
+  const usage = await db.all<Row>(
+    `SELECT song_key, SUM(use_count)::INTEGER AS use_count,
+            MAX(service_date) AS last_used
+       FROM (
+         SELECT song_key, use_count, service_date
+           FROM worship_song_usage_history
+         UNION ALL
+         SELECT item.song_key, 1 AS use_count, service.service_date
+           FROM worship_song_plan_items item
+           JOIN worship_song_plans plan ON plan.id = item.song_plan_id
+           JOIN worship_services service ON service.id = plan.service_id
+          WHERE plan.service_id <> ?
+       ) history
+      GROUP BY song_key`,
+    [serviceId],
+  );
+  const ranked = rankWorshipSongSuggestions(
+    usage.map((row) => ({
+      songKey: String(row.song_key),
+      useCount: Number(row.use_count ?? 0),
+      lastUsed: row.last_used ? dateOnly(row.last_used) : null,
+    })),
+    count,
+  );
+  return {
+    requestedMode,
+    modeUsed: "rules" as const,
+    available: requestedMode === "rules",
+    message:
+      requestedMode === "ai"
+        ? "AI assistance is not configured. Rule-based suggestions are shown instead."
+        : "Suggestions favor songs used least often in retained history.",
+    anonymizedConstraintFields: [] as string[],
+    suggestions: ranked,
+  };
 }
 
 function songItems(value: unknown): SongItemInput[] {
@@ -4872,7 +5715,7 @@ export async function getWorshipSongPlan(
       capabilities.canManageOrganization ||
       Boolean(
         presiderDepartment?.department_id &&
-        capabilities.departmentIds.includes(
+        capabilities.coordinatedDepartmentIds.includes(
           String(presiderDepartment.department_id),
         ),
       ) ||
@@ -5282,14 +6125,17 @@ export async function setWorshipSongPlanVisibility(
 export function publishPreviewToken(
   departmentId: string,
   expectedRevision: string,
-  assignmentIds: readonly string[],
+  reviewedFacts: readonly unknown[],
 ): string {
+  const canonicalFacts = reviewedFacts
+    .map((fact) => JSON.stringify(fact))
+    .sort();
   return createHash("sha256")
     .update(
       JSON.stringify({
         departmentId,
         expectedRevision,
-        assignmentIds: assignmentIds.slice().sort(),
+        reviewedFacts: canonicalFacts,
       }),
     )
     .digest("base64url");

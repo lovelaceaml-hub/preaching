@@ -14,8 +14,9 @@ six-digit PIN.
   unchanged until shared-app cutover.
 - Current Worship Firebase app: preserve as the rollback system until the
   copied-Sheet pilot proves parity.
-- Worship direction gallery: `/worship-directions` on the protected branch
-  preview; fictional data only.
+- Worship design record: `/worship-directions` on the protected branch preview.
+  Anthony selected Service Timeline; `/worship-preview` is the fictional
+  implementation walkthrough after the latest branch deploy.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
@@ -23,7 +24,7 @@ six-digit PIN.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
 
 Production is current through Partner migration `017`. Branch migrations
-`018`–`024` are additive and must remain unapplied until a fresh encrypted
+`018`–`025` are additive and must remain unapplied until a fresh encrypted
 backup, isolated database rehearsal, copied-Sheet pilot, and release decision.
 Do not point a branch preview at production Supabase.
 
@@ -143,13 +144,15 @@ non-commercial.
 
 The complete branch install path applies
 `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
-`024`. The Partner runner refuses to start when the shared legacy tables are
+`025`. The Partner runner refuses to start when the shared legacy tables are
 absent. Both runners reject missing files, changed checksums, or failed
 transactions. Migration `022` adds the server-only Worship domain. Migration
 `023` adds retention, generic push-delivery bookkeeping, and capacity
 monitoring. Migration `024` adds the isolated Worship-invitation enrollment
-bridge for new shared accounts. None may run in production before the copied-Sheet
-pilot and restore rehearsal.
+bridge for new shared accounts. Migration `025` adds request-bound
+unavailable-duty confirmations, cross-department account locking, the
+corrected notification constraint, and final release-integrity indexes/RLS.
+None may run in production before the copied-Sheet pilot and restore rehearsal.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -181,9 +184,9 @@ On a new database, the first command creates the shared Prime Time tables that P
     migrations to production and move the live Sheet.
 11. Keep Firebase available until post-cutover parity is verified.
 
-Production currently stops at `1017`. Before applying `018`–`024`, create and
+Production currently stops at `1017`. Before applying `018`–`025`, create and
 verify a fresh backup, keep `PREACHING_COMPANION_ENABLED=false`, rehearse the
-exact `1017` upgrade in an isolated database, and verify schema `1024`,
+exact `1017` upgrade in an isolated database, and verify schema `1025`,
 RLS/revokes, unchanged legacy counts, and every existing scheduling journey.
 
 ### Copied-Sheet pilot
@@ -197,6 +200,11 @@ RLS/revokes, unchanged legacy counts, and every existing scheduling journey.
    blocking, owned-column writes, reread verification, and failure recovery.
 6. Compare every app result with the copied Sheet before the live Sheet is
    shared.
+
+The copied-Sheet pilot is not complete merely because the local mock journey
+passes. Record the copied Sheet ID privately, the preview deployment, the
+before/after revision, the exact department columns changed, and a successful
+rollback or reconciliation test.
 
 Never convert legacy typed names into authenticated member identities. Placement begins only through a scoped invitation.
 

@@ -4,9 +4,9 @@ Last updated: July 29, 2026
 
 ## Decision
 
-- **Worship Duty:** three complete clickable directions are ready for Anthony’s
-  phone/desktop selection. Production coordinator styling is intentionally
-  paused until that choice.
+- **Worship Duty:** Anthony selected **Service Timeline**. The real coordinator,
+  member, and administrator workspaces now use it; the other two directions
+  remain preserved design records.
 - **Worship member schedule:** secure server-rendered route exists, opens on
   Schedule, uses **Not published yet** truthfully, and highlights the signed-in
   member’s published duties.
@@ -28,13 +28,22 @@ Last updated: July 29, 2026
   operable, visibly focused, labeled, and at least 44 CSS pixels.
 - Page-level overflow checks passed. No emoji, church, cross, or external visual
   asset is used.
-- The final service verification contains 150 passing automated tests. ESLint,
-  TypeScript, the dependency audit, and all 25 branch migration checks and
-  rehearsals pass. The optimized Next.js production build also passes with 29
-  generated pages.
-- **Open gate:** Anthony must try all three on phone and desktop and explicitly
-  select one. Only then may the privacy-safe references be frozen and
-  `design:approve` run for Worship.
+- The final service verification contains 155 passing automated tests. ESLint,
+  TypeScript, the dependency audit, and all 26 branch migration checks and
+  rehearsals through schema `1025` pass. The optimized Next.js production build
+  passes.
+- Anthony selected Service Timeline and nine privacy-safe references were
+  frozen. The implementation previously passed 22 of 22 dedicated phone/desktop
+  workflows, including roster confirmation, manual/automatic drafts,
+  cross-department switching, invitations, replacement approval,
+  unavailable-duty confirmation, role-column creation, generated services,
+  Sheet import, and song-plan reopen. The expanded 26-case suite also covers
+  arbitrary-slot editing and assigned-member Presider suggestions; it compiles
+  but must rerun after the final integrity repairs.
+- The latest pixel comparison could not relaunch after the final additive
+  controls because the local visual-check allowance was exhausted. The earlier
+  nine-reference run passed at 0%–0.822% changed pixels; a fresh
+  `npm run design:worship:verify` remains required before release.
 
 ## July 29 Companion Path evidence
 

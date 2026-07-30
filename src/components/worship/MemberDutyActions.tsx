@@ -10,13 +10,17 @@ export function MemberDutyActions({
   assignmentId,
   acknowledgedAt,
   state,
+  changeRequestedByMember = false,
+  startWithRequest = false,
 }: {
   assignmentId: string;
   acknowledgedAt: string | null;
   state: string;
+  changeRequestedByMember?: boolean;
+  startWithRequest?: boolean;
 }) {
   const router = useRouter();
-  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(startWithRequest);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<"acknowledge" | "request" | null>(null);
   const [message, setMessage] = useState("");
@@ -71,7 +75,9 @@ export function MemberDutyActions({
   if (state === "change_requested") {
     return (
       <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-sm font-semibold text-[#713827]">
-        Change requested
+        {changeRequestedByMember
+          ? "Change requested"
+          : "Your published duty remains active while a coordinator update is reviewed."}
       </p>
     );
   }

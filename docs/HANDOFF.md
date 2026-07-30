@@ -1,36 +1,41 @@
-# Preaching Companion — Implementation and Release Handoff
+# LV Zion Shared App — Implementation and Release Handoff
 
 Last updated: July 29, 2026
 
 ## Release decisions
 
 - **Shared LV Zion Worship branch:** `codex/lv-zion-worship-duty` contains
-  additive Worship migrations `022`–`024`, the shared account/session bridge,
-  secure coordinator/member APIs, canonical Sheet preview/import/publish,
-  member schedule actions, encrypted retention/backup workers, and three
-  fictional clickable design directions.
+  additive Worship migrations `022`–`025`, the shared account/session bridge,
+  the approved Service Timeline implementation, secure administrator,
+  coordinator, and member workspaces, canonical Sheet
+  preview/import/publish, multi-department roster and assignment controls,
+  request-bound availability exceptions, cross-department double-duty
+  protection, reviewed-draft publishing with compensating Sheet rollback,
+  Presider/member song plans, rule suggestions, generic push, and encrypted
+  retention/backup workers.
 - **Protected Worship design preview:**
   https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions
   returned `200` from commit `45e4bd4`, carries `noindex`, CSP, frame denial,
   no-referrer, content-type, and permissions headers, and contains fictional
   data only. Vercel authentication remains enabled.
-- **Current Worship verification:** 150 Vitest checks, ESLint, TypeScript,
-  optimized Next.js production build, dependency audit, migration inventory,
-  and empty/exact-`017` migration rehearsals pass. The second independent
-  review found no P0 issue. Its
-  cross-department accommodation, published Sheet import, canonical service
-  reconciliation, publish-manifest race, Presider-plan, invitation-token URL,
-  contact-undo, roster-revision, custom-visibility, and promoted-session
-  findings were corrected.
+- **Current Worship verification:** 155 Vitest checks, ESLint, TypeScript,
+  dependency audit, migration inventory, and empty/exact-`017` migration
+  rehearsals through schema `1025` pass. The previous 22 dedicated
+  phone/desktop Chromium journeys passed. The expanded 26-case suite is
+  compiled, but its final run and the nine frozen pixel comparisons remain open
+  because this session could not relaunch Chromium after the final integrity
+  repairs. These are recorded as open gates, not passes.
 - **Still not a live pilot:** the encrypted backup envelope is integrity-tested,
   but a real restore into an isolated migrated database remains an external
-  release gate. Rule/AI song suggestions, reusable special-service templates,
-  and broader event notifications remain completion work; manual songs,
-  one-off special drafts, and publication notifications work without them.
-- **Worship production boundary:** Anthony has not selected Command Board,
-  Service Timeline, or Department Desk. No production styling reference has
-  been frozen, no copied-Sheet pilot has run, migrations `022`–`024` are not in
-  production, and Firebase has not been retired.
+  release gate. Real rule suggestions now use the preserved 509-song catalog;
+  optional AI safely falls back to rules when unconfigured. Reusable
+  special-service templates and broader event notifications remain completion
+  work; manual songs, one-off special drafts, requested availability
+  notifications, and publication notifications work without them.
+- **Worship production boundary:** Anthony selected Service Timeline and its
+  references are frozen. No copied-Sheet pilot or real encrypted restore has
+  run, migrations `022`–`025` are not in production, the latest branch preview
+  has not been deployed, and Firebase has not been retired.
 - **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
 - **Companion implementation:** lives on `codex/preaching-companion`; Anthony approved Companion Path for the final member UI.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.

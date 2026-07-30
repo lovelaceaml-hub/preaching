@@ -75,6 +75,14 @@ beforeAll(async () => {
     "utf8",
   );
   await db.exec(migration);
+  const integrityMigration = await readFile(
+    join(
+      process.cwd(),
+      "migrations/partner/025_worship_release_integrity.sql",
+    ),
+    "utf8",
+  );
+  await db.exec(integrityMigration);
 }, 60_000);
 
 afterAll(async () => {
@@ -123,6 +131,29 @@ describe("Worship Duty migration", () => {
          AND grantee = 'PUBLIC'
     `);
     expect(Number(publicFunctionGrants.rows[0]?.count)).toBe(0);
+
+    const unindexedForeignKeys = await db.query<{
+      table_name: string;
+      constraint_name: string;
+    }>(`
+      SELECT child.relname AS table_name,
+             constraint_row.conname AS constraint_name
+        FROM pg_constraint constraint_row
+        JOIN pg_class child ON child.oid = constraint_row.conrelid
+        JOIN pg_namespace namespace ON namespace.oid = child.relnamespace
+       WHERE constraint_row.contype = 'f'
+         AND namespace.nspname = 'public'
+         AND child.relname LIKE 'worship_%'
+         AND NOT EXISTS (
+           SELECT 1
+             FROM pg_index index_row
+            WHERE index_row.indrelid = constraint_row.conrelid
+              AND index_row.indisvalid
+              AND constraint_row.conkey <@ index_row.indkey::SMALLINT[]
+         )
+       ORDER BY child.relname, constraint_row.conname
+    `);
+    expect(unindexedForeignKeys.rows).toEqual([]);
   });
 
   it("invalidates roster confirmation by advancing the department revision", async () => {
@@ -224,6 +255,57 @@ describe("Worship Duty migration", () => {
       VALUES
         ('wasn_two', 'wsvc_test', 'wrole_two', 'wrost_one', 'manual',
          'wuoc_two', 'usr_admin', 'usr_admin');
+    `)).rejects.toThrow(/Double duty/i);
+
+    await db.exec(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, source,
+         availability_override_confirmation_id, double_duty_override_reason,
+         created_by_user_id, updated_by_user_id)
+      VALUES
+        ('wasn_two', 'wsvc_test', 'wrole_two', 'wrost_one', 'manual',
+         'wuoc_two', 'Coordinator confirmed the compatible timing',
+         'usr_admin', 'usr_admin');
+      INSERT INTO worship_publish_batches
+        (id, department_id, service_id, requested_by_user_id, state,
+         expected_sheet_revision, observed_sheet_revision, verified_at)
+      VALUES
+        ('wpb_test', 'wdep_test', 'wsvc_test', 'usr_admin', 'verified',
+         'revision-one', 'revision-two', CURRENT_TIMESTAMP);
+      UPDATE worship_assignments
+         SET state = 'published', publish_batch_id = 'wpb_test'
+       WHERE id IN ('wasn_one', 'wasn_two');
+    `);
+    const published = await db.query<{ count: string }>(`
+      SELECT count(*)::TEXT AS count
+        FROM worship_assignments
+       WHERE id IN ('wasn_one', 'wasn_two') AND state = 'published'
+    `);
+    expect(Number(published.rows[0]?.count)).toBe(2);
+  });
+
+  it("blocks the same linked account from simultaneous duties across departments", async () => {
+    await db.exec(`
+      INSERT INTO worship_departments
+        (id, name, slug, created_by_user_id)
+      VALUES ('wdep_second', 'Second Department', 'second-department', 'usr_admin');
+      INSERT INTO worship_roster_entries
+        (id, department_id, user_id, display_name, created_by_user_id)
+      VALUES ('wrost_second', 'wdep_second', 'usr_admin', 'Same Account', 'usr_admin');
+      INSERT INTO worship_duty_roles
+        (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+         created_by_user_id)
+      VALUES ('wrole_second', 'wdep_second', 'Other Duty', 'other_duty',
+              'other_duty', 'Other Duty', 'usr_admin');
+    `);
+
+    await expect(db.exec(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, source,
+         created_by_user_id, updated_by_user_id)
+      VALUES
+        ('wasn_cross_department', 'wsvc_test', 'wrole_second',
+         'wrost_second', 'manual', 'usr_admin', 'usr_admin');
     `)).rejects.toThrow(/Double duty/i);
   });
 

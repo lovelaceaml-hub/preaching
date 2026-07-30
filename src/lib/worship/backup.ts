@@ -88,6 +88,7 @@ const CRITICAL_TABLES = [
   "worship_seasonal_windows",
   "worship_services",
   "worship_unavailability_override_confirmations",
+  "worship_unavailability_override_requests",
   "worship_publish_batches",
   "worship_assignments",
   "worship_change_requests",

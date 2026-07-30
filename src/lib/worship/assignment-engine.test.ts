@@ -177,6 +177,28 @@ describe("worship assignment engine", () => {
     );
   });
 
+  it("keeps Auto Assign out of roles blocked by an accommodation", () => {
+    const draft = createWorshipAssignmentDraft({
+      services: [
+        {
+          ...services[0],
+          requiredRoles: [{ id: "wrole_presider", label: "Presider" }],
+        },
+      ],
+      members: [
+        { ...members[1], blockedRoleIds: ["wrole_presider"] },
+        members[2],
+      ],
+      mode: "auto_balanced",
+    });
+
+    expect(draft.assignments[0]?.memberId).toBe("wmbr_cora");
+    expect(draft.audit.decisions[0]?.excluded).toContainEqual({
+      memberId: "wmbr_ben",
+      reason: "accommodation",
+    });
+  });
+
   it("continues fixed-roster order across services instead of restarting", () => {
     const fixedServices = [
       {

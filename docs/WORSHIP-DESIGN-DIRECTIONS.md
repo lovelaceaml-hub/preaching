@@ -81,7 +81,8 @@ No external imagery, components, fonts, templates, or motion assets are relevant
 
 ## Approval rule
 
-Service Timeline is approved. Freeze its complete primary coordinator/member
-journeys and important states with `npm run design:worship:approve` before
-production styling. Do not refresh or replace those references unless Anthony
-explicitly approves a material revision.
+Service Timeline is approved and its nine privacy-safe phone/desktop references
+are frozen under `tests/worship-design-fidelity/approved`. The real `/worship`
+module and fictional `/worship-preview` walkthrough use this direction. Do not
+refresh or replace those references unless Anthony explicitly approves a
+material revision.
