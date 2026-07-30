@@ -2,7 +2,7 @@
 
 Last updated: July 29, 2026
 
-Preaching Companion is built and ready for Anthony’s final iPhone Home Screen check as a private, fictional-data app. The shared production app at https://lv-preaching.vercel.app remains unchanged; real member data, migrations `018`–`021`, group rollout, texting, and old-tracker retirement are not part of this private phase.
+Preaching Companion is complete as Anthony’s private, fictional-data app. On July 29, 2026, Anthony installed it from Safari, opened it from the iPhone Home Screen, and confirmed that it worked without an app sign-in. The shared production app at https://lv-preaching.vercel.app remains unchanged; real member data, migrations `018`–`021`, group rollout, texting, and old-tracker retirement are not part of this private phase.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 

@@ -6,7 +6,7 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
 - **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
-- **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — installable from Safari and available only through Anthony’s Tailscale identity while the Mac is awake.
+- **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.

@@ -6,7 +6,7 @@ Last updated: July 29, 2026
 
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Production remains unchanged and waits on isolated browser/physical-device, representative-user, restoration, and pilot-week gates.
+- **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Anthony’s private physical-device check passed; production remains unchanged and still waits on shared authenticated-preview, representative-user, restoration, and pilot-week gates.
 - **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
 - **Fictional preview:** sample-only and safe to explore.
 
@@ -17,7 +17,7 @@ Last updated: July 29, 2026
 - Real SQLite journey: selected partner/place and created an active plan; saved day-of confirmation; completed a report with an exact preaching count; created Riley Sample; appended a call; and inspected Casey Sample’s 2/20 Staff of Moses progress and scheduled next study.
 - Persistence: LaunchAgent restart preserved 12 active assignments, 2 completed reports, 3 contacts, and 8 ministry events. Local and tailnet identity endpoints both returned `200` after restart.
 - Privacy: the dedicated database has zero legacy sign-up rows. Fictional contact/event plaintext is absent from encrypted database payloads. The service binds only to `127.0.0.1`; Tailscale port `10000` is tailnet-only and existing ports `443`/`8443` were preserved.
-- Installability: manifest, Apple icon, standalone metadata, service-worker activation, and public-static-only caching are automated checks. The final physical action is Safari **Share → Add to Home Screen** on Anthony’s iPhone.
+- Installability: manifest, Apple icon, standalone metadata, service-worker activation, and public-static-only caching passed automated checks. On July 29, 2026, Anthony used Safari **Share → Add to Home Screen**, opened the installed icon, and confirmed the sign-in-free private app worked.
 
 The original production-bound performance gate remains intentionally fail-closed because it requires a dated protected-Vercel cold-start artifact and authenticated production test cookie, both outside this private phase. The private gate instead measures primary data under 1.5 seconds, 50 concurrent identity reads under 1.5 seconds, warm loopback responses in milliseconds, and a supervised local/tailnet restart.
 
@@ -92,7 +92,7 @@ The earlier local-pilot convenience passed 4 of 4 dedicated desktop/Pixel browse
 
 Local loading evidence after the July 29 optimization: the auto-warmed static page shell returned in 48 ms, the warmed authenticated API returned in 180 ms, a fresh phone browser showed primary Today data in 3.46 seconds, and returning from Contacts to the cached Today schedule took 55 ms. The first-browser result is materially better but remains above the 1.5-second primary-data completion target; it is an open optimization item rather than a claimed performance pass.
 
-These checks verify the branch; they do not grant permission to enable production contact data. The protected visual preview, pre-Companion snapshot, and additive schema are verified. Isolated authenticated journey, physical-device, representative-user, restoration-rehearsal, and pilot-week gates remain open.
+These checks verify the branch; they do not grant permission to enable production contact data. The protected visual preview, pre-Companion snapshot, additive schema, and private physical-device launch are verified. Shared authenticated-preview, representative-user, restoration-rehearsal, and pilot-week gates remain open.
 
 ## July 28 visual integration evidence
 

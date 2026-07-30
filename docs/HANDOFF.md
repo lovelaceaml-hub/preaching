@@ -48,7 +48,7 @@ Production release, old-tracker retirement, other age groups, analytics, transfe
 
 ## Private Mac/iPhone phase
 
-Anthony’s private fictional-data app is built and ready for his final iPhone Home Screen check. The real loopback app was used to plan a preaching time with a selected partner and place, confirm an assignment, complete an exact-count report, create Riley Sample, add append-only contact history, and inspect Casey Sample’s study progress. A manually witnessed supervised service restart preserved the plan, two completed reports, three contacts, and eight ministry events locally and through Tailscale.
+Anthony’s private fictional-data app is complete. On July 29, 2026, Anthony installed it from Safari, opened it from the iPhone Home Screen, and confirmed that it worked without an app sign-in. The real loopback app was used to plan a preaching time with a selected partner and place, confirm an assignment, complete an exact-count report, create Riley Sample, add append-only contact history, and inspect Casey Sample’s study progress. A manually witnessed supervised service restart preserved the plan, two completed reports, three contacts, and eight ministry events locally and through Tailscale.
 
 The app is installable on iPhone through Safari **Share → Add to Home Screen**. The manifest, Apple icon, standalone metadata, and production service-worker registration are checked in the private browser suite. The worker caches only public icons and same-origin Next static assets; it never intercepts HTML, Partner routes, APIs, manifests, or private data.
 
@@ -64,7 +64,7 @@ Production remains unchanged at migration `017`. No real member data, production
 - The dedicated private-pilot suite passed 8 checks, with 4 intentional single-run/phone skips: automatic Anthony access, install metadata and active service worker, all fictional groups, 13 members including Anthony, 11 seeded schedules, Contacts and Organization access, logout re-entry, real follow-up/report/contact persistence, the persisted desktop activity rendered on the phone journey, phone layout, primary data under 1.5 seconds, and 50 concurrent identity reads under 1.5 seconds.
 - A fresh independent reviewer found no P0/P1 code or security defect. Its P2 documentation, persisted-phone assertion, database file-mode, and process-ownership findings were corrected before final installation.
 
-The previously deployed source/visual preview, pre-Companion database snapshot, and production schema through `017` are verified. The expanded `018`–`021` work remains branch-only; production stays disabled. Isolated authenticated preview journey, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
+The previously deployed source/visual preview, pre-Companion database snapshot, and production schema through `017` are verified. The expanded `018`–`021` work remains branch-only; production stays disabled. The private physical-device check passed; the shared authenticated preview journey, no-instructions study, and real pilot week are still intentionally incomplete.
 
 ### July 29 production database record
 
