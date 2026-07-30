@@ -1,19 +1,19 @@
 # Preaching Companion — Setup Guide
 
-Last updated: July 29, 2026
+Last updated: July 30, 2026
 
 This guide is for Anthony or a trusted technical operator. Members do not need to install software; they use a private invitation link and create a personal six-digit PIN.
 
 ## Current release boundary
 
-- Public production: https://lv-preaching.vercel.app — currently opens the verified scheduling release.
+- Public production: https://lv-preaching.vercel.app — commit `f77ef88` is live with Companion enabled only for the exact Male Young Adults pilot.
 - Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.
-- Companion implementation branch: `codex/preaching-companion`.
+- Companion backup branch: `codex/preaching-companion-iphone`.
 
-Production is current through Partner migration `017`. Branch migrations `018`–`021` are rehearsed but not applied there. A protected pre-Companion logical snapshot was verified before migrations `016` and `017`; the Companion feature remains disabled. Do not apply or enable the expanded Companion features in production before a new backup, isolated preview, and pilot release decision.
+Production is current through Partner migration `021`/schema `1021`. Protected backup schema `private_backup_pre_018_20260730` contains 68 copied tables and 930 rows with zero count mismatches and no browser-role access. Companion is enabled only when both production settings resolve to the exact Male Young Adults ID; omitting, disabling, or mismatching either value fails closed without deleting data.
 
 ## Local setup
 
@@ -145,6 +145,10 @@ Before migration, a private production backup was verified. The checked legacy m
 ### July 29 Companion production migration record
 
 Before migration `016`, protected schema `private_backup_pre_016_20260729` copied all 61 public tables. Its manifest and every row count matched the source, and browser roles have no access to it. Migrations `016` and `017` were then applied with the feature disabled. Production verification found schema version `1017`, 18 exact ordered checksums, 18 schema-ledger versions, seven of seven Companion tables under RLS, zero browser-role grants, zero contacts, and zero reports. The server-only deny-all tables intentionally produce informational “RLS enabled, no policy” advisor notices.
+
+### July 30 Companion production release record
+
+Before migration `018`, protected schema `private_backup_pre_018_20260730` copied all 68 public tables and all 930 rows. Source and backup counts matched, and anonymous/authenticated roles cannot access the backup. Checked migrations `018`–`021` advanced production to schema `1021` with 22 ordered checksum matches, required RLS, zero browser-role grants, unchanged legacy sign-ups, and zero contacts/reports. Production settings enable Companion only for the exact Male Young Adults ID. Commit `f77ef88` passed 89 Vitest tests, 83 applicable production browser journeys across desktop/phone, 8 private-pilot browser journeys, TypeScript, ESLint, dependency audit, design contract, build, migration checks, and independent review before deployment.
 
 ## Twilio setup
 

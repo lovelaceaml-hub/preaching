@@ -1,8 +1,8 @@
 # Preaching Companion — User Manual
 
-Last updated: July 29, 2026
+Last updated: July 30, 2026
 
-Preaching Companion is complete as Anthony’s private, fictional-data app. On July 29, 2026, Anthony installed it from Safari, opened it from the iPhone Home Screen, and confirmed that it worked without an app sign-in. The shared production app at https://lv-preaching.vercel.app remains unchanged; real member data, migrations `018`–`021`, group rollout, texting, and old-tracker retirement are not part of this private phase.
+Preaching Companion is live at https://lv-preaching.vercel.app and remains fully available as Anthony’s separate private, fictional-data Mac/iPhone app. On July 29, 2026, Anthony installed the private app from Safari and confirmed that it opened from the iPhone Home Screen without an app sign-in. The July 30 production release is enabled only for the exact Male Young Adults pilot; real member imports, broader group rollout, texting, and old-tracker retirement remain deferred. Anthony’s existing shared-production administrator account is not placed in Male Young Adults, so personal Contacts/profile controls stay hidden there until an authorized roster decision is made.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 

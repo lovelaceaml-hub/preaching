@@ -1,12 +1,12 @@
 # UI Quality Report — Preaching Companion
 
-Last updated: July 29, 2026
+Last updated: July 30, 2026
 
 ## Decision
 
-- **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
+- **Current production:** approved Companion commit `f77ef88` is live at https://lv-preaching.vercel.app with the exact Male Young Adults feature boundary.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Anthony’s private physical-device check passed; production remains unchanged and still waits on shared authenticated-preview, representative-user, restoration, and pilot-week gates.
+- **Preaching Companion UI:** Anthony approved Companion Path. Production includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. The release passed a fresh production build, accessibility/reflow journeys on desktop and phone, security boundary tests, and independent review.
 - **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
 - **Fictional preview:** sample-only and safe to explore.
 
@@ -32,7 +32,7 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 - `design:approve`, `design:verify`, and `design:review` are installed with deterministic fictional fixtures and the canonical 390 × 844 and 1440 × 900 viewports.
 - The configured real targets include Today, assignment report, contacts, contact detail, follow-up, and important states. A mismatch above 1% blocks completion.
 - `performance:verify` is installed for the authenticated production-build `/partner` experience, phone/desktop Core Web Vitals, same-URL repeat visits, transfer size, response time, dated provider cold-start evidence, and 50 simultaneous authenticated API requests. It intentionally fails closed until a privacy-safe test cookie and dated protected-preview evidence are supplied.
-- [Hosting Decision](HOSTING-DECISION.md) preserves the existing protected Vercel + Supabase architecture because migration has no documented benefit. Production remains unchanged.
+- [Hosting Decision](HOSTING-DECISION.md) preserves the existing Vercel + Supabase architecture because migration has no documented benefit. The controlled Male Young Adults pilot is live there.
 - **Acceptance status:** the exact-pixel gate is preserved, but it is not a valid private-app acceptance comparison because the approved captures include prototype-authoring controls that are intentionally absent from the real product. The references and hashes remain unchanged. The local difference gallery is at `test-results/design-fidelity/local/report.html`; private acceptance uses the real phone/desktop qualitative review, accessibility checks, full workflows, and performance evidence above.
 
 | Screen | Viewport | Changed pixels | Gate result |
@@ -47,7 +47,7 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 | Contact | 390 × 844 | 8.693% | Invalid acceptance comparison — reference includes authoring UI |
 | Follow-up | 1440 × 900 | 3.027% | Invalid acceptance comparison — reference includes authoring UI |
 
-The current branch preserves the Companion Path visual language and real user journey. The invalid authoring chrome will not be added to the product merely to reduce the diff, and the approved files will not be replaced without Anthony’s approval. Production and contact-data rollout remain unchanged.
+The current release preserves the Companion Path visual language and real user journey. The invalid authoring chrome will not be added to the product merely to reduce the diff, and the approved files will not be replaced without Anthony’s approval. Production code is live only for the configured pilot; real contact-data rollout has not begun.
 
 ### Permanent-gate verification at commit `5063bda` (historical)
 
@@ -57,7 +57,7 @@ The current branch preserves the Companion Path visual language and real user jo
 - `design:verify` correctly failed all nine current real-screen comparisons at 3.027%–31.123% changed pixels. Approved references and hashes remain unchanged.
 - `performance:verify` correctly stopped because the protected preview does not yet have a dated provider cold-start artifact and privacy-safe authenticated test cookie.
 - The full current Preaching Playwright run is not green: 8 passed, 73 failed, and 5 were skipped. Early failures exposed changed Companion/management controls; the local test server then stopped, causing most later cases to fail with connection refused. This blocks app completion but does not invalidate the isolated reusable gate.
-- Vercel reported the protected branch deployment successful. The preview remains behind Vercel SSO, returns `noindex`, and production was not changed.
+- Historical evidence: Vercel reported the protected branch deployment successful; it remained behind Vercel SSO and returned `noindex` before the later controlled production release.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |

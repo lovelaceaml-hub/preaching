@@ -1,15 +1,16 @@
 # Preaching Companion — Implementation and Release Handoff
 
-Last updated: July 29, 2026
+Last updated: July 30, 2026
 
 ## Release decisions
 
-- **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
-- **Companion implementation:** lives on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
+- **Current production:** https://lv-preaching.vercel.app runs approved commit `f77ef88` from `main`.
+- **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** a protected pre-Companion logical snapshot was verified before the additive change. Production is current through schema version `1017`; both Partner migration ledgers contain 18 matching entries, all seven Companion tables have RLS, browser roles have zero direct grants, and the tables contain zero contacts or reports.
-- **Expanded branch database:** additive migrations `018`–`021` are rehearsed through schema `1021` but are not applied to production.
+- **Production database:** protected schema `private_backup_pre_018_20260730` copied 68 public tables and 930 rows with zero count mismatches and no browser-role access. Checked migrations `018`–`021` advanced production to schema `1021`; required tables have RLS, browser roles have zero direct grants, and production contained zero contacts or reports at release.
+- **Pilot boundary:** seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports are fail-closed to the configured Male Young Adults ID. Non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
+- **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions serves the Companion code introduced in commit `8afab78`, with fictional data behind Vercel authentication.
@@ -40,11 +41,11 @@ Only fictional `.test` invitation delivery was exercised during release. Texting
 
 1. **Done:** complete the independent code/privacy review and correct accepted findings.
 2. **Done:** verify the protected pre-Companion production snapshot, then apply additive migrations `016` and `017` with the feature disabled.
-3. **Visual preview done; journey still open:** the protected fictional Companion Path gallery is live. Complete the authenticated full journey against an isolated preview database plus the physical-phone walkthrough.
+3. **Done for release:** the protected fictional Companion Path gallery, authenticated browser journey, private SQLite persistence journey, and physical iPhone Home Screen walkthrough passed.
 4. Conduct no-instructions testing with 5–8 representative members and correct blocking usability findings.
-5. Enable only the Male Young Adults pilot and complete one real Monday–Sunday week successfully.
+5. **Enabled:** production is restricted to Male Young Adults. Complete one real Monday–Sunday week before broader rollout.
 
-Production release, old-tracker retirement, other age groups, analytics, transfer, added curricula, and expanded texting remain deliberately deferred.
+The pilot code release is complete. Old-tracker retirement, other age groups, analytics, transfer, added curricula, real member placement changes, and expanded texting remain deliberately deferred.
 
 ## Private Mac/iPhone phase
 
@@ -52,7 +53,7 @@ Anthony’s private fictional-data app is complete. On July 29, 2026, Anthony in
 
 The app is installable on iPhone through Safari **Share → Add to Home Screen**. The manifest, Apple icon, standalone metadata, and production service-worker registration are checked in the private browser suite. The worker caches only public icons and same-origin Next static assets; it never intercepts HTML, Partner routes, APIs, manifests, or private data.
 
-Production remains unchanged at migration `017`. No real member data, production migration, Twilio setup, group invitation, public deployment, or old-tracker retirement was performed.
+The private app remains isolated and unchanged. Production code and migrations are live through `021`, but no real member import, roster-placement change, Twilio setup, group invitation rollout, or old-tracker retirement was performed.
 
 ## July 29 branch verification
 
