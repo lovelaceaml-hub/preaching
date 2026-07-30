@@ -95,7 +95,7 @@ const designContractConfig = {
     reason: "No signature animation is approved; all state transitions have reduced-motion-safe equivalents."
   },
   webServer: {
-    command: "npm run dev -- --hostname 127.0.0.1 --port 3014",
+    command: "npm run build && npm run start -- --hostname 127.0.0.1 --port 3014",
     url: "http://127.0.0.1:3014",
     timeoutMs: 120000,
     quiet: true
