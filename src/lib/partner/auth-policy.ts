@@ -70,6 +70,7 @@ export interface RateLimitRule {
     | "bootstrap"
     | "phone_verify"
     | "support_request"
+    | "join_application"
     | "partner_lookup"
     | "legacy_admin"
     | "legacy_signup";
@@ -93,6 +94,8 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "bootstrap", dimension: "ip", maxAttempts: 3, windowMs: 15 * MINUTE },
   { operation: "phone_verify", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
   { operation: "support_request", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
+  { operation: "join_application", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
+  { operation: "join_application", dimension: "subject", maxAttempts: 20, windowMs: DAY },
   { operation: "partner_lookup", dimension: "ip", maxAttempts: 20, windowMs: HOUR },
   { operation: "partner_lookup", dimension: "subject", maxAttempts: 10, windowMs: HOUR },
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },

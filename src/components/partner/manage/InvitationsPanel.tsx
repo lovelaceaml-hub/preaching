@@ -16,7 +16,7 @@ export function InvitationsPanel({ invitations, ageGroups, viewer, onCreate, onR
 
   return (
     <div className="space-y-5">
-      <ReusableJoinSection ageGroups={ageGroups} viewer={viewer} />
+      {viewer.companionEnabled && <ReusableJoinSection ageGroups={ageGroups} viewer={viewer} />}
       <section className="rounded-[22px] border border-[#e9e4e0] bg-[#fff8f4] p-5"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><ScopeCue>Invites inherit your authorized scope</ScopeCue><h2 className="mt-4 text-2xl font-bold tracking-[-0.03em]">Invitations</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#6d747e]">Each one-use invitation carries the person’s role and exact placement. Recipients review the placement; they do not choose a different age group or group.</p></div><button type="button" onClick={onCreate} className={buttonPrimary}><PlusIcon className="h-4 w-4" />Create invitation</button></div></section>
 
       <section className="rounded-[22px] border border-[#e5e6e3] bg-white p-4 sm:p-5">
@@ -57,11 +57,13 @@ function ReusableJoinSection({
   ageGroups: AgeGroupRecord[];
   viewer: ManagementSnapshot["viewer"];
 }) {
-  const availableGroups = ageGroups.flatMap((ageGroup) =>
+  const availableGroups = ageGroups
+    .filter((ageGroup) => ageGroup.id === viewer.companionAgeGroupId)
+    .flatMap((ageGroup) =>
     ageGroup.groups
       .filter((group) => !group.archived && (viewer.role === "app_admin" || group.id === viewer.groupId))
       .map((group) => ({ ...group, ageGroupName: ageGroup.name })),
-  );
+    );
   const initialGroup = availableGroups[0];
   const [groupId, setGroupId] = useState(initialGroup?.id ?? "");
   const selectedGroup = availableGroups.find((group) => group.id === groupId) ?? initialGroup;

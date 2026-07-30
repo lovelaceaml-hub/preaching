@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { addDays, isValidDate } from "@/lib/dates";
+import { addDays, isPreachingDay, isValidDate } from "@/lib/dates";
+import { SLOT_KEYS } from "@/lib/constants";
 import { hashSecret, newId, newOpaqueToken, recipientHash } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import { AUTH_POLICY, sessionLifetimeFor } from "./auth-policy";
@@ -15,6 +16,10 @@ import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
 import { requireRecentPasskey } from "./reauth";
 import { cleanMemberTitle, normalizeLoginName } from "./titles";
 import { compactMemberNames } from "./display-names";
+import {
+  isCompanionPilotAgeGroup,
+  requireCompanionPilotAgeGroup,
+} from "./companion-access";
 import {
   COMPANION_SLOT_KEYS,
   COMPANION_WEEKDAYS,
@@ -119,10 +124,7 @@ export async function actorDto(actor: PartnerActor) {
   const primaryAgeGroupId = actor.memberships.find(
     (membership) => membership.active && membership.ageGroupId,
   )?.ageGroupId;
-  const companionEnabled =
-    process.env.PREACHING_COMPANION_ENABLED === "true" &&
-    Boolean(primaryAgeGroupId) &&
-    primaryAgeGroupId === process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim();
+  const companionEnabled = isCompanionPilotAgeGroup(primaryAgeGroupId);
   const compactDisplayName = primaryAgeGroupId
     ? await compactNameWithinAgeGroup(
       getPartnerDb(),
@@ -154,6 +156,7 @@ export async function actorDto(actor: PartnerActor) {
       managedGroupIds: actor.managedGroupIds,
       managedUnitIds: actor.managedUnitIds,
       companionEnabled,
+      companionAgeGroupId: companionEnabled ? primaryAgeGroupId : null,
       privatePilotAutoAdmin: actor.sessionId === PRIVATE_PILOT_SESSION_ID,
       canPublishAgeGroupIds: actor.capabilities.publish.all
         ? ["*"]
@@ -3936,21 +3939,33 @@ export async function setMembershipActive(
   return { id: membershipId, active };
 }
 
-function assertDateAndSlot(date: unknown, slot: unknown): { date: string; slot: string } {
-  if (typeof date !== "string" || !isCompanionScheduleDate(date)) {
-    throw new PartnerError("invalid_date", "Choose a valid preaching date.");
+function assertDateAndSlot(
+  date: unknown,
+  slot: unknown,
+  ageGroupId: string,
+): { date: string; slot: string } {
+  if (isCompanionPilotAgeGroup(ageGroupId)) {
+    if (typeof date !== "string" || !isCompanionScheduleDate(date)) {
+      throw new PartnerError("invalid_date", "Choose a valid preaching date.");
+    }
+    if (typeof slot !== "string" || !isCompanionSlot(slot)) {
+      throw new PartnerError(
+        "invalid_slot",
+        "Time must be a 30-minute preaching slot from 6:00 AM through 9:30 PM.",
+      );
+    }
+    return { date, slot };
   }
-  if (typeof slot !== "string" || !isCompanionSlot(slot)) {
-    throw new PartnerError(
-      "invalid_slot",
-      "Time must be a 30-minute preaching slot from 6:00 AM through 9:30 PM.",
-    );
+  if (typeof date !== "string" || !isValidDate(date) || !isPreachingDay(date)) {
+    throw new PartnerError("invalid_date", "Date must be a Monday–Thursday preaching date.");
+  }
+  if (typeof slot !== "string" || !SLOT_KEYS.includes(slot)) {
+    throw new PartnerError("invalid_slot", "Time must be a valid 30-minute Prime Time slot.");
   }
   return { date, slot };
 }
 
 export async function setAvailability(actor: PartnerActor, input: Row) {
-  const { date, slot } = assertDateAndSlot(input.date, input.slot);
   if (!AVAILABILITY_STATUSES.includes(input.status as AvailabilityStatus)) {
     throw new PartnerError("invalid_status", "Unknown availability status.");
   }
@@ -3970,6 +3985,11 @@ export async function setAvailability(actor: PartnerActor, input: Row) {
     membership = mapMembership(target);
   }
   if (!membership?.ageGroupId) throw new PartnerError("not_allowed", "No member scope is available.", 403);
+  const { date, slot } = assertDateAndSlot(
+    input.date,
+    input.slot,
+    membership.ageGroupId,
+  );
   const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) || null : null;
   const recordedReason = typeof input.recordedReason === "string" ? input.recordedReason.trim().slice(0, 300) || null : null;
   const db = getPartnerDb();
@@ -4006,7 +4026,7 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
     : actor.user.id;
   const rawSlots = Array.isArray(input.slots) ? input.slots : [];
   const saveAsTemplate = input.saveAsTemplate !== false;
-  const requiresWeeklyConfirmation = input.requiresWeeklyConfirmation === true;
+  const requestedWeeklyConfirmation = input.requiresWeeklyConfirmation === true;
   const normalized = rawSlots.map((entry) => {
     const row = entry && typeof entry === "object" ? entry as Row : {};
     return {
@@ -4015,9 +4035,22 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
       status: row.status as AvailabilityStatus,
     };
   });
+  const db = getPartnerDb();
+  const membership = await db.get<Row>(
+    `SELECT * FROM partner_memberships
+      WHERE user_id = ? AND active = 1 AND age_group_id IS NOT NULL`,
+    [targetUserId],
+  );
+  if (!membership) throw new PartnerError("not_found", "Resource not found.", 404);
+  const ageGroupId = String(membership.age_group_id);
+  const companionMode = isCompanionPilotAgeGroup(ageGroupId);
+  const availabilityWeekdays = companionMode ? COMPANION_WEEKDAYS : [1, 2, 3, 4];
+  const availabilitySlots = companionMode ? COMPANION_SLOT_KEYS : SLOT_KEYS;
+  const requiresWeeklyConfirmation =
+    companionMode && requestedWeeklyConfirmation;
   const expectedKeys = new Set<string>();
-  for (const weekday of COMPANION_WEEKDAYS) {
-    for (const slot of COMPANION_SLOT_KEYS) {
+  for (const weekday of availabilityWeekdays) {
+    for (const slot of availabilitySlots) {
       expectedKeys.add(`${weekday}:${slot}`);
     }
   }
@@ -4029,18 +4062,11 @@ export async function confirmWeeklyAvailability(actor: PartnerActor, input: Row)
   ) {
     throw new PartnerError(
       "invalid_availability",
-      "Confirm every daily half-hour from 6:00 AM to 10:00 PM.",
+      companionMode
+        ? "Confirm every daily half-hour from 6:00 AM to 10:00 PM."
+        : "Confirm every Monday–Thursday half-hour from 4:00 PM to 8:00 PM.",
     );
   }
-
-  const db = getPartnerDb();
-  const membership = await db.get<Row>(
-    `SELECT * FROM partner_memberships
-      WHERE user_id = ? AND active = 1 AND age_group_id IS NOT NULL`,
-    [targetUserId],
-  );
-  if (!membership) throw new PartnerError("not_found", "Resource not found.", 404);
-  const ageGroupId = String(membership.age_group_id);
   if (!canRecordAvailability(actor.capabilities, targetUserId, ageGroupId)) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
@@ -4344,14 +4370,17 @@ export async function getAvailabilityTemplate(
   }
   const placement = actor.capabilities.activeRosterPlacement;
   if (!placement) throw new PartnerError("not_found", "Resource not found.", 404);
+  const companionMode = isCompanionPilotAgeGroup(placement.ageGroupId);
+  const availabilityWeekdays = companionMode ? COMPANION_WEEKDAYS : [1, 2, 3, 4];
+  const availabilitySlots = companionMode ? COMPANION_SLOT_KEYS : SLOT_KEYS;
   const db = getPartnerDb();
-  const defaultSlots = Array.from({ length: 7 }, (_, dayIndex) =>
-    COMPANION_SLOT_KEYS.map((slot) => ({
-      weekday: dayIndex + 1,
+  const defaultSlots = availabilityWeekdays.flatMap((weekday) =>
+    availabilitySlots.map((slot) => ({
+      weekday,
       slot,
       status: "unavailable",
     })),
-  ).flat();
+  );
   if (db.dialect !== "postgres") {
     const preference = await db.get<Row>(
       "SELECT requires_weekly_confirmation FROM partner_availability_preferences WHERE user_id = ?",
@@ -4361,7 +4390,8 @@ export async function getAvailabilityTemplate(
       weekStart,
       confirmed: false,
       templateVersion: 0,
-      requiresWeeklyConfirmation: truthy(preference?.requires_weekly_confirmation),
+      requiresWeeklyConfirmation:
+        companionMode && truthy(preference?.requires_weekly_confirmation),
       slots: defaultSlots,
     };
   }
@@ -4386,14 +4416,19 @@ export async function getAvailabilityTemplate(
       [actor.user.id],
     ),
   ]);
-  const requiresWeeklyConfirmation = truthy(preference?.requires_weekly_confirmation);
+  const requiresWeeklyConfirmation =
+    companionMode && truthy(preference?.requires_weekly_confirmation);
+  const scopedRows = rows.filter((row) =>
+    availabilityWeekdays.includes(Number(row.weekday) as never) &&
+    availabilitySlots.includes(String(row.slot).slice(0, 5)),
+  );
   return {
     weekStart,
-    confirmed: rows.length > 0 && (!requiresWeeklyConfirmation || Boolean(confirmation)),
-    templateVersion: Number(rows[0]?.revision_version ?? 0),
+    confirmed: scopedRows.length > 0 && (!requiresWeeklyConfirmation || Boolean(confirmation)),
+    templateVersion: Number(scopedRows[0]?.revision_version ?? 0),
     requiresWeeklyConfirmation,
-    slots: rows.length
-      ? rows.map((row) => ({
+    slots: scopedRows.length
+      ? scopedRows.map((row) => ({
         weekday: Number(row.weekday),
         slot: String(row.slot).slice(0, 5),
         status: row.status,
@@ -4408,6 +4443,11 @@ function mondayOf(date: string): string {
   const offset = day === 0 ? -6 : 1 - day;
   parsed.setUTCDate(parsed.getUTCDate() + offset);
   return parsed.toISOString().slice(0, 10);
+}
+
+function isoWeekday(date: string): number {
+  const day = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return day === 0 ? 7 : day;
 }
 
 export async function createPlanningWeek(actor: PartnerActor, input: Row) {
@@ -5642,14 +5682,50 @@ function planningWeekDto(row: Row) {
   };
 }
 
-function assertAssignmentTime(date: string, startTime: string, endTime: string, weekStart: string) {
-  if (!isCompanionScheduleDate(date) || mondayOf(date) !== weekStart) {
-    throw new PartnerError("invalid_date", "Assignment date must be inside this Monday–Sunday planning week.");
+function assertAssignmentTime(
+  date: string,
+  startTime: string,
+  endTime: string,
+  weekStart: string,
+  ageGroupId: string,
+) {
+  if (isCompanionPilotAgeGroup(ageGroupId)) {
+    if (!isCompanionScheduleDate(date) || mondayOf(date) !== weekStart) {
+      throw new PartnerError("invalid_date", "Assignment date must be inside this Monday–Sunday planning week.");
+    }
+    if (!isCompanionTimeRange(startTime, endTime)) {
+      throw new PartnerError(
+        "invalid_time",
+        "Assignment time must use 30-minute boundaries between 6:00 AM and 10:00 PM.",
+      );
+    }
+    return;
   }
-  if (!isCompanionTimeRange(startTime, endTime)) {
+  if (!isValidDate(date) || !isPreachingDay(date) || mondayOf(date) !== weekStart) {
+    throw new PartnerError(
+      "invalid_date",
+      "Assignment date must be Monday–Thursday in this planning week.",
+    );
+  }
+  const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (
+    !timePattern.test(startTime) ||
+    !timePattern.test(endTime) ||
+    startTime < "16:00" ||
+    endTime > "20:00" ||
+    startTime >= endTime
+  ) {
     throw new PartnerError(
       "invalid_time",
-      "Assignment time must use 30-minute boundaries between 6:00 AM and 10:00 PM.",
+      "Assignment time must be a valid range between 4:00 PM and 8:00 PM.",
+    );
+  }
+  const minutes = (value: string) =>
+    Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  if (minutes(startTime) % 30 !== 0 || minutes(endTime) % 30 !== 0) {
+    throw new PartnerError(
+      "invalid_time",
+      "Assignment times must use 30-minute boundaries.",
     );
   }
 }
@@ -5678,7 +5754,13 @@ async function validateAssignment(
   if (options.memberOriginated) requireAgeGroup(actor, ageGroupId);
   else requireSchedule(actor, ageGroupId);
   if (week.state === "closed") throw new PartnerError("week_closed", "This planning week is closed.", 409);
-  assertAssignmentTime(input.date, input.startTime, input.endTime, String(week.week_start));
+  assertAssignmentTime(
+    input.date,
+    input.startTime,
+    input.endTime,
+    String(week.week_start),
+    ageGroupId,
+  );
   const memberIds = [...new Set(input.memberIds)];
   if (options.memberOriginated) {
     if (!memberIds.includes(actor.user.id)) {
@@ -5883,6 +5965,7 @@ async function assignmentLeaderIds(
 
 export async function createSelfAssignment(actor: PartnerActor, raw: Row) {
   const ageGroupId = requiredId(raw.ageGroupId, "age group");
+  requireCompanionPilotAgeGroup(ageGroupId);
   const db = getPartnerDb();
   const membership = await db.get<Row>(
     `SELECT * FROM partner_memberships
@@ -6063,6 +6146,7 @@ export async function reviewSelfAssignment(
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
     const ageGroupId = String(assignment.age_group_id);
+    requireCompanionPilotAgeGroup(ageGroupId);
     requireSchedule(actor, ageGroupId);
     if (Number(assignment.version) !== version) {
       throw new PartnerError(
@@ -6722,7 +6806,17 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
      ORDER BY date, slot, user_id`,
     [filters.ageGroupId, filters.from, filters.to],
   );
-  const effectiveRows = [...rows];
+  const companionMode = isCompanionPilotAgeGroup(filters.ageGroupId);
+  const allowedWeekdays = companionMode ? COMPANION_WEEKDAYS : [1, 2, 3, 4];
+  const allowedSlots = companionMode ? COMPANION_SLOT_KEYS : SLOT_KEYS;
+  const effectiveRows = rows.filter((row) => {
+    const date = String(row.date).slice(0, 10);
+    const slot = String(row.slot).slice(0, 5);
+    return (
+      allowedWeekdays.includes(isoWeekday(date) as never) &&
+      allowedSlots.includes(slot)
+    );
+  });
   if (db.dialect === "postgres") {
     const weekStart = mondayOf(filters.from);
     const [templates, confirmations] = await Promise.all([
@@ -6752,6 +6846,14 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       ),
     );
     for (const template of templates) {
+      const weekday = Number(template.weekday);
+      const slot = String(template.slot).slice(0, 5);
+      if (
+        !allowedWeekdays.includes(weekday as never) ||
+        !allowedSlots.includes(slot)
+      ) {
+        continue;
+      }
       const userId = String(template.user_id);
       if (
         truthy(template.requires_weekly_confirmation) &&
@@ -6759,8 +6861,7 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       ) {
         continue;
       }
-      const date = addDays(weekStart, Number(template.weekday) - 1);
-      const slot = String(template.slot).slice(0, 5);
+      const date = addDays(weekStart, weekday - 1);
       const key = `${userId}:${date}:${slot}`;
       if (
         date < filters.from ||
@@ -6791,14 +6892,16 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
       status: row.status,
       updatedAt: row.updated_at,
     }));
-  const notifications = await db.all<Row>(
-    `SELECT id, notification_type, resource_type, resource_id, created_at, read_at
-       FROM partner_notifications
-      WHERE recipient_user_id = ?
-      ORDER BY created_at DESC
-      LIMIT 25`,
-    [actor.user.id],
-  );
+  const notifications = isCompanionPilotAgeGroup(filters.ageGroupId)
+    ? await db.all<Row>(
+      `SELECT id, notification_type, resource_type, resource_id, created_at, read_at
+         FROM partner_notifications
+        WHERE recipient_user_id = ?
+        ORDER BY created_at DESC
+        LIMIT 25`,
+      [actor.user.id],
+    )
+    : [];
   return {
     assignments: result,
     availability,
@@ -6814,6 +6917,10 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
 }
 
 export async function markNotificationsRead(actor: PartnerActor, raw: Row) {
+  requireCompanionPilotAgeGroup(
+    actor.capabilities.activeRosterPlacement?.ageGroupId ??
+      actor.memberships.find((membership) => membership.active)?.ageGroupId,
+  );
   const ids = Array.isArray(raw.ids)
     ? [...new Set(raw.ids.map(String).filter(Boolean))].slice(0, 25)
     : [];

@@ -359,7 +359,7 @@ export function PlanningWorkspace() {
   const draftCount = data.assignments.filter((assignment) => assignment.status === "draft").length;
   const canPlan = ["group_leader", "unit_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
   const canPublish = ["group_leader", "overseer", "assistant_overseer"].includes(data.currentUser.role);
-  const canSelfSchedule = Boolean(data.currentUser.groupId);
+  const canSelfSchedule = data.companionEnabled && Boolean(data.currentUser.groupId);
   const currentMonday = currentWeekStart();
   const nextPlanningMonday = planningWeekStart();
   const viewingCurrentWeek = data.weekStart === currentMonday;

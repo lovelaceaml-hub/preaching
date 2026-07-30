@@ -116,7 +116,7 @@ export const partnerSchedulingClient = {
 
   async loadSnapshot(): Promise<PartnerSnapshot> {
     const [me, organization] = await Promise.all([
-      api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[]; companionEnabled?: boolean; privatePilotAutoAdmin?: boolean } }>("/api/partner/me"),
+      api<{ user: { id: string; displayName: string; compactDisplayName?: string; memberTitle?: import("@/lib/partner/titles").MemberTitle | null }; memberships: Array<{ role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>; globalRoles: Array<{ role: string }>; scopes: { isAppAdmin: boolean; canScheduleAgeGroupIds: string[]; companionEnabled?: boolean; companionAgeGroupId?: string | null; privatePilotAutoAdmin?: boolean } }>("/api/partner/me"),
       api<{ ageGroups: Row[] }>("/api/partner/organization"),
     ]);
     const membership = me.memberships.find((item) => item.ageGroupId);
@@ -124,6 +124,9 @@ export const partnerSchedulingClient = {
     const ageGroup = membership ? organization.ageGroups.find((item) => item.id === membership.ageGroupId) : organization.ageGroups.find((item) => item.id === savedAgeGroupId) ?? organization.ageGroups[0];
     if (!ageGroup) throw new Error("Create an age group and its first group in Organization before planning a week.");
     activeAgeGroupId = String(ageGroup.id);
+    const companionEnabled =
+      me.scopes.companionEnabled === true &&
+      activeAgeGroupId === me.scopes.companionAgeGroupId;
     const currentMonday = currentWeekStart();
     const upcomingPlanningMonday = planningWeekStart();
     const requestedWeekStart =
@@ -136,7 +139,7 @@ export const partnerSchedulingClient = {
         : requestedWeekStart === currentMonday || requestedWeekStart === upcomingPlanningMonday
           ? requestedWeekStart
           : upcomingPlanningMonday;
-    const sunday = addDays(monday, 6);
+    const weekEnd = addDays(monday, companionEnabled ? 6 : 3);
     const todayLosAngeles = new Intl.DateTimeFormat("en-CA", {
       timeZone: "America/Los_Angeles",
       year: "numeric",
@@ -147,7 +150,7 @@ export const partnerSchedulingClient = {
       me.scopes.canScheduleAgeGroupIds.includes(activeAgeGroupId);
     const [memberData, calendar, directory, availabilityTemplate, planning] = await Promise.all([
       api<{ members: Row[] }>(`/api/partner/members?ageGroupId=${encodeURIComponent(activeAgeGroupId)}`),
-      api<{ assignments: Row[]; availability?: Row[]; notifications?: PartnerSnapshot["notifications"] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${sunday}`),
+      api<{ assignments: Row[]; availability?: Row[]; notifications?: PartnerSnapshot["notifications"] }>(`/api/partner/calendar?ageGroupId=${encodeURIComponent(activeAgeGroupId)}&from=${monday}&to=${weekEnd}`),
       loadDirectory(),
       membership
         ? api<{ confirmed: boolean; requiresWeeklyConfirmation?: boolean; slots: Array<{ weekday: number; slot: string; status: AvailabilityStatus }> }>(`/api/partner/availability/confirm?weekStart=${encodeURIComponent(monday)}`)
@@ -167,7 +170,10 @@ export const partnerSchedulingClient = {
       activePlanningRevision = planning.planningWeek.revision;
     }
     const availabilityRows = calendar.availability ?? [];
-    const dates = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(monday, offset));
+    const dates = Array.from(
+      { length: companionEnabled ? 7 : 4 },
+      (_, offset) => addDays(monday, offset),
+    );
     const members = memberData.members.map((member) => {
       const group = member.group as Row;
       const unit = member.unit as Row | null;
@@ -228,7 +234,7 @@ export const partnerSchedulingClient = {
     const allLocations = directory.clusters.flatMap((cluster) => cluster.locations.filter((location) => location.active).map((location) => ({ id: location.id, name: location.name, detail: location.address, label: `${location.name} · ${location.address}` })));
     const snapshot: PartnerSnapshot = {
       currentUser: { ...current, role: (me.globalRoles.find((role) => role.role === "overseer" || role.role === "assistant_overseer")?.role ?? membership?.role ?? (me.scopes.isAppAdmin ? "app_admin" : "member")) as PartnerSnapshot["currentUser"]["role"] },
-      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(sunday, { month: "short", day: "numeric" })}`, weekStart: monday, planningRevision: leader ? activePlanningRevision : undefined,
+      ageGroupName: String(ageGroup.name), ageGroupId: String(ageGroup.id), availableAgeGroups: organization.ageGroups.map((item) => ({ id: String(item.id), name: String(item.name) })), weekLabel: `${dayName(monday, { month: "long", day: "numeric" })}–${dayName(weekEnd, { month: "short", day: "numeric" })}`, weekStart: monday, planningRevision: leader ? activePlanningRevision : undefined,
       groups: ((ageGroup.groups as Row[]) ?? []).map((group) => ({ id: String(group.id), name: String(group.name) })),
       days: dates.map((date) => {
         const scheduledMemberIds = new Set(
@@ -283,7 +289,7 @@ export const partnerSchedulingClient = {
       notifications: calendar.notifications ?? [],
       locations: allLocations,
       lastUpdatedLabel: "Updated just now",
-      companionEnabled: me.scopes.companionEnabled !== false,
+      companionEnabled,
     };
     activeSnapshot = snapshot;
     activeSnapshotIsPrivatePilot =

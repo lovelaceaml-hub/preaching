@@ -1,5 +1,9 @@
 import { getPartnerDb, type PartnerSql } from "./db";
 import { hashSecret, newId, newOpaqueToken } from "./crypto";
+import {
+  requireCompanionPilotActor,
+  requireCompanionPilotAgeGroup,
+} from "./companion-access";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -87,6 +91,7 @@ async function renderCalendar(db: PartnerSql, userId: string, includeCancelled: 
 }
 
 export async function createCalendarFeed(actor: PartnerActor) {
+  requireCompanionPilotActor(actor);
   const token = newOpaqueToken();
   const createdAt = new Date().toISOString();
   const db = getPartnerDb();
@@ -106,6 +111,7 @@ export async function createCalendarFeed(actor: PartnerActor) {
 }
 
 export async function revokeCalendarFeed(actor: PartnerActor) {
+  requireCompanionPilotActor(actor);
   const result = await getPartnerDb().run(
     "UPDATE partner_calendar_feeds SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
     [new Date().toISOString(), actor.user.id],
@@ -114,6 +120,7 @@ export async function revokeCalendarFeed(actor: PartnerActor) {
 }
 
 export async function calendarExportForActor(actor: PartnerActor) {
+  requireCompanionPilotActor(actor);
   return renderCalendar(getPartnerDb(), actor.user.id, false);
 }
 
@@ -123,10 +130,14 @@ export async function calendarFeedForToken(token: string) {
   }
   const db = getPartnerDb();
   const feed = await db.get<Row>(
-    `SELECT user_id FROM partner_calendar_feeds
-      WHERE token_hash = ? AND revoked_at IS NULL`,
+    `SELECT feed.user_id, membership.age_group_id
+       FROM partner_calendar_feeds feed
+       JOIN partner_memberships membership
+         ON membership.user_id = feed.user_id AND membership.active = 1
+      WHERE feed.token_hash = ? AND feed.revoked_at IS NULL`,
     [hashSecret(token)],
   );
   if (!feed) throw new PartnerError("not_found", "Calendar feed not found.", 404);
+  requireCompanionPilotAgeGroup(String(feed.age_group_id));
   return renderCalendar(db, String(feed.user_id), true);
 }

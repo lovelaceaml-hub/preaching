@@ -139,6 +139,7 @@ async function mockCompanionApi(page: Page) {
           managedGroupIds: [],
           managedUnitIds: [],
           companionEnabled: true,
+          companionAgeGroupId: ids.age,
         },
       });
     }

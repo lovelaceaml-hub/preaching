@@ -17,6 +17,7 @@ import {
 } from "./contact";
 import {
   AUTH_POLICY,
+  AUTH_RATE_LIMITS,
   PARTNER_SESSION_COOKIE_POLICY,
   sessionLifetimeFor,
 } from "./auth-policy";
@@ -183,6 +184,25 @@ describe("authentication policy", () => {
     expect(admin.absoluteTtlMs).toBe(member.absoluteTtlMs);
     expect(admin.absoluteTtlMs).toBe(400 * 24 * 60 * 60_000);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
+  });
+
+  it("rate limits public reusable join applications by IP and link token", () => {
+    expect(
+      AUTH_RATE_LIMITS.filter((rule) => rule.operation === "join_application"),
+    ).toEqual([
+      {
+        operation: "join_application",
+        dimension: "ip",
+        maxAttempts: 5,
+        windowMs: 60 * 60_000,
+      },
+      {
+        operation: "join_application",
+        dimension: "subject",
+        maxAttempts: 20,
+        windowMs: 24 * 60 * 60_000,
+      },
+    ]);
   });
 });
 

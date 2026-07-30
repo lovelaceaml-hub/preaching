@@ -17,9 +17,9 @@ export default defineConfig({
     { name: "phone-chromium", use: { ...devices["Pixel 5"] } },
   ],
   webServer: {
-    command: "npm run start -- --hostname 127.0.0.1 --port 3212",
+    command: "npm run build && npm run start -- --hostname 127.0.0.1 --port 3212",
     url: "http://127.0.0.1:3212/partner-preview",
-    reuseExistingServer: true,
+    reuseExistingServer: false,
     timeout: 120_000,
     env: {
       ...process.env,

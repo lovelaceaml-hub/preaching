@@ -4,6 +4,7 @@ import {
   decryptMinistryPayload,
   encryptMinistryPayload,
 } from "./ministry-crypto";
+import { requireCompanionPilotActor } from "./companion-access";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -32,6 +33,7 @@ function decodeProfile(row: Row) {
 }
 
 export async function getMemberPreachingProfile(actor: PartnerActor) {
+  requireCompanionPilotActor(actor);
   const row = await getPartnerDb().get<Row>(
     "SELECT * FROM partner_member_preaching_profiles WHERE user_id = ?",
     [actor.user.id],
@@ -68,6 +70,7 @@ export async function saveMemberPreachingProfile(
   actor: PartnerActor,
   raw: Row,
 ) {
+  requireCompanionPilotActor(actor);
   const expectedVersion = Number(raw.version);
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0) {
     throw new PartnerError("invalid_version", "Current profile version is required.");

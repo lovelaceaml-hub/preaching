@@ -66,6 +66,11 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/partner/recover/");
   const privatePilotSessionReady =
     session?.scopes.privatePilotAutoAdmin === true;
+  const companionEnabled = session?.scopes.companionEnabled === true;
+  const companionRouteBlocked =
+    Boolean(session) &&
+    pathname.startsWith("/partner/contacts") &&
+    !companionEnabled;
 
   useEffect(() => {
     if (privatePilotSessionReady) return;
@@ -99,6 +104,10 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       });
     return () => controller.abort();
   }, [pathname, privatePilotSessionReady, publicRoute, router, sessionAttempt]);
+
+  useEffect(() => {
+    if (companionRouteBlocked) router.replace("/partner");
+  }, [companionRouteBlocked, router]);
 
   const checkingPrivatePilot = pathname === "/partner/access" && session === undefined;
   const enteringPrivatePilot = pathname === "/partner/access" &&
@@ -143,14 +152,25 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (companionRouteBlocked) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        <div className="text-center" role="status" aria-live="polite">
+          <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
+          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your schedule…</p>
+        </div>
+      </div>
+    );
+  }
+
   const canManage = Boolean(
     session?.scopes.isAppAdmin ||
       session?.scopes.managedGroupIds.length ||
       session?.scopes.managedUnitIds.length,
   );
-  const displayItems = session?.scopes.companionEnabled === false
-    ? mainItems.filter((item) => item.href !== "/partner/contacts")
-    : mainItems;
+  const displayItems = companionEnabled
+    ? mainItems
+    : mainItems.filter((item) => item.href !== "/partner/contacts");
   const compactUserName = session?.user.displayName ?? "";
 
   return (
@@ -172,9 +192,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <div className="flex items-center gap-2">
-            <span className="hidden min-h-8 items-center rounded-full bg-[var(--pp-accent-tint)] px-3 text-[11px] font-bold text-[var(--pp-accent-deep)] sm:inline-flex">
+            {companionEnabled && <span className="hidden min-h-8 items-center rounded-full bg-[var(--pp-accent-tint)] px-3 text-[11px] font-bold text-[var(--pp-accent-deep)] sm:inline-flex">
               Private pilot
-            </span>
+            </span>}
             {session ? (
               <Link href="/partner/me" className="hidden min-h-12 items-center gap-2 rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-3 text-sm font-semibold shadow-[0_1px_2px_rgba(44,52,64,0.05)] sm:flex">
                 <span className="grid size-8 place-items-center rounded-full bg-[var(--pp-accent-tint)] text-xs text-[var(--pp-accent-deep)]">
@@ -214,7 +234,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav aria-label="Primary" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-xl rounded-[1.4rem] border border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-surface)_96%,transparent)] p-1.5 shadow-[0_12px_32px_rgba(44,52,64,0.14)] backdrop-blur lg:hidden">
-        <div className={`grid ${session?.scopes.companionEnabled === false ? "grid-cols-4" : "grid-cols-5"}`}>
+        <div className={`grid ${companionEnabled ? "grid-cols-5" : "grid-cols-4"}`}>
           {displayItems.map((item) => {
             const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;

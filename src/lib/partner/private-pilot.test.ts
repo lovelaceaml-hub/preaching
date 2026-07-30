@@ -29,6 +29,11 @@ const {
   privatePilotAutoAdminAllowed,
 } = await import("./private-pilot");
 const { actorDto } = await import("./service");
+const {
+  companionPilotAgeGroupId,
+  isCompanionPilotAgeGroup,
+  requireCompanionPilotAgeGroup,
+} = await import("./companion-access");
 const { getPartnerDb, setPartnerDbForTests } = await import("./db");
 const {
   privatePilotFixtureWeekStart,
@@ -123,6 +128,24 @@ describe("private pilot automatic administrator", () => {
       hostname: "localhost",
       vercel: "1",
     })).toBe(false);
+  });
+
+  it("fails the Companion boundary closed and permits only the configured pilot age group", () => {
+    const pilotAgeGroupId = "age_11111111111111111111111111111111";
+    expect(companionPilotAgeGroupId()).toBe(pilotAgeGroupId);
+    expect(isCompanionPilotAgeGroup(pilotAgeGroupId)).toBe(true);
+    expect(isCompanionPilotAgeGroup("age_22222222222222222222222222222222")).toBe(false);
+    expect(() =>
+      requireCompanionPilotAgeGroup("age_22222222222222222222222222222222")
+    ).toThrow("Resource not found.");
+
+    process.env.PREACHING_COMPANION_ENABLED = "false";
+    try {
+      expect(companionPilotAgeGroupId()).toBeNull();
+      expect(isCompanionPilotAgeGroup(pilotAgeGroupId)).toBe(false);
+    } finally {
+      process.env.PREACHING_COMPANION_ENABLED = "true";
+    }
   });
 
   it("provisions Anthony once with member placement and administrator authority", async () => {
