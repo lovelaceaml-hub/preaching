@@ -144,6 +144,37 @@ if (handler?.Proxy !== "http://127.0.0.1:3012") {
 NODE
 }
 
+assert_private_serve_port_available() {
+  SERVE_JSON="$1" EXPECTED_HOST="$2" "$NODE_BIN" <<'NODE'
+const config = JSON.parse(process.env.SERVE_JSON);
+const host = process.env.EXPECTED_HOST;
+const tcp = config.TCP?.["10000"];
+const webEntries = Object.entries(config.Web || {})
+  .filter(([key]) => key.endsWith(":10000"));
+
+if (tcp === undefined && webEntries.length === 0) {
+  process.exit(0);
+}
+
+const tcpIsCompanion = tcp?.HTTPS === true &&
+  Object.keys(tcp).every((key) => key === "HTTPS");
+const expectedKey = `${host}:10000`;
+const expectedEntry = webEntries.find(([key]) => key === expectedKey);
+const handlers = expectedEntry?.[1]?.Handlers || {};
+const root = handlers["/"];
+const webIsCompanion = webEntries.length === 1 &&
+  Object.keys(handlers).length === 1 &&
+  root?.Proxy === "http://127.0.0.1:3012" &&
+  Object.keys(root).every((key) => key === "Proxy");
+
+if (!tcpIsCompanion || !webIsCompanion) {
+  throw new Error(
+    "Tailscale Serve port 10000 already belongs to another service; it was left untouched.",
+  );
+}
+NODE
+}
+
 NODE_BIN="$(discover_node)"
 NODE_DIR="$(dirname "$NODE_BIN")"
 NODE_MAJOR="$("$NODE_BIN" --version | sed -E 's/^v([0-9]+).*/\1/')"
@@ -331,7 +362,10 @@ find "$DATA_DIR" -maxdepth 1 -type f -name 'private-pilot.sqlite*' \
   -exec chmod 600 {} +
 log "Verified the local app and automatic pilot identity."
 
-SERVE_BEFORE="$("$TAILSCALE_BIN" serve status --json 2>/dev/null || printf '{}')"
+if ! SERVE_BEFORE="$("$TAILSCALE_BIN" serve status --json 2>/dev/null)"; then
+  fail "Tailscale Serve status could not be verified; port 10000 was left untouched."
+fi
+assert_private_serve_port_available "$SERVE_BEFORE" "$TAILSCALE_HOST"
 "$TAILSCALE_BIN" serve --bg --https="$TAILSCALE_PORT" "$LOCAL_ORIGIN"
 SERVE_AFTER="$("$TAILSCALE_BIN" serve status --json)"
 assert_protected_tailscale_ports_unchanged "$SERVE_BEFORE" "$SERVE_AFTER"

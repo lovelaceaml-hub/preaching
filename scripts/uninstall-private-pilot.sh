@@ -5,6 +5,7 @@ set -euo pipefail
 
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 DATA_DIR="$PROJECT/data"
+RUNTIME_ENV="$DATA_DIR/private-pilot.runtime.env"
 AGENTS_DIR="$HOME/Library/LaunchAgents"
 LABEL="com.anthony.preaching-companion"
 PLIST="$AGENTS_DIR/$LABEL.plist"
@@ -76,7 +77,50 @@ process.exit(hasTcp || hasWeb ? 0 : 1);
 NODE
 }
 
-SERVE_BEFORE="$("$TAILSCALE_BIN" serve status --json 2>/dev/null || printf '{}')"
+private_serve_mapping_owned() {
+  SERVE_JSON="$1" EXPECTED_HOST="$2" "$NODE_BIN" <<'NODE'
+const config = JSON.parse(process.env.SERVE_JSON);
+const host = process.env.EXPECTED_HOST;
+const tcp = config.TCP?.["10000"];
+const webEntries = Object.entries(config.Web || {})
+  .filter(([key]) => key.endsWith(":10000"));
+const expectedEntry = webEntries.find(([key]) => key === `${host}:10000`);
+const handlers = expectedEntry?.[1]?.Handlers || {};
+const root = handlers["/"];
+const owned = tcp?.HTTPS === true &&
+  Object.keys(tcp).every((key) => key === "HTTPS") &&
+  webEntries.length === 1 &&
+  Object.keys(handlers).length === 1 &&
+  root?.Proxy === "http://127.0.0.1:3012" &&
+  Object.keys(root).every((key) => key === "Proxy");
+process.exit(owned ? 0 : 1);
+NODE
+}
+
+if ! SERVE_BEFORE="$("$TAILSCALE_BIN" serve status --json 2>/dev/null)"; then
+  fail "Tailscale Serve status could not be verified; Companion was left installed."
+fi
+TAILSCALE_HOST="$(
+  awk '
+    index($0, "PREACHING_PRIVATE_PILOT_TAILSCALE_HOST=") == 1 {
+      print substr($0, length("PREACHING_PRIVATE_PILOT_TAILSCALE_HOST=") + 1)
+      exit
+    }
+  ' "$RUNTIME_ENV" 2>/dev/null || true
+)"
+
+PORT_STATE="absent"
+if has_private_port "$SERVE_BEFORE"; then
+  [ -n "$TAILSCALE_HOST" ] ||
+    fail "Tailscale Serve port 10000 exists, but Companion ownership cannot be verified."
+  case "$TAILSCALE_HOST" in
+    *.ts.net) ;;
+    *) fail "The saved Companion Tailscale hostname is invalid; port 10000 was left untouched." ;;
+  esac
+  private_serve_mapping_owned "$SERVE_BEFORE" "$TAILSCALE_HOST" ||
+    fail "Tailscale Serve port 10000 belongs to another service; it was left untouched."
+  PORT_STATE="owned"
+fi
 
 log "Stopping only the Preaching Companion LaunchAgent."
 launchctl bootout "$GUI_DOMAIN/$LABEL" 2>/dev/null || true
@@ -93,14 +137,16 @@ else
   log "The LaunchAgent configuration was already absent."
 fi
 
-if has_private_port "$SERVE_BEFORE"; then
+if [ "$PORT_STATE" = "owned" ]; then
   "$TAILSCALE_BIN" serve --https="$TAILSCALE_PORT" off
-  log "Removed only Tailscale Serve port 10000."
+  log "Removed Companion's verified Tailscale Serve port 10000."
 else
   log "Tailscale Serve port 10000 was already absent."
 fi
 
-SERVE_AFTER="$("$TAILSCALE_BIN" serve status --json 2>/dev/null || printf '{}')"
+if ! SERVE_AFTER="$("$TAILSCALE_BIN" serve status --json 2>/dev/null)"; then
+  fail "Tailscale Serve could not be verified after removing Companion's mapping."
+fi
 assert_protected_tailscale_ports_unchanged "$SERVE_BEFORE" "$SERVE_AFTER"
 if has_private_port "$SERVE_AFTER"; then
   fail "Tailscale Serve port 10000 is still configured."

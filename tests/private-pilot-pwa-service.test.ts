@@ -152,8 +152,25 @@ describe("private Companion PWA", () => {
 
     expect(gitignore).toMatch(/^\/data\/$/m);
     expect(installer).toContain('serve --bg --https="$TAILSCALE_PORT"');
+    expect(installer).toContain(
+      'assert_private_serve_port_available "$SERVE_BEFORE" "$TAILSCALE_HOST"',
+    );
+    expect(installer).toContain(
+      "port 10000 already belongs to another service",
+    );
+    expect(installer).toContain(
+      "Tailscale Serve status could not be verified",
+    );
+    expect(installer).not.toContain("|| printf '{}'");
     expect(installer).not.toContain("tailscale funnel");
     expect(uninstaller).toContain('serve --https="$TAILSCALE_PORT" off');
+    expect(uninstaller).toContain(
+      'private_serve_mapping_owned "$SERVE_BEFORE" "$TAILSCALE_HOST"',
+    );
+    expect(uninstaller).toContain(
+      "port 10000 belongs to another service",
+    );
+    expect(uninstaller).not.toContain("|| printf '{}'");
     expect(uninstaller).not.toContain("serve reset");
     expect(installer).toContain('LOCAL_ORIGIN="http://127.0.0.1:3012"');
     expect(installer).toContain("existing_parent_command");
