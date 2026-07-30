@@ -17,7 +17,8 @@ reached production yet.
 | Worship in production | Not deployed |
 | Launch branch | `codex/lv-zion-worship-duty`, merged up to `origin/main` (`c2e9ada`) |
 | Migrations waiting | `022`–`025`, rehearsed `1021`→`1025` locally, **not applied** |
-| Next planned step | Section 4 — Google service account, keys, Vercel environment |
+| Production environment | All Worship variables added July 30 — see "Production configuration" |
+| Next planned step | Section 5 — production database backup, then migrations `022`–`025` |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
@@ -100,6 +101,83 @@ re-adding it re-confines it immediately.
 - **Local sample activity:** the idempotent seed adds 3 fictional groups, 6 units, 12 fictional members, two weeks of availability, 11 two-person schedules, a completed report, Jordan Sample’s overdue follow-up, and Casey Sample’s completed subjects plus next study. None of this data exists in production.
 
 Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
+
+## Production configuration (July 30, 2026)
+
+No secret value appears in this repository. Every generated secret lives in the
+macOS Keychain under service `lv-zion-app`, with the environment-variable name as
+the account name, and in Vercel's encrypted production environment.
+
+**Google service account.** `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`,
+created in the existing `lv-zion-duties` Google Cloud project with
+`sheets.googleapis.com`, `drive.googleapis.com` and `iam.googleapis.com` enabled.
+It holds **no project IAM roles** — every grant it has is a per-file Drive share,
+which is the narrowest possible arrangement. Its JSON key was verified end to end
+on July 30: it mints an OAuth token and reads the live Sheet.
+
+**Vercel.** Team `lvzion`, project `lv-preaching`, billing plan **hobby** — which
+confirms the once-a-day cron limit that moves Worship push processing to Supabase
+Cron in step 8. Thirteen variables were added to the production environment:
+`CRON_SECRET`, `WORSHIP_ENCRYPTION_KEY_V1`, `LV_ZION_BACKUP_ENCRYPTION_KEY_V1`,
+`PARTNER_CONTACT_RETENTION_HMAC_KEY`, `WORSHIP_WEB_PUSH_VAPID_PUBLIC_KEY`,
+`WORSHIP_WEB_PUSH_VAPID_PRIVATE_KEY`, `WORSHIP_WEB_PUSH_SUBJECT`,
+`WORSHIP_GOOGLE_SERVICE_ACCOUNT_EMAIL`, `WORSHIP_GOOGLE_PRIVATE_KEY`,
+`WORSHIP_GOOGLE_SHEET_ID`, `WORSHIP_GOOGLE_SHEET_TAB`, `LV_ZION_FUNCTION_BUDGET`
+(`1000000`) and `LV_ZION_BANDWIDTH_BUDGET_BYTES` (`100000000000`). Vercel stores
+them as sensitive, so they are write-only: they reach the build and the running
+functions but cannot be read back through the CLI or the dashboard.
+
+**`CRON_SECRET` did not exist before.** The launch plan expected to find it in
+production; production had only ten variables and this was not one of them. All
+four cron routes fail closed when it is unset, so the daily
+`/api/partner/reminders/process` job has been returning `401` and doing nothing.
+It is set now and takes effect at the next deploy.
+
+**The live Sheet.** "LV Zion Worship Duty Schedule",
+`17YrNykmijnJ_LQPky512X47LZUDUot3KfiWJbeWnLuQ`. It is **owned by
+`simon.usazions@gmail.com`**, not by Anthony, and is shared as
+"anyone with the link can view". Two tabs:
+
+- **`2026 Entry`** — the wide grid, one row per service and one column per duty
+  role. This is the shape the Sheet contract and owned-column writes expect, so
+  `WORSHIP_GOOGLE_SHEET_TAB` is set to it.
+- `Raw Data` — a tidy `Month, Date, Service, Worship, Time, Category, Duty, Member`
+  feed that the old Firebase app consumes as published CSV. Wrong shape for
+  owned-column writes and almost certainly derived, so the app does not use it.
+
+The service account can already **read** the Sheet through the link grant. It
+**cannot write** — a July 30 capability check returned `canEdit = false`.
+
+### Header-row mismatch — must be settled before step 8
+
+`src/lib/worship/google-sheets.ts` treats **row 1** as the header row: it reads
+`'<tab>'!1:1` for headers and writes a newly claimed owned column's header to
+`<column>1`. On `2026 Entry`, row 1 is the merged category banner
+(`2026 WORSHIP DUTY SCHEDULE`, `WORSHIP`, `USHER SISTERS`, …) and the real header
+row — `Date`, `Service`, `Worship`, `Presider`, `Sermon`, … — is **row 2**. This
+was confirmed by reading the live Sheet through the service account, not inferred.
+
+As it stands, `import-preview` would parse the banner as the column headers and a
+coordinator's owned-column write would land its header in the banner row. Three
+ways out, none of them started:
+
+1. Add a header-row offset (an env var or a per-Sheet setting) and use it in both
+   the read range and the owned-column write range. Smallest change, no Sheet edit.
+2. Restructure the Sheet so the header is on row 1. Cleanest for the code, but it
+   changes a Sheet Anthony does not own.
+3. Point the app at a purpose-built tab whose row 1 is the header.
+
+### Owner steps still outstanding
+
+1. Share the Sheet with `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`
+   as **Editor**. Anthony confirmed on July 30 that he can arrange this. Import
+   works read-only without it; publishing and coordinator write-back do not.
+2. Create a private Google Drive folder for encrypted backups, share it with the
+   same service-account address as Editor, and set `LV_ZION_BACKUP_DRIVE_FOLDER_ID`
+   in the Vercel production environment. Required before step 6, or the daily
+   backup cron has nowhere to write.
+3. Vercel dashboard → privacy settings → opt out of model training. This is a
+   Setup Guide gate and remains open.
 
 ## Open design-fidelity decision (needs Anthony, July 30, 2026)
 
@@ -288,13 +366,13 @@ Sections 1–3 are done. The rest run in order, each in its own working session.
 3. **Done — docs, restore rehearsal script, gates.** This document, the Setup
    Guide, the README, `scripts/rehearse-backup-restore.mjs`, and the full gate
    run.
-4. **Next — Google service account, keys, Vercel environment.** Create
-   `lv-zion-worship` with Sheets and Drive enabled, generate the encryption,
-   backup, retention-HMAC and VAPID keys, share the live Sheet and a private
-   Drive backup folder with the service account, and add every Worship variable
-   to production. Leave `PREACHING_COMPANION_ENABLED=true` and the pilot
-   age-group variable untouched. Do **not** set `WORSHIP_ENABLED`.
-5. **Production database.** Create `private_backup_pre_022_<YYYYMMDD>`, copy and
+4. **Done — Google service account, keys, Vercel environment.** Service account
+   `lv-zion-worship` created with Sheets and Drive enabled, all encryption,
+   backup, retention-HMAC, VAPID and cron secrets generated, and thirteen
+   variables added to production. `PREACHING_COMPANION_ENABLED` and the pilot
+   age-group variable were left untouched and `WORSHIP_ENABLED` was not set.
+   Three owner steps remain — see "Production configuration".
+5. **Next — production database.** Create `private_backup_pre_022_<YYYYMMDD>`, copy and
    count every public table, then run `migrate:legacy` and `migrate:partner`
    over the session pooler (`5432`). Verify schema `1025`, 26 ledger rows, RLS,
    and no browser-role grants.

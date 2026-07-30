@@ -242,6 +242,14 @@ revision and rolls back compensatingly on failure, Anthony confirms the
 the whole-Sheet rollback. No `sheet-write` or publish happens except on an
 explicit human action, and every Sheet action requires a passkey step-up.
 
+The account was created on July 30, 2026 as
+`lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`, with no Google Cloud
+project roles — its only access is per-file Drive sharing. Two things about the
+live Sheet were discovered while wiring it up and are recorded in
+`docs/HANDOFF.md` → "Production configuration": the Sheet is owned by another
+member rather than by Anthony, and its real header row is row 2 while this code
+reads row 1. Read `docs/HANDOFF.md` before connecting the Sheet for real.
+
 The original procedure is kept here in case a future change warrants a copied
 Sheet again:
 
