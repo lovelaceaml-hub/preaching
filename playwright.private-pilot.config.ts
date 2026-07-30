@@ -14,7 +14,11 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone-chromium", use: { ...devices["Pixel 5"] } },
+    {
+      name: "phone-chromium",
+      dependencies: ["desktop-chromium"],
+      use: { ...devices["Pixel 5"] },
+    },
   ],
   webServer: {
     command: "npm run start:pilot",

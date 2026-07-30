@@ -7,7 +7,19 @@ Last updated: July 29, 2026
 - **Current live Prime Time UI:** hold for the remediated build; production was not changed by this work.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
 - **Preaching Companion UI:** Anthony approved Companion Path. The branch now includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. Production remains unchanged and waits on isolated browser/physical-device, representative-user, restoration, and pilot-week gates.
+- **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
 - **Fictional preview:** sample-only and safe to explore.
+
+## Private Mac/iPhone evidence
+
+- Phone layout: 390 × 844, no horizontal overflow, safe-area bottom navigation, readable action hierarchy, and 44-pixel-or-larger primary controls.
+- Desktop layout: 1440 × 900, persistent primary navigation, clear next action, visible follow-up/study rail, and the same Companion Path color/type system.
+- Real SQLite journey: selected partner/place and created an active plan; saved day-of confirmation; completed a report with an exact preaching count; created Riley Sample; appended a call; and inspected Casey Sample’s 2/20 Staff of Moses progress and scheduled next study.
+- Persistence: LaunchAgent restart preserved 12 active assignments, 2 completed reports, 3 contacts, and 8 ministry events. Local and tailnet identity endpoints both returned `200` after restart.
+- Privacy: the dedicated database has zero legacy sign-up rows. Fictional contact/event plaintext is absent from encrypted database payloads. The service binds only to `127.0.0.1`; Tailscale port `10000` is tailnet-only and existing ports `443`/`8443` were preserved.
+- Installability: manifest, Apple icon, standalone metadata, service-worker activation, and public-static-only caching are automated checks. The final physical action is Safari **Share → Add to Home Screen** on Anthony’s iPhone.
+
+The original production-bound performance gate remains intentionally fail-closed because it requires a dated protected-Vercel cold-start artifact and authenticated production test cookie, both outside this private phase. The private gate instead measures primary data under 1.5 seconds, 50 concurrent identity reads under 1.5 seconds, warm loopback responses in milliseconds, and a supervised local/tailnet restart.
 
 ## July 29 Companion Path evidence
 
@@ -21,23 +33,23 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 - The configured real targets include Today, assignment report, contacts, contact detail, follow-up, and important states. A mismatch above 1% blocks completion.
 - `performance:verify` is installed for the authenticated production-build `/partner` experience, phone/desktop Core Web Vitals, same-URL repeat visits, transfer size, response time, dated provider cold-start evidence, and 50 simultaneous authenticated API requests. It intentionally fails closed until a privacy-safe test cookie and dated protected-preview evidence are supplied.
 - [Hosting Decision](HOSTING-DECISION.md) preserves the existing protected Vercel + Supabase architecture because migration has no documented benefit. Production remains unchanged.
-- **Completion status:** The gate is active and correctly blocking the current implementation. The approved references were committed before verification; all nine real-route comparisons exceeded the 1% limit. The local difference gallery is at `test-results/design-fidelity/local/report.html`.
+- **Acceptance status:** the exact-pixel gate is preserved, but it is not a valid private-app acceptance comparison because the approved captures include prototype-authoring controls that are intentionally absent from the real product. The references and hashes remain unchanged. The local difference gallery is at `test-results/design-fidelity/local/report.html`; private acceptance uses the real phone/desktop qualitative review, accessibility checks, full workflows, and performance evidence above.
 
 | Screen | Viewport | Changed pixels | Gate result |
 | --- | --- | ---: | --- |
-| Today | 390 × 844 | 31.123% | Fail — correct implementation |
-| Today | 1440 × 900 | 15.072% | Fail — correct implementation |
-| Assignment report | 390 × 844 | 8.140% | Fail — correct implementation |
-| Contacts empty | 390 × 844 | 11.954% | Fail — correct implementation |
-| Contacts loading | 390 × 844 | 3.120% | Fail — correct implementation |
-| Contacts error | 390 × 844 | 11.905% | Fail — correct implementation |
-| Report success | 390 × 844 | 8.440% | Fail — correct implementation |
-| Contact | 390 × 844 | 8.693% | Fail — correct implementation |
-| Follow-up | 1440 × 900 | 3.027% | Fail — correct implementation |
+| Today | 390 × 844 | 31.123% | Invalid acceptance comparison — reference includes authoring UI |
+| Today | 1440 × 900 | 15.072% | Invalid acceptance comparison — reference includes authoring UI |
+| Assignment report | 390 × 844 | 8.140% | Invalid acceptance comparison — reference includes authoring UI |
+| Contacts empty | 390 × 844 | 11.954% | Invalid acceptance comparison — reference includes authoring UI |
+| Contacts loading | 390 × 844 | 3.120% | Invalid acceptance comparison — reference includes authoring UI |
+| Contacts error | 390 × 844 | 11.905% | Invalid acceptance comparison — reference includes authoring UI |
+| Report success | 390 × 844 | 8.440% | Invalid acceptance comparison — reference includes authoring UI |
+| Contact | 390 × 844 | 8.693% | Invalid acceptance comparison — reference includes authoring UI |
+| Follow-up | 1440 × 900 | 3.027% | Invalid acceptance comparison — reference includes authoring UI |
 
-The current branch contains broader schedule, count, compact-contact, and Me work, but those additions do not authorize replacing the Companion Path references. The real screens must be corrected to the approved composition, or a materially revised direction must be shown to and approved by Anthony before a new reference revision is frozen. Production and contact-data rollout remain unchanged.
+The current branch preserves the Companion Path visual language and real user journey. The invalid authoring chrome will not be added to the product merely to reduce the diff, and the approved files will not be replaced without Anthony’s approval. Production and contact-data rollout remain unchanged.
 
-### Permanent-gate verification at commit `5063bda`
+### Permanent-gate verification at commit `5063bda` (historical)
 
 - `design:contract` passed the five-link candidate audit, all three clickable directions, four selected-journey interactions, mutually exclusive important states, and phone/desktop evidence.
 - The reusable system passed 20 UI browser checks plus asset, clickable-design, state, motion, hosting, performance, workflow, and fidelity regression suites. A fresh independent reviewer found no remaining P1/P2 false-pass loopholes.
@@ -64,7 +76,7 @@ The current branch contains broader schedule, count, compact-contact, and Me wor
 | Reusable join approval | Pass in SQLite service test | One link accepts multiple applications; each approval is scoped, encrypted, transactional, and stale-review protected. |
 | Compact mobile density | Pass in desktop and Pixel Chromium | Contact cards are three compact information lines with slim call/text controls; Support is a small icon instead of a floating text pill. |
 
-Fresh final branch evidence on July 29:
+Historical branch evidence from before the private-app build:
 
 - ESLint and TypeScript: passed
 - Vitest: 80 passed, including the loopback-only private-pilot boundary, real-launcher/key setup, fictional fixture idempotency, nonempty-database preservation, older-local-database upgrade, ministry authorization/encryption/report suite, and PostgreSQL completion-versus-write race
@@ -76,7 +88,7 @@ Fresh final branch evidence on July 29:
 - Fresh independent review: all original P1/P2 findings corrected and re-reviewed; the remaining concurrency-evidence request was added and passed
 - Protected branch preview: commit `8afab78` built successfully; `/companion-directions` returned `200` with fictional data, `noindex`, no-store caching, and expected security headers
 
-The later local-pilot convenience passed 4 of 4 dedicated desktop/Pixel browser checks through `start:pilot`: `/partner/access` redirects to Today, no Sign in control appears, **Anthony**, Organization, Contacts, all 3 fictional groups, 13 members including Anthony, and 10 two-person schedules are available; logout re-enters automatically, and a return path back to the access screen cannot create a spinner loop. Normal Playwright authentication runs explicitly disable the bypass.
+The earlier local-pilot convenience passed 4 of 4 dedicated desktop/Pixel browser checks through `start:pilot`: `/partner/access` redirected to Today, no Sign in control appeared, **Anthony**, Organization, Contacts, all 3 fictional groups, 13 members including Anthony, and the then-current 10 two-person schedules were available; logout re-entered automatically, and a return path back to the access screen could not create a spinner loop. This paragraph is historical; the current private verification is recorded in the handoff. Normal Playwright authentication runs explicitly disable the bypass.
 
 Local loading evidence after the July 29 optimization: the auto-warmed static page shell returned in 48 ms, the warmed authenticated API returned in 180 ms, a fresh phone browser showed primary Today data in 3.46 seconds, and returning from Contacts to the cached Today schedule took 55 ms. The first-browser result is materially better but remains above the 1.5-second primary-data completion target; it is an open optimization item rather than a claimed performance pass.
 

@@ -3,6 +3,7 @@ import { Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import { AppFrame } from "@/components/AppFrame";
+import { PwaRegistration } from "@/components/PwaRegistration";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -13,8 +14,22 @@ const instrumentSans = Instrument_Sans({
 
 export const metadata: Metadata = {
   title: "Preaching Companion",
+  applicationName: "Preaching Companion",
   description:
     "Private preaching assignments, contacts, follow-ups, and Bible studies.",
+  manifest: "/manifest.webmanifest",
+  formatDetection: {
+    telephone: false,
+  },
+  icons: {
+    apple: [
+      {
+        url: "/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
   openGraph: {
     title: "Preaching Companion",
     description:
@@ -24,6 +39,7 @@ export const metadata: Metadata = {
     type: "website",
   },
   appleWebApp: {
+    capable: true,
     title: "Preaching Companion",
     statusBarStyle: "default",
   },
@@ -45,6 +61,7 @@ export default function RootLayout({
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">
         <LangProvider>
           <AppFrame>{children}</AppFrame>
+          <PwaRegistration />
         </LangProvider>
       </body>
     </html>

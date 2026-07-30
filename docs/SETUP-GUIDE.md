@@ -30,18 +30,27 @@ Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a tes
 
 ### Anthony’s sign-in-free private pilot
 
-Use the dedicated command; do not enable the bypass in ordinary development:
+Install or refresh the dedicated supervised app; do not enable the bypass in ordinary development:
 
 ```bash
-npm run build
-npm run start:pilot
+./scripts/install-private-pilot.sh
 ```
 
-Open http://localhost:3012/partner. `start:pilot` runs `pilot:setup`, creates a random local ministry-encryption key if one is missing, removes any persistent auto-admin flag from `.env.local`, binds Next.js only to `127.0.0.1`, and warms the first page before announcing that it is ready. The app provisions one dedicated local **Anthony** identity with Male Young Adults placement and grants that request app-administrator authority on the server. Reopening the pilot, visiting the access screen, or logging out returns to Anthony automatically.
+The installer discovers the current absolute nvm Node path, creates private runtime keys at `data/private-pilot.runtime.env` with mode `600`, builds the app, and installs `com.anthony.preaching-companion` as a Mac LaunchAgent. The supervised process binds only to `127.0.0.1:3012`, warms the app, and stores activity only in `data/private-pilot.sqlite`. It starts after Mac login and restarts if the process exits.
 
-The local pilot also supplies realistic but unmistakably fictional sample use: 3 groups, 6 units, 12 word-combination member names, availability across the current and next week, and 10 two-person schedules. These rows are SQLite-only and carry a `private_pilot.mock_seed` audit marker. They must never be copied to production.
+The installer reads the exact Mac hostname and Anthony login from the signed-in Tailscale client, configures only private HTTPS port `10000`, and verifies the local and tailnet paths. It preserves existing Tailscale ports `443` and `8443`. Do not use Funnel.
 
-Never add `PREACHING_PRIVATE_PILOT_AUTO_ADMIN=true` to `.env.local`, Vercel, a shared preview, or the ordinary `npm run dev` command. The approved bypass exists only inside `npm run dev:pilot` and `npm run start:pilot`, both of which bind to loopback. Production and shared Postgres are denied even if the flag is set accidentally.
+Then turn on Tailscale on the iPhone and open the private iPhone address printed by the installer in Safari. Choose **Share → Add to Home Screen → Add**.
+
+The local app supplies realistic but unmistakably fictional sample use: 3 groups, 6 units, 12 word-combination member names, availability across the current and next week, 11 two-person schedules, a completed report, an overdue follow-up, and Bible-study progress plus a next appointment. The idempotent rows carry a versioned `private_pilot.mock_seed` audit marker and must never be copied to production.
+
+To stop only this private app while preserving its database and runtime keys:
+
+```bash
+./scripts/uninstall-private-pilot.sh
+```
+
+Never add `PREACHING_PRIVATE_PILOT_AUTO_ADMIN=true` or the two Tailscale trust values to `.env.local`, Vercel, a shared preview, or the ordinary `npm run dev` command. They belong only in the installer-created, gitignored runtime file used by the loopback service. Production and shared Postgres are denied even if the flag is set accidentally.
 
 ## Environment variables
 

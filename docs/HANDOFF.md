@@ -5,7 +5,7 @@ Last updated: July 29, 2026
 ## Release decisions
 
 - **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
-- **Companion implementation:** lives on `codex/preaching-companion`; Anthony approved Companion Path for the final member UI.
+- **Companion implementation:** lives on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
 - **Production database:** a protected pre-Companion logical snapshot was verified before the additive change. Production is current through schema version `1017`; both Partner migration ledgers contain 18 matching entries, all seven Companion tables have RLS, browser roles have zero direct grants, and the tables contain zero contacts or reports.
@@ -13,8 +13,9 @@ Last updated: July 29, 2026
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions serves the Companion code introduced in commit `8afab78`, with fictional data behind Vercel authentication.
-- **Anthony local pilot:** `npm run start:pilot` serves http://localhost:3012/partner on `127.0.0.1` only, bypasses sign-in for the dedicated Anthony SQLite identity, and provides app-administrator plus Male Young Adults member access. The bypass is forbidden in `.env.local`, Vercel, shared Postgres, and ordinary development.
-- **Local sample activity:** the pilot idempotently adds 3 fictional word-combination groups, 6 units, 12 fictional members, two weeks of availability, and 10 two-person schedules. None of this data exists in production.
+- **Anthony private app:** `com.anthony.preaching-companion` supervises http://localhost:3012/partner on loopback and Tailscale privately proxies the installer-reported private iPhone address while the Mac is awake. Both paths open as the dedicated Anthony SQLite identity with no app sign-in.
+- **Isolated storage:** `data/private-pilot.sqlite` contains only fictional Companion activity and zero legacy sign-up rows. Mode-`600` runtime keys live in the gitignored `data/private-pilot.runtime.env`.
+- **Local sample activity:** the idempotent seed adds 3 fictional groups, 6 units, 12 fictional members, two weeks of availability, 11 two-person schedules, a completed report, Jordan Sample’s overdue follow-up, and Casey Sample’s completed subjects plus next study. None of this data exists in production.
 
 Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
 
@@ -45,15 +46,23 @@ Only fictional `.test` invitation delivery was exercised during release. Texting
 
 Production release, old-tracker retirement, other age groups, analytics, transfer, added curricula, and expanded texting remain deliberately deferred.
 
+## Private Mac/iPhone phase
+
+Anthony’s private fictional-data app is built and ready for his final iPhone Home Screen check. The real loopback app was used to plan a preaching time with a selected partner and place, confirm an assignment, complete an exact-count report, create Riley Sample, add append-only contact history, and inspect Casey Sample’s study progress. A manually witnessed supervised service restart preserved the plan, two completed reports, three contacts, and eight ministry events locally and through Tailscale.
+
+The app is installable on iPhone through Safari **Share → Add to Home Screen**. The manifest, Apple icon, standalone metadata, and production service-worker registration are checked in the private browser suite. The worker caches only public icons and same-origin Next static assets; it never intercepts HTML, Partner routes, APIs, manifests, or private data.
+
+Production remains unchanged at migration `017`. No real member data, production migration, Twilio setup, group invitation, public deployment, or old-tracker retirement was performed.
+
 ## July 29 branch verification
 
 - ESLint and TypeScript passed.
-- All 80 unit/service/integration tests passed, including the loopback-only private-pilot boundary, launcher/key setup, nonempty-database preservation, fictional fixture idempotency, an older-local-database upgrade, owner/collaborator/group/leader/admin/cross-age boundaries, encrypted retry storage, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a simultaneous PostgreSQL report completion-versus-write race.
+- All 85 unit/service/integration tests passed, including the loopback/Tailscale private-pilot boundary, public-static-only service worker, launcher/key setup, nonempty-database preservation, encrypted fictional fixture idempotency, an older-local-database upgrade, owner/collaborator/group/leader/admin/cross-age boundaries, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a simultaneous PostgreSQL report completion-versus-write race.
 - The 1 legacy and 22 Partner migrations passed inventory and rehearsal from empty plus the exact production `017` boundary through branch schema `021`; the rehearsal asserts RLS, no PUBLIC grants, append-only triggers, and hardened trigger-function search paths.
 - The production build passed, with zero known production dependency vulnerabilities.
-- All 81 applicable Playwright journeys passed on desktop and Pixel-size Chromium; 5 duplicate phone-project checks were intentionally skipped.
-- The dedicated private-pilot journey passed 4 of 4 desktop/Pixel checks through the real launcher: automatic Anthony administrator access, all fictional groups, 13 members including Anthony, 10 paired schedules, Contacts and Organization access, logout re-entry, and rejection of an access-page return loop.
-- A fresh independent reviewer’s original P1/P2 findings were corrected and re-reviewed.
+- All 81 applicable shared-app Playwright journeys passed on desktop and Pixel-size Chromium; 5 duplicate phone-project checks were intentionally skipped.
+- The dedicated private-pilot suite passed 8 checks, with 4 intentional single-run/phone skips: automatic Anthony access, install metadata and active service worker, all fictional groups, 13 members including Anthony, 11 seeded schedules, Contacts and Organization access, logout re-entry, real follow-up/report/contact persistence, the persisted desktop activity rendered on the phone journey, phone layout, primary data under 1.5 seconds, and 50 concurrent identity reads under 1.5 seconds.
+- A fresh independent reviewer found no P0/P1 code or security defect. Its P2 documentation, persisted-phone assertion, database file-mode, and process-ownership findings were corrected before final installation.
 
 The previously deployed source/visual preview, pre-Companion database snapshot, and production schema through `017` are verified. The expanded `018`–`021` work remains branch-only; production stays disabled. Isolated authenticated preview journey, physical-device check, no-instructions study, and real pilot week are still intentionally incomplete.
 

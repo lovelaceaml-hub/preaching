@@ -2,7 +2,7 @@
 
 Last updated: July 29, 2026
 
-Preaching Companion is the next version of the private app at https://lv-preaching.vercel.app. Its protected database foundation is ready, but contact features remain disabled until the Male Young Adults preview, first-time-user test, and pilot-week checks are complete. Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
+Preaching Companion is built and ready for Anthony’s final iPhone Home Screen check as a private, fictional-data app. The shared production app at https://lv-preaching.vercel.app remains unchanged; real member data, migrations `018`–`021`, group rollout, texting, and old-tracker retirement are not part of this private phase.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
@@ -10,7 +10,18 @@ The protected Companion branch also includes a complete clickable approval model
 
 ### Anthony’s private local pilot
 
-The local Mac pilot at http://localhost:3012/partner intentionally has no sign-in step. It opens automatically as **Anthony** with app-administrator authority and Male Young Adults member access, so Anthony can review Organization, Contacts, and the member workflow without entering a PIN. Silver Harbor, Copper Meadow, Quiet Summit, their units, and names such as Cedar Lantern and Meadow Compass are fictional word combinations; the two weeks of availability and partner schedules are sample activity, not real member information. This applies only to the loopback-only `npm run start:pilot` preview. Production, protected shared previews, and ordinary local development keep normal username/PIN/passkey access.
+The local Mac app at http://localhost:3012/partner intentionally has no sign-in step. On Anthony’s iPhone, turn on Tailscale and open the private iPhone address printed by `./scripts/install-private-pilot.sh`. Both paths open automatically as **Anthony** with app-administrator authority and Male Young Adults member access. The phone path is private to the tailnet and also requires Anthony’s exact Tailscale identity.
+
+Silver Harbor, Copper Meadow, Quiet Summit, their units, and names such as Cedar Lantern and Meadow Compass are fictional word combinations. Jordan Sample demonstrates an overdue follow-up; Casey Sample demonstrates completed Staff of Moses subjects and a scheduled next study. The sample report, contacts, phone number, meeting details, schedules, and history are all fictional.
+
+### Add it to the iPhone Home Screen
+
+1. Turn on **Tailscale** on the iPhone.
+2. Open the private iPhone address above in **Safari**.
+3. Tap **Share**, then **Add to Home Screen**, then **Add**.
+4. Open **Preaching Companion** from the new Home Screen icon. No app sign-in is required.
+
+The Mac must be awake. The app starts automatically after Mac login or a service restart, and saved sample activity stays in its dedicated private database.
 
 ## Join and sign in
 

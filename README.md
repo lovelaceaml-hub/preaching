@@ -5,7 +5,8 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 ## Quick links and release status
 
 - **Preaching Companion production foundation:** https://lv-preaching.vercel.app — the main address currently runs the verified scheduling release; Companion contacts remain gated until the protected pilot.
-- **Anthony’s local private pilot:** http://localhost:3012/partner — `npm run start:pilot` binds only to this Mac, skips sign-in, opens as Anthony administrator, and fills the pilot with clearly fictional groups, members, availability, and partner schedules.
+- **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
+- **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — installable from Safari and available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
 - **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
@@ -71,14 +72,17 @@ npm run dev
 
 Open http://localhost:3000 for the normal authenticated development app.
 
-For Anthony’s private local pilot:
+Install or refresh Anthony’s supervised private app:
 
 ```bash
-npm run build
-npm run start:pilot
+./scripts/install-private-pilot.sh
 ```
 
-Then open http://localhost:3012/partner. The pilot command generates a private local encryption key when needed, binds only to `127.0.0.1`, skips sign-in, grants the dedicated Anthony pilot identity app-administrator plus Male Young Adults member access, and warms the page before use. It also adds 3 fictional word-combination groups, 12 fictional members, two weeks of availability, and 10 paired schedules without touching production. The bypass flag must not be placed in `.env.local`, Vercel, or an ordinary `npm run dev` command.
+Then open http://localhost:3012/partner. The installer builds the app, supervises it with a Mac LaunchAgent, binds only to `127.0.0.1`, and uses `data/private-pilot.sqlite` instead of the legacy or production database. It creates private mode-`600` runtime keys outside source control and preserves them across upgrades.
+
+The sample journey includes 3 fictional groups, 12 fictional members, 11 paired schedules, one completed report, Jordan Sample’s overdue follow-up, and Casey Sample’s study history and next appointment. Anthony can safely add more sample plans, reports, contacts, follow-ups, and studies; reloads and Mac service restarts preserve them.
+
+On Anthony’s iPhone, turn on Tailscale and open the private iPhone address printed by the installer in Safari. Choose **Share → Add to Home Screen → Add**. Tailscale Serve keeps the app private, strips spoofed identity headers, and supplies Anthony’s verified identity to the loopback-only backend. The server requires the exact configured `.ts.net` host and Tailscale login; another tailnet user, a public request, Vercel, or shared Postgres cannot receive the pilot administrator.
 
 The legacy app uses local SQLite automatically. Partner Scheduling uses SQLite for ordinary local UI work and Postgres for migration and service integration tests.
 
@@ -95,10 +99,14 @@ npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
 npm run test:e2e
+npm run test:e2e:private-pilot
+npm run design:contract
 npm run design:verify
 npm run design:review
 npm run performance:verify
 ```
+
+`performance:verify` remains the fail-closed protected-production gate and needs production-only cookie/provider evidence. The private app’s 1.5-second primary-data and 50-concurrent-request checks run inside `test:e2e:private-pilot`.
 
 Never commit `.env.local`, database connection strings, Twilio credentials, encryption keys, passcodes, exported member data, or database backups.
 
