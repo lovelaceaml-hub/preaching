@@ -15,9 +15,9 @@ Last updated: July 29, 2026
   retention/backup workers.
 - **Protected Worship design preview:**
   https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions
-  returned `200` from commit `45e4bd4`, carries `noindex`, CSP, frame denial,
-  no-referrer, content-type, and permissions headers, and contains fictional
-  data only. Vercel authentication remains enabled.
+  deployed successfully from commit `ef1a2fe`, carries `noindex`, frame denial,
+  and Vercel authentication, and contains fictional data only. Anonymous
+  requests redirect to Vercel SSO.
 - **Current Worship verification:** 155 Vitest checks, ESLint, TypeScript,
   dependency audit, migration inventory, and empty/exact-`017` migration
   rehearsals through schema `1025` pass. The previous 22 dedicated
@@ -34,8 +34,8 @@ Last updated: July 29, 2026
   notifications, and publication notifications work without them.
 - **Worship production boundary:** Anthony selected Service Timeline and its
   references are frozen. No copied-Sheet pilot or real encrypted restore has
-  run, migrations `022`–`025` are not in production, the latest branch preview
-  has not been deployed, and Firebase has not been retired.
+  run, migrations `022`–`025` are not in production, and Firebase has not been
+  retired.
 - **Current production scheduling:** remains available at https://lv-preaching.vercel.app. The Companion contact upgrade is not released from `main`.
 - **Companion implementation:** lives on `codex/preaching-companion`; Anthony approved Companion Path for the final member UI.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
