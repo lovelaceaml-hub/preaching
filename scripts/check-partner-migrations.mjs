@@ -188,10 +188,10 @@ await clean.close();
 
 const upgrade = await databaseWithLegacyData();
 const firstBranchMigration = migrations.findIndex(
-  (migration) => migration.filename === "018_preaching_counts.sql",
+  (migration) => migration.filename === "022_worship_duty.sql",
 );
 if (firstBranchMigration < 1) {
-  throw new Error("The documented production boundary through migration 017 is unavailable.");
+  throw new Error("The documented production boundary through migration 021 is unavailable.");
 }
 await applyMigrations(upgrade, migrations.slice(0, firstBranchMigration));
 await upgrade.exec(`

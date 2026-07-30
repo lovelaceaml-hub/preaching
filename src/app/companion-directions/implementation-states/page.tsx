@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PartnerPageShell, StatePanel } from "@/components/partner/schedule/ui";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 export const metadata: Metadata = {
   title: "Preaching Companion — Implementation State Fixture",
@@ -34,6 +35,7 @@ export default async function ImplementationStatePage({
 }: {
   searchParams: Promise<{ state?: string }>;
 }) {
+  assertPreviewRouteAvailable();
   const { state } = await searchParams;
   const selected = states[state as keyof typeof states] ?? states.loading;
   return (

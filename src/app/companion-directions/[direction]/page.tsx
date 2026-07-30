@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { DirectionPrototype } from "@/components/partner/design/DirectionPrototype";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 const directions = ["companion-path", "field-notes", "ready-board"] as const;
 type Direction = (typeof directions)[number];
@@ -18,6 +19,7 @@ export default async function DirectionPrototypePage({
   params: Promise<{ direction: string }>;
   searchParams: Promise<{ screen?: string }>;
 }) {
+  assertPreviewRouteAvailable();
   const { direction } = await params;
   const { screen } = await searchParams;
   if (!directions.includes(direction as Direction)) notFound();

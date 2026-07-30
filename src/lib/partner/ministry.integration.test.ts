@@ -617,4 +617,44 @@ describe.sequential("Preaching Companion ministry privacy", () => {
       [study.eventId],
     )).rejects.toThrow(/append-only/);
   });
+
+  it("opens the Companion to every age group when no pilot age group is configured", async () => {
+    const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+    delete process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+    try {
+      const template = await getAvailabilityTemplate(actors.crossAge, "2026-07-27");
+      expect([...new Set(template.slots.map((slot) => slot.weekday))]).toEqual([
+        1, 2, 3, 4, 5, 6, 7,
+      ]);
+      expect(template.slots[0]?.slot).toBe("06:00");
+      expect(template.slots.at(-1)?.slot).toBe("21:30");
+      await expect(getMemberPreachingProfile(actors.crossAge)).resolves.toMatchObject({
+        profile: { version: 0 },
+      });
+
+      const created = await createMinistryContact(actors.crossAge, {
+        name: "Fictional Other Age",
+      });
+      expect((await getMinistryContact(actors.crossAge, created.contact.id)).contact.accessReason)
+        .toBe("owner");
+      await expect(getMinistryContact(actors.owner, created.contact.id)).rejects.toMatchObject({
+        code: "not_found",
+      });
+    } finally {
+      if (pilotAgeGroupId === undefined) {
+        delete process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+      } else {
+        process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID = pilotAgeGroupId;
+      }
+    }
+  });
+
+  it("confines the Companion again once the pilot age group is restored", async () => {
+    await expect(getMemberPreachingProfile(actors.crossAge)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    await expect(createMinistryContact(actors.crossAge, {
+      name: "Fictional Blocked",
+    })).rejects.toMatchObject({ code: "pilot_unavailable" });
+  });
 });

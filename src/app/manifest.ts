@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "LV Zion",
     description:
       "Private schedules and ministry tools for LV Zion members.",
-    start_url: "/worship",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     background_color: "#fbfbfa",

@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import {
   type WorshipDepartmentWorkspace,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
 import { getWorshipSnapshot } from "@/lib/worship/db";
+import { isWorshipDisabled } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
@@ -37,6 +38,7 @@ function unavailableSnapshot(userId: string): WorshipAppSnapshot {
 }
 
 export default async function WorshipPage() {
+  if (isWorshipDisabled()) notFound();
   const cookieStore = await cookies();
   const token =
     cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||

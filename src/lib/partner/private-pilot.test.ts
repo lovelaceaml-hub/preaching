@@ -148,6 +148,24 @@ describe("private pilot automatic administrator", () => {
     }
   });
 
+  it("opens the Companion to every age group once the pilot variable is removed", () => {
+    const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID!;
+    delete process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+    try {
+      expect(companionPilotAgeGroupId()).toBeNull();
+      expect(isCompanionPilotAgeGroup("age_22222222222222222222222222222222")).toBe(true);
+      expect(
+        requireCompanionPilotAgeGroup("age_22222222222222222222222222222222"),
+      ).toBe("age_22222222222222222222222222222222");
+
+      process.env.PREACHING_COMPANION_ENABLED = "false";
+      expect(isCompanionPilotAgeGroup("age_22222222222222222222222222222222")).toBe(false);
+    } finally {
+      process.env.PREACHING_COMPANION_ENABLED = "true";
+      process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID = pilotAgeGroupId;
+    }
+  });
+
   it("provisions Anthony once with member placement and administrator authority", async () => {
     const db = getPartnerDb();
     const existingAt = "2026-07-01T00:00:00.000Z";

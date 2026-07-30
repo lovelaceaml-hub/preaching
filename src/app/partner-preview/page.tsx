@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PartnerPreviewApp } from "@/components/partner/preview/PartnerPreviewApp";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 export const metadata: Metadata = {
   title: "Sample Week Command Board | Preaching Companion",
@@ -8,5 +9,6 @@ export const metadata: Metadata = {
 };
 
 export default function PartnerPreviewPage() {
+  assertPreviewRouteAvailable();
   return <PartnerPreviewApp />;
 }

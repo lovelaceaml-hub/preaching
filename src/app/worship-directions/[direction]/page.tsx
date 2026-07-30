@@ -5,6 +5,7 @@ import {
   type WorshipPrototypeScreen,
   WorshipDirectionPrototype,
 } from "@/components/worship/design/WorshipDirectionPrototype";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 const directions: WorshipDirection[] = [
   "command-board",
@@ -36,6 +37,7 @@ export default async function WorshipDirectionPage({
   params: Promise<{ direction: string }>;
   searchParams: Promise<{ screen?: string; role?: string }>;
 }) {
+  assertPreviewRouteAvailable();
   const { direction } = await params;
   const { screen, role } = await searchParams;
 

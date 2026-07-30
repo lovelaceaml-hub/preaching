@@ -9,6 +9,7 @@ import {
   worshipPreviewSnapshot,
   worshipPreviewWorkspace,
 } from "@/lib/worship/preview-fixture";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 const roles: WorshipTimelineRole[] = ["coordinator", "member"];
 const screens: WorshipTimelineScreen[] = [
@@ -38,6 +39,7 @@ export default async function WorshipPreviewPage({
     multi?: string;
   }>;
 }) {
+  assertPreviewRouteAvailable();
   const query = await searchParams;
   const role = roles.includes(query.role as WorshipTimelineRole)
     ? (query.role as WorshipTimelineRole)

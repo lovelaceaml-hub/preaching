@@ -183,8 +183,10 @@ async function requirePilotPlacement(
   if (!placement) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
+  // No pilot age group configured means the Companion is open to every age
+  // group; a configured value still confines contacts to that age group.
   const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim();
-  if (!pilotAgeGroupId || placement.ageGroupId !== pilotAgeGroupId) {
+  if (pilotAgeGroupId && placement.ageGroupId !== pilotAgeGroupId) {
     throw new PartnerError(
       "pilot_unavailable",
       "Contacts are currently available only to the Male Young Adults pilot.",

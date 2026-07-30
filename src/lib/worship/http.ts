@@ -8,6 +8,7 @@ import {
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import type { PartnerActor } from "@/lib/partner/types";
 
+import { isWorshipDisabled } from "./flags";
 import { WorshipDataError } from "./types";
 
 export type WorshipHandler = (
@@ -43,8 +44,17 @@ export function worshipRoute(
       throw error;
     }
   };
-  return partnerRoute(wrapped, {
+  const route = partnerRoute(wrapped, {
     auth: true,
     write: options.write,
   });
+  return async (request: NextRequest): Promise<NextResponse> => {
+    if (isWorshipDisabled()) {
+      return json(
+        { error: { code: "not_found", message: "Resource not found." } },
+        404,
+      );
+    }
+    return route(request);
+  };
 }

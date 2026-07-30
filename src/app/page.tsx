@@ -6,6 +6,7 @@ import {
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
+import { isCompanionConfinedToPilot } from "@/lib/partner/companion-access";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function HomePage() {
     cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
   const actor = await actorFromSessionToken(token).catch(() => null);
   const preachingEnabled = process.env.PREACHING_COMPANION_ENABLED === "true";
+  const preachingConfined = isCompanionConfinedToPilot();
 
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -57,7 +59,9 @@ export default async function HomePage() {
               Your service and ministry work, in one place.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-[#606861]">
-              Worship Duty opens first. Preaching will appear here when its release is ready.
+              {preachingEnabled
+                ? "Worship Duty and Preaching are both open. One sign-in covers both."
+                : "Worship Duty opens first. Preaching will appear here when its release is ready."}
             </p>
           </div>
 
@@ -65,7 +69,7 @@ export default async function HomePage() {
             <ModuleCard
               href={actor ? "/worship" : "/partner/access?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
-              eyebrow="Available first"
+              eyebrow="Available now"
               title="Worship Duty"
               description="See the published schedule, review your duties, and coordinate your department."
               action={actor ? "Open Worship Duty" : "Sign in to open"}
@@ -73,7 +77,13 @@ export default async function HomePage() {
             <ModuleCard
               href={actor && preachingEnabled ? "/partner" : undefined}
               icon={<MapPinned className="size-6" aria-hidden="true" />}
-              eyebrow={preachingEnabled ? "Available to approved accounts" : "Preparing for release"}
+              eyebrow={
+                preachingEnabled
+                  ? preachingConfined
+                    ? "Available to approved accounts"
+                    : "Available now"
+                  : "Preparing for release"
+              }
               title="Preaching"
               description="Plan assignments, places, contacts, follow-ups, and Bible studies."
               action={preachingEnabled ? "Open Preaching" : "Not released yet"}

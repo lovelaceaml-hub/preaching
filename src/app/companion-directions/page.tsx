@@ -14,6 +14,7 @@ import {
   UserRoundPlus,
   UsersRound,
 } from "lucide-react";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 export const metadata: Metadata = {
   title: "Preaching Companion — Design Directions",
@@ -346,6 +347,7 @@ function ReadyBoardDesktop() {
 }
 
 export default function CompanionDirectionsPage() {
+  assertPreviewRouteAvailable();
   return (
     <main className="min-h-dvh bg-[#fbfbfa] px-5 py-10 sm:px-8 lg:px-12">
       <header className="mx-auto max-w-4xl text-center">

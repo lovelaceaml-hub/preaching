@@ -1,38 +1,16 @@
-"use client";
+import { notFound } from "next/navigation";
 
-import { useEffect, useState } from "react";
+import WorshipJoinHashClient from "@/components/worship/WorshipJoinHashClient";
+import { isWorshipDisabled } from "@/lib/worship/flags";
 
-import WorshipJoinClient from "@/components/worship/WorshipJoinClient";
+// Rendered per request so WORSHIP_ENABLED is read at request time. Prerendering
+// this page would bake the kill switch in at build time and leave the invitation
+// page serving after Worship was turned off.
+export const dynamic = "force-dynamic";
 
+// Server component so the Worship kill switch is read on the server; the
+// invitation token stays in the URL hash and is read by the client child.
 export default function WorshipJoinPage() {
-  const [token, setToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    const invitationToken = window.location.hash.slice(1);
-    const validToken = /^[A-Za-z0-9_-]{40,80}$/.test(invitationToken)
-      ? invitationToken
-      : "";
-    window.history.replaceState(null, "", "/worship/join");
-    const timer = window.setTimeout(() => setToken(validToken), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  if (token === null) {
-    return (
-      <p className="mx-auto mt-20 max-w-md text-center text-sm text-[#716b63]">
-        Checking your Worship invitation…
-      </p>
-    );
-  }
-  if (!token) {
-    return (
-      <div className="mx-auto max-w-lg py-16 text-center">
-        <h1 className="text-2xl font-semibold">Invitation unavailable</h1>
-        <p className="mt-3 text-sm text-[#716b63]">
-          Ask your department coordinator for a new link.
-        </p>
-      </div>
-    );
-  }
-  return <WorshipJoinClient token={token} />;
+  if (isWorshipDisabled()) notFound();
+  return <WorshipJoinHashClient />;
 }
