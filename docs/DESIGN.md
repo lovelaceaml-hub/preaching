@@ -2,9 +2,10 @@
 
 Last updated: July 29, 2026
 
-> Worship Duty is awaiting Anthony’s direction selection. Do not blend the
-> three directions or freeze production references before he chooses one.
-> Preaching Companion’s previously approved Companion Path remains unchanged.
+> Anthony selected **Service Timeline** for Worship Duty on July 29, 2026.
+> Keep its continuous time spine, editorial type, warm paper, and guided
+> service-by-service sequence intact. Preaching Companion’s previously approved
+> Companion Path remains unchanged.
 
 ## Worship Duty direction brief
 
@@ -33,6 +34,10 @@ Last updated: July 29, 2026
 - Ceremonial, paced, reassuring.
 - Date rail and continuous time spine from service through publish.
 - Best for one-service-at-a-time planning and member context.
+- **Approved by Anthony:** July 29, 2026.
+- **Approved route:** `/worship-directions/service-timeline`.
+- **Approval revision:** 1.
+- **Fidelity package:** `tests/worship-design-fidelity/approved`.
 
 ### Department Desk
 
@@ -42,7 +47,9 @@ Last updated: July 29, 2026
 
 The complete fictional coordinator/member journeys and empty, loading, stale,
 and success states are recorded in
-[WORSHIP-DESIGN-DIRECTIONS.md](WORSHIP-DESIGN-DIRECTIONS.md).
+[WORSHIP-DESIGN-DIRECTIONS.md](WORSHIP-DESIGN-DIRECTIONS.md). Command Board and
+Department Desk remain decision records only and must not be blended into the
+approved implementation.
 
 ## Preaching Companion
 

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "layout-templates",
+      "relevant": false,
+      "reason": "Service Timeline is an original ministry workflow composition; no external layout template is being adopted."
+    },
+    {
+      "id": "components",
+      "relevant": false,
+      "reason": "Existing semantic project controls cover the approved journey without adding an external component kit."
+    },
+    {
+      "id": "icons",
+      "relevant": false,
+      "reason": "The project already ships one licensed Lucide icon family; this approval adds no external icon asset."
+    },
+    {
+      "id": "typography",
+      "relevant": false,
+      "reason": "The project already self-hosts licensed Instrument Sans; this approval adds no external type asset."
+    },
+    {
+      "id": "photography",
+      "relevant": false,
+      "reason": "Photography would add privacy and authenticity concerns without improving schedule comprehension."
+    },
+    {
+      "id": "illustration",
+      "relevant": false,
+      "reason": "The approved direction gets its identity from the continuous time spine rather than decorative illustration."
+    },
+    {
+      "id": "motion",
+      "relevant": false,
+      "reason": "No signature animation is approved; all functional state transitions remain reduced-motion safe."
+    }
+  ]
+}

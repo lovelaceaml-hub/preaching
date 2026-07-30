@@ -311,6 +311,7 @@ function RosterGate({
         role="dialog"
         aria-modal="true"
         aria-labelledby="roster-gate-title"
+        data-roster-gate
       >
         <div className={styles.dialogIcon}>
           <UsersRound aria-hidden="true" />
@@ -368,7 +369,11 @@ function CommandBoard({
           <p>Week 32 · revision 18</p>
           <h2>Four services. One open duty.</h2>
         </div>
-        <button type="button" onClick={() => onScreen("review")}>
+        <button
+          type="button"
+          data-contract-action="command-review"
+          onClick={() => onScreen("review")}
+        >
           Review 3 changes
           <ArrowRight aria-hidden="true" />
         </button>
@@ -574,7 +579,10 @@ function ServiceTimeline({
                   ? "This service is published"
                   : "Prepare the afternoon service"}
           </h3>
-          <div className={styles.timeSpine}>
+          <div
+            className={styles.timeSpine}
+            data-direction-signature="continuous-time-spine"
+          >
             {assignments.map((assignment, index) => (
               <article
                 key={assignment.role}
@@ -597,7 +605,11 @@ function ServiceTimeline({
                   </span>
                 </div>
                 {index === 3 && detail === "service" && (
-                  <button type="button" onClick={() => onConfirmRoster()}>
+                  <button
+                    type="button"
+                    data-contract-action="timeline-assign"
+                    onClick={() => onConfirmRoster()}
+                  >
                     Assign
                   </button>
                 )}
@@ -627,6 +639,7 @@ function ServiceTimeline({
               <button
                 type="button"
                 className={styles.primaryButton}
+                data-contract-action="timeline-continue"
                 onClick={() => onScreen("review")}
               >
                 Continue to review
@@ -645,6 +658,7 @@ function ServiceTimeline({
               <button
                 type="button"
                 className={styles.primaryButton}
+                data-contract-action="timeline-publish"
                 onClick={() => onScreen("success")}
               >
                 Publish service
@@ -669,6 +683,7 @@ function ServiceTimeline({
               <button
                 type="button"
                 className={styles.secondaryButton}
+                data-contract-action="timeline-review"
                 onClick={() => onScreen("review")}
               >
                 Preview review
@@ -840,6 +855,7 @@ function DepartmentDesk({
               <button
                 type="button"
                 className={styles.secondaryButton}
+                data-contract-action="desk-review"
                 onClick={() => onScreen("review")}
               >
                 Review draft
@@ -947,6 +963,7 @@ function MemberSchedule({
           <button
             type="button"
             className={styles.memberAction}
+            data-contract-action="member-duty"
             onClick={() => onScreen("assign")}
           >
             View duty details

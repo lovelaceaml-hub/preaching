@@ -1,0 +1,126 @@
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1440, height: 900 };
+const prototype = (screen, role = "coordinator") => ({
+  type: "route",
+  path: `/worship-directions/service-timeline?role=${role}&screen=${screen}`,
+});
+const target = (screen, role = "coordinator") => ({
+  path: `/worship-preview?role=${role}&screen=${screen}`,
+});
+
+const worshipDesignFidelityConfig = {
+  version: 1,
+  baseURL: "http://127.0.0.1:3016",
+  referenceDir: "tests/worship-design-fidelity/approved",
+  outputDir: "test-results/worship-design-fidelity",
+  maxDiffPixelRatio: 0.01,
+  pixelThreshold: 0.2,
+  direction: {
+    id: "service-timeline",
+    status: "approved",
+    approvedBy: "Anthony",
+    approvedOn: "2026-07-29",
+    approvalRevision: 1,
+    approvalNote:
+      "Anthony selected direction 2, Service Timeline, for Worship Duty phone and desktop implementation.",
+  },
+  webServer: {
+    command: "npm run start -- --hostname 127.0.0.1 --port 3016",
+    url: "http://127.0.0.1:3016",
+    timeoutMs: 120000,
+  },
+  cases: [
+    {
+      id: "coordinator-schedule-phone",
+      role: "primary",
+      source: prototype("schedule"),
+      target: target("schedule"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-schedule-desktop",
+      role: "primary",
+      source: prototype("schedule"),
+      target: target("schedule"),
+      viewport: desktop,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "member-schedule-phone",
+      role: "primary",
+      source: prototype("schedule", "member"),
+      target: target("schedule", "member"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-assign-phone",
+      role: "decisive-action",
+      source: prototype("assign"),
+      target: target("assign"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-review-desktop",
+      role: "decisive-action",
+      source: prototype("review"),
+      target: target("review"),
+      viewport: desktop,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "member-empty-phone",
+      role: "empty",
+      source: prototype("empty", "member"),
+      target: target("empty", "member"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-loading-phone",
+      role: "loading",
+      source: prototype("loading"),
+      target: target("loading"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-error-phone",
+      role: "error",
+      source: prototype("error"),
+      target: target("error"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-success-phone",
+      role: "success",
+      source: prototype("success"),
+      target: target("success"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+  ],
+};
+
+export default worshipDesignFidelityConfig;

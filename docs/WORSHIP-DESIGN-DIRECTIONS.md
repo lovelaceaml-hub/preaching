@@ -2,7 +2,9 @@
 
 Last updated: July 29, 2026
 
-Status: **Awaiting Anthony’s selection.** These are fictional approval models, not production UI. No direction is approved until Anthony completes the journeys and explicitly selects one.
+Status: **Service Timeline selected by Anthony on July 29, 2026.** These remain
+fictional approval models. Direction 02 is the frozen production target;
+Command Board and Department Desk remain unapproved comparison records.
 
 ## Direction brief
 
@@ -27,6 +29,10 @@ Status: **Awaiting Anthony’s selection.** These are fictional approval models,
 
 ## 02 · Service Timeline
 
+- **Approval:** Selected by Anthony as “2” on July 29, 2026.
+- **Frozen route:** `/worship-directions/service-timeline`.
+- **Canonical references:** Phone 390 × 844, desktop 1440 × 900, coordinator
+  assignment/review, member schedule, and empty/loading/error/success states.
 - **Concept:** Each service is a composed sequence in time, so coordinators plan one gathering at a time and members see where their duty belongs.
 - **Adjectives:** ceremonial, paced, reassuring.
 - **Signature move:** A continuous time spine joins the service start, duties, review, and publication.
@@ -75,4 +81,7 @@ No external imagery, components, fonts, templates, or motion assets are relevant
 
 ## Approval rule
 
-Anthony must try all three routes on phone and desktop and explicitly select one direction. After selection, freeze the complete primary coordinator/member journeys and important states through the project’s design-fidelity workflow. Do not blend the directions or begin production styling before that choice.
+Service Timeline is approved. Freeze its complete primary coordinator/member
+journeys and important states with `npm run design:worship:approve` before
+production styling. Do not refresh or replace those references unless Anthony
+explicitly approves a material revision.
