@@ -1,3 +1,4 @@
+import { isCompanionPilotAgeGroup } from "./companion-access";
 import { normalizeNorthAmericanPhone } from "./contact";
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
@@ -183,10 +184,12 @@ async function requirePilotPlacement(
   if (!placement) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
-  // No pilot age group configured means the Companion is open to every age
-  // group; a configured value still confines contacts to that age group.
-  const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim();
-  if (pilotAgeGroupId && placement.ageGroupId !== pilotAgeGroupId) {
+  // One authority decides confinement for the whole Companion: contacts here
+  // and scheduling in companion-access. No pilot age group configured means the
+  // Companion is open to every age group; a configured value still confines
+  // contacts to that age group, and a malformed one confines and matches
+  // nothing so a typo in the environment can never open the module.
+  if (!isCompanionPilotAgeGroup(placement.ageGroupId)) {
     throw new PartnerError(
       "pilot_unavailable",
       "Contacts are currently available only to the Male Young Adults pilot.",

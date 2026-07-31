@@ -657,4 +657,25 @@ describe.sequential("Preaching Companion ministry privacy", () => {
       name: "Fictional Blocked",
     })).rejects.toMatchObject({ code: "pilot_unavailable" });
   });
+
+  it("keeps contacts confined when the pilot age group is malformed", async () => {
+    const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+    process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID = "age_not-a-real-id";
+    try {
+      // A typo in the environment must never open the module. Both the pilot
+      // member and an outside member are refused, matching companion-access.
+      await expect(createMinistryContact(actors.crossAge, {
+        name: "Fictional Typo Outside",
+      })).rejects.toMatchObject({ code: "pilot_unavailable" });
+      await expect(createMinistryContact(actors.owner, {
+        name: "Fictional Typo Inside",
+      })).rejects.toMatchObject({ code: "pilot_unavailable" });
+    } finally {
+      if (pilotAgeGroupId === undefined) {
+        delete process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID;
+      } else {
+        process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID = pilotAgeGroupId;
+      }
+    }
+  });
 });
