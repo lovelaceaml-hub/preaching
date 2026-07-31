@@ -19,5 +19,5 @@ export async function POST(
         await bodyObject(innerRequest),
       ),
     );
-  })(request);
+  }, { write: true })(request);
 }

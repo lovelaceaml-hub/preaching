@@ -5,11 +5,12 @@ import {
   setPartnerEnrollmentCookie,
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { withWorshipEnabled } from "@/lib/worship/http";
 import { acceptWorshipInvitation } from "@/lib/worship/invitations";
 
 export const dynamic = "force-dynamic";
 
-export const POST = partnerRoute(async (request, actor) => {
+export const POST = withWorshipEnabled(partnerRoute(async (request, actor) => {
   const body = await bodyObject(request);
   const token = typeof body.token === "string" ? body.token : "";
   await enforceAuthRateLimit(request, "worship_invite_accept", {
@@ -29,4 +30,4 @@ export const POST = partnerRoute(async (request, actor) => {
     );
   }
   return response;
-}, { write: true });
+}, { write: true }));

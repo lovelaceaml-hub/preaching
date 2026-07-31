@@ -7,11 +7,12 @@ import {
   setPartnerEnrollmentCookie,
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { withWorshipEnabled } from "@/lib/worship/http";
 import { acceptWorshipInvitation } from "@/lib/worship/invitations";
 
 export const dynamic = "force-dynamic";
 
-export const POST = partnerRoute(async (
+export const POST = withWorshipEnabled(partnerRoute(async (
   request: NextRequest,
   actor,
 ) => {
@@ -37,4 +38,4 @@ export const POST = partnerRoute(async (
     );
   }
   return response;
-}, { write: true });
+}, { write: true }));

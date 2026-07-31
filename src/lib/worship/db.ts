@@ -812,7 +812,34 @@ export async function listWorshipAccommodations(
     );
   }
   const capabilities = await getWorshipCapabilities(input.actorUserId, db);
-  const own = subjectUserId === input.actorUserId;
+  // Resolve the roster entry from stored data before deciding anything. The row
+  // predicate below matches subject_user_id OR roster_entry_id, so a caller
+  // allowed to name one identifier could otherwise pair it with a second
+  // identifier belonging to somebody else and read that member's records too.
+  let rosterOwnerUserId: string | null = null;
+  if (rosterEntryId) {
+    const entry = await db.get<Row>(
+      "SELECT user_id FROM worship_roster_entries WHERE id = ?",
+      [rosterEntryId],
+    );
+    if (!entry) {
+      throw new WorshipDataError(
+        "forbidden",
+        "That member does not belong to the coordinated department.",
+        403,
+      );
+    }
+    rosterOwnerUserId = entry.user_id ? String(entry.user_id) : null;
+  }
+  if (subjectUserId && rosterEntryId && rosterOwnerUserId !== subjectUserId) {
+    throw new WorshipDataError(
+      "invalid_accommodation_scope",
+      "Ask for one member at a time.",
+    );
+  }
+  const own =
+    subjectUserId === input.actorUserId &&
+    (!rosterEntryId || rosterOwnerUserId === input.actorUserId);
   let authorizedDepartmentFilter = input.departmentId ?? null;
   let includeGlobalWithAuthorizedDepartment = false;
   if (!own && !capabilities.canManageOrganization) {

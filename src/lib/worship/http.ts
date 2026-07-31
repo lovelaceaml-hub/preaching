@@ -16,6 +16,30 @@ export type WorshipHandler = (
   actor: PartnerActor,
 ) => Promise<NextResponse>;
 
+function worshipDisabledResponse(): NextResponse {
+  return json(
+    { error: { code: "not_found", message: "Resource not found." } },
+    404,
+  );
+}
+
+/**
+ * Applies the WORSHIP_ENABLED kill switch to a route that cannot use
+ * `worshipRoute` because it serves people who are not worship members yet —
+ * the invitation preview and accept flows. Without this the switch would leave
+ * a path to create a profile and a department membership while Worship is off.
+ */
+export function withWorshipEnabled(
+  route: (request: NextRequest) => Promise<NextResponse>,
+) {
+  return async (request: NextRequest): Promise<NextResponse> => {
+    if (isWorshipDisabled()) {
+      return worshipDisabledResponse();
+    }
+    return route(request);
+  };
+}
+
 export function worshipRoute(
   handler: WorshipHandler,
   options: { write?: boolean } = {},
@@ -48,13 +72,5 @@ export function worshipRoute(
     auth: true,
     write: options.write,
   });
-  return async (request: NextRequest): Promise<NextResponse> => {
-    if (isWorshipDisabled()) {
-      return json(
-        { error: { code: "not_found", message: "Resource not found." } },
-        404,
-      );
-    }
-    return route(request);
-  };
+  return withWorshipEnabled(route);
 }
