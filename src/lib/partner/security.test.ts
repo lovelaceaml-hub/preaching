@@ -169,7 +169,7 @@ describe("private phone handling", () => {
 describe("authentication policy", () => {
   it("uses a secure host-only session cookie", () => {
     expect(PARTNER_SESSION_COOKIE_POLICY).toMatchObject({
-      name: "__Host-preaching_partner_session",
+      name: "__Host-lv_zion_session",
       httpOnly: true,
       secure: true,
       sameSite: "lax",
@@ -177,12 +177,15 @@ describe("authentication policy", () => {
     });
   });
 
-  it("keeps every role signed in until manual logout and keeps recovery links at 15 minutes", () => {
+  it("shortens sessions as authority increases and keeps recovery links at 15 minutes", () => {
     const member = sessionLifetimeFor([], []);
+    const coordinator = sessionLifetimeFor([], ["group_leader"]);
     const admin = sessionLifetimeFor(["app_admin"], []);
-    expect(admin.idleTtlMs).toBe(member.idleTtlMs);
-    expect(admin.absoluteTtlMs).toBe(member.absoluteTtlMs);
-    expect(admin.absoluteTtlMs).toBe(400 * 24 * 60 * 60_000);
+    expect(member.absoluteTtlMs).toBe(180 * 24 * 60 * 60_000);
+    expect(coordinator.absoluteTtlMs).toBe(30 * 24 * 60 * 60_000);
+    expect(admin.absoluteTtlMs).toBe(12 * 60 * 60_000);
+    expect(admin.absoluteTtlMs).toBeLessThan(coordinator.absoluteTtlMs);
+    expect(coordinator.absoluteTtlMs).toBeLessThan(member.absoluteTtlMs);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
   });
 

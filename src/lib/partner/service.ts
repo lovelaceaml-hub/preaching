@@ -292,9 +292,14 @@ async function buildActor(
     ? await canonicalAuthorizationSnapshot(db, userId)
     : legacyAuthorizationSnapshot(userId, memberships);
   const capabilities = derivePartnerCapabilities(snapshot, now());
+  const hasWorshipMembership =
+    db.dialect === "postgres"
+      ? (await activeWorshipDepartmentRoles(db, userId)).length > 0
+      : false;
   if (
     memberships.length === 0 &&
-    capabilities.activeGlobalRoles.length === 0
+    capabilities.activeGlobalRoles.length === 0 &&
+    !hasWorshipMembership
   ) return null;
   return {
     sessionId,
@@ -320,6 +325,30 @@ async function buildActor(
   };
 }
 
+async function activeWorshipDepartmentRoles(
+  db: PartnerSql,
+  userId: string,
+): Promise<Array<"coordinator" | "member">> {
+  if (db.dialect !== "postgres") return [];
+  const schema = await db.get<Row>(
+    "SELECT to_regclass('public.worship_department_memberships') AS relation_name",
+  );
+  if (!schema?.relation_name) return [];
+  const rows = await db.all<Row>(
+    `SELECT membership_role
+       FROM worship_department_memberships
+      WHERE user_id = ?
+        AND started_at <= CURRENT_TIMESTAMP
+        AND ended_at IS NULL`,
+    [userId],
+  );
+  return rows.flatMap((row) =>
+    row.membership_role === "coordinator" || row.membership_role === "member"
+      ? [row.membership_role]
+      : [],
+  );
+}
+
 export async function actorFromSessionToken(token: string | undefined): Promise<PartnerActor | null> {
   if (!token) return null;
   const db = getPartnerDb();
@@ -327,7 +356,8 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
   const session = db.dialect === "postgres"
     ? await db.get<Row>(
       `SELECT s.id AS session_id, s.expires_at, s.absolute_expires_at,
-              s.renewed_at, s.created_at AS session_created_at, p.*
+              s.renewed_at, s.last_seen_at,
+              s.created_at AS session_created_at, p.*
          FROM partner_sessions s
          JOIN partner_profiles p ON p.id = s.user_id
         WHERE s.token_hash = ?
@@ -348,6 +378,45 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
       [hashSecret(token), current],
     );
   if (!session) return null;
+  if (db.dialect === "postgres") {
+    const authorization = await canonicalAuthorizationSnapshot(
+      db,
+      String(session.id),
+    );
+    const worshipRoles = await activeWorshipDepartmentRoles(
+      db,
+      String(session.id),
+    );
+    const lifetime = sessionLifetimeFor(
+      authorization.globalRoles
+        .filter((role) => !role.endedAt)
+        .map((role) => role.role),
+      [
+        ...authorization.scopedRoles
+          .filter((role) => !role.endedAt)
+          .map((role) => role.role),
+        ...(worshipRoles.includes("coordinator")
+          ? (["group_leader"] as const)
+          : []),
+      ],
+    );
+    const policyAbsoluteExpiry =
+      Date.parse(String(session.session_created_at)) + lifetime.absoluteTtlMs;
+    const policyIdleExpiry =
+      Date.parse(String(session.last_seen_at ?? session.session_created_at)) +
+      lifetime.idleTtlMs;
+    if (
+      !Number.isFinite(policyAbsoluteExpiry) ||
+      !Number.isFinite(policyIdleExpiry) ||
+      Math.min(policyAbsoluteExpiry, policyIdleExpiry) <= Date.now()
+    ) {
+      await db.run(
+        "UPDATE partner_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+        [current, session.session_id],
+      );
+      return null;
+    }
+  }
   await db.run("UPDATE partner_sessions SET last_seen_at = ? WHERE id = ?", [current, session.session_id]);
   return buildActor(db, session, String(session.session_id));
 }
@@ -372,37 +441,50 @@ export async function createSession(
       [userId],
     );
     const authorization = await canonicalAuthorizationSnapshot(db, userId);
+    const worshipRoles = await activeWorshipDepartmentRoles(db, userId);
     const lifetime = sessionLifetimeFor(
       authorization.globalRoles
         .filter((role) => !role.endedAt)
         .map((role) => role.role),
-      authorization.scopedRoles
-        .filter((role) => !role.endedAt)
-        .map((role) => role.role),
+      [
+        ...authorization.scopedRoles
+          .filter((role) => !role.endedAt)
+          .map((role) => role.role),
+        ...(worshipRoles.includes("coordinator")
+          ? (["group_leader"] as const)
+          : []),
+      ],
     );
     const absoluteExpiresAt = new Date(Date.parse(createdAt) + lifetime.absoluteTtlMs).toISOString();
+    const idleExpiresAt = new Date(
+      Math.min(
+        Date.parse(createdAt) + lifetime.idleTtlMs,
+        Date.parse(absoluteExpiresAt),
+      ),
+    ).toISOString();
     await db.run(
       `INSERT INTO partner_sessions
-        (id, token_hash, user_id, expires_at, created_at, last_seen_at, auth_generation,
+       (id, token_hash, user_id, expires_at, created_at, last_seen_at, auth_generation,
          authentication_method, idle_expires_at, absolute_expires_at, last_authenticated_at,
          credential_id, renewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newId("ses"),
         hashSecret(token),
         userId,
-        absoluteExpiresAt,
+        idleExpiresAt,
         createdAt,
         createdAt,
         Number(profile?.auth_generation ?? 1),
         authenticationMethod,
+        idleExpiresAt,
         absoluteExpiresAt,
         createdAt,
         credentialId,
         createdAt,
       ],
     );
-    return { token, expiresAt: absoluteExpiresAt };
+    return { token, expiresAt: idleExpiresAt };
   } else {
     const expiresAt = new Date(Date.parse(createdAt) + 400 * 24 * 60 * 60 * 1000).toISOString();
     await db.run(
@@ -418,25 +500,86 @@ export async function renewSessionIfNeeded(
   actor: PartnerActor,
   token: string,
 ): Promise<string | null> {
-  const renewedAt = Date.parse(actor.sessionRenewedAt ?? "");
-  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-  if (Number.isFinite(renewedAt) && renewedAt > thirtyDaysAgo) return null;
   const db = getPartnerDb();
-  const renewed = now();
-  const expiresAt = new Date(Date.parse(renewed) + 400 * 24 * 60 * 60 * 1000).toISOString();
-  if (db.dialect === "postgres") {
+  if (db.dialect !== "postgres") return null;
+  const session = await db.get<Row>(
+    `SELECT expires_at, absolute_expires_at, created_at
+       FROM partner_sessions
+      WHERE id = ? AND token_hash = ? AND revoked_at IS NULL`,
+    [actor.sessionId, hashSecret(token)],
+  );
+  if (
+    !session?.expires_at ||
+    !session.absolute_expires_at ||
+    !session.created_at
+  ) return null;
+  const authorization = await canonicalAuthorizationSnapshot(db, actor.user.id);
+  const worshipRoles = await activeWorshipDepartmentRoles(db, actor.user.id);
+  const lifetime = sessionLifetimeFor(
+    authorization.globalRoles
+      .filter((role) => !role.endedAt)
+      .map((role) => role.role),
+    [
+      ...authorization.scopedRoles
+        .filter((role) => !role.endedAt)
+        .map((role) => role.role),
+      ...(worshipRoles.includes("coordinator")
+        ? (["group_leader"] as const)
+        : []),
+    ],
+  );
+  const currentExpiry = Date.parse(String(session.expires_at));
+  const storedAbsoluteExpiry = Date.parse(String(session.absolute_expires_at));
+  const policyAbsoluteExpiry =
+    Date.parse(String(session.created_at)) + lifetime.absoluteTtlMs;
+  const absoluteExpiry = Math.min(storedAbsoluteExpiry, policyAbsoluteExpiry);
+  const renewWhenRemainingMs = Math.max(60 * 60 * 1000, lifetime.idleTtlMs / 4);
+  if (
+    !Number.isFinite(currentExpiry) ||
+    !Number.isFinite(absoluteExpiry) ||
+    !Number.isFinite(policyAbsoluteExpiry)
+  ) return null;
+  if (absoluteExpiry <= Date.now()) {
     await db.run(
-      `UPDATE partner_sessions
-          SET expires_at = ?, absolute_expires_at = ?, idle_expires_at = NULL, renewed_at = ?
-        WHERE id = ? AND token_hash = ? AND revoked_at IS NULL`,
-      [expiresAt, expiresAt, renewed, actor.sessionId, hashSecret(token)],
+      "UPDATE partner_sessions SET revoked_at = ? WHERE id = ? AND token_hash = ? AND revoked_at IS NULL",
+      [now(), actor.sessionId, hashSecret(token)],
     );
-  } else {
-    await db.run(
-      "UPDATE partner_sessions SET expires_at = ?, renewed_at = ? WHERE id = ? AND token_hash = ? AND revoked_at IS NULL",
-      [expiresAt, renewed, actor.sessionId, hashSecret(token)],
-    );
+    return null;
   }
+  const tightenedExpiry = Math.min(
+    currentExpiry,
+    Date.now() + lifetime.idleTtlMs,
+    absoluteExpiry,
+  );
+  const policyWasTightened =
+    tightenedExpiry < currentExpiry ||
+    policyAbsoluteExpiry < storedAbsoluteExpiry;
+  if (
+    !policyWasTightened &&
+    currentExpiry - Date.now() > renewWhenRemainingMs
+  ) return null;
+  const renewed = now();
+  const nextExpiryMs = Math.min(
+    policyWasTightened
+      ? tightenedExpiry
+      : Date.parse(renewed) + lifetime.idleTtlMs,
+    absoluteExpiry,
+  );
+  const expiresAt = new Date(nextExpiryMs).toISOString();
+  await db.run(
+    `UPDATE partner_sessions
+        SET expires_at = ?, idle_expires_at = ?, absolute_expires_at = ?,
+            renewed_at = ?
+      WHERE id = ? AND token_hash = ? AND revoked_at IS NULL`,
+    [
+      expiresAt,
+      expiresAt,
+      new Date(absoluteExpiry).toISOString(),
+      renewed,
+      actor.sessionId,
+      hashSecret(token),
+    ],
+  );
   return expiresAt;
 }
 

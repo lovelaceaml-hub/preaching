@@ -13,10 +13,13 @@ const instrumentSans = Instrument_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Preaching Companion",
-  applicationName: "Preaching Companion",
+  title: {
+    default: "LV Zion",
+    template: "%s · LV Zion",
+  },
+  applicationName: "LV Zion",
   description:
-    "Private preaching assignments, contacts, follow-ups, and Bible studies.",
+    "Private schedules and ministry tools for LV Zion members.",
   manifest: "/manifest.webmanifest",
   formatDetection: {
     telephone: false,
@@ -31,16 +34,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "Preaching Companion",
+    title: "LV Zion",
     description:
-      "Private preaching assignments, contacts, follow-ups, and Bible studies.",
-    siteName: "Preaching Companion",
+      "Private schedules and ministry tools for LV Zion members.",
+    siteName: "LV Zion",
     locale: "en_US",
     type: "website",
   },
   appleWebApp: {
     capable: true,
-    title: "Preaching Companion",
+    title: "LV Zion",
     statusBarStyle: "default",
   },
 };
@@ -48,7 +51,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#303941",
+  themeColor: "#27343d",
 };
 
 export default function RootLayout({

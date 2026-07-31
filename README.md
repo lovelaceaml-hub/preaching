@@ -1,10 +1,27 @@
-# Preaching Companion
+# LV Zion
 
-One private, installable app for the complete Las Vegas preaching workflow: availability, partner/place assignment, results, contacts, follow-up, and Bible studies.
+One private, installable app for Worship Duty and Preaching.
 
 ## Quick links and release status
 
-- **Live Preaching Companion:** https://lv-preaching.vercel.app — production commit `f77ef88` is deployed. Companion features are enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior.
+- **Live app today:** https://lv-preaching.vercel.app — production commit `f77ef88` is deployed. Companion features are enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior. Worship Duty is **not** deployed yet.
+- **Launch in progress:** Anthony approved a plan on July 30, 2026 that releases
+  Worship Duty and opens Preaching Companion to **every** age group from one
+  shared app, moving production to `lvzion.vercel.app`. Sections 1–3 (merge,
+  launch code changes, docs and gates) are complete on
+  `codex/lv-zion-worship-duty`; production is still untouched. Next is the
+  Google service account and Vercel environment work.
+- **Worship Duty implementation:** Anthony selected **Service Timeline**. The
+  secure coordinator, member, and administrator journeys are implemented on the
+  `codex/lv-zion-worship-duty` branch and are not released. The live Firebase
+  app https://lv-zion-duties.web.app stays live as the rollback system for this
+  launch, and the Signal song-ingest daemon it feeds is deliberately unchanged.
+- **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
+- **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
+- **Intended production address:** `https://lvzion.vercel.app`. It has not been
+  assigned to production yet. It will be added as an additional domain — the
+  Vercel project is never renamed, because renaming would release
+  `lv-preaching.vercel.app` to strangers.
 - **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
 - **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
@@ -14,6 +31,21 @@ One private, installable app for the complete Las Vegas preaching workflow: avai
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
 The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Production was protected by a verified 68-table/930-row logical backup before checked migrations `018`–`021` advanced it to schema `1021`. The release is fail-closed to the exact Male Young Adults age-group ID and had zero production contacts or reports at release. Anthony’s current shared-production administrator account has no Male Young Adults roster placement, so its personal Companion Contacts/profile controls correctly remain hidden; changing real member placement is explicitly deferred.
+
+The unreleased `codex/lv-zion-worship-duty` branch adds the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations `022`–`025` have been rehearsed locally but have **not** been applied to production, which stays at schema `1021`.
+
+The branch also carries the launch changes Anthony approved on July 30, 2026: a
+two-module home at `/`, Companion opening to all age groups the moment
+`PREACHING_COMPANION_PILOT_AGE_GROUP_ID` is removed from the environment, a
+`WORSHIP_ENABLED=false` kill switch covering every Worship page and API route,
+production `404`s for every preview and design-gallery route, and an installed
+PWA that starts at the shared home instead of inside one module. Administrators
+and Worship coordinators are passkey-only; members keep username plus PIN.
+
+Remaining release gates: the live Sheet connection, a real restore rehearsal
+against a downloaded production envelope, and the nine frozen Worship pixel
+references (see [Handoff](docs/HANDOFF.md) — they need Anthony's decision, not a
+code fix).
 
 ## Documentation
 
@@ -29,6 +61,8 @@ The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Con
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
+- [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
+- [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — Service Timeline approval and the three preserved design records
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 
@@ -98,15 +132,31 @@ npm run migrate:partner:check
 npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
+npm run test:e2e:worship
+npm run design:worship:verify
 npm run test:e2e
 npm run test:e2e:private-pilot
 npm run design:contract
 npm run design:verify
 npm run design:review
 npm run performance:verify
+npm run backup:rehearse-restore -- --self-test
 ```
 
 `performance:verify` remains the fail-closed protected-production gate and needs production-only cookie/provider evidence. The private app’s 1.5-second primary-data and 50-concurrent-request checks run inside `test:e2e:private-pilot`.
+
+`backup:rehearse-restore` restores an encrypted backup envelope into a throwaway
+in-memory PostgreSQL built from the checked-in migrations and lets PostgreSQL
+validate every foreign key at commit. `--self-test` proves the script still
+works; the real release gate is the same command pointed at an envelope
+downloaded from the private Drive backup folder.
+
+`design:verify` compares the Companion design gallery against the real `/partner`
+screens and currently reports 3–31% differences on all nine cases. That is not a
+regression: `origin/main` — the code running in production — produces byte-for-byte
+the same nine numbers. The gallery reference and the real screen have different
+page chrome, so the 1% threshold cannot be met as configured. See
+[Handoff](docs/HANDOFF.md) for the open decision.
 
 Never commit `.env.local`, database connection strings, Twilio credentials, encryption keys, passcodes, exported member data, or database backups.
 
@@ -114,8 +164,8 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `021_reusable_group_join_links.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `021`/schema `1021`. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `025_worship_release_integrity.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `021`/schema `1021`; the four Worship migrations `022`–`025` are rehearsed but not applied. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
-For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows.
+For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 
 The master location list is [src/data/locations-seed.json](src/data/locations-seed.json). Existing location data is preserved; leaders approve genuinely new member requests before those places become selectable.

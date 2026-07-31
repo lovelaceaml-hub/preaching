@@ -1,10 +1,16 @@
-# UI Quality Report — Preaching Companion
+# UI Quality Report — LV Zion
 
 Last updated: July 30, 2026
 
 ## Decision
 
 - **Current production:** approved Companion commit `f77ef88` is live at https://lv-preaching.vercel.app with the exact Male Young Adults feature boundary.
+- **Worship Duty:** Anthony selected **Service Timeline**. The real coordinator,
+  member, and administrator workspaces now use it; the other two directions
+  remain preserved design records. Worship is not in production.
+- **Worship member schedule:** secure server-rendered route exists, opens on
+  Schedule, uses **Not published yet** truthfully, and highlights the signed-in
+  member’s published duties.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
 - **Preaching Companion UI:** Anthony approved Companion Path. Production includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. The release passed a fresh production build, accessibility/reflow journeys on desktop and phone, security boundary tests, and independent review.
 - **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
@@ -20,6 +26,37 @@ Last updated: July 30, 2026
 - Installability: manifest, Apple icon, standalone metadata, service-worker activation, and public-static-only caching passed automated checks. On July 29, 2026, Anthony used Safari **Share → Add to Home Screen**, opened the installed icon, and confirmed the sign-in-free private app worked.
 
 The original production-bound performance gate remains intentionally fail-closed because it requires a dated protected-Vercel cold-start artifact and authenticated production test cookie, both outside this private phase. The private gate instead measures primary data under 1.5 seconds, 50 concurrent identity reads under 1.5 seconds, warm loopback responses in milliseconds, and a supervised local/tailnet restart.
+
+## July 29 Worship Duty direction evidence
+
+- `/worship-directions` compares Command Board, Service Timeline, and Department
+  Desk without blending their composition, density, typography, or material.
+- Every direction includes coordinator Services → roster confirmation → Assign
+  → Review → Publish, plus member Schedule → Duty → Acknowledge → Request.
+- Every direction exposes empty, loading, stale-revision error, and verified
+  success states.
+- Canonical checks passed at 390 × 844 and 1440 × 900.
+- Focused axe scans reported zero violations; primary controls are keyboard
+  operable, visibly focused, labeled, and at least 44 CSS pixels.
+- Page-level overflow checks passed. No emoji, church, cross, or external visual
+  asset is used.
+- The final service verification contains 155 passing automated tests. ESLint,
+  TypeScript, the dependency audit, and all 26 branch migration checks and
+  rehearsals through schema `1025` pass. The optimized Next.js production build
+  passes.
+- Anthony selected Service Timeline and nine privacy-safe references were
+  frozen. The implementation previously passed 22 of 22 dedicated phone/desktop
+  workflows, including roster confirmation, manual/automatic drafts,
+  cross-department switching, invitations, replacement approval,
+  unavailable-duty confirmation, role-column creation, generated services,
+  Sheet import, and song-plan reopen. The expanded 26-case suite also covers
+  arbitrary-slot editing and assigned-member Presider suggestions; it compiles
+  but must rerun after the final integrity repairs.
+- The latest pixel comparison could not relaunch after the final additive
+  controls because the local visual-check allowance was exhausted. The earlier
+  nine-reference run passed at 0%–0.822% changed pixels; a fresh
+  `npm run design:worship:verify` remains required before release.
+
 
 ## July 29 Companion Path evidence
 

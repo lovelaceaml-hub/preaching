@@ -1,14 +1,69 @@
-# Preaching Companion — Product Brief
+# LV Zion — Product Brief
 
 Last updated: July 29, 2026
 
 ## Product
 
-- **Name:** Preaching Companion.
-- **Audience:** Male Young Adults members, unit leaders, group leaders, overseers, assistant overseers, and app administrators.
-- **Problem:** Scheduling and ministry follow-up currently live in separate apps. Members lose the connection between the partner/place assignment, the person they met, the next follow-up, and that person’s study progress.
-- **First successful moment:** A member opens a published assignment, records what happened, and sees the resulting contact or follow-up already connected to the correct partner, place, and date.
-- **Pilot outcome:** One secure app carries a Male Young Adults member from weekly availability through a reviewed assignment, shared result report, private contact follow-up, and Bible-study progress without weakening the existing scheduling or privacy boundaries.
+- **Name:** LV Zion.
+- **Modules:** Worship Duty first; Preaching later behind its release flag.
+- **Audience:** LV Zion members, department coordinators, and
+  administrators. Preaching keeps its narrower role and age-group boundaries.
+- **Problem:** Worship scheduling currently depends on an insecure Firebase app,
+  a master Sheet, and fragile song-plan wiring. Preaching is a separate app even
+  though the same people need one trusted identity.
+- **First Worship success:** A member signs in once, immediately sees the
+  published schedule with their own duty highlighted, and acknowledges it.
+- **First coordinator success:** A coordinator confirms the current roster,
+  completes one department draft, publishes only owned Sheet columns, and sees
+  a verified result.
+- **Pilot outcome:** One coordinator proves roster, assignment, Sheet
+  verification, member acknowledgement, and Presider song planning against a
+  copied Sheet before any live migration.
+
+## Worship Duty main tasks
+
+1. Administrators create service dates, departments, and stable duty roles.
+2. Coordinators maintain their roster, instructions, accommodations, and
+   unavailability without crossing department boundaries.
+3. Coordinators assign manually by default or create a reviewable automatic
+   draft using balanced, fixed-order, or Cast Lots rules.
+4. Publishing uses optimistic revision checks, writes only the coordinator’s
+   department columns, rereads the Sheet, verifies the result, and audits it.
+5. Members see the full published schedule, acknowledge duties, and submit
+   change requests.
+6. The assigned Presider builds and finalizes the song plan. Authorized help is
+   audited and manual song selection always remains available.
+
+## Shared-account privacy and authority
+
+- One `partner_profiles` identity opens both modules.
+- Administrators invite coordinators; coordinators invite department members.
+- A person may hold several active department memberships.
+- Administrators and coordinators need an active passkey and a recent passkey
+  confirmation for privileged writes.
+- Members may use a six-digit PIN and may add a passkey.
+- Accommodations and sensitive instructions use versioned AES-256-GCM.
+- Browser database roles have no direct access to application tables.
+- Lock-screen pushes are generic; details appear only inside the authenticated
+  app.
+- Published schedule history remains identifiable for six months. Preaching
+  contact retention follows the 12-month archive and 24-month warning plus
+  30-day undo policy.
+
+## Preaching Companion pilot
+
+- **Audience:** Male Young Adults members, unit leaders, group leaders,
+  overseers, assistant overseers, and app administrators.
+- **Problem:** Members lose the connection between the partner/place
+  assignment, the person they met, the next follow-up, and that person’s study
+  progress.
+- **First successful moment:** A member opens a published assignment, records
+  what happened, and sees the resulting contact or follow-up already connected
+  to the correct partner, place, and date.
+- **Pilot outcome:** One secure app carries a Male Young Adults member from
+  weekly availability through a reviewed assignment, shared result report,
+  private contact follow-up, and Bible-study progress without weakening the
+  existing scheduling or privacy boundaries.
 
 ## Main tasks
 

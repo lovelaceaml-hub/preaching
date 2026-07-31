@@ -1,8 +1,152 @@
-# Preaching Companion — User Manual
+# LV Zion — User Manual
 
 Last updated: July 30, 2026
 
+Worship Duty is the first module in the shared LV Zion app. Preaching
+Companion is the second, already live for its pilot age group.
+
+## Open Worship Duty
+
+1. Sign in with the shared username and six-digit PIN, or use a registered
+   passkey.
+2. Choose **Worship Duty**. A member opens directly to **Schedule**.
+3. If no schedule has been published, the page says **Not published yet**.
+4. When a schedule is available, every published duty is visible and your own
+   duties are highlighted.
+
+## Record unavailable dates
+
+1. Open **Availability** from the member menu.
+2. Choose the department when your account belongs to more than one.
+3. Enter when the unavailable time starts and ends in **Las Vegas time**. The
+   optional private note is encrypted even when you are traveling.
+4. If a coordinator asks you to cover a duty during that time, confirm only
+   the exact service, role, and position shown under **Unavailable-duty
+   exceptions**. The coordinator must retry the assignment after you confirm.
+
+## Acknowledge or request a change
+
+1. Open your highlighted duty.
+2. Choose **Acknowledge** to tell the coordinator you received it.
+3. Choose **Request change** when a replacement is needed.
+4. A request is approved only after the coordinator saves the replacement.
+5. You may cancel your pending request before it is reviewed. A coordinator
+   may approve it after saving the exact replacement, or decline it.
+
+## Coordinator roster setup
+
+1. Sign in with Face ID, fingerprint, or your device passkey.
+2. Before the first assignment, review every current roster member,
+   unavailability record, and accommodation.
+3. Add, edit, archive, or CSV-import roster members as needed.
+4. Choose **Roster is current**. Any later roster change requires another
+   confirmation.
+5. Department instructions and sensitive accommodations remain private to the
+   member, appropriate coordinators, and administrators.
+6. An accommodation may block selected roles from Auto Assign. Manual
+   assignment remains possible only through explicit coordinator review.
+
+The coordinator workspace also provides:
+
+- **Invites & requests** for roster-linked member invitations and replacement
+  approvals.
+- **Song plans** for save, finalize, reopen, and audience controls.
+- **Settings** for the opening assignment mode, Auto Assign strategy,
+  encrypted instructions, compatible same-service roles, and stored-only
+  department Google links.
+- A **Department** selector when the coordinator serves more than one
+  department. Each selection loads only that department’s workspace.
+
+## Assign Worship duties
+
+1. Manual assignment opens by default. A department may choose Auto Assign as
+   its opening mode in Settings.
+2. Auto Assign supports **Balanced**, **Fixed order**, and **Cast lots**. It
+   always creates an unpublished draft.
+3. Unavailable members remain blocked unless that member confirms an override.
+4. Same-service double duty remains blocked across every department linked to
+   the same account unless the role pair is compatible or the coordinator
+   records an override reason.
+5. Review every draft before publishing.
+
+Manual assignment is not a bypass: the server also enforces unavailable-member
+confirmation and same-service double-duty rules. Auto Assign never publishes.
+
+## Publish to the master Sheet
+
+1. Review shows the Sheet revision and only the department columns that will
+   change.
+2. Review creates a token for the exact assignments and cell changes shown. A
+   stale or changed draft cannot publish; refresh it to review the new facts.
+3. Publishing writes the owned columns, reads them back, and succeeds only when
+   they match.
+4. Editing or cancelling a published duty keeps the current published duty
+   visible to members until the replacement or cancellation is republished.
+5. If the Sheet write succeeds but database finalization fails, the app
+   restores the prior cells when the Sheet revision is still exact. Otherwise
+   it stops and requires administrator reconciliation.
+
+## Import the canonical master Sheet
+
+1. An administrator opens **Sheet import preview**.
+2. The preview checks stable service and role IDs, dates, times, roster names,
+   role capacity, and unpublished app conflicts without changing data.
+3. Correct unknown or duplicate roster names in the copied Sheet or roster.
+4. Apply only the exact previewed revision. The server reads the Sheet again;
+   any intervening edit blocks the import.
+5. Imported published assignments receive a verified publish record. Draft
+   rows remain unpublished.
+6. Renaming a service in the Sheet updates the app. Removing a Sheet-owned
+   service cancels it in the app while preserving its audit history; the
+   preview blocks removal when an unpublished app edit still exists.
+
+## Prepare a Presider song plan
+
+1. The assigned Presider opens the service’s saved song plan.
+2. Choose songs manually or ask the rule engine for least-used choices from
+   the preserved 509-song catalog.
+3. Save and reopen without losing the draft. A stale browser cannot overwrite a
+   newer plan.
+4. Finalize when ready. Authorized coordinator or administrator help requires a
+   recorded reason.
+5. AI assistance is optional and currently falls back to the same privacy-safe
+   rules when no AI provider is configured. Manual selection always works.
+
+## Worship invitation structure
+
+- An administrator sends a private invitation to a coordinator.
+- A coordinator sends private invitations to department members.
+- One account may join several departments.
+- Coordinators and administrators need a passkey for management actions.
+- Members may use a PIN and may add a passkey later.
+- Invitation links keep the private token out of browser history and hosting
+  access logs after the join screen opens. Do not forward the link.
+
+## Administrator Sheet setup
+
+1. Open **Administration**.
+2. Add or rename departments and preview a new role before creating its Sheet
+   column. Used departments and roles are archived; **Delete if unused** works
+   only when the server and Sheet prove there is no history.
+3. Generate the standard Tuesday and Saturday services as drafts. Enter the
+   Trumpets and Passover dates so the seasonal times are reviewed before any
+   Sheet write.
+4. Preview generated rows or the canonical Sheet import. Apply only the exact
+   revision shown; any intervening edit blocks the action.
+5. Keep the protected metadata tab intact because it maps stable role IDs to
+   Sheet columns through later renames.
+
+## Notifications
+
+Members may enable browser notifications from Schedule. Lock-screen messages
+are generic and never include a person, duty, schedule, or private note. Open
+the authenticated app to see the details.
+
+## Preaching Companion
+
 Preaching Companion is live at https://lv-preaching.vercel.app and remains fully available as Anthony’s separate private, fictional-data Mac/iPhone app. On July 29, 2026, Anthony installed the private app from Safari and confirmed that it opened from the iPhone Home Screen without an app sign-in. The July 30 production release is enabled only for the exact Male Young Adults pilot; real member imports, broader group rollout, texting, and old-tracker retirement remain deferred. Anthony’s existing shared-production administrator account is not placed in Male Young Adults, so personal Contacts/profile controls stay hidden there until an authorized roster decision is made.
+
+Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 

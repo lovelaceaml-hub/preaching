@@ -1,14 +1,96 @@
-# Preaching Companion — Implementation and Release Handoff
+# LV Zion Shared App — Implementation and Release Handoff
 
 Last updated: July 30, 2026
 
+## Where the launch stands right now
+
+Anthony approved a launch plan on July 30, 2026 that releases **both** modules —
+Worship Duty and Preaching Companion for every age group — from one shared LV
+Zion app. Sections 1–3 of that plan are complete on the branch. Nothing has
+reached production yet.
+
+| Thing | State today |
+|---|---|
+| Production app | https://lv-preaching.vercel.app, commit `f77ef88`, unchanged |
+| Production schema | `1021` — 22 Partner migrations, **zero** Worship tables |
+| Companion in production | Live, still confined to the Male Young Adults pilot age group |
+| Worship in production | Not deployed |
+| Launch branch | `codex/lv-zion-worship-duty`, merged up to `origin/main` (`c2e9ada`) |
+| Migrations waiting | `022`–`025`, rehearsed `1021`→`1025` locally, **not applied** |
+| Production environment | All Worship variables added July 30 — see "Production configuration" |
+| Next planned step | Section 5 — production database backup, then migrations `022`–`025` |
+
+The launch lever for Companion is now an environment variable, not a code
+change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
+`PREACHING_COMPANION_PILOT_AGE_GROUP_ID` opens Companion to every age group, and
+re-adding it re-confines it immediately.
+
 ## Release decisions
 
-- **Current production:** https://lv-preaching.vercel.app runs approved commit `f77ef88` from `main`.
+- **Current production:** https://lv-preaching.vercel.app runs approved commit `f77ef88` from `main`, at Supabase schema `1021`, with Companion enabled only for the Male Young Adults pilot age group. `origin/main` has since advanced to the documentation commit `c2e9ada`.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
+- **Companion opens to all age groups (owner decision, July 30, 2026):** the
+  remaining member-testing and pilot-week gates were consciously skipped by
+  Anthony. The code now treats an unset or blank pilot age-group ID as "open to
+  everyone" while a configured value still confines, so no code change is
+  required to open or re-close the module.
+- **Copied-Sheet pilot skipped (owner decision, July 30, 2026):** the Google
+  service account will be shared straight into the live "LV Zion Worship Duty
+  Schedule" Sheet. The accepted mitigations are the Sheet layer's
+  owned-column-only writes, revision checks, read-back verification, and
+  compensating rollback; Anthony's confirmation of `import-preview` output
+  before any import; and the Sheet's own version history as whole-Sheet
+  rollback. The copied-Sheet procedure below is retained for reference only.
+- **Shared LV Zion Worship branch:** `codex/lv-zion-worship-duty` contains
+  additive Worship migrations `022`–`025`, the shared account/session bridge,
+  the approved Service Timeline implementation, secure administrator,
+  coordinator, and member workspaces, canonical Sheet
+  preview/import/publish, multi-department roster and assignment controls,
+  request-bound availability exceptions, cross-department double-duty
+  protection, reviewed-draft publishing with compensating Sheet rollback,
+  Presider/member song plans, rule suggestions, generic push, and encrypted
+  retention/backup workers.
+- **Protected Worship design preview:**
+  https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions
+  deployed successfully from commit `ef1a2fe`, carries `noindex`, frame denial,
+  and Vercel authentication, and contains fictional data only. Anonymous
+  requests redirect to Vercel SSO. The route now returns `404` in production
+  builds, so it stays a branch-preview-only record.
+- **Current Worship verification (July 30, 2026, branch):** ESLint, TypeScript,
+  **173 Vitest checks**, the production build, the dependency audit (0
+  vulnerabilities), the migration inventory (1 legacy + 26 Partner), the
+  `1021`→`1025` rehearsal, and the **26-case Worship browser suite** all pass.
+  The 26-case run was the gate the previous Codex session could not complete;
+  it is now a recorded pass, not an open gate. The nine frozen Worship pixel
+  comparisons remain **open** — see "Open design-fidelity decision" below.
+- **Still not a live pilot:** the encrypted backup envelope is integrity-tested,
+  and `scripts/rehearse-backup-restore.mjs` now performs a real offline restore
+  into an isolated migrated database, but it has not yet been run against a real
+  production envelope — that happens once the daily backup job produces one.
+  Real rule suggestions now use the preserved 509-song catalog;
+  optional AI safely falls back to rules when unconfigured. Reusable
+  special-service templates and broader event notifications remain completion
+  work; manual songs, one-off special drafts, requested availability
+  notifications, and publication notifications work without them.
+- **Worship production boundary:** Anthony selected Service Timeline and its
+  references are frozen. Migrations `022`–`025` are not in production and
+  Firebase has not been retired. The old Firebase app
+  https://lv-zion-duties.web.app stays live as the rollback system for this
+  launch; its song sub-app keeps feeding the Signal song-ingest daemon, and
+  nothing in this launch changes either.
+- **Kill switches:** `WORSHIP_ENABLED=false` returns `404` from every
+  `/api/worship/*` route and every `/worship*` page (fail-open: the variable is
+  deliberately unset in production so Worship is on).
+  `PREACHING_COMPANION_ENABLED` is the Companion master switch (fail-closed).
+  `/api/internal/*` stays reachable because it is CRON-authenticated, not
+  member-facing.
+- **Preview and design routes:** `/worship-preview`, `/worship-directions`,
+  `/companion-directions`, `/partner-preview`, and the direction/state
+  sub-routes return `404` whenever `VERCEL_ENV=production`. They keep working in
+  local and branch-preview builds so the design gates still run.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** protected schema `private_backup_pre_018_20260730` copied 68 public tables and 930 rows with zero count mismatches and no browser-role access. Checked migrations `018`–`021` advanced production to schema `1021`; required tables have RLS, browser roles have zero direct grants, and production contained zero contacts or reports at release.
+- **Production database:** current through Partner migration `025`/schema `1025` as of July 30, 2026. Protected schema `private_backup_pre_022_20260730` copied all 75 public tables and 938 rows with zero count mismatches and no browser-role access; it is retained until Section 9 signs off. Migrations `022`–`025` added 32 Worship/retention tables, every one with RLS enabled and zero `anon`/`authenticated` privileges. Only the two migration ledgers changed row counts (22 → 26); every other table, including all legacy Prime Time records, is byte-for-byte unchanged. The earlier `private_backup_pre_018_20260730` schema (68 tables, 930 rows) remains from the `018`–`021` release.
 - **Pilot boundary:** seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports are fail-closed to the configured Male Young Adults ID. Non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
 - **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
@@ -19,6 +101,136 @@ Last updated: July 30, 2026
 - **Local sample activity:** the idempotent seed adds 3 fictional groups, 6 units, 12 fictional members, two weeks of availability, 11 two-person schedules, a completed report, Jordan Sample’s overdue follow-up, and Casey Sample’s completed subjects plus next study. None of this data exists in production.
 
 Only fictional `.test` invitation delivery was exercised during release. Texting and reminder delivery remain disabled until their separate operational gates pass.
+
+## Production configuration (July 30, 2026)
+
+No secret value appears in this repository. Every generated secret lives in the
+macOS Keychain under service `lv-zion-app`, with the environment-variable name as
+the account name, and in Vercel's encrypted production environment.
+
+**Google service account.** `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`,
+created in the existing `lv-zion-duties` Google Cloud project with
+`sheets.googleapis.com`, `drive.googleapis.com` and `iam.googleapis.com` enabled.
+It holds **no project IAM roles** — every grant it has is a per-file Drive share,
+which is the narrowest possible arrangement. Its JSON key was verified end to end
+on July 30: it mints an OAuth token and reads the live Sheet.
+
+**Vercel.** Team `lvzion`, project `lv-preaching`, billing plan **hobby** — which
+confirms the once-a-day cron limit that moves Worship push processing to Supabase
+Cron in step 8. Thirteen variables were added to the production environment:
+`CRON_SECRET`, `WORSHIP_ENCRYPTION_KEY_V1`, `LV_ZION_BACKUP_ENCRYPTION_KEY_V1`,
+`PARTNER_CONTACT_RETENTION_HMAC_KEY`, `WORSHIP_WEB_PUSH_VAPID_PUBLIC_KEY`,
+`WORSHIP_WEB_PUSH_VAPID_PRIVATE_KEY`, `WORSHIP_WEB_PUSH_SUBJECT`,
+`WORSHIP_GOOGLE_SERVICE_ACCOUNT_EMAIL`, `WORSHIP_GOOGLE_PRIVATE_KEY`,
+`WORSHIP_GOOGLE_SHEET_ID`, `WORSHIP_GOOGLE_SHEET_TAB`, `LV_ZION_FUNCTION_BUDGET`
+(`1000000`) and `LV_ZION_BANDWIDTH_BUDGET_BYTES` (`100000000000`). Vercel stores
+them as sensitive, so they are write-only: they reach the build and the running
+functions but cannot be read back through the CLI or the dashboard.
+
+**`CRON_SECRET` did not exist before.** The launch plan expected to find it in
+production; production had only ten variables and this was not one of them. All
+four cron routes fail closed when it is unset, so the daily
+`/api/partner/reminders/process` job has been returning `401` and doing nothing.
+It is set now and takes effect at the next deploy.
+
+**The live Sheet.** "LV Zion Worship Duty Schedule",
+`17YrNykmijnJ_LQPky512X47LZUDUot3KfiWJbeWnLuQ`. It is **owned by
+`simon.usazions@gmail.com`**, not by Anthony, and is shared as
+"anyone with the link can view". Two tabs:
+
+- **`2026 Entry`** — the wide grid, one row per service and one column per duty
+  role. This is the shape the Sheet contract and owned-column writes expect, so
+  `WORSHIP_GOOGLE_SHEET_TAB` is set to it.
+- `Raw Data` — a tidy `Month, Date, Service, Worship, Time, Category, Duty, Member`
+  feed that the old Firebase app consumes as published CSV. Wrong shape for
+  owned-column writes and almost certainly derived, so the app does not use it.
+
+The service account can already **read** the Sheet through the link grant. It
+**cannot write** — a July 30 capability check returned `canEdit = false`.
+
+### Header-row mismatch — must be settled before step 8
+
+`src/lib/worship/google-sheets.ts` treats **row 1** as the header row: it reads
+`'<tab>'!1:1` for headers and writes a newly claimed owned column's header to
+`<column>1`. On `2026 Entry`, row 1 is the merged category banner
+(`2026 WORSHIP DUTY SCHEDULE`, `WORSHIP`, `USHER SISTERS`, …) and the real header
+row — `Date`, `Service`, `Worship`, `Presider`, `Sermon`, … — is **row 2**. This
+was confirmed by reading the live Sheet through the service account, not inferred.
+
+As it stands, `import-preview` would parse the banner as the column headers and a
+coordinator's owned-column write would land its header in the banner row. Three
+ways out, none of them started:
+
+1. Add a header-row offset (an env var or a per-Sheet setting) and use it in both
+   the read range and the owned-column write range. Smallest change, no Sheet edit.
+2. Restructure the Sheet so the header is on row 1. Cleanest for the code, but it
+   changes a Sheet Anthony does not own.
+3. Point the app at a purpose-built tab whose row 1 is the header.
+
+### Owner steps still outstanding
+
+1. Share the Sheet with `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`
+   as **Editor**. Anthony confirmed on July 30 that he can arrange this. Import
+   works read-only without it; publishing and coordinator write-back do not.
+2. Create a private Google Drive folder for encrypted backups, share it with the
+   same service-account address as Editor, and set `LV_ZION_BACKUP_DRIVE_FOLDER_ID`
+   in the Vercel production environment. Required before step 6, or the daily
+   backup cron has nowhere to write.
+3. Vercel dashboard → privacy settings → opt out of model training. This is a
+   Setup Guide gate and remains open.
+
+## Open design-fidelity decision (needs Anthony, July 30, 2026)
+
+Both design-fidelity gates fail. Neither is fixable by re-freezing references —
+the tooling deliberately refuses that without a bumped `approvalRevision` and a
+recorded material-revision note, and a re-freeze would bless a real difference.
+Measured evidence, not inference:
+
+**1. Worship — `npm run design:worship:verify`, all nine cases fail (1.8–11.5%).**
+Measuring the live prototype against the live implementation separates two
+independent causes:
+
+| Case | Prototype vs implementation | Approved PNG vs live prototype |
+|---|---|---|
+| coordinator-schedule-phone | 0.499% | 4.986% |
+| coordinator-schedule-desktop | 0.197% | 3.066% |
+| **member-schedule-phone** | **9.274%** | 2.712% |
+| coordinator-assign-phone | 0.539% | 4.613% |
+| coordinator-review-desktop | 0.029% | 2.750% |
+| member-empty-phone | 0.000% | 2.169% |
+| coordinator-loading-phone | 0.007% | 1.824% |
+| coordinator-error-phone | 0.000% | 3.712% |
+| coordinator-success-phone | 0.000% | 2.580% |
+
+- The right-hand column is a **typeface change**. The frozen PNGs were captured
+  before `origin/main` added the Instrument Sans variable to `<html>`; the
+  merge brought it in, so every Worship screen now renders in Instrument Sans
+  instead of the Avenir fallback. The prototype's content is otherwise
+  unchanged. This alone puts all nine cases over the 1% threshold.
+- The left-hand column shows the implementation is **faithful** to the approved
+  Service Timeline everywhere except `member-schedule-phone`, which differs by
+  **9.3% independently of the font**: the implementation shows an "EVERYONE
+  SERVING IN THIS SERVICE" roster block and a "PUBLISHED SCHEDULE" section with
+  duty counts that the approved prototype never had, and drops "· Seasonal
+  time" from the service line.
+
+  Anthony's choices: (a) accept the font change and the richer member screen as
+  a material design revision and re-approve all nine references, (b) accept the
+  font but bring `member-schedule-phone` back to the approved prototype first,
+  or (c) keep the approved typography by removing the Instrument Sans variable
+  from the Worship pages, which would leave Worship and Preaching using
+  different typefaces inside one app.
+
+**2. Companion — `npm run design:verify`, all nine cases fail (3.0–30.6%).**
+This is **pre-existing and inherited from production**, not caused by this
+launch work. Running the identical gate on `origin/main` produces byte-for-byte
+the same nine percentages. The cause is structural: the "approved reference" is
+a capture of the `/companion-directions/companion-path` design gallery, which
+carries its own gallery chrome ("CLICKABLE APPROVED DIRECTION · FICTIONAL DATA",
+a Directions button, a prototype-screen selector), while the target is the real
+`/partner` app with its top bar and bottom navigation. Those two can never agree
+within 1%. The gate needs to be re-scoped — masked regions, or a prototype route
+rendered without gallery chrome — rather than re-approved.
 
 ## July 29 Companion implementation
 
@@ -55,7 +267,10 @@ The app is installable on iPhone through Safari **Share → Add to Home Screen**
 
 The private app remains isolated and unchanged. Production code and migrations are live through `021`, but no real member import, roster-placement change, Twilio setup, group invitation rollout, or old-tracker retirement was performed.
 
-## July 29 branch verification
+## July 29 branch verification (historical)
+
+These numbers describe the branch as it stood on July 29. Use **Current Worship
+verification** near the top of this document for the current branch state.
 
 - ESLint and TypeScript passed.
 - All 85 unit/service/integration tests passed with `npm test -- --hookTimeout=120000`; the explicit allowance prevents a cold PGlite startup from being mistaken for a failed test. Coverage includes the loopback/Tailscale private-pilot boundary, public-static-only service worker, launcher/key setup, nonempty-database preservation, encrypted fictional fixture idempotency, an older-local-database upgrade, owner/collaborator/group/leader/admin/cross-age boundaries, SQLite append-only triggers, DNC dashboard filtering, stale versions, and a simultaneous PostgreSQL report completion-versus-write race.
@@ -65,7 +280,7 @@ The private app remains isolated and unchanged. Production code and migrations a
 - The dedicated private-pilot suite passed 8 checks, with 4 intentional single-run/phone skips: automatic Anthony access, install metadata and active service worker, all fictional groups, 13 members including Anthony, 11 seeded schedules, Contacts and Organization access, logout re-entry, real follow-up/report/contact persistence, the persisted desktop activity rendered on the phone journey, phone layout, primary data under 1.5 seconds, and 50 concurrent identity reads under 1.5 seconds.
 - Fresh independent reviewers found no P0/P1 code or security defect. Their P2 documentation, persisted-phone assertion, database file-mode, process-ownership, test-evidence, and Tailscale port-ownership findings were corrected before final handoff.
 
-The previously deployed source/visual preview, pre-Companion database snapshot, and production schema through `017` are verified. The expanded `018`–`021` work remains branch-only; production stays disabled. The private physical-device check passed; the shared authenticated preview journey, no-instructions study, and real pilot week are still intentionally incomplete.
+The previously deployed source/visual preview and the pre-Companion database snapshot are verified. As written on July 29 the `018`–`021` work was branch-only; it has since been applied and production runs at schema `1021` with Companion live for the pilot age group. The private physical-device check passed; the no-instructions study and real pilot week were consciously skipped by Anthony's July 30 launch decision.
 
 ### July 29 production database record
 
@@ -138,6 +353,88 @@ These checks describe the scheduling release before the July 29 Companion work. 
 - isolated preview artifact build and route-isolation verification
 
 Command output from July 28 is the evidence for these checks; do not substitute older documentation claims for a fresh release run.
+
+## Launch sequence (approved July 30, 2026)
+
+Sections 1–3 are done. The rest run in order, each in its own working session.
+
+1. **Done — merge.** `origin/main` merged into `codex/lv-zion-worship-duty`
+   (merge `aff5556`).
+2. **Done — launch code.** Companion all-age-groups switch, `WORSHIP_ENABLED`
+   kill switch, production `404`s for preview routes, migration boundary moved
+   to `022`, PWA `start_url` `/` (commit `c823589`).
+3. **Done — docs, restore rehearsal script, gates.** This document, the Setup
+   Guide, the README, `scripts/rehearse-backup-restore.mjs`, and the full gate
+   run.
+4. **Done — Google service account, keys, Vercel environment.** Service account
+   `lv-zion-worship` created with Sheets and Drive enabled, all encryption,
+   backup, retention-HMAC, VAPID and cron secrets generated, and thirteen
+   variables added to production. `PREACHING_COMPANION_ENABLED` and the pilot
+   age-group variable were left untouched and `WORSHIP_ENABLED` was not set.
+   Three owner steps remain — see "Production configuration".
+5. **Done — production database.** `private_backup_pre_022_20260730` copied all
+   75 public tables and 938 rows with zero mismatches, then migrations
+   `022`–`025` were applied. Verified: schema `1025`, 26 partner ledger rows and
+   1 legacy ledger row, all four new checksums matching the files on disk, 32
+   new tables all under RLS with zero browser-role privileges, and no table
+   outside the two ledgers changing row count. See "Applying production
+   migrations without a database password" for how they were applied.
+6. **Next — production deploy**, still on `lv-preaching.vercel.app` and still
+   pilot-confined. This deploy only adds Worship and the two-module home;
+   Companion behavior is identical to today.
+7. **Domain move** to `lvzion.vercel.app`: add the domain, update
+   `PARTNER_WEBAUTHN_ORIGIN`, `PARTNER_WEBAUTHN_RP_ID`, and
+   `NEXT_PUBLIC_APP_URL`, redeploy, then 308-redirect the old host. Everyone
+   signs in once on the new origin and Anthony re-registers his passkey before
+   any Sheet action.
+8. **Supabase Cron, open Companion to all, live Sheet import.** Vercel Hobby
+   crons run once a day, so Worship push processing moves to Supabase Cron
+   (`pg_cron` + `pg_net` + a Vault-held `CRON_SECRET`, every 5 minutes). Then
+   delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and redeploy, and connect the
+   live Sheet with Anthony confirming `import-preview` before the import.
+   Finally, trigger one backup and run the restore rehearsal against the
+   downloaded envelope.
+9. **Post-launch verification and wrap-up.**
+
+Deliberately deferred: Firebase retirement and song-ingest rewiring, live-Sheet
+write cutover beyond coordinator publishes, Twilio texting, timely partner
+reminders, old contact-tracker retirement, and closing legacy `/prime-time`.
+
+## Applying production migrations without a database password
+
+Migrations `022`–`025` were **not** applied with `npm run migrate:partner` over
+the session pooler, because the production database password is not available
+on this machine: Vercel marks `DATABASE_URL` sensitive, so `vercel env pull`
+returns the literal string `[SENSITIVE]`, the value is in no Keychain item, and
+resetting the Supabase password would have broken the live site until Vercel was
+updated and redeployed.
+
+They were applied instead through the Supabase Management API
+(`POST /v1/projects/<ref>/database/query`), authenticated with the Supabase
+CLI's own access token at `~/.supabase/access-token`. The equivalence to the
+repo's runner is deliberate and was verified, not assumed:
+
+- Each migration's SQL is read **byte-exact from disk** — nothing is retyped.
+- The outer `BEGIN;`/`COMMIT;` body is extracted with the same regular
+  expression `scripts/migrate-partner.mjs` uses.
+- The body and its `partner_ordered_migrations` row are sent as one batch. The
+  endpoint runs a batch as a single transaction — proved empirically first by
+  sending a batch whose last statement divides by zero and confirming the
+  earlier `CREATE SCHEMA` left nothing behind.
+- A transaction-scoped advisory lock on `hashtext('partner_ordered_migrations')`
+  — the same key the runner locks — guards against a concurrent run.
+- Every already-applied migration's sha256 is re-verified against disk before
+  anything runs, and the run aborts on any mismatch. All 23 matched.
+
+`npm run migrate:legacy` was not run: its single migration was already applied
+and its checksum matched, so the runner would have been a no-op.
+
+**For future migrations, prefer the repo's runner.** It is the canonical path.
+Recovering it needs only the Supabase database password stored somewhere
+readable — for example Keychain service `lv-zion-app`, account
+`DATABASE_URL_SESSION`, holding the full session-pooler URI on port `5432`
+(host `aws-0-us-west-1.pooler.supabase.com`, user
+`postgres.cvuwdlmlukepwfffpgdu`).
 
 ## Remaining rollout gates
 

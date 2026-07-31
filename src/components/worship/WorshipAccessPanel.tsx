@@ -1,0 +1,504 @@
+"use client";
+
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clipboard,
+  Link2,
+  LoaderCircle,
+  Send,
+  UserRoundPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+
+import type { WorshipDepartmentWorkspace } from "@/components/worship/WorshipTimelineApp";
+import { partnerFetch } from "@/lib/partner/client-http";
+import styles from "@/components/worship/design/worship-directions.module.css";
+
+type Invitation = {
+  id: string;
+  departmentId: string;
+  rosterEntryId: string | null;
+  rosterDisplayName: string | null;
+  role: "coordinator" | "member";
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
+
+type ChangeRequest = {
+  id: string;
+  assignmentId: string;
+  replacementAssignmentId: string | null;
+  state: string;
+  reason: string;
+  memberDisplayName: string;
+  serviceId: string;
+  serviceDate: string;
+  localStartTime: string;
+  dutyRoleId: string;
+  roleName: string;
+  position: number;
+  requestedAt: string;
+  reviewedAt: string | null;
+};
+
+function shortDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/Los_Angeles",
+  }).format(new Date(value));
+}
+
+export function WorshipAccessPanel({
+  workspace,
+  canManageOrganization,
+  onClose,
+  onWorkspaceChanged,
+}: {
+  workspace: WorshipDepartmentWorkspace;
+  canManageOrganization: boolean;
+  onClose: () => void;
+  onWorkspaceChanged: () => Promise<void>;
+}) {
+  const eligibleRoster = useMemo(
+    () => workspace.roster.filter((entry) => entry.active && !entry.userId),
+    [workspace.roster],
+  );
+  const [role, setRole] = useState<"coordinator" | "member">("member");
+  const [rosterEntryId, setRosterEntryId] = useState(
+    eligibleRoster[0]?.id ?? "",
+  );
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [requests, setRequests] = useState<ChangeRequest[]>([]);
+  const [replacementByRequest, setReplacementByRequest] = useState<
+    Record<string, string>
+  >({});
+  const [newInviteUrl, setNewInviteUrl] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [invitationResult, requestResult] = await Promise.all([
+        partnerFetch<{ invitations: Invitation[] }>(
+          `/api/worship/invitations?departmentId=${encodeURIComponent(workspace.department.id)}`,
+        ),
+        partnerFetch<ChangeRequest[]>(
+          `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/change-requests`,
+        ),
+      ]);
+      setInvitations(invitationResult.invitations);
+      setRequests(requestResult);
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Invitations and requests could not be loaded.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [workspace.department.id]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      partnerFetch<{ invitations: Invitation[] }>(
+        `/api/worship/invitations?departmentId=${encodeURIComponent(workspace.department.id)}`,
+      ),
+      partnerFetch<ChangeRequest[]>(
+        `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/change-requests`,
+      ),
+    ])
+      .then(([invitationResult, requestResult]) => {
+        if (active) {
+          setInvitations(invitationResult.invitations);
+          setRequests(requestResult);
+        }
+      })
+      .catch((reason) => {
+        if (active) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Invitations and requests could not be loaded.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace.department.id]);
+
+  async function createInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    setError("");
+    setNewInviteUrl("");
+    try {
+      const result = await partnerFetch<{
+        invitation: {
+          id: string;
+          path: string;
+          expiresAt: string;
+          role: "coordinator" | "member";
+        };
+      }>("/api/worship/invitations", {
+        method: "POST",
+        body: JSON.stringify({
+          departmentId: workspace.department.id,
+          role,
+          rosterEntryId: rosterEntryId || null,
+        }),
+      });
+      const inviteUrl = `${window.location.origin}${result.invitation.path}`;
+      setNewInviteUrl(inviteUrl);
+      await load();
+      setMessage(
+        `${role === "coordinator" ? "Coordinator" : "Member"} invitation created. It expires in seven days.`,
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The invitation could not be created.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(newInviteUrl);
+      setMessage("Invitation link copied.");
+    } catch {
+      setMessage("Select and copy the invitation link below.");
+    }
+  }
+
+  async function revokeInvite(invitationId: string) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await partnerFetch(
+        `/api/worship/invitations/${encodeURIComponent(invitationId)}/revoke`,
+        { method: "POST" },
+      );
+      await load();
+      setMessage("Invitation revoked.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The invitation could not be revoked.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decline(requestId: string) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await partnerFetch(
+        `/api/worship/change-requests/${encodeURIComponent(requestId)}/decline`,
+        { method: "POST" },
+      );
+      await load();
+      await onWorkspaceChanged();
+      setMessage("Change request declined. The original duty remains published.");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The request could not be declined.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function replaceAndApprove(request: ChangeRequest) {
+    const replacementRosterEntryId = replacementByRequest[request.id];
+    if (!replacementRosterEntryId) return;
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const draft = await partnerFetch<{ assignmentIds: string[] }>(
+        "/api/worship/assignments/draft",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            departmentId: workspace.department.id,
+            mode: "manual",
+            assignments: [
+              {
+                serviceId: request.serviceId,
+                dutyRoleId: request.dutyRoleId,
+                rosterEntryId: replacementRosterEntryId,
+                position: request.position,
+                replacesAssignmentId: request.assignmentId,
+              },
+            ],
+          }),
+        },
+      );
+      const replacementAssignmentId = draft.assignmentIds[0];
+      if (!replacementAssignmentId) {
+        throw new Error("The replacement assignment was not saved.");
+      }
+      await partnerFetch(
+        `/api/worship/change-requests/${encodeURIComponent(request.id)}/approve`,
+        {
+          method: "POST",
+          body: JSON.stringify({ replacementAssignmentId }),
+        },
+      );
+      await load();
+      await onWorkspaceChanged();
+      setMessage(
+        "Replacement saved and approved as a draft. Republish the department schedule to make it live.",
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The replacement could not be approved.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pendingRequests = requests.filter((request) => request.state === "pending");
+
+  return (
+    <div className={styles.toolWorkspace}>
+      <header className={styles.toolHeader}>
+        <button type="button" onClick={onClose}>
+          <ArrowLeft aria-hidden="true" />
+          Services
+        </button>
+        <div>
+          <p>{workspace.department.name} · access and responses</p>
+          <h2>Invite the roster, then close every request.</h2>
+          <span>
+            Invitation links expire after seven days. A duty change is approved
+            only after its replacement is saved and queued for republishing.
+          </span>
+        </div>
+        <UsersRound aria-hidden="true" />
+      </header>
+
+      {error ? (
+        <p role="alert" className={styles.toolError}>
+          {error}
+        </p>
+      ) : null}
+      {message ? (
+        <p role="status" className={styles.toolSuccess}>
+          <CheckCircle2 aria-hidden="true" />
+          {message}
+        </p>
+      ) : null}
+
+      <div className={styles.toolColumns}>
+        <section className={styles.toolCard}>
+          <p>New invitation</p>
+          <h3>Connect one account to the department</h3>
+          <form className={styles.toolForm} onSubmit={createInvite}>
+            {canManageOrganization ? (
+              <label>
+                Account access
+                <select
+                  value={role}
+                  onChange={(event) => {
+                    const next = event.target.value as "coordinator" | "member";
+                    setRole(next);
+                    setRosterEntryId(
+                      next === "member" ? eligibleRoster[0]?.id ?? "" : "",
+                    );
+                  }}
+                >
+                  <option value="member">Department member</option>
+                  <option value="coordinator">Department coordinator</option>
+                </select>
+              </label>
+            ) : null}
+            <label>
+              {role === "member" ? "Roster member" : "Roster member (optional)"}
+              <select
+                required={role === "member"}
+                value={rosterEntryId}
+                onChange={(event) => setRosterEntryId(event.target.value)}
+              >
+                <option value="">
+                  {role === "member" ? "Select a roster member" : "No roster link"}
+                </option>
+                {eligibleRoster.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.displayName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="submit"
+              disabled={busy || (role === "member" && !rosterEntryId)}
+            >
+              {busy ? (
+                <LoaderCircle className={styles.spinner} aria-hidden="true" />
+              ) : (
+                <UserRoundPlus aria-hidden="true" />
+              )}
+              Create invitation
+            </button>
+            {newInviteUrl ? (
+              <label>
+                Private invitation link
+                <input readOnly value={newInviteUrl} onFocus={(event) => event.currentTarget.select()} />
+              </label>
+            ) : null}
+            {newInviteUrl ? (
+              <button type="button" onClick={() => void copyInvite()}>
+                <Clipboard aria-hidden="true" />
+                Copy link
+              </button>
+            ) : null}
+          </form>
+        </section>
+
+        <section className={styles.toolCard}>
+          <p>Invitation status</p>
+          <h3>{invitations.length ? `${invitations.length} recent links` : "No invitations yet"}</h3>
+          {loading ? (
+            <p className={styles.securityNote}>
+              <LoaderCircle className={styles.spinner} aria-hidden="true" />
+              Loading invitations
+            </p>
+          ) : (
+            <div className={styles.rosterEditorList}>
+              {invitations.map((invitation) => {
+                const state = invitation.acceptedAt
+                  ? "Accepted"
+                  : invitation.revokedAt
+                    ? "Revoked"
+                    : new Date(invitation.expiresAt) <= new Date()
+                      ? "Expired"
+                      : "Ready";
+                return (
+                  <article key={invitation.id}>
+                    <span>
+                      <Link2 aria-hidden="true" />
+                    </span>
+                    <div>
+                      <strong>
+                        {invitation.rosterDisplayName ??
+                          (invitation.role === "coordinator"
+                            ? "Coordinator"
+                            : "Department member")}
+                      </strong>
+                      <small>
+                        {state} · expires {shortDate(invitation.expiresAt)}
+                      </small>
+                    </div>
+                    {state === "Ready" ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void revokeInvite(invitation.id)}
+                      >
+                        <X aria-hidden="true" />
+                        Revoke
+                      </button>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Pending duty changes</p>
+          <h3>
+            {pendingRequests.length
+              ? `${pendingRequests.length} need a decision`
+              : "No pending requests"}
+          </h3>
+          <div className={styles.rosterEditorList}>
+            {pendingRequests.map((request) => (
+              <article key={request.id}>
+                <span>
+                  <Send aria-hidden="true" />
+                </span>
+                <div>
+                  <strong>
+                    {request.memberDisplayName} · {request.roleName}
+                  </strong>
+                  <small>
+                    {request.serviceDate} · {request.reason}
+                  </small>
+                  <label>
+                    Replacement
+                    <select
+                      value={replacementByRequest[request.id] ?? ""}
+                      onChange={(event) =>
+                        setReplacementByRequest((current) => ({
+                          ...current,
+                          [request.id]: event.target.value,
+                        }))
+                      }
+                    >
+                      <option value="">Select a roster member</option>
+                      {workspace.roster
+                        .filter((entry) => entry.active)
+                        .map((entry) => (
+                          <option key={entry.id} value={entry.id}>
+                            {entry.displayName}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || !replacementByRequest[request.id]}
+                  onClick={() => void replaceAndApprove(request)}
+                >
+                  Save + approve
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void decline(request.id)}
+                >
+                  Decline
+                </button>
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

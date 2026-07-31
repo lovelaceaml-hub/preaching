@@ -1,6 +1,75 @@
-# Preaching Companion — Launch User Journeys
+# LV Zion — Launch User Journeys
 
 Last updated: July 29, 2026
+
+## Member checks Worship Duty
+
+- **Start:** The member signs in once with the shared LV Zion account.
+- **Journey:** `/worship` opens directly to the published schedule. The full
+  schedule is visible and the member’s own duty is highlighted.
+- **Empty state:** When nothing has been published, the page says **Not
+  published yet**.
+- **Success:** The member opens the duty, acknowledges it, or submits a change
+  request. Lock-screen notifications contain no duty details.
+
+## Coordinator confirms a department roster
+
+- **Start:** The coordinator signs in with a passkey.
+- **Journey:** A blocking first-use review shows the current roster revision,
+  members, unavailability, and accommodations. The coordinator may add, edit,
+  archive, or CSV-import roster entries.
+- **Constraint:** Every roster mutation advances the revision and invalidates
+  the prior confirmation.
+- **Success:** Assignment tools unlock only after the current revision is
+  confirmed.
+
+## Coordinator prepares and publishes Worship duties
+
+- **Start:** A one-month unpublished draft. Manual assignment is the default
+  unless that department chose Auto Assign as its opening setting.
+- **Journey:** Auto Assign can use balanced rotation, fixed order, or auditable
+  Cast Lots. Unavailability blocks a choice unless the member confirms an
+  override. Double duty requires a compatible pair or documented override.
+- **Review:** The coordinator sees every changed cell and the Sheet revision
+  that was read.
+- **Publish:** The server rejects stale revisions, writes only the
+  coordinator’s department role columns, rereads the Sheet, and verifies the
+  result.
+- **Success:** Only a verified match publishes assignments and queues generic
+  member notifications. Any later edit returns to draft.
+
+## Administrator creates standard services and roles
+
+- **Start:** The administrator records the Trumpets and Passover dates.
+- **Journey:** The app drafts Tuesday and three Saturday services using the
+  seasonal or normal times. The administrator reviews the drafts before saving.
+- **Role creation:** Preview identifies the new Sheet column. Confirmation
+  writes the role header and protected metadata row, reads them back, and then
+  saves the stable role identity.
+- **History:** Used departments and roles can be archived. Only never-used
+  records may be permanently deleted.
+
+## Presider prepares the song plan
+
+- **Start:** The assigned Presider opens the service and creates or reopens the
+  saved plan.
+- **Journey:** Manual selection always works. Rules or optional AI may suggest
+  songs. Saves require the expected version so a stale browser cannot overwrite
+  a newer plan.
+- **Authority:** The Presider finalizes. A Worship coordinator or administrator
+  may assist only with an audit reason.
+- **Visibility:** Worship-team access is the default; administrators may add
+  department, duty-role, or individual grants.
+
+## Copied-Sheet pilot and cutover
+
+- Connect a copied master Sheet with a restricted Google service account.
+- One coordinator compares imports, assignments, publish results, and song
+  plans against the current workflow.
+- Verify restore, retention, accessibility, reconnect, and security before live
+  data moves.
+- Migrate the live Sheet only after parity is proven. Firebase remains the
+  rollback system until then.
 
 ## Member completes the preaching-to-follow-up loop
 

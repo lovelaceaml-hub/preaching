@@ -1,27 +1,27 @@
 import type { NextRequest } from "next/server";
 import {
-  PARTNER_ENROLLMENT_COOKIE,
   bodyObject,
   clearPartnerEnrollmentCookie,
+  enrollmentTokenFromRequest,
   json,
   partnerRoute,
   setPartnerSessionCookie,
 } from "@/lib/partner/http";
 import { pinStatus, setPersonalPin } from "@/lib/partner/pin-auth";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
+import { requireRecentAuthentication } from "@/lib/partner/reauth";
 import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
 export const POST = partnerRoute(async (request: NextRequest, actor) => {
   const input = await bodyObject(request);
-  const enrollmentToken = request.cookies.get(PARTNER_ENROLLMENT_COOKIE)?.value;
+  const enrollmentToken = enrollmentTokenFromRequest(request);
   const subject = actor?.user.id ?? enrollmentToken ?? "missing-enrollment";
   await enforceAuthRateLimit(request, "pin_setup", { subject });
   try {
     if (actor && (await pinStatus(actor)).hasPin) {
-      await requireRecentPasskey(actor, "changing your personal PIN");
+      await requireRecentAuthentication(actor, "changing your personal PIN");
     }
     const result = await setPersonalPin(
       input,
@@ -33,7 +33,11 @@ export const POST = partnerRoute(async (request: NextRequest, actor) => {
       userId: actor?.user.id,
       subject,
     });
-    const response = json({ authenticated: true, hasPin: true }, 201);
+    const response = json({
+      authenticated: true,
+      hasPin: true,
+      requiresPasskey: result.requiresPasskey,
+    }, 201);
     setPartnerSessionCookie(response, result.session.token, result.session.expiresAt);
     clearPartnerEnrollmentCookie(response);
     return response;

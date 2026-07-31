@@ -1,0 +1,85 @@
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+
+import {
+  type WorshipDepartmentWorkspace,
+  WorshipTimelineApp,
+} from "@/components/worship/WorshipTimelineApp";
+import {
+  PARTNER_LEGACY_SESSION_COOKIE,
+  PARTNER_SESSION_COOKIE,
+} from "@/lib/partner/http";
+import { actorFromSessionToken } from "@/lib/partner/service";
+import { getWorshipSnapshot } from "@/lib/worship/db";
+import { isWorshipDisabled } from "@/lib/worship/flags";
+import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
+import type { WorshipAppSnapshot } from "@/lib/worship/types";
+
+export const dynamic = "force-dynamic";
+
+function unavailableSnapshot(userId: string): WorshipAppSnapshot {
+  return {
+    capabilities: {
+      userId,
+      accountRole: "member",
+      departmentIds: [],
+      coordinatedDepartmentIds: [],
+      canViewPublishedSchedule: true,
+      canManageOrganization: false,
+      privilegedPasskeySatisfied: false,
+    },
+    departments: [],
+    dutyRoles: [],
+    services: [],
+    rosterConfirmations: [],
+    ownRosterEntries: [],
+    unavailabilityOverrideOptions: [],
+  };
+}
+
+export default async function WorshipPage() {
+  if (isWorshipDisabled()) notFound();
+  const cookieStore = await cookies();
+  const token =
+    cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||
+    cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
+  const actor = await actorFromSessionToken(token).catch(() => null);
+  if (!actor) redirect("/partner/access?returnTo=/worship");
+
+  let unavailable = false;
+  let workspaceUnavailable = false;
+  let snapshot: WorshipAppSnapshot;
+  let workspace: WorshipDepartmentWorkspace | null = null;
+  try {
+    snapshot = await getWorshipSnapshot(actor.user.id);
+  } catch {
+    unavailable = true;
+    snapshot = unavailableSnapshot(actor.user.id);
+  }
+
+  const departmentId =
+    snapshot.capabilities.coordinatedDepartmentIds[0] ??
+    (snapshot.capabilities.canManageOrganization
+      ? snapshot.departments[0]?.id
+      : undefined);
+  if (departmentId) {
+    try {
+      workspace = (await getWorshipDepartmentWorkspace(
+        actor,
+        departmentId,
+      )) as WorshipDepartmentWorkspace;
+    } catch {
+      workspaceUnavailable = true;
+    }
+  }
+
+  return (
+    <WorshipTimelineApp
+      snapshot={snapshot}
+      displayName={actor.user.displayName}
+      unavailable={unavailable}
+      workspaceUnavailable={workspaceUnavailable}
+      initialWorkspace={workspace}
+    />
+  );
+}

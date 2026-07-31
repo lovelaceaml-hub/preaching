@@ -1,14 +1,37 @@
 import { PartnerError, type PartnerActor } from "./types";
 
+const PILOT_AGE_GROUP_PATTERN = /^[a-z]+_[a-f0-9]{32}$/;
+
+function companionEnabled(): boolean {
+  return process.env.PREACHING_COMPANION_ENABLED === "true";
+}
+
+function configuredPilotAgeGroupId(): string {
+  return process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim() ?? "";
+}
+
+/**
+ * True while the Companion is confined to a single pilot age group.
+ *
+ * Leaving PREACHING_COMPANION_PILOT_AGE_GROUP_ID unset (with the Companion
+ * flag on) opens the Companion to every age group; re-adding the variable
+ * confines it again on the next deploy. A present-but-malformed value still
+ * confines and matches nothing, so a typo can never open the Companion.
+ */
+export function isCompanionConfinedToPilot(): boolean {
+  return companionEnabled() && configuredPilotAgeGroupId() !== "";
+}
+
 export function companionPilotAgeGroupId(): string | null {
-  if (process.env.PREACHING_COMPANION_ENABLED !== "true") return null;
-  const value = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim() ?? "";
-  return /^[a-z]+_[a-f0-9]{32}$/.test(value) ? value : null;
+  if (!companionEnabled()) return null;
+  const value = configuredPilotAgeGroupId();
+  return PILOT_AGE_GROUP_PATTERN.test(value) ? value : null;
 }
 
 export function isCompanionPilotAgeGroup(ageGroupId: string | null | undefined): boolean {
-  const pilotAgeGroupId = companionPilotAgeGroupId();
-  return Boolean(pilotAgeGroupId && ageGroupId === pilotAgeGroupId);
+  if (!companionEnabled() || !ageGroupId) return false;
+  if (!isCompanionConfinedToPilot()) return true;
+  return ageGroupId === companionPilotAgeGroupId();
 }
 
 export function requireCompanionPilotAgeGroup(

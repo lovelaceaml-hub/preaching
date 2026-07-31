@@ -1,0 +1,126 @@
+const phone = { width: 390, height: 844 };
+const desktop = { width: 1440, height: 900 };
+const prototype = (screen, role = "coordinator") => ({
+  type: "route",
+  path: `/worship-directions/service-timeline?role=${role}&screen=${screen}`,
+});
+const target = (screen, role = "coordinator") => ({
+  path: `/worship-preview?role=${role}&screen=${screen}`,
+});
+
+const worshipDesignFidelityConfig = {
+  version: 1,
+  baseURL: "http://127.0.0.1:3016",
+  referenceDir: "tests/worship-design-fidelity/approved",
+  outputDir: "test-results/worship-design-fidelity",
+  maxDiffPixelRatio: 0.01,
+  pixelThreshold: 0.2,
+  direction: {
+    id: "service-timeline",
+    status: "approved",
+    approvedBy: "Anthony",
+    approvedOn: "2026-07-30",
+    approvalRevision: 2,
+    approvalNote:
+      "Revision 2, material design revision approved by Anthony on 2026-07-30 after reviewing side-by-side captures of every affected screen. Two changes are blessed. First, all nine screens now render in Instrument Sans, the typeface origin/main added to the document root, so Worship and Preaching share one typeface inside the shared LV Zion app; this alone moved every case past the one percent threshold. Second, the member phone schedule keeps the EVERYONE SERVING IN THIS SERVICE roster block and the PUBLISHED SCHEDULE duty counts that the revision 1 prototype did not have, and no longer prints the Seasonal time marker on the member duty line. Anthony accepted that loss knowingly. Revision 1 remains recorded in git history.",
+  },
+  webServer: {
+    command: "npm run start -- --hostname 127.0.0.1 --port 3016",
+    url: "http://127.0.0.1:3016",
+    timeoutMs: 120000,
+  },
+  cases: [
+    {
+      id: "coordinator-schedule-phone",
+      role: "primary",
+      source: prototype("schedule"),
+      target: target("schedule"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-schedule-desktop",
+      role: "primary",
+      source: prototype("schedule"),
+      target: target("schedule"),
+      viewport: desktop,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "member-schedule-phone",
+      role: "primary",
+      source: prototype("schedule", "member"),
+      target: target("schedule", "member"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-assign-phone",
+      role: "decisive-action",
+      source: prototype("assign"),
+      target: target("assign"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-review-desktop",
+      role: "decisive-action",
+      source: prototype("review"),
+      target: target("review"),
+      viewport: desktop,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "member-empty-phone",
+      role: "empty",
+      source: prototype("empty", "member"),
+      target: target("empty", "member"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-loading-phone",
+      role: "loading",
+      source: prototype("loading"),
+      target: target("loading"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-error-phone",
+      role: "error",
+      source: prototype("error"),
+      target: target("error"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+    {
+      id: "coordinator-success-phone",
+      role: "success",
+      source: prototype("success"),
+      target: target("success"),
+      viewport: phone,
+      fullPage: false,
+      readySelector: "[data-design-ready]",
+      masks: [],
+    },
+  ],
+};
+
+export default worshipDesignFidelityConfig;

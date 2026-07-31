@@ -1,8 +1,66 @@
-# Preaching Companion — Troubleshooting
+# LV Zion — Troubleshooting
 
 Last updated: July 29, 2026
 
-The main address is https://lv-preaching.vercel.app. Signed-out people are sent to the Partner access screen.
+## Worship Duty says “Not published yet”
+
+This is the truthful member empty state. It does not mean a sync is active or
+failed. Ask the department coordinator whether the next schedule has been
+reviewed and published.
+
+## A coordinator cannot assign anyone
+
+Open the department roster and confirm the current revision. Adding, editing,
+archiving, or importing a roster member invalidates the previous confirmation.
+The coordinator must also have an active passkey.
+
+## A coordinator action keeps asking for a passkey
+
+Coordinator and administrator writes require a recent Face ID, fingerprint, or
+device-passkey sign-in. A recent PIN does not authorize privileged Worship
+changes.
+
+## A Worship publish says the Sheet changed
+
+Another Sheet or app edit changed the revision after the draft was opened.
+Refresh the draft, review the new values, and publish again. The stale attempt
+did not publish assignments.
+
+## A Worship publish failed after writing
+
+Refresh the Sheet and publish-batch status before retrying. The server rereads
+every intended cell and records whether the write verified, failed, or needs
+recovery.
+
+## A role cannot be removed
+
+A role or department with history is archived so old schedules remain
+understandable. Permanent deletion is available only when it was never used.
+
+## A member is blocked from assignment
+
+Check unavailability, department membership, roster status, role compatibility,
+and same-service duties. An unavailability override needs that member’s
+confirmation. An incompatible double duty needs a documented override.
+
+## A Presider song plan will not save
+
+Refresh if another device saved a newer version. Version checks prevent silent
+overwrites. Manual song selection remains available when rules or AI are
+unavailable.
+
+## Worship push details are missing on the lock screen
+
+That is intentional. Push notifications say only that LV Zion has an update.
+Open the authenticated app to see private details.
+
+## Worship is offline
+
+The offline page never caches a private schedule. Reconnect and reload to see
+the latest published information.
+
+The current Preaching address is https://lv-preaching.vercel.app. Signed-out
+people are sent to the shared access screen.
 
 ## The local private pilot shows sign-in
 

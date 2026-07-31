@@ -4,7 +4,13 @@ Last reviewed: July 29, 2026
 
 No external imagery is planned. The interface uses original layouts and text, one open-source icon family, and one open-source typeface.
 
-The two required suggestion rounds, exact candidate links, license links, performance notes, responsive behavior, and the one-to-three auditioned finalists per relevant category are recorded in [`DESIGN-CANDIDATES.json`](DESIGN-CANDIDATES.json). `npm run design:contract` validates that record before an approved reference can be frozen.
+The two required Companion suggestion rounds, exact candidate links, license
+links, performance notes, responsive behavior, and finalists are recorded in
+[`DESIGN-CANDIDATES.json`](DESIGN-CANDIDATES.json). Worship’s separate
+all-category relevance decision is recorded in
+[`WORSHIP-DESIGN-CANDIDATES.json`](WORSHIP-DESIGN-CANDIDATES.json);
+`npm run design:worship:contract` validates it before Worship references can be
+frozen.
 
 | Asset | Source URL | Creator | License / terms checked | Download date | In-app use | Attribution required / supplied |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -13,8 +19,15 @@ The two required suggestion rounds, exact candidate links, license links, perfor
 | July 11 preaching UI prototype | Internal `Preaching app UI redesign.zip` | Anthony's prior app-design work | Project-owned internal reference | July 11, 2026 | Visual direction and interaction reference only; never shipped as production code | Not applicable |
 | Companion Path direction gallery | Original project work at `/companion-directions` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Phone/desktop decision record; no external images | Not applicable |
 | Companion Path clickable approval model | Original project work at `/companion-directions/companion-path` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Approved journey, important states, and fidelity references; no external images | Not applicable |
+| Worship Duty direction gallery | Original project work at `/worship-directions` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Command Board, Service Timeline, and Department Desk comparison; no external images | Not applicable |
+| Worship Duty clickable approval models | Original project work under `/worship-directions/*` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Fictional phone/desktop coordinator and member journeys plus important states | Not applicable |
+| Service Timeline approved direction | Original project work at `/worship-directions/service-timeline` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Frozen Worship phone/desktop direction and state references | Not applicable |
 
 ## Notes
 
 - The archived prototype uses Unicode symbols; production should replace them with accessible Lucide icons plus visible text where the icon is not universally understood.
 - `next/font` avoids a runtime request to Google Fonts; the generated font files are served with the app.
+- Worship Duty deliberately uses no external illustration, photography, video,
+  icon set, font, template, or motion package beyond the existing Instrument
+  Sans and Lucide system. Its direction-specific character comes from
+  composition and material rules.

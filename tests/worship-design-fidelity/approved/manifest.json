@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "direction": {
+    "id": "service-timeline",
+    "status": "approved",
+    "approvedBy": "Anthony",
+    "approvedOn": "2026-07-30",
+    "approvalRevision": 2,
+    "approvalNote": "Revision 2, material design revision approved by Anthony on 2026-07-30 after reviewing side-by-side captures of every affected screen. Two changes are blessed. First, all nine screens now render in Instrument Sans, the typeface origin/main added to the document root, so Worship and Preaching share one typeface inside the shared LV Zion app; this alone moved every case past the one percent threshold. Second, the member phone schedule keeps the EVERYONE SERVING IN THIS SERVICE roster block and the PUBLISHED SCHEDULE duty counts that the revision 1 prototype did not have, and no longer prints the Seasonal time marker on the member duty line. Anthony accepted that loss knowingly. Revision 1 remains recorded in git history."
+  },
+  "approvedAt": "2026-07-31T01:46:07.741Z",
+  "maxDiffPixelRatio": 0.01,
+  "pixelThreshold": 0.2,
+  "cases": [
+    {
+      "id": "coordinator-schedule-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-schedule-phone.png",
+      "sha256": "aa66cd98db1267b1c71ffc9408e42b2bbab3f2b4dd68ebe01098648cf81f2912",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=schedule"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=schedule"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "0ea2dd7c83000bdde67077828b052f725b03df7d77a3494c5d3a8589358696d7"
+    },
+    {
+      "id": "coordinator-schedule-desktop",
+      "role": "primary",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-schedule-desktop.png",
+      "sha256": "2c4700540774a5111422c75bbab0cad41c05f0dc42ea9f409c1684db76a7d2e1",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=schedule"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=schedule"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "0ea2dd7c83000bdde67077828b052f725b03df7d77a3494c5d3a8589358696d7"
+    },
+    {
+      "id": "member-schedule-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-schedule-phone.png",
+      "sha256": "9185826d4c9b40a254b568abf049e631ed5a6f14dba0fed0f50f892cda9b5011",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=member&screen=schedule"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/worship-preview?role=member&screen=schedule"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "0d96ca960efd7cc59601dcf439f835b47e36d8a1274bd1bb42514af7ed1ed51f"
+    },
+    {
+      "id": "coordinator-assign-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-assign-phone.png",
+      "sha256": "a6f3d1d4ff1877223a8e8b96dac75b2e6a743a0bd89b08eb564c8f863704a187",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=assign"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=assign"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "2440747a4081f273c9d5709783725115a0554828e3369c3fe7b2ff446f0a57dc"
+    },
+    {
+      "id": "coordinator-review-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-review-desktop.png",
+      "sha256": "ecfbd06f161c914267b8ceea51f375b89ae047caa6a7e2586dcd4549115b8544",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=review"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=review"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "35649f2fa0ca06eb5f95f8aa4065cdc761c0b1df0ba5f15ca2263e0312dfde54"
+    },
+    {
+      "id": "member-empty-phone",
+      "role": "empty",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-empty-phone.png",
+      "sha256": "cabfafb9950410913469a6cd58e94ef226f130c85d29c5f684808c8bdde02e7b",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=member&screen=empty"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "empty",
+        "target": {
+          "path": "/worship-preview?role=member&screen=empty"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "a74f360c45ae2e73a1bb44c4b08feb8a5308fd23d2bc494e46138d574d85783d"
+    },
+    {
+      "id": "coordinator-loading-phone",
+      "role": "loading",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-loading-phone.png",
+      "sha256": "2865ade55375d9b88635ef8d584df536285f6a16566e7f963734e533d62dd6c0",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=loading"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "loading",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=loading"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "5510e829d82020cf38fddd0857d12e69986b21792f50c2a51242ef23dc2a473d"
+    },
+    {
+      "id": "coordinator-error-phone",
+      "role": "error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-error-phone.png",
+      "sha256": "4e6a715b78df540b82e89883d47950512e2ebc87444b1805c8e5fdc33b61d1fb",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=error"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "error",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=error"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "554e6a6cd331a794d3a7c9d765f90573a9fd2f27105c1dc4e4c0e97ab1aca779"
+    },
+    {
+      "id": "coordinator-success-phone",
+      "role": "success",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "coordinator-success-phone.png",
+      "sha256": "9ccd4dcd1e12b6442a0e6e79ec46d1af97420be4dc76285a69d876b205f886d4",
+      "source": {
+        "type": "route",
+        "path": "/worship-directions/service-timeline?role=coordinator&screen=success"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "success",
+        "target": {
+          "path": "/worship-preview?role=coordinator&screen=success"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "fe2a8765989c8df100b87a91c99b76a848fe144e9dd78efb3409ae14410b5839"
+    }
+  ]
+}

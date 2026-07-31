@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import {
-  PARTNER_ENROLLMENT_COOKIE,
+  enrollmentTokenFromRequest,
   json,
   partnerRoute,
 } from "@/lib/partner/http";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export const POST = partnerRoute(async (request: NextRequest) => {
   await enforceAuthRateLimit(request, "passkey_options");
-  const enrollmentToken = request.cookies.get(PARTNER_ENROLLMENT_COOKIE)?.value;
+  const enrollmentToken = enrollmentTokenFromRequest(request);
   return json(
     await registrationOptions(enrollmentToken, webAuthnContext(request.nextUrl.origin)),
   );

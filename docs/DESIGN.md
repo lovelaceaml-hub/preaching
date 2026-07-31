@@ -1,6 +1,57 @@
-# Preaching Companion — Design Direction
+# LV Zion — Design Direction
 
 Last updated: July 29, 2026
+
+> Anthony selected **Service Timeline** for Worship Duty on July 29, 2026.
+> Keep its continuous time spine, editorial type, warm paper, and guided
+> service-by-service sequence intact. Preaching Companion’s previously approved
+> Companion Path remains unchanged.
+
+## Worship Duty direction brief
+
+- **Audience:** Members checking their duty quickly and a small coordinator
+  group preparing several departments.
+- **First successful moment:** A coordinator confirms the roster, fills an open
+  duty, reviews the exact Sheet patch, publishes, and sees verified success. A
+  member opens Schedule and recognizes their own duty immediately.
+- **Primary task:** Move from current roster and services to a complete,
+  published department schedule without losing Sheet ownership or constraints.
+- **Constraints:** One shared identity, phone-first member view, efficient
+  desktop coordination, WCAG 2.2 AA, Instrument Sans, Lucide, no emoji, no
+  church/cross imagery, and fictional approval data.
+- **Canonical viewports:** 390 × 844 and 1440 × 900.
+- **Gallery:** `/worship-directions`.
+
+### Command Board
+
+- Decisive, panoramic, exact.
+- Weekly service matrix, high-contrast exception band, and selected-service
+  inspector.
+- Best for coordinators who need unfinished work and ownership visible at once.
+
+### Service Timeline
+
+- Ceremonial, paced, reassuring.
+- Date rail and continuous time spine from service through publish.
+- Best for one-service-at-a-time planning and member context.
+- **Approved by Anthony:** July 29, 2026.
+- **Approved route:** `/worship-directions/service-timeline`.
+- **Approval revision:** 1.
+- **Fidelity package:** `tests/worship-design-fidelity/approved`.
+
+### Department Desk
+
+- Tactile, collegial, adaptable.
+- Trusted roster rail paired with an assignment tray and constraint inspector.
+- Best when roster conditions must remain beside every placement decision.
+
+The complete fictional coordinator/member journeys and empty, loading, stale,
+and success states are recorded in
+[WORSHIP-DESIGN-DIRECTIONS.md](WORSHIP-DESIGN-DIRECTIONS.md). Command Board and
+Department Desk remain decision records only and must not be blended into the
+approved implementation.
+
+## Preaching Companion
 
 > Anthony approved **Companion Path** on July 29, 2026. The three fictional phone-and-desktop directions remain available at `/companion-directions` as the decision record. The existing scheduling design record remains below as historical context.
 

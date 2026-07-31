@@ -7,6 +7,10 @@ import { activateClaimedInvitation, createSession } from "./service";
 import { normalizeLoginName } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
 import { normalizeUsername, validateUsername } from "./usernames";
+import {
+  activateClaimedWorshipInvitation,
+  worshipEnrollmentForPinSetup,
+} from "@/lib/worship/invitations";
 
 type Row = Record<string, unknown>;
 
@@ -87,6 +91,10 @@ async function enrollmentForPinSetup(db: PartnerSql, token: string): Promise<Row
         )`,
     [digest(token), at()],
   );
+  if (!enrollment && db.dialect === "postgres") {
+    const worshipEnrollment = await worshipEnrollmentForPinSetup(db, token);
+    if (worshipEnrollment) return worshipEnrollment;
+  }
   if (!enrollment) {
     throw new PartnerError("enrollment_unavailable", "This secure setup has expired. Ask your leader for a new link.", 401);
   }
@@ -117,7 +125,11 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
       throw new PartnerError("enrollment_required", "Secure setup is required.", 401);
     }
     const userId = actor?.user.id ?? String(enrollment?.user_id);
-    if (enrollment?.purpose === "invitation" || enrollment?.purpose === "bootstrap") {
+    if (
+      enrollment?.purpose === "invitation" ||
+      enrollment?.purpose === "worship_invitation" ||
+      enrollment?.purpose === "bootstrap"
+    ) {
       const username = validateUsername(input.username);
       try {
         await tx.run(
@@ -152,6 +164,16 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
 
     if (enrollment?.purpose === "invitation" && enrollment.invitation_id) {
       await activateClaimedInvitation(tx, userId, String(enrollment.invitation_id));
+    }
+    if (
+      enrollment?.purpose === "worship_invitation" &&
+      enrollment.worship_invitation_id
+    ) {
+      await activateClaimedWorshipInvitation(
+        tx,
+        userId,
+        String(enrollment.worship_invitation_id),
+      );
     }
     if (enrollment?.purpose === "recovery") {
       if (tx.dialect === "postgres" && enrollment.recovery_token_id) {
@@ -188,10 +210,15 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
       }
     }
     if (enrollment) {
-      const consumed = await tx.run(
-        "UPDATE partner_restricted_enrollment_sessions SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
-        [changedAt, enrollment.id],
-      );
+      const consumed = enrollment.purpose === "worship_invitation"
+        ? await tx.run(
+          "UPDATE worship_enrollment_sessions SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
+          [changedAt, enrollment.id],
+        )
+        : await tx.run(
+          "UPDATE partner_restricted_enrollment_sessions SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
+          [changedAt, enrollment.id],
+        );
       if (consumed.changes !== 1) {
         throw new PartnerError("enrollment_unavailable", "This secure setup has expired. Ask your leader for a new link.", 401);
       }
@@ -210,7 +237,11 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
         changedAt,
       ],
     );
-    return { session, hasPin: true };
+    return {
+      session,
+      hasPin: true,
+      requiresPasskey: enrollment?.membership_role === "coordinator",
+    };
   });
 }
 
@@ -252,6 +283,50 @@ export async function verifyPersonalPin(input: Row) {
   const match = index >= 0 ? rows[index] : null;
   if (!match?.id) {
     throw new PartnerError("invalid_credentials", AUTH_RESPONSE_POLICY.genericCredentialError, 401);
+  }
+  const privileged = db.dialect === "postgres"
+    ? await db.get<Row>(
+      `SELECT (
+         EXISTS (
+           SELECT 1 FROM partner_global_role_appointments appointment
+            WHERE appointment.user_id = ?
+              AND appointment.role = 'app_admin'
+              AND appointment.ended_at IS NULL
+         )
+         OR EXISTS (
+           SELECT 1 FROM partner_memberships membership
+            WHERE membership.user_id = ?
+              AND membership.role = 'app_admin'
+              AND membership.active = 1
+         )
+         OR EXISTS (
+           SELECT 1 FROM worship_department_memberships membership
+            WHERE membership.user_id = ?
+              AND membership.membership_role = 'coordinator'
+              AND membership.ended_at IS NULL
+         )
+       ) AS required`,
+      [match.id, match.id, match.id],
+    )
+    : await db.get<Row>(
+      `SELECT EXISTS (
+         SELECT 1 FROM partner_memberships membership
+          WHERE membership.user_id = ?
+            AND membership.role = 'app_admin'
+            AND membership.active = 1
+       ) AS required`,
+      [match.id],
+    );
+  if (
+    privileged?.required === true ||
+    privileged?.required === 1 ||
+    privileged?.required === "1"
+  ) {
+    throw new PartnerError(
+      "passkey_required",
+      "Administrators and Worship coordinators sign in with Face ID, fingerprint, or a device passkey.",
+      403,
+    );
   }
   return db.transaction(async (tx) => {
     const usedAt = at();

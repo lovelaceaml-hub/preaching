@@ -2,6 +2,7 @@ import { normalizeNorthAmericanPhone } from "./contact";
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import { compactMemberNames } from "./display-names";
+import { requirePhoneNotBlocked } from "./dnc";
 import {
   decryptMinistryPayload,
   encryptMinistryPayload,
@@ -182,8 +183,10 @@ async function requirePilotPlacement(
   if (!placement) {
     throw new PartnerError("not_found", "Resource not found.", 404);
   }
+  // No pilot age group configured means the Companion is open to every age
+  // group; a configured value still confines contacts to that age group.
   const pilotAgeGroupId = process.env.PREACHING_COMPANION_PILOT_AGE_GROUP_ID?.trim();
-  if (!pilotAgeGroupId || placement.ageGroupId !== pilotAgeGroupId) {
+  if (pilotAgeGroupId && placement.ageGroupId !== pilotAgeGroupId) {
     throw new PartnerError(
       "pilot_unavailable",
       "Contacts are currently available only to the Male Young Adults pilot.",
@@ -451,6 +454,63 @@ export async function getMinistryContact(
   return { contact };
 }
 
+export async function deferMinistryContactDeletion(
+  actor: PartnerActor,
+  contactIdValue: unknown,
+  db: PartnerSql = getPartnerDb(),
+): Promise<{ id: string; deletionDeferredUntil: string }> {
+  const contactId = requiredId(contactIdValue, "contact");
+  const actorPlacement = await requirePilotPlacement(db, actor);
+  return db.transaction(async (tx) => {
+    const contact = await tx.get<Row>(
+      `SELECT id, owner_user_id, age_group_id, visibility,
+              retention_delete_after
+         FROM partner_ministry_contacts
+        WHERE id = ? AND deleted_at IS NULL
+        FOR UPDATE`,
+      [contactId],
+    );
+    if (!contact) {
+      throw new PartnerError("not_found", "Contact not found.", 404);
+    }
+    const reason = await accessReason(tx, actor, contact, actorPlacement);
+    if (
+      reason !== "owner" &&
+      !actor.capabilities.canManageAllOrganization
+    ) {
+      throw new PartnerError(
+        "owner_required",
+        "Only the contact owner or an administrator can stop deletion.",
+        403,
+      );
+    }
+    if (!contact.retention_delete_after) {
+      throw new PartnerError(
+        "retention_not_scheduled",
+        "This contact is not scheduled for deletion.",
+        409,
+      );
+    }
+    await tx.run("SELECT partner_defer_contact_retention(?)", [contactId]);
+    const deferred = await tx.get<Row>(
+      `SELECT retention_deferred_until
+         FROM partner_ministry_contacts
+        WHERE id = ?`,
+      [contactId],
+    );
+    const deferredUntil = toIso(deferred?.retention_deferred_until);
+    await ministryAudit(
+      tx,
+      actor,
+      "contact_retention_deferred",
+      "ministry_contact",
+      contactId,
+      { deletionDeferredUntil: deferredUntil },
+    );
+    return { id: contactId, deletionDeferredUntil: deferredUntil };
+  });
+}
+
 async function reportAccess(
   db: PartnerSql,
   actor: PartnerActor,
@@ -590,6 +650,7 @@ export async function createMinistryContact(
   );
 
   await db.transaction(async (tx) => {
+    await requirePhoneNotBlocked(tx, phone);
     let report: Row | null = null;
     if (reportId) {
       report = await reportAccess(tx, actor, reportId, true);
@@ -728,6 +789,7 @@ export async function updateMinistryContact(
         );
       }
     }
+    await requirePhoneNotBlocked(tx, phone);
     const visibility = raw.visibility ?? row.visibility;
     if (!CONTACT_VISIBILITIES.includes(visibility as ContactVisibility)) {
       throw new PartnerError("invalid_request", "Contact visibility is invalid.");
