@@ -50,6 +50,14 @@ import worshipSongCatalog from "./song-catalog.json";
 type Row = Record<string, unknown>;
 
 const ID_PATTERN = /^[a-z]+_[a-f0-9]{32}$/;
+/**
+ * Sheet-authored service IDs follow the Sheet contract's stable-ID rule
+ * (sheet-contract.ts), not the app's internal prefix+hex shape above. The
+ * canonical import validated row keys against ID_PATTERN until July 31, 2026,
+ * which rejected every hand-authored ID (e.g. `svc_20260704_morning`) that the
+ * Sheet reader itself had already accepted.
+ */
+export const SHEET_SERVICE_ID_PATTERN = /^[a-z][a-z0-9_-]{1,127}$/;
 const MEMBER_TITLES = new Set([
   "pastor",
   "elder",
@@ -2072,7 +2080,7 @@ async function buildCanonicalSheetImportPlan(
     const timezone = String(row.values.timezone ?? "").trim();
     const state = String(row.values.service_state ?? "").trim();
     const revision = Number(row.values.revision);
-    if (!ID_PATTERN.test(row.rowKey)) {
+    if (!SHEET_SERVICE_ID_PATTERN.test(row.rowKey)) {
       errors.push({
         code: "invalid_service_id",
         rowKey: row.rowKey,

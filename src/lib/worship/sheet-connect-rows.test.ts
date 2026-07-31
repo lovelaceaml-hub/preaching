@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { SHEET_SERVICE_ID_PATTERN } from "./service";
 import { readCanonicalWorshipSheet } from "./sheet-sync";
 
 /**
@@ -73,6 +74,13 @@ describe.skipIf(!existsSync(ROWS_FILE))("generated worship schedule rows", () =>
 
     const ids = snapshot.rows.map((row) => row.rowKey);
     expect(new Set(ids).size).toBe(ids.length);
+
+    // The canonical import validates row keys with its own pattern; the July
+    // 31 preview rejected all 134 rows because it used the app's internal
+    // prefix+hex ID rule instead of the Sheet contract's. Guard both layers.
+    for (const id of ids) {
+      expect(id).toMatch(SHEET_SERVICE_ID_PATTERN);
+    }
 
     for (const row of snapshot.rows) {
       expect(String(row.values.service_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
