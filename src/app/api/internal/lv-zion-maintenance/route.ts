@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { safeEqual } from "@/lib/partner/crypto";
 import { runLvZionMaintenance } from "@/lib/worship/retention-worker";
 
 export const runtime = "nodejs";
@@ -7,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const cronSecret = process.env.CRON_SECRET;
-  const authorization = request.headers.get("authorization");
-  if (!cronSecret || authorization !== `Bearer ${cronSecret}`) {
+  const authorization = request.headers.get("authorization") ?? "";
+  if (!cronSecret || !safeEqual(authorization, `Bearer ${cronSecret}`)) {
     return NextResponse.json(
       { error: { code: "not_found", message: "Not found." } },
       { status: 404 },

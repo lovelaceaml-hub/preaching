@@ -74,6 +74,20 @@ export async function collectCriticalBackup(
   });
 }
 
+/**
+ * True when a Google Drive destination is fully configured. The destination is
+ * optional: LV Zion's database is also covered by the separate church-data-backup
+ * job on Anthony's Mac, so an unset LV_ZION_BACKUP_DRIVE_FOLDER_ID is a
+ * deliberate state rather than a fault.
+ */
+export function isDriveBackupConfigured(): boolean {
+  return Boolean(
+    process.env.WORSHIP_GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim() &&
+      process.env.WORSHIP_GOOGLE_PRIVATE_KEY &&
+      process.env.LV_ZION_BACKUP_DRIVE_FOLDER_ID?.trim(),
+  );
+}
+
 function driveSettings() {
   const email = process.env.WORSHIP_GOOGLE_SERVICE_ACCOUNT_EMAIL?.trim();
   const privateKey = process.env.WORSHIP_GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
