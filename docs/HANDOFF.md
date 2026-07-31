@@ -6,19 +6,20 @@ Last updated: July 30, 2026
 
 Anthony approved a launch plan on July 30, 2026 that releases **both** modules —
 Worship Duty and Preaching Companion for every age group — from one shared LV
-Zion app. Sections 1–3 of that plan are complete on the branch. Nothing has
-reached production yet.
+Zion app. Sections 1–6 are complete. **Worship Duty is live in production.**
+Companion is deliberately still pilot-confined; opening it to everyone is
+Section 8.
 
 | Thing | State today |
 |---|---|
-| Production app | https://lv-preaching.vercel.app, commit `f77ef88`, unchanged |
-| Production schema | `1021` — 22 Partner migrations, **zero** Worship tables |
+| Production app | https://lv-preaching.vercel.app, commit `0581a69` — the shared LV Zion app |
+| Production schema | `1025` — 26 Partner migrations, 32 Worship tables |
 | Companion in production | Live, still confined to the Male Young Adults pilot age group |
-| Worship in production | Not deployed |
-| Launch branch | `codex/lv-zion-worship-duty`, merged up to `origin/main` (`c2e9ada`) |
-| Migrations waiting | `022`–`025`, rehearsed `1021`→`1025` locally, **not applied** |
-| Production environment | All Worship variables added July 30 — see "Production configuration" |
-| Next planned step | Section 5 — production database backup, then migrations `022`–`025` |
+| Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
+| Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
+| Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
+| Production environment | 23 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
+| Next planned step | Section 7 — domain move to `lvzion.vercel.app` and passkey re-pin |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
@@ -27,7 +28,7 @@ re-adding it re-confines it immediately.
 
 ## Release decisions
 
-- **Current production:** https://lv-preaching.vercel.app runs approved commit `f77ef88` from `main`, at Supabase schema `1021`, with Companion enabled only for the Male Young Adults pilot age group. `origin/main` has since advanced to the documentation commit `c2e9ada`.
+- **Current production:** https://lv-preaching.vercel.app runs commit `0581a69` from `main` — the shared LV Zion app — at Supabase schema `1025`, with Worship Duty live and Companion still enabled only for the Male Young Adults pilot age group. The previous production commit `f77ef88` remains the rollback target.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Companion opens to all age groups (owner decision, July 30, 2026):** the
   remaining member-testing and pilot-week gates were consciously skipped by
@@ -73,8 +74,8 @@ re-adding it re-confines it immediately.
   work; manual songs, one-off special drafts, requested availability
   notifications, and publication notifications work without them.
 - **Worship production boundary:** Anthony selected Service Timeline and its
-  references are frozen. Migrations `022`–`025` are not in production and
-  Firebase has not been retired. The old Firebase app
+  references are frozen at approval revision 2. Migrations `022`–`025` are in
+  production and Firebase has not been retired. The old Firebase app
   https://lv-zion-duties.web.app stays live as the rollback system for this
   launch; its song sub-app keeps feeding the Signal song-ingest daemon, and
   nothing in this launch changes either.
@@ -172,23 +173,56 @@ ways out, none of them started:
 1. Share the Sheet with `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`
    as **Editor**. Anthony confirmed on July 30 that he can arrange this. Import
    works read-only without it; publishing and coordinator write-back do not.
-2. Create a private Google Drive folder for encrypted backups, share it with the
-   same service-account address as Editor, and set `LV_ZION_BACKUP_DRIVE_FOLDER_ID`
-   in the Vercel production environment. Required before step 6, or the daily
-   backup cron has nowhere to write.
-3. Vercel dashboard → privacy settings → opt out of model training. This is a
+2. Vercel dashboard → privacy settings → opt out of model training. This is a
    Setup Guide gate and remains open.
+3. Put the Preaching database connection string into the existing
+   `~/Projects/church-data-backup` job — its Setup Guide step 2 has the exact
+   commands. See "Encrypted backups" below for why this replaced the in-app
+   Drive backup.
 
-## Open design-fidelity decision (needs Anthony, July 30, 2026)
+## Encrypted backups — the in-app Drive upload is deliberately off
 
-Both design-fidelity gates fail. Neither is fixable by re-freezing references —
-the tooling deliberately refuses that without a bumped `approvalRevision` and a
-recorded material-revision note, and a re-freeze would bless a real difference.
-Measured evidence, not inference:
+`LV_ZION_BACKUP_DRIVE_FOLDER_ID` is **intentionally unset** in production. Two
+findings from July 30, 2026, both measured rather than assumed:
 
-**1. Worship — `npm run design:worship:verify`, all nine cases fail (1.8–11.5%).**
-Measuring the live prototype against the live implementation separates two
-independent causes:
+**A service account cannot write to a personal Google Drive at all.** Anthony
+created the folder and shared it with
+`lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com` correctly, and the
+service account mints a Drive token and resolves the folder. The upload still
+fails `403 "Service Accounts do not have storage quota"`, because files a
+service account creates in a My Drive folder would be owned by the service
+account, which has no quota. The control proves the share is fine: an unshared
+folder id returns `404 File not found`, not `403`. The documented ways out are a
+Google Workspace Shared Drive or OAuth as a real user — neither available or
+warranted here.
+
+**A better backup already exists.** `~/Projects/church-data-backup` runs nightly
+at 3:30 AM on Anthony's Mac, encrypts, and writes to `~/Backups/church-data/`
+**and** his own mounted Google Drive, with a rehearsed restore. Its status table
+already lists "Preaching Partner" as a target, awaiting only a connection
+string. It covers the whole database rather than the `CRITICAL_TABLES` subset,
+so finishing it is strictly better than building a third path.
+
+`/api/internal/lv-zion-backup` therefore checks `isDriveBackupConfigured()`
+first and returns `{ ok: true, skipped: "drive_not_configured" }` without doing
+any work. Setting the folder id re-enables the upload with no code change, but
+it will keep failing on a personal Drive until one of the two Google routes
+above is taken.
+
+## Design fidelity — Worship settled at revision 2, Companion still structural
+
+**Worship: SETTLED. `npm run design:worship:verify` passes 9/9** (0.000–0.539%).
+Anthony reviewed side-by-side captures on July 30, 2026 and approved a material
+design revision, recorded as `approvalRevision: 2` in
+`worship-design-fidelity.config.mjs`. He accepted both the Instrument Sans
+typeface across all nine screens and the richer member schedule, knowingly
+giving up the "· Seasonal time" marker on the member duty line. The **prototype
+was updated to match** rather than the references being re-shot from the
+implementation, so the approved reference remains a design of record. Revision 1
+is preserved in git history.
+
+The measurement that drove the decision is kept below, because it is the reason
+a plain re-freeze would have been dishonest:
 
 | Case | Prototype vs implementation | Approved PNG vs live prototype |
 |---|---|---|
@@ -214,12 +248,8 @@ independent causes:
   duty counts that the approved prototype never had, and drops "· Seasonal
   time" from the service line.
 
-  Anthony's choices: (a) accept the font change and the richer member screen as
-  a material design revision and re-approve all nine references, (b) accept the
-  font but bring `member-schedule-phone` back to the approved prototype first,
-  or (c) keep the approved typography by removing the Instrument Sans variable
-  from the Worship pages, which would leave Worship and Preaching using
-  different typefaces inside one app.
+  Anthony chose to accept both. `member-schedule-phone` now measures **0.000%**
+  because the prototype carries the same roster block and duty counts.
 
 **2. Companion — `npm run design:verify`, all nine cases fail (3.0–30.6%).**
 This is **pre-existing and inherited from production**, not caused by this

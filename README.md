@@ -4,18 +4,18 @@ One private, installable app for Worship Duty and Preaching.
 
 ## Quick links and release status
 
-- **Live app today:** https://lv-preaching.vercel.app — production commit `f77ef88` is deployed. Companion features are enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior. Worship Duty is **not** deployed yet.
+- **Live app today:** https://lv-preaching.vercel.app — production commit `0581a69`, the shared LV Zion app, at Supabase schema `1025`. **Worship Duty is live.** Preaching Companion is still enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior until Section 8 removes the pilot variable.
 - **Launch in progress:** Anthony approved a plan on July 30, 2026 that releases
   Worship Duty and opens Preaching Companion to **every** age group from one
-  shared app, moving production to `lvzion.vercel.app`. Sections 1–3 (merge,
-  launch code changes, docs and gates) are complete on
-  `codex/lv-zion-worship-duty`; production is still untouched. Next is the
-  Google service account and Vercel environment work.
-- **Worship Duty implementation:** Anthony selected **Service Timeline**. The
-  secure coordinator, member, and administrator journeys are implemented on the
-  `codex/lv-zion-worship-duty` branch and are not released. The live Firebase
-  app https://lv-zion-duties.web.app stays live as the rollback system for this
-  launch, and the Signal song-ingest daemon it feeds is deliberately unchanged.
+  shared app, moving production to `lvzion.vercel.app`. Sections 1–6 (merge,
+  launch code changes, docs and gates, service account and environment,
+  production migrations, production deploy) are complete. Next is the domain
+  move and passkey re-pin.
+- **Worship Duty implementation:** Anthony selected **Service Timeline**, design
+  approval revision 2. The secure coordinator, member, and administrator
+  journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
+  live as the rollback system for this launch, and the Signal song-ingest daemon
+  it feeds is deliberately unchanged.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Intended production address:** `https://lvzion.vercel.app`. It has not been
