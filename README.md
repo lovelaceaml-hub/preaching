@@ -10,13 +10,13 @@ One private, installable app for Worship Duty and Preaching.
   shared app, moving production to `lvzion.vercel.app`. Sections 1–7 (merge,
   launch code changes, docs and gates, service account and environment,
   production migrations, production deploy, domain move) are complete, and
-  Section 8 delivered Supabase Cron for Worship pushes and opened Companion to
-  all age groups. The Sheet connection —
-  [docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md) — is done through step 4: the
-  app's own Sheet tab holds all 134 verified services, and the six departments
-  and sixteen duty roles exist in both the app and the Sheet. What is left of
-  Section 8 is one passkey touch and the final import (step 6; rosters are
-  deferred by choice), then Section 9's post-launch verification.
+  Section 8 delivered Supabase Cron for Worship pushes, opened Companion to
+  all age groups, and finished with the Sheet connection
+  ([docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md)) **complete**: the app's own
+  Sheet tab feeds the live schedule — 134 published services, six departments,
+  sixteen duty roles, verified in the database and the member timeline. Roster
+  CSVs are generated and paste-ready whenever wanted. What remains is
+  Section 9's post-launch verification.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**, design
   approval revision 2. The secure coordinator, member, and administrator
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays

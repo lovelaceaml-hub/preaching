@@ -20,7 +20,7 @@ Section 8.
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | The Sheet connection's **step 6** — one passkey touch, then `import-preview`/`import` (expected: 134 services, 0 assignments, 6 departments, 0 removed, no errors). Steps 1–4 are done and verified; rosters (step 5) deferred by Anthony. Then Section 9's post-launch verification |
+| Next planned step | **Section 9's post-launch verification.** The Sheet connection is COMPLETE (July 31 night): 134 published services imported and verified in the database and the live member timeline. Rosters (step 5) deferred by Anthony — CSVs ready in `data/sheet-connect/` |
 | Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows plus the 16 app-created role columns I–X and the protected `_LVZION_META` tab. `2026 Entry` is untouched and stays the human grid |
 | Worship 504 hang | **Found and fixed July 31 (evening):** signed-in `/worship` hung 300s → 504; concurrent DB fan-outs on the single-connection pool made sequential; page 200s and the 5-minute cron runs clean. Reasoning in `src/lib/db/connection.ts` |
 

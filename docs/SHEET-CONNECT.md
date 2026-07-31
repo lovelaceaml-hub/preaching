@@ -7,8 +7,11 @@ This is the one launch step that turned out to be a working session rather than 
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
-**State on July 31, 2026 (evening): steps 1–4 are DONE and verified. Step 5 is
-deferred by owner decision. Step 6 waits on one passkey touch.**
+**State on July 31, 2026 (night): THE CONNECTION IS COMPLETE.** The import
+applied cleanly — the database holds **134 services, all published, July 4
+through December 29, all five slots**, and the member Service Timeline shows
+the live published schedule. Step 5 rosters remain deferred by owner choice;
+the CSVs in `data/sheet-connect/` paste in whenever wanted.
 
 | Step | State |
 |---|---|
@@ -16,8 +19,15 @@ deferred by owner decision. Step 6 waits on one passkey touch.**
 | 2. `WORSHIP_GOOGLE_SHEET_TAB` | **Done.** Changed from `2026 Entry` to `LV Zion Schedule` in Vercel production and redeployed |
 | 3. Six departments | **Done.** Created in order through the admin UI, verified in the database |
 | 4. Sixteen duty roles | **Done.** Created in the exact planned order; verified both in the database (16 rows, all mapped, Presider flag only on Presider) and in the live Sheet (headers I–X read back exactly Presider … Media Booth #2). The hidden `_LVZION_META` tab exists and is protected |
-| 5. Roster imports | **Deferred by Anthony, July 31.** The generated `roster-<department>.csv` files remain in `data/sheet-connect/`; paste them into each department's coordinator CSV box whenever wanted. Safe to defer: the new tab's duty columns are empty, so the import reads 0 assignments and needs no roster |
-| 6. import-preview → import | **Waiting on one Face ID/fingerprint touch.** Expected preview: **134 services, 0 assignments, 6 departments, 0 removed, no errors** |
+| 5. Roster imports | **Deferred by Anthony, July 31.** The generated `roster-<department>.csv` files remain in `data/sheet-connect/`; paste them into each department's coordinator CSV box whenever wanted |
+| 6. import-preview → import | **Done.** Preview read exactly 134 services / 0 assignments / 6 departments / 0 removals, clean; applied; database verified 134 published `source='sheet'` services spanning 2026-07-04 → 2026-12-29 |
+
+The import surfaced one more code-level mismatch first: the plan builder
+validated Sheet row keys with the app's internal prefix+32-hex ID regex instead
+of the Sheet contract's stable-ID rule, so the first preview rejected all 134
+rows ("A Sheet service ID is invalid"). Fixed the same night —
+`SHEET_SERVICE_ID_PATTERN` in `src/lib/worship/service.ts`, with the
+generated-rows test now asserting both layers accept the same IDs.
 
 Every write in steps 3–6 needs a passkey step-up that lasts **15 minutes**
 (`recentStepUpTtlMs` in `src/lib/partner/auth-policy.ts`) — plan around it:
