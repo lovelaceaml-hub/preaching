@@ -766,65 +766,63 @@ export async function getWorshipDepartmentWorkspace(
       "Workspace dates must use YYYY-MM-DD.",
     );
   }
-  const [roles, roster, services, assignments, publishBatches, confirmations] =
-    await Promise.all([
-      db.all<Row>(
-        `SELECT * FROM worship_duty_roles
-          WHERE department_id = ? AND archived_at IS NULL
-          ORDER BY sort_order, name, id`,
-        [departmentId],
-      ),
-      db.all<Row>(
-        `SELECT * FROM worship_roster_entries
-          WHERE department_id = ? AND archived_at IS NULL
-          ORDER BY fixed_order NULLS LAST, display_name, id`,
-        [departmentId],
-      ),
-      db.all<Row>(
-        `SELECT * FROM worship_services
-          WHERE service_date >= ?::DATE AND service_date <= ?::DATE
-            AND state <> 'cancelled'
-          ORDER BY service_date, local_start_time, id`,
-        [fromDate, throughDate],
-      ),
-      db.all<Row>(
-        `SELECT assignment.*
-           FROM worship_assignments assignment
-           JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
-           JOIN worship_services service ON service.id = assignment.service_id
-          WHERE role.department_id = ?
-            AND service.service_date >= ?::DATE
-            AND service.service_date <= ?::DATE
-            AND assignment.state <> 'cancelled'
-            AND NOT (
-              assignment.state = 'change_requested'
-              AND assignment.replaced_by_assignment_id IS NOT NULL
-            )
-          ORDER BY service.service_date, service.local_start_time,
-                   role.sort_order, assignment.position`,
-        [departmentId, fromDate, throughDate],
-      ),
-      db.all<Row>(
-        `SELECT id, state, expected_sheet_revision, observed_sheet_revision,
-                requested_at, verified_at, error_code
-           FROM worship_publish_batches
-          WHERE department_id = ?
-          ORDER BY requested_at DESC
-          LIMIT 20`,
-        [departmentId],
-      ),
-      db.get<Row>(
-        `SELECT department.roster_revision,
-                confirmation.roster_revision AS confirmed_revision,
-                confirmation.confirmed_at
-           FROM worship_departments department
-           LEFT JOIN worship_roster_confirmations confirmation
-             ON confirmation.department_id = department.id
-            AND confirmation.coordinator_user_id = ?
-          WHERE department.id = ?`,
-        [actor.user.id, departmentId],
-      ),
-    ]);
+  // Read one at a time — see the concurrency note in src/lib/db/connection.ts.
+  const roles = await db.all<Row>(
+      `SELECT * FROM worship_duty_roles
+        WHERE department_id = ? AND archived_at IS NULL
+        ORDER BY sort_order, name, id`,
+      [departmentId],
+    );
+    const roster = await db.all<Row>(
+      `SELECT * FROM worship_roster_entries
+        WHERE department_id = ? AND archived_at IS NULL
+        ORDER BY fixed_order NULLS LAST, display_name, id`,
+      [departmentId],
+    );
+    const services = await db.all<Row>(
+      `SELECT * FROM worship_services
+        WHERE service_date >= ?::DATE AND service_date <= ?::DATE
+          AND state <> 'cancelled'
+        ORDER BY service_date, local_start_time, id`,
+      [fromDate, throughDate],
+    );
+    const assignments = await db.all<Row>(
+      `SELECT assignment.*
+         FROM worship_assignments assignment
+         JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
+         JOIN worship_services service ON service.id = assignment.service_id
+        WHERE role.department_id = ?
+          AND service.service_date >= ?::DATE
+          AND service.service_date <= ?::DATE
+          AND assignment.state <> 'cancelled'
+          AND NOT (
+            assignment.state = 'change_requested'
+            AND assignment.replaced_by_assignment_id IS NOT NULL
+          )
+        ORDER BY service.service_date, service.local_start_time,
+                 role.sort_order, assignment.position`,
+      [departmentId, fromDate, throughDate],
+    );
+    const publishBatches = await db.all<Row>(
+      `SELECT id, state, expected_sheet_revision, observed_sheet_revision,
+              requested_at, verified_at, error_code
+         FROM worship_publish_batches
+        WHERE department_id = ?
+        ORDER BY requested_at DESC
+        LIMIT 20`,
+      [departmentId],
+    );
+    const confirmations = await db.get<Row>(
+      `SELECT department.roster_revision,
+              confirmation.roster_revision AS confirmed_revision,
+              confirmation.confirmed_at
+         FROM worship_departments department
+         LEFT JOIN worship_roster_confirmations confirmation
+           ON confirmation.department_id = department.id
+          AND confirmation.coordinator_user_id = ?
+        WHERE department.id = ?`,
+      [actor.user.id, departmentId],
+  );
   return {
     department: {
       id: String(department.id),
@@ -3732,9 +3730,8 @@ async function autoAssignmentInputs(
   const memberUserIds = members
     .filter((member) => member.user_id)
     .map((member) => String(member.user_id));
-  const [unavailability, crossDepartmentAssignments, accommodationRows] =
-    await Promise.all([
-      db.all<Row>(
+  // Read one at a time — see the concurrency note in src/lib/db/connection.ts.
+  const unavailability = await db.all<Row>(
     `SELECT unavailable.roster_entry_id, service.id AS service_id,
             service.service_date
        FROM worship_unavailability unavailable
@@ -3750,48 +3747,47 @@ async function autoAssignmentInputs(
         AND unavailable.revoked_at IS NULL
         AND service.id = ANY(?::TEXT[])`,
     [departmentId, serviceIds],
-      ),
-      memberUserIds.length
-        ? db.all<Row>(
-            `SELECT roster.user_id, assignment.service_id,
-                    service.service_date
-               FROM worship_assignments assignment
-               JOIN worship_roster_entries roster
-                 ON roster.id = assignment.roster_entry_id
-               JOIN worship_duty_roles role
-                 ON role.id = assignment.duty_role_id
-               JOIN worship_services service
-                 ON service.id = assignment.service_id
-              WHERE assignment.service_id = ANY(?::TEXT[])
-                AND assignment.state NOT IN ('replaced', 'cancelled')
-                AND role.department_id <> ?
-                AND roster.user_id = ANY(?::TEXT[])`,
-            [serviceIds, departmentId, memberUserIds],
-          )
-        : Promise.resolve([] as Row[]),
-      db.all<Row>(
-        `SELECT accommodation.*
-           FROM worship_accommodations accommodation
-          WHERE accommodation.archived_at IS NULL
+  );
+  const crossDepartmentAssignments = memberUserIds.length
+    ? await db.all<Row>(
+        `SELECT roster.user_id, assignment.service_id,
+                service.service_date
+           FROM worship_assignments assignment
+           JOIN worship_roster_entries roster
+             ON roster.id = assignment.roster_entry_id
+           JOIN worship_duty_roles role
+             ON role.id = assignment.duty_role_id
+           JOIN worship_services service
+             ON service.id = assignment.service_id
+          WHERE assignment.service_id = ANY(?::TEXT[])
+            AND assignment.state NOT IN ('replaced', 'cancelled')
+            AND role.department_id <> ?
+            AND roster.user_id = ANY(?::TEXT[])`,
+        [serviceIds, departmentId, memberUserIds],
+      )
+    : ([] as Row[]);
+  const accommodationRows = await db.all<Row>(
+    `SELECT accommodation.*
+       FROM worship_accommodations accommodation
+      WHERE accommodation.archived_at IS NULL
+        AND (
+          accommodation.roster_entry_id = ANY(?::TEXT[])
+          OR (
+            cardinality(?::TEXT[]) > 0
+            AND accommodation.subject_user_id = ANY(?::TEXT[])
             AND (
-              accommodation.roster_entry_id = ANY(?::TEXT[])
-              OR (
-                cardinality(?::TEXT[]) > 0
-                AND accommodation.subject_user_id = ANY(?::TEXT[])
-                AND (
-                  accommodation.department_id IS NULL
-                  OR accommodation.department_id = ?
-                )
-              )
-            )`,
-        [
-          members.map((member) => String(member.id)),
-          memberUserIds,
-          memberUserIds,
-          departmentId,
-        ],
-      ),
-    ]);
+              accommodation.department_id IS NULL
+              OR accommodation.department_id = ?
+            )
+          )
+        )`,
+    [
+      members.map((member) => String(member.id)),
+      memberUserIds,
+      memberUserIds,
+      departmentId,
+    ],
+  );
   const memberIdsByUserId = new Map<string, string[]>();
   for (const member of members) {
     if (!member.user_id) continue;
@@ -3974,24 +3970,23 @@ export async function saveWorshipAssignmentDraft(
   const serviceIds = [...new Set(assignments.map((row) => row.serviceId))];
   const roleIds = [...new Set(assignments.map((row) => row.dutyRoleId))];
   const rosterIds = [...new Set(assignments.map((row) => row.rosterEntryId))];
-  const [roles, roster, services] = await Promise.all([
-    db.all<Row>(
-      `SELECT id FROM worship_duty_roles
-        WHERE id = ANY(?::TEXT[]) AND department_id = ? AND archived_at IS NULL`,
-      [roleIds, departmentId],
-    ),
-    db.all<Row>(
-      `SELECT id FROM worship_roster_entries
-        WHERE id = ANY(?::TEXT[]) AND department_id = ?
-          AND active = TRUE AND archived_at IS NULL`,
-      [rosterIds, departmentId],
-    ),
-    db.all<Row>(
-      `SELECT id FROM worship_services
-        WHERE id = ANY(?::TEXT[]) AND state <> 'cancelled'`,
-      [serviceIds],
-    ),
-  ]);
+  // Read one at a time — see the concurrency note in src/lib/db/connection.ts.
+  const roles = await db.all<Row>(
+    `SELECT id FROM worship_duty_roles
+      WHERE id = ANY(?::TEXT[]) AND department_id = ? AND archived_at IS NULL`,
+    [roleIds, departmentId],
+  );
+  const roster = await db.all<Row>(
+    `SELECT id FROM worship_roster_entries
+      WHERE id = ANY(?::TEXT[]) AND department_id = ?
+        AND active = TRUE AND archived_at IS NULL`,
+    [rosterIds, departmentId],
+  );
+  const services = await db.all<Row>(
+    `SELECT id FROM worship_services
+      WHERE id = ANY(?::TEXT[]) AND state <> 'cancelled'`,
+    [serviceIds],
+  );
   if (
     roles.length !== roleIds.length ||
     roster.length !== rosterIds.length ||
@@ -5728,16 +5723,15 @@ export async function getWorshipSongPlan(
       403,
     );
   }
-  const [items, visibility] = await Promise.all([
-    db.all<Row>(
-      "SELECT * FROM worship_song_plan_items WHERE song_plan_id = ? ORDER BY position",
-      [plan.id],
-    ),
-    db.all<Row>(
-      "SELECT * FROM worship_song_plan_visibility WHERE song_plan_id = ? ORDER BY subject_type, id",
-      [plan.id],
-    ),
-  ]);
+  // Read one at a time — see the concurrency note in src/lib/db/connection.ts.
+  const items = await db.all<Row>(
+    "SELECT * FROM worship_song_plan_items WHERE song_plan_id = ? ORDER BY position",
+    [plan.id],
+  );
+  const visibility = await db.all<Row>(
+    "SELECT * FROM worship_song_plan_visibility WHERE song_plan_id = ? ORDER BY subject_type, id",
+    [plan.id],
+  );
   return mapSongPlan(plan, items, visibility);
 }
 

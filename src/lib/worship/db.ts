@@ -450,26 +450,23 @@ export async function getWorshipSnapshot(
       "Choose a schedule range of 18 months or less.",
     );
   }
-  const [
-    departments,
-    dutyRoles,
-    services,
-    rosterConfirmations,
-    ownRoster,
-    overrideOptions,
-  ] =
-    await Promise.all([
-      listDepartments(db),
-      listDutyRoles(db),
-      listPublishedServices(db, userId, fromDate, throughDate),
-      rosterConfirmationStatuses(
-        db,
-        userId,
-        capabilities.coordinatedDepartmentIds,
-      ),
-      ownRosterEntries(db, userId),
-      ownUnavailabilityOverrideOptions(db, userId, today),
-    ]);
+  // Read one at a time. See the note on concurrent reads in
+  // src/lib/db/connection.ts: this fan-out ran as Promise.all and hung the
+  // Worship page for the full 300-second function limit on July 31, 2026.
+  const departments = await listDepartments(db);
+  const dutyRoles = await listDutyRoles(db);
+  const services = await listPublishedServices(db, userId, fromDate, throughDate);
+  const rosterConfirmations = await rosterConfirmationStatuses(
+    db,
+    userId,
+    capabilities.coordinatedDepartmentIds,
+  );
+  const ownRoster = await ownRosterEntries(db, userId);
+  const overrideOptions = await ownUnavailabilityOverrideOptions(
+    db,
+    userId,
+    today,
+  );
   return {
     capabilities,
     departments,

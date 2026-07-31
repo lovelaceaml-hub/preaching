@@ -42,6 +42,23 @@ export function assertServerlessDatabaseUrl(databaseUrl: string): void {
   }
 }
 
+/**
+ * Never issue database reads concurrently on this client.
+ *
+ * The pool is capped at a single connection against Supabase's transaction
+ * pooler. Several queries handed to that one connection at once — a
+ * `Promise.all` of reads — can stall instead of queueing, and the stall is not
+ * caught by anything: `statement_timeout` (8s) never fires because no statement
+ * is executing, so the request runs to the platform's 300-second limit and
+ * returns a gateway timeout.
+ *
+ * Measured on July 31, 2026: the signed-in Worship page fanned out six reads
+ * this way and hung for 300 seconds against completely empty tables, while the
+ * every-five-minute notification job on the same database began failing with
+ * `57014 canceling statement due to statement timeout`. Both cleared when the
+ * reads were made sequential. Sequential reads cost milliseconds here; a stall
+ * costs the whole request.
+ */
 export function createServerlessPostgresClient(databaseUrl: string) {
   assertServerlessDatabaseUrl(databaseUrl);
   if (process.env.VERCEL) {
