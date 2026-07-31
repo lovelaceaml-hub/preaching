@@ -4,7 +4,7 @@ Last updated: July 30, 2026
 
 ## Decision
 
-- **Current production:** approved Companion commit `f77ef88` is live at https://lv-preaching.vercel.app with the exact Male Young Adults feature boundary.
+- **Current production:** the shared LV Zion app is live at https://lvzion.vercel.app with Worship Duty released and Companion still held to the exact Male Young Adults feature boundary. Commit `f77ef88`, the Companion-only release this report was written against, remains the rollback target.
 - **Worship Duty:** Anthony selected **Service Timeline**. The real coordinator,
   member, and administrator workspaces now use it; the other two directions
   remain preserved design records. Worship is not in production.

@@ -26,7 +26,7 @@ six-digit PIN.
 - Worship design record: `/worship-directions` on the protected branch preview.
   Anthony selected Service Timeline; `/worship-preview` is the fictional
   implementation walkthrough after the latest branch deploy.
-- Legacy fallback: https://lv-preaching.vercel.app/prime-time — preserve until the controlled rollout is complete.
+- Legacy fallback: https://lvzion.vercel.app/prime-time — preserve until the controlled rollout is complete.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.

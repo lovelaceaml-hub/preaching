@@ -144,7 +144,7 @@ the authenticated app to see the details.
 
 ## Preaching Companion
 
-Preaching Companion is live at https://lv-preaching.vercel.app and remains fully available as Anthony’s separate private, fictional-data Mac/iPhone app. On July 29, 2026, Anthony installed the private app from Safari and confirmed that it opened from the iPhone Home Screen without an app sign-in. The July 30 production release is enabled only for the exact Male Young Adults pilot; real member imports, broader group rollout, texting, and old-tracker retirement remain deferred. Anthony’s existing shared-production administrator account is not placed in Male Young Adults, so personal Contacts/profile controls stay hidden there until an authorized roster decision is made.
+Preaching Companion is live at https://lvzion.vercel.app and remains fully available as Anthony’s separate private, fictional-data Mac/iPhone app. On July 29, 2026, Anthony installed the private app from Safari and confirmed that it opened from the iPhone Home Screen without an app sign-in. The July 30 production release is enabled only for the exact Male Young Adults pilot; real member imports, broader group rollout, texting, and old-tracker retirement remain deferred. Anthony’s existing shared-production administrator account is not placed in Male Young Adults, so personal Contacts/profile controls stay hidden there until an authorized roster decision is made.
 
 Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
 
@@ -334,7 +334,7 @@ Day-of confirmation reminders are scheduled for 10 AM in `America/Los_Angeles`. 
 
 Phone numbers are optional, lookup-hashed, and separately encrypted. The app never displays them to administrators or leaders. Only the sending service decrypts a number briefly to deliver a message.
 
-You may replace or delete your number, switch off categories, or opt out entirely. Reply **STOP** to stop texts or **HELP** for help. See [Privacy](https://lv-preaching.vercel.app/privacy) and [Terms](https://lv-preaching.vercel.app/terms).
+You may replace or delete your number, switch off categories, or opt out entirely. Reply **STOP** to stop texts or **HELP** for help. See [Privacy](https://lvzion.vercel.app/privacy) and [Terms](https://lvzion.vercel.app/terms).
 
 Text messages will not be enabled for the pilot until the toll-free sender has been approved and real-device tests pass.
 
@@ -364,4 +364,4 @@ Choose the small **Support** link when needed. Send a short Suggestion, Error, A
 
 ## Legacy Prime Time fallback
 
-The previous Prime Time home remains temporarily available at https://lv-preaching.vercel.app/prime-time for controlled fallback and historical sign-ups. Its public board shows occupancy totals only; names and groups require coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. Legacy typed names are never reinterpreted as Partner member accounts.
+The previous Prime Time home remains temporarily available at https://lvzion.vercel.app/prime-time for controlled fallback and historical sign-ups. Its public board shows occupancy totals only; names and groups require coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. Legacy typed names are never reinterpreted as Partner member accounts.
