@@ -20,7 +20,7 @@ Section 8.
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | The Sheet connection (`SHEET-CONNECT.md`), then Section 9's post-launch verification |
+| Next planned step | The Sheet connection's six laptop steps (`SHEET-CONNECT.md`) — all of its preparation is now done and verified — then Section 9's post-launch verification |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
@@ -274,9 +274,21 @@ Sheet**, beside `2026 Entry`, which the app maintains and nobody edits by hand.
 The full measured write-up — required column layout and validation rules, what is
 actually filled in today (134 services, assignments on only about five Saturdays,
 Media never used), the department and duty-role list, the slot and time mapping,
-and the step-by-step sequence — is in **`docs/SHEET-CONNECT.md`**. It is a 30-to-40
-minute laptop session, not a phone confirmation, and it is the one part of launch
-Section 8 that was not finished on July 31.
+and the step-by-step sequence — is in **`docs/SHEET-CONNECT.md`**.
+
+**Its preparation is finished (July 31, 2026).**
+`scripts/build-worship-sheet-rows.mjs` reads the live Sheet over its existing
+view-by-link grant and generates the whole A–H block — 134 service rows, headers
+included — plus a `display_name` CSV per department, into the gitignored
+`data/sheet-connect/`. `src/lib/worship/sheet-connect-rows.test.ts` runs those
+rows through the app's own `readCanonicalWorshipSheet` and passes, so the paste
+is known good before it happens. Anthony settled the three open decisions:
+`Early Morning` starts at `05:00`, the November 9 `Commemoration` at `13:00`, and
+the import goes in as `published` — which notifies nobody, because the import
+path writes no `worship_notifications` rows and no trigger does either.
+
+What is left is the six-step laptop sequence in that document, about 20 minutes,
+each write behind a passkey. It is the one part of launch Section 8 still open.
 
 ### Owner steps still outstanding
 

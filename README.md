@@ -12,7 +12,8 @@ One private, installable app for Worship Duty and Preaching.
   production migrations, production deploy, domain move) are complete, and
   Section 8 delivered Supabase Cron for Worship pushes and opened Companion to
   all age groups. What is left of Section 8 is the Sheet connection —
-  [docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md) — then Section 9's post-launch
+  [docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md), now prepared down to a
+  six-step, roughly 20-minute laptop session — then Section 9's post-launch
   verification.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**, design
   approval revision 2. The secure coordinator, member, and administrator
@@ -59,7 +60,7 @@ at revision 2 and pass 9/9.
 
 - [User Manual](docs/USER-MANUAL.md) — what members and leaders do
 - [Setup Guide](docs/SETUP-GUIDE.md) — safe setup, secrets, migrations, and deployment
-- [Sheet Connect](docs/SHEET-CONNECT.md) — what the Worship Google Sheet needs, and the sequence to connect it
+- [Sheet Connect](docs/SHEET-CONNECT.md) — what the Worship Google Sheet needs, the generated rows and rosters, and the six steps to connect it
 - [Creation Guide](docs/CREATION-GUIDE.md) — architecture and design decisions
 - [Product Brief](docs/PRODUCT-BRIEF.md) — Companion scope, privacy, and pilot boundaries
 - [User Journeys](docs/USER-JOURNEYS.md) — assignment-to-follow-up flows and system states

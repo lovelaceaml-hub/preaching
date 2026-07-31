@@ -7,6 +7,11 @@ This is the one launch step that turned out to be a working session rather than 
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
+**State on July 31, 2026:** every part that could be prepared without Anthony's
+laptop is prepared and verified — see "Everything that can be prepared in advance
+now is" below. What remains is the six-step sequence at the end of this
+document, which needs his passkey.
+
 ## The decision
 
 Anthony chose, on July 31, 2026: **the app gets its own new tab inside the
@@ -120,31 +125,131 @@ time** — Anthony has to supply those before those rows can be imported.
 | any Tuesday | `tuesday` |
 | everything else (feast days, Early Morning, Commemoration) | `special` |
 
+## Everything that can be prepared in advance now is (July 31, 2026)
+
+`scripts/build-worship-sheet-rows.mjs` reads the two published tabs over the
+Sheet's existing view-by-link grant — no credentials, no writes — and builds
+every value the sequence needs. What used to be "type 134 rows by hand" is now
+one paste.
+
+```bash
+node scripts/build-worship-sheet-rows.mjs --early-morning 05:00 --commemoration 13:00 --state published
+```
+
+It writes into `data/sheet-connect/`, which is gitignored, so the member names
+never leave this Mac:
+
+| File | What it is |
+|---|---|
+| `schedule-rows.tsv` | Row 1 headers plus all **134** service rows for columns A–H |
+| `roster-<department>.csv` | One `display_name` list per department, ready to paste |
+| `REPORT.md` | Counts, the slot breakdown, and anything a person must resolve |
+
+The script fails loudly rather than guessing. It confirms the weekday the Sheet
+prints against the 2026 calendar (the grid records no year), rejects a duplicate
+service ID, rejects a second non-`special` service on a date the database holds
+unique, and refuses to emit a row with no start time.
+
+`src/lib/worship/sheet-connect-rows.test.ts` then feeds the generated file
+through the app's own `readCanonicalWorshipSheet`, so the rows are known to pass
+the contract **before** anybody pastes them. It skips when the file has not been
+built. Verified July 31, 2026: 3 checks pass on the 134 generated rows.
+
+### The decisions, made
+
+| Question | Anthony's answer, July 31, 2026 |
+|---|---|
+| Start time for the 16 `Early Morning` services | `05:00` |
+| Start time for `Commemoration`, Monday November 9 | `13:00` |
+| Import state | `published` |
+| `B. Gio` and `B. Giomar` | One person — `B. Giomar` |
+| `D. Chris` and `D. Chris Kane` | One person — `D. Chris Kane` |
+
+**`published` sends nobody a notification.** Measured, not assumed:
+`applyCanonicalWorshipSheetImport` in `src/lib/worship/service.ts` writes
+services, assignments, publish batches and one audit row, and never touches
+`worship_notifications`; no database trigger does either. The three
+`INSERT INTO worship_notifications` sites all sit in other flows.
+
+### What the generated rows look like
+
+| Slot | Rows |
+|---|---|
+| `saturday_morning` | 26 |
+| `saturday_afternoon` | 26 |
+| `saturday_evening` | 26 |
+| `tuesday` | 26 |
+| `special` | 30 |
+
+Service IDs read as `svc_20260704_morning`. Standard services keep the Sheet's
+own Worship name ("Sabbath Day"); a `special` one carries its service label too
+("Prayer Week (Early Morning)"), because `special` alone does not say which
+service of the day it is.
+
+Two mapping details the original table above left open, both resolved in the
+script: **`Early Morning` and `Commemoration` are always `special`**, even on a
+Tuesday, because they sit beside that day's normal service rather than replacing
+it — so Tuesday September 15 keeps its `tuesday` evening service and gains a
+`special` dawn one. And several `special` services may share a date; the
+database's uniqueness index deliberately excludes `special`, so September 21
+correctly carries three.
+
+### The roster the grid actually contains
+
+The Worship columns spell the same people two ways — `B. Anthony` and
+`B.Anthony`. The app matches roster names on trim, collapsed whitespace and
+lowercase, which would have made those two different members. The script puts
+the space back after the title, then applies the two merges above.
+
+| Department | Duty roles | Names |
+|---|---|---|
+| Worship | Presider, Sermon, Prayer of Thanks, Closing Prayer | 19 |
+| Usher Sisters | Usher Door, Usher Front, Usher Back | 9 |
+| Usher Brothers | Usher #1, Usher #2, Lobby Security | 8 |
+| Lobby | Lobby Desk #1, Lobby Desk #2 | 6 |
+| Translation | Translation #1, Translation #2 | 7 |
+| Media | Media Booth #1, Media Booth #2 | 0 |
+
+32 distinct people across the six. **Media has no names** — it has never been
+filled in — so create its department and roles but skip its roster import; the
+import needs at least one member.
+
 ## The sequence
 
-Anthony's part is roughly 30 to 40 minutes at a laptop, not on a phone, and every
-write step needs a passkey step-up.
+Anthony's part is now roughly 20 minutes at a laptop, not a phone. Every write
+step needs a passkey step-up. He signs in as the administrator, which the code
+already treats as coordinator of every department, so no extra memberships are
+needed.
 
-1. **Add the tab.** In "LV Zion Worship Duty Schedule", add a tab (suggested name
-   `LV Zion Schedule`) and paste the eight system headers into row 1.
+1. **Add the tab.** In "LV Zion Worship Duty Schedule", add a tab named
+   `LV Zion Schedule`, click cell A1, and paste the whole of
+   `data/sheet-connect/schedule-rows.tsv`. That lands the eight headers and all
+   134 service rows in one action. Leave everything right of column H empty.
 2. **Point the app at it:** change `WORSHIP_GOOGLE_SHEET_TAB` in Vercel
-   production from `2026 Entry` to the new tab name, and redeploy.
-3. **Create the six departments** in the app's admin panel.
-4. **Create the duty roles** in each department. Each one adds its own column to
-   the new tab and creates the hidden `_LVZION_META` tab on first use.
-5. **Import the roster** per department from a CSV of names.
-6. **Fill columns A–H** with the 134 services: a stable id, the date, the mapped
-   slot, the name already in the Worship column, the mapped time,
-   `America/Los_Angeles`, a state, and `1`.
-7. **`import-preview`**, Anthony confirms the counts match, then **`import`**.
+   production from `2026 Entry` to `LV Zion Schedule`, then redeploy.
+3. **Create the six departments** in the app's admin panel, in the order of the
+   table above.
+4. **Create the duty roles** in each department, in the listed order. Each one
+   appends its own column to the right of H and the first one creates the hidden,
+   protected `_LVZION_META` tab. Use **Preview the next protected Sheet column**
+   before each, which is what supplies the expected revision.
+5. **Import the roster** per department: open the department's coordinator
+   tools, paste the matching `roster-<department>.csv` into the CSV box, press
+   **Preview CSV**, then **Import**. Skip Media.
+6. **`import-preview`.** It should report **134 services, 0 assignments, 6
+   departments, 0 removed, no errors**. If those four numbers match, run
+   **import**.
 
-Steps 1 and 6 are the only ones that touch the Sheet by hand; everything after
-belongs to the app.
+Step 1 is the only one that touches the Sheet by hand, and it is a single paste.
+Everything after belongs to the app.
 
-## Decide before step 6
+## After the import
 
-- **Start times** for the `Early Morning` and `Commemoration` rows.
-- **`draft` or `published`** on import. `published` is what members see; check
-  whether importing 134 published services sends anybody a notification before
-  choosing it.
-- Whether the four existing **Choir Song** entries become song plans now or later.
+- The 134 duty cells stay empty on purpose. About five Saturdays of assignments
+  exist in `2026 Entry`; re-entering them through the app's own assignment flow
+  is faster than migrating them and exercises that flow at the same time.
+- The four existing **Choir Song** entries can become song plans whenever
+  Anthony wants; nothing is blocked on them.
+- Re-running the generator after the Sheet's calendar changes reproduces the
+  same service IDs for unchanged rows, so a later re-import updates rather than
+  duplicates.
