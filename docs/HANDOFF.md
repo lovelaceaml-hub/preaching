@@ -14,12 +14,13 @@ Section 8.
 |---|---|
 | Production app | https://lvzion.vercel.app — the shared LV Zion app. `lv-preaching.vercel.app` stays on the same project and redirects |
 | Production schema | `1025` — 26 Partner migrations, 32 Worship tables |
-| Companion in production | Live, still confined to the Male Young Adults pilot age group |
+| Companion in production | **Live and open to every age group** since July 31, 2026 |
 | Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
+| Worship push processing | Supabase Cron, every 5 minutes, verified `200` — see below |
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
-| Production environment | 23 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | Section 8 — Supabase Cron, open Companion to all age groups, live Sheet import |
+| Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
+| Next planned step | The Sheet connection (`SHEET-CONNECT.md`), then Section 9's post-launch verification |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
@@ -33,6 +34,43 @@ Young Adults). Recorded here because deleting the variable is the only copy that
 existed. As of July 31 the three age groups hold 3 active members (Male Young
 Adults), 1 (Female Young Adult) and 0 (Group 3), so opening the module reaches
 exactly one member who could not see it before, plus everyone enrolled later.
+
+## Worship pushes run on Supabase Cron (July 31, 2026)
+
+Vercel's Hobby plan runs a cron definition at most once a day, which is useless
+for notifications, so the every-five-minutes job lives in the database instead.
+On project `cvuwdlmlukepwfffpgdu`:
+
+- `pg_cron` 1.6.4 and `pg_net` 0.20.3 installed. `pg_cron` sits in `pg_catalog`
+  with its tables in `cron`; `pg_net`'s functions are in `net`.
+- The Bearer token is Vault secret `lv_zion_cron_secret`, a copy of Vercel's
+  `CRON_SECRET`. It was written straight from the macOS Keychain into the
+  statement; no value was displayed or written to a file.
+- Job `1`, `lv-zion-worship-notifications`, `*/5 * * * *`, owned by `postgres`,
+  calls `net.http_get` against
+  `https://lvzion.vercel.app/api/internal/worship-notifications/process` with a
+  55-second timeout, reading the token from `vault.decrypted_secrets` at run
+  time. The exact statement is in the Setup Guide.
+
+**Verified, not assumed:** the first two runs both came back `200` with
+`{"claimed":0,"sent":0,"retrying":0,"exhausted":0,"revokedSubscriptions":0}` — a
+real answer from the queue processor. A wrong token would have been `401`, so
+this is also the proof that Vault and Vercel hold the same secret. Read
+`cron.job_run_details` for the schedule and `net._http_response` for what the app
+replied.
+
+The daily Vercel cron on the same route is deliberately left in place; the
+processor is idempotent and it costs nothing to keep a fallback.
+
+Anthony ran the one command that created the Vault secret. The auto-mode
+classifier blocks this agent from reading a Keychain secret, correctly.
+
+**Note on `pg_net`'s grants.** Installing it gives `anon` and `authenticated`
+`USAGE` on schema `net`, from Supabase's own install script — `postgres` is not a
+member of `supabase_admin` and cannot revoke it. Measured, not assumed: it is not
+reachable, because PostgREST on this project exposes only `public,graphql_public`
+(`GET /v1/projects/<ref>/postgrest` → `db_schema`), and `net` is not in that list.
+If the exposed schemas ever change, revisit this.
 
 ## The address moved to lvzion.vercel.app (July 30, 2026)
 

@@ -4,13 +4,16 @@ One private, installable app for Worship Duty and Preaching.
 
 ## Quick links and release status
 
-- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1025`. **Worship Duty is live.** Preaching Companion is still enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior until Section 8 removes the pilot variable.
+- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1025`. **Both modules are open:** Worship Duty and Preaching Companion, to every age group, since July 31, 2026.
 - **Launch in progress:** Anthony approved a plan on July 30, 2026 that releases
   Worship Duty and opens Preaching Companion to **every** age group from one
   shared app, moving production to `lvzion.vercel.app`. Sections 1–7 (merge,
   launch code changes, docs and gates, service account and environment,
-  production migrations, production deploy, domain move) are complete. Next is
-  Supabase Cron, opening Companion to all age groups, and the live Sheet import.
+  production migrations, production deploy, domain move) are complete, and
+  Section 8 delivered Supabase Cron for Worship pushes and opened Companion to
+  all age groups. What is left of Section 8 is the Sheet connection —
+  [docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md) — then Section 9's post-launch
+  verification.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**, design
   approval revision 2. The secure coordinator, member, and administrator
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
@@ -44,15 +47,19 @@ production `404`s for every preview and design-gallery route, and an installed
 PWA that starts at the shared home instead of inside one module. Administrators
 and Worship coordinators are passkey-only; members keep username plus PIN.
 
-Remaining release gates: the live Sheet connection, a real restore rehearsal
-against a downloaded production envelope, and the nine frozen Worship pixel
-references (see [Handoff](docs/HANDOFF.md) — they need Anthony's decision, not a
-code fix).
+Remaining release gates: the [Sheet connection](docs/SHEET-CONNECT.md); a real
+restore rehearsal, which is blocked behind getting this database into
+`~/Projects/church-data-backup` — **until that happens it has no off-site
+backup**; and the Companion design comparison, which fails for a structural
+reason that predates this launch and needs re-scoping rather than re-approval
+(see [Handoff](docs/HANDOFF.md)). The nine frozen Worship references were settled
+at revision 2 and pass 9/9.
 
 ## Documentation
 
 - [User Manual](docs/USER-MANUAL.md) — what members and leaders do
 - [Setup Guide](docs/SETUP-GUIDE.md) — safe setup, secrets, migrations, and deployment
+- [Sheet Connect](docs/SHEET-CONNECT.md) — what the Worship Google Sheet needs, and the sequence to connect it
 - [Creation Guide](docs/CREATION-GUIDE.md) — architecture and design decisions
 - [Product Brief](docs/PRODUCT-BRIEF.md) — Companion scope, privacy, and pilot boundaries
 - [User Journeys](docs/USER-JOURNEYS.md) — assignment-to-follow-up flows and system states

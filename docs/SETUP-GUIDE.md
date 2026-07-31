@@ -330,6 +330,30 @@ hour-level timing precision, so it cannot deliver timely reminders or Worship
 pushes. Use Supabase Cron plus Vault/`pg_net` to call the authenticated
 notification processor. Keep daily backup and retention work on Vercel Cron.
 
+**Worship pushes are already on Supabase Cron (July 31, 2026).** On project
+`cvuwdlmlukepwfffpgdu`: `pg_cron` 1.6.4 and `pg_net` 0.20.3 are installed, the
+Bearer token lives in Vault as `lv_zion_cron_secret`, and job `1`,
+`lv-zion-worship-notifications`, runs `*/5 * * * *` as `postgres`:
+
+```sql
+select net.http_get(
+  url := 'https://lvzion.vercel.app/api/internal/worship-notifications/process',
+  headers := jsonb_build_object('Authorization', 'Bearer ' ||
+    (select decrypted_secret from vault.decrypted_secrets
+      where name = 'lv_zion_cron_secret')),
+  timeout_milliseconds := 55000);
+```
+
+Check it with `select * from cron.job_run_details order by start_time desc` for
+the schedule and `select status_code, content from net._http_response order by id
+desc` for what the app actually answered. A `401` there means the Vault secret
+and Vercel's `CRON_SECRET` have drifted apart; re-create the Vault secret rather
+than changing the app. The daily Vercel cron on the same route is left in place
+as a harmless fallback — the processor is idempotent.
+
+Reminder processing (`/api/partner/reminders/process`) is **still daily on Vercel
+only**. It needs the same treatment before reminders are enabled.
+
 The checked-in backup job runs once daily. Confirm that it uploads an encrypted
 envelope from one repeatable-read snapshot, follows every Drive listing page,
 prunes files older than 30 days, and passes decryption/integrity validation.
