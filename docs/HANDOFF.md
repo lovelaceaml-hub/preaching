@@ -24,7 +24,15 @@ Section 8.
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
 `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` opens Companion to every age group, and
-re-adding it re-confines it immediately.
+re-adding it re-confines it immediately. Both halves of the module — contacts and
+scheduling — ask the same function, `isCompanionPilotAgeGroup()`, so they can
+never disagree about who is inside the pilot.
+
+**To re-confine, the value is `age_fb170d8445c36de2ddf6de1ada3e3c57`** (Male
+Young Adults). Recorded here because deleting the variable is the only copy that
+existed. As of July 31 the three age groups hold 3 active members (Male Young
+Adults), 1 (Female Young Adult) and 0 (Group 3), so opening the module reaches
+exactly one member who could not see it before, plus everyone enrolled later.
 
 ## The address moved to lvzion.vercel.app (July 30, 2026)
 
@@ -215,36 +223,39 @@ It is set now and takes effect at the next deploy.
 The service account can already **read** the Sheet through the link grant. It
 **cannot write** — a July 30 capability check returned `canEdit = false`.
 
-### Header-row mismatch — must be settled before step 8
+### The Sheet needs its own tab — see `SHEET-CONNECT.md`
 
-`src/lib/worship/google-sheets.ts` treats **row 1** as the header row: it reads
-`'<tab>'!1:1` for headers and writes a newly claimed owned column's header to
-`<column>1`. On `2026 Entry`, row 1 is the merged category banner
-(`2026 WORSHIP DUTY SCHEDULE`, `WORSHIP`, `USHER SISTERS`, …) and the real header
-row — `Date`, `Service`, `Worship`, `Presider`, `Sermon`, … — is **row 2**. This
-was confirmed by reading the live Sheet through the service account, not inferred.
+The July 30 note called this a header-row mismatch. Reading the live Sheet again
+on July 31 showed it is bigger than that: `2026 Entry` also has no service-ID and
+no start-time column, and the app additionally creates a hidden `_LVZION_META`
+tab of its own. A header-row offset would not have been enough — the import fails
+its very first check, whatever the permissions are.
 
-As it stands, `import-preview` would parse the banner as the column headers and a
-coordinator's owned-column write would land its header in the banner row. Three
-ways out, none of them started:
-
-1. Add a header-row offset (an env var or a per-Sheet setting) and use it in both
-   the read range and the owned-column write range. Smallest change, no Sheet edit.
-2. Restructure the Sheet so the header is on row 1. Cleanest for the code, but it
-   changes a Sheet Anthony does not own.
-3. Point the app at a purpose-built tab whose row 1 is the header.
+Anthony decided on July 31 that **the app gets its own new tab inside the same
+Sheet**, beside `2026 Entry`, which the app maintains and nobody edits by hand.
+The full measured write-up — required column layout and validation rules, what is
+actually filled in today (134 services, assignments on only about five Saturdays,
+Media never used), the department and duty-role list, the slot and time mapping,
+and the step-by-step sequence — is in **`docs/SHEET-CONNECT.md`**. It is a 30-to-40
+minute laptop session, not a phone confirmation, and it is the one part of launch
+Section 8 that was not finished on July 31.
 
 ### Owner steps still outstanding
 
-1. Share the Sheet with `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`
-   as **Editor**. Anthony confirmed on July 30 that he can arrange this. Import
-   works read-only without it; publishing and coordinator write-back do not.
-2. Vercel dashboard → privacy settings → opt out of model training. This is a
+1. Vercel dashboard → privacy settings → opt out of model training. This is a
    Setup Guide gate and remains open.
-3. Put the Preaching database connection string into the existing
+2. Put the Preaching database connection string into the existing
    `~/Projects/church-data-backup` job — its Setup Guide step 2 has the exact
    commands. See "Encrypted backups" below for why this replaced the in-app
-   Drive backup.
+   Drive backup. **Until this is done the production database has no automated
+   off-site backup at all**; the only copy is the `private_backup_pre_022_20260730`
+   schema, which lives inside the same database. Nobody on this Mac has the
+   database password (see "Applying production migrations without a database
+   password"), so the practical way in is a dedicated read-only Postgres role
+   with a fresh password rather than resetting the live one.
+
+Editor access on the Sheet, listed here on July 30, is **done** — Anthony granted
+it when he sent the service account its invitation.
 
 ## Encrypted backups — the in-app Drive upload is deliberately off
 
