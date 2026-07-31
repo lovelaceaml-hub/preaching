@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { AUTH_POLICY } from "./auth-policy";
 import {
   setPartnerDbForTests,
   type PartnerSql,
@@ -63,8 +64,16 @@ describe("recent authentication policy", () => {
   });
 
   it("rejects an expired passkey confirmation", async () => {
+    // Derive "expired" from the policy so this test follows the configured
+    // window (owner-tuned to 60 minutes on July 31, 2026) instead of pinning
+    // its own copy of the number.
     setPartnerDbForTests(
-      sessionDb("passkey", new Date(Date.now() - 20 * 60_000).toISOString()),
+      sessionDb(
+        "passkey",
+        new Date(
+          Date.now() - AUTH_POLICY.recentStepUpTtlMs - 5 * 60_000,
+        ).toISOString(),
+      ),
     );
     await expect(
       requireRecentPasskey(actor, "publishing a schedule"),

@@ -29,10 +29,11 @@ rows ("A Sheet service ID is invalid"). Fixed the same night —
 `SHEET_SERVICE_ID_PATTERN` in `src/lib/worship/service.ts`, with the
 generated-rows test now asserting both layers accept the same IDs.
 
-Every write in steps 3–6 needs a passkey step-up that lasts **15 minutes**
-(`recentStepUpTtlMs` in `src/lib/partner/auth-policy.ts`) — plan around it:
-steps 3 and 4 fit one window; the roster pastes and the import need a fresh
-touch.
+Every write in steps 3–6 needs a passkey step-up
+(`recentStepUpTtlMs` in `src/lib/partner/auth-policy.ts`). It lasted 15
+minutes during this work; Anthony raised it to **60 minutes** on July 31, 2026
+after the connection completed, accepting the longer privileged window in
+exchange for fewer Face ID prompts.
 
 ### The production hang found on the way (fixed)
 

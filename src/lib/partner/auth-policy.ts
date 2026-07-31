@@ -13,7 +13,10 @@ export const AUTH_POLICY = Object.freeze({
   recoveryTokenTtlMs: 15 * MINUTE,
   bootstrapTokenTtlMs: 15 * MINUTE,
   invitationDefaultTtlMs: 72 * HOUR,
-  recentStepUpTtlMs: 15 * MINUTE,
+  // Anthony chose 60 minutes on July 31, 2026, accepting the trade-off: fewer
+  // Face ID prompts during admin working sessions, at the cost of a longer
+  // window in which a signed-in device can perform privileged writes.
+  recentStepUpTtlMs: 60 * MINUTE,
   minimumOpaqueTokenBytes: 32,
   minimumLookupKeyBytes: 32,
   contactEncryptionKeyBytes: 32,
