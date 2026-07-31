@@ -7,24 +7,40 @@ This is the one launch step that turned out to be a working session rather than 
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
-**State on July 31, 2026: steps 1 and 2 are DONE and verified. Steps 3–6 remain.**
+**State on July 31, 2026 (evening): steps 1–4 are DONE and verified. Step 5 is
+deferred by owner decision. Step 6 waits on one passkey touch.**
 
 | Step | State |
 |---|---|
 | 1. Tab and 134 rows | **Done.** The `LV Zion Schedule` tab holds all 134 rows. Re-read from the live Sheet and validated column by column: 0 bad service IDs, dates, slots, times, timezones, states, revisions |
-| 2. `WORSHIP_GOOGLE_SHEET_TAB` | **Done.** Changed from `2026 Entry` to `LV Zion Schedule` in Vercel production and redeployed (`dpl_7fxw6TfiBn8wXS8CBYMuTN2rucJH` → aliased to `lvzion.vercel.app`) |
-| 3–6. Departments, roles, rosters, import | **Not started.** Ordinary admin UI at https://lvzion.vercel.app/worship, roughly 15 minutes signed in as the administrator |
+| 2. `WORSHIP_GOOGLE_SHEET_TAB` | **Done.** Changed from `2026 Entry` to `LV Zion Schedule` in Vercel production and redeployed |
+| 3. Six departments | **Done.** Created in order through the admin UI, verified in the database |
+| 4. Sixteen duty roles | **Done.** Created in the exact planned order; verified both in the database (16 rows, all mapped, Presider flag only on Presider) and in the live Sheet (headers I–X read back exactly Presider … Media Booth #2). The hidden `_LVZION_META` tab exists and is protected |
+| 5. Roster imports | **Deferred by Anthony, July 31.** The generated `roster-<department>.csv` files remain in `data/sheet-connect/`; paste them into each department's coordinator CSV box whenever wanted. Safe to defer: the new tab's duty columns are empty, so the import reads 0 assignments and needs no roster |
+| 6. import-preview → import | **Waiting on one Face ID/fingerprint touch.** Expected preview: **134 services, 0 assignments, 6 departments, 0 removed, no errors** |
 
-The first paste went in without the plain-text step and Sheets silently rewrote
-`09:00` as `9:00` in 43 rows; re-pasting into plain-text columns fixed it. The
-warning in step 1 below exists because of that, and it is measured, not
-theoretical.
+Every write in steps 3–6 needs a passkey step-up that lasts **15 minutes**
+(`recentStepUpTtlMs` in `src/lib/partner/auth-policy.ts`) — plan around it:
+steps 3 and 4 fit one window; the roster pastes and the import need a fresh
+touch.
 
-An attempt to drive steps 3–6 through the Chrome extension was abandoned: its
-`navigate` reported success while leaving tabs on `chrome://newtab`, and steps
-3–6 are roughly 70 interactions whose partial failure is expensive — creating a
-duty role writes a Sheet column, a hidden-metadata row and a database row at
-once, and a role that gains history can only be archived, never deleted.
+### The production hang found on the way (fixed)
+
+Connecting the Sheet surfaced a real production bug: the signed-in `/worship`
+page hung for the full 300-second function limit and returned 504, against
+completely empty tables, while the every-5-minute notification cron failed
+intermittently with `57014`. `WORSHIP_ENABLED=false` was used as the kill
+switch while the cause was isolated. The Worship read path's concurrent
+database fan-outs now run sequentially — the reasoning lives in
+`src/lib/db/connection.ts` — and after deploying the fix the page returns 200
+and the cron has run clean (nine consecutive 200s verified). If a Worship page
+ever hangs like this again, read that note first.
+
+Two earlier traps, both measured: the first paste went in without the
+plain-text step and Sheets silently rewrote `09:00` as `9:00` in 43 rows
+(re-pasting into plain-text columns fixed it), and the Chrome extension's
+`navigate` reported success while tabs stayed on `chrome://newtab` — that
+turned out to be the 300-second hang above, not an extension fault.
 
 ## The decision
 
