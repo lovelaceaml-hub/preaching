@@ -8,13 +8,18 @@ six-digit PIN.
 
 ## Current release boundary
 
-- Public production: https://lv-preaching.vercel.app — commit `f77ef88` is live with Companion enabled only for the exact Male Young Adults pilot.
-- Intended shared production: `https://lvzion.vercel.app`. It is not assigned yet.
-  The project must **not** be renamed to get it — renaming releases
-  `lv-preaching.vercel.app` to strangers. Add it as an additional domain and
-  308-redirect the old one. Passkeys are bound to the origin, so everyone signs
-  in once on the new address and re-registers Face ID/fingerprint; username plus
-  PIN is unaffected.
+- Public production: https://lvzion.vercel.app — the shared LV Zion app, with
+  Worship Duty live and Companion still enabled only for the exact Male Young
+  Adults pilot.
+- The project was **not** renamed to get that address — renaming releases
+  `lv-preaching.vercel.app` to strangers. It was added as an additional domain
+  on the same project, and the old address redirects to it.
+- Passkeys are bound to the address that created them, so everyone signs in once
+  on the new address and re-registers Face ID/fingerprint. Username plus PIN is
+  unaffected **for members**; administrators and Worship coordinators are
+  passkey-only and cannot sign in with a PIN at all. See "The address moved to
+  lvzion.vercel.app" in `docs/HANDOFF.md` before moving the address again — a
+  sole administrator locks themselves out otherwise.
 - Current Worship Firebase app: preserve as the rollback system. This launch
   deliberately does **not** retire https://lv-zion-duties.web.app and does
   **not** rewire the Signal song-ingest daemon that its song sub-app feeds.

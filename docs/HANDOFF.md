@@ -12,23 +12,89 @@ Section 8.
 
 | Thing | State today |
 |---|---|
-| Production app | https://lv-preaching.vercel.app, commit `0581a69` — the shared LV Zion app |
+| Production app | https://lvzion.vercel.app — the shared LV Zion app. `lv-preaching.vercel.app` stays on the same project and redirects |
 | Production schema | `1025` — 26 Partner migrations, 32 Worship tables |
 | Companion in production | Live, still confined to the Male Young Adults pilot age group |
 | Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 23 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | Section 7 — domain move to `lvzion.vercel.app` and passkey re-pin |
+| Next planned step | Section 8 — Supabase Cron, open Companion to all age groups, live Sheet import |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**
 `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` opens Companion to every age group, and
 re-adding it re-confines it immediately.
 
+## The address moved to lvzion.vercel.app (July 30, 2026)
+
+`lvzion.vercel.app` was added as an **additional** domain on project
+`prj_gYisiU7Fl9NT2j71xjaa3XxVeG7y`. The project was not renamed: renaming would
+release `lv-preaching.vercel.app` to strangers. Three production environment
+variables moved with it, and all three need a **rebuild**, not just a restart,
+because `NEXT_PUBLIC_APP_URL` is inlined at build time:
+
+| Variable | Value |
+|---|---|
+| `PARTNER_WEBAUTHN_ORIGIN` | `https://lvzion.vercel.app` |
+| `PARTNER_WEBAUTHN_RP_ID` | `lvzion.vercel.app` |
+| `NEXT_PUBLIC_APP_URL` | `https://lvzion.vercel.app` |
+
+Rollback is those three values back to `lv-preaching.vercel.app`, plus removing
+the redirect; the old address and the old passkeys then resume exactly.
+
+### Passkeys are bound to the address, and that locked the administrator out
+
+A passkey belongs to the exact host that created it, so **every existing passkey
+stopped working when the address changed** and each person re-registers Face ID
+or fingerprint once on the new address. For members that is harmless: they sign
+in with username and PIN and can re-add a passkey from **Me**.
+
+It is *not* harmless for an administrator, and the launch plan's assumption that
+Anthony could simply "sign in with his PIN" on the new address was **wrong**.
+`verifyPersonalPin` in `src/lib/partner/pin-auth.ts` refuses a PIN for anyone
+holding `app_admin` or a Worship `coordinator` membership — administrators are
+passkey-only by design. Anthony was the only administrator and held exactly one
+passkey, bound to the old address. Every other door was closed too, correctly:
+
+- **Recovery** cannot be self-issued. `issueRecoveryLink` refuses when the
+  target is protected and `actor.user.id === targetUserId`, and
+  `requireRecoveryAuthority` refuses the same case again at redemption. A second
+  administrator is required, and there was none.
+- **The session cookie is `__Host-` prefixed**, so a signed-in session on the old
+  address cannot carry to the new one.
+
+### How the administrator got back in, and how the door closes
+
+Anthony chose the app's own **first-time administrator setup** as the way back.
+`bootstrapAdmin` in `src/lib/partner/service.ts` returns a bootstrap enrollment
+session for the **existing** first administrator — it does not create a second
+account — but only while that administrator has **no PIN credential**. So:
+
+1. His single row in `partner_pin_credentials` was deleted.
+2. On `https://lvzion.vercel.app/partner/access` → **First-time administrator
+   setup**, he supplied `ADMIN_PASSCODE`, his username, and a new PIN, then
+   tapped **Add passkey and finish**.
+3. Writing the PIN re-creates the row, which closes the bootstrap door again.
+
+**This is a real, if brief, security window: while an administrator has no PIN
+credential, anyone holding `ADMIN_PASSCODE` can take that administrator
+account** (`/api/partner/auth/bootstrap` is rate-limited to 3 attempts per 15
+minutes per IP, and nothing more). Do it only with the owner present, and verify
+immediately afterwards that the PIN row exists:
+
+```sql
+select count(*) from partner_pin_credentials
+ where user_id = '<administrator user id>';
+```
+
+A second administrator account would remove the need for this procedure
+entirely, because recovery works between two administrators. That is the right
+long-term fix and is **not** done yet.
+
 ## Release decisions
 
-- **Current production:** https://lv-preaching.vercel.app runs commit `0581a69` from `main` — the shared LV Zion app — at Supabase schema `1025`, with Worship Duty live and Companion still enabled only for the Male Young Adults pilot age group. The previous production commit `f77ef88` remains the rollback target.
+- **Current production:** https://lvzion.vercel.app runs `main` — the shared LV Zion app — at Supabase schema `1025`, with Worship Duty live and Companion still enabled only for the Male Young Adults pilot age group. The previous production commit `f77ef88` remains the rollback target.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Companion opens to all age groups (owner decision, July 30, 2026):** the
   remaining member-testing and pilot-week gates were consciously skipped by

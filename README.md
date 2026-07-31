@@ -4,13 +4,13 @@ One private, installable app for Worship Duty and Preaching.
 
 ## Quick links and release status
 
-- **Live app today:** https://lv-preaching.vercel.app — production commit `0581a69`, the shared LV Zion app, at Supabase schema `1025`. **Worship Duty is live.** Preaching Companion is still enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior until Section 8 removes the pilot variable.
+- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1025`. **Worship Duty is live.** Preaching Companion is still enabled only for the exact Male Young Adults pilot; all other age groups keep the existing schedule behavior until Section 8 removes the pilot variable.
 - **Launch in progress:** Anthony approved a plan on July 30, 2026 that releases
   Worship Duty and opens Preaching Companion to **every** age group from one
-  shared app, moving production to `lvzion.vercel.app`. Sections 1–6 (merge,
+  shared app, moving production to `lvzion.vercel.app`. Sections 1–7 (merge,
   launch code changes, docs and gates, service account and environment,
-  production migrations, production deploy) are complete. Next is the domain
-  move and passkey re-pin.
+  production migrations, production deploy, domain move) are complete. Next is
+  Supabase Cron, opening Companion to all age groups, and the live Sheet import.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**, design
   approval revision 2. The secure coordinator, member, and administrator
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
@@ -18,21 +18,23 @@ One private, installable app for Worship Duty and Preaching.
   it feeds is deliberately unchanged.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
-- **Intended production address:** `https://lvzion.vercel.app`. It has not been
-  assigned to production yet. It will be added as an additional domain — the
-  Vercel project is never renamed, because renaming would release
-  `lv-preaching.vercel.app` to strangers.
+- **Production address:** https://lvzion.vercel.app, added as an additional
+  domain on July 30, 2026. The Vercel project was never renamed, because
+  renaming would release `lv-preaching.vercel.app` to strangers; the old address
+  stays assigned to the same project and redirects. Passkeys are bound to the
+  address that created them, so everyone signs in once on the new one and
+  re-registers Face ID or fingerprint.
 - **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
 - **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
-- **Legacy Prime Time fallback:** https://lv-preaching.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
+- **Legacy Prime Time fallback:** https://lvzion.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
 The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Production was protected by a verified 68-table/930-row logical backup before checked migrations `018`–`021` advanced it to schema `1021`. The release is fail-closed to the exact Male Young Adults age-group ID and had zero production contacts or reports at release. Anthony’s current shared-production administrator account has no Male Young Adults roster placement, so its personal Companion Contacts/profile controls correctly remain hidden; changing real member placement is explicitly deferred.
 
-The unreleased `codex/lv-zion-worship-duty` branch adds the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive branch migrations `022`–`025` have been rehearsed locally but have **not** been applied to production, which stays at schema `1021`.
+The July 30 Worship release adds the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive migrations `022`–`025` were applied to production on July 30, 2026 behind a verified 75-table/938-row logical backup, taking it to schema `1025`.
 
 The branch also carries the launch changes Anthony approved on July 30, 2026: a
 two-module home at `/`, Companion opening to all age groups the moment

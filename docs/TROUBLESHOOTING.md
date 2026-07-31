@@ -59,8 +59,18 @@ Open the authenticated app to see private details.
 The offline page never caches a private schedule. Reconnect and reload to see
 the latest published information.
 
-The current Preaching address is https://lv-preaching.vercel.app. Signed-out
-people are sent to the shared access screen.
+The current LV Zion address is https://lvzion.vercel.app. The old
+`lv-preaching.vercel.app` address redirects there. Signed-out people are sent to
+the shared access screen.
+
+## Face ID or fingerprint stopped working after the address change
+
+Expected once. A passkey belongs to the exact address that created it, so the
+move to `lvzion.vercel.app` retired every passkey created on the old address.
+Sign in with your username and six-digit PIN, open **Me**, and tap **Add Face ID
+or fingerprint** to register again. Administrators and Worship coordinators
+cannot sign in with a PIN — see "The address moved to lvzion.vercel.app" in
+`docs/HANDOFF.md`.
 
 ## The local private pilot shows sign-in
 
