@@ -20,7 +20,8 @@ Section 8.
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | The Sheet connection's six laptop steps (`SHEET-CONNECT.md`) — all of its preparation is now done and verified — then Section 9's post-launch verification |
+| Next planned step | The Sheet connection's **steps 3–6** (`SHEET-CONNECT.md`) — steps 1 and 2 are done and verified — then Section 9's post-launch verification |
+| Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows. `2026 Entry` is untouched and stays the human grid |
 
 The launch lever for Companion is now an environment variable, not a code
 change: with `PREACHING_COMPANION_ENABLED=true`, **deleting**

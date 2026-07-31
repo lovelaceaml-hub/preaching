@@ -7,10 +7,24 @@ This is the one launch step that turned out to be a working session rather than 
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
-**State on July 31, 2026:** every part that could be prepared without Anthony's
-laptop is prepared and verified — see "Everything that can be prepared in advance
-now is" below. What remains is the six-step sequence at the end of this
-document, which needs his passkey.
+**State on July 31, 2026: steps 1 and 2 are DONE and verified. Steps 3–6 remain.**
+
+| Step | State |
+|---|---|
+| 1. Tab and 134 rows | **Done.** The `LV Zion Schedule` tab holds all 134 rows. Re-read from the live Sheet and validated column by column: 0 bad service IDs, dates, slots, times, timezones, states, revisions |
+| 2. `WORSHIP_GOOGLE_SHEET_TAB` | **Done.** Changed from `2026 Entry` to `LV Zion Schedule` in Vercel production and redeployed (`dpl_7fxw6TfiBn8wXS8CBYMuTN2rucJH` → aliased to `lvzion.vercel.app`) |
+| 3–6. Departments, roles, rosters, import | **Not started.** Ordinary admin UI at https://lvzion.vercel.app/worship, roughly 15 minutes signed in as the administrator |
+
+The first paste went in without the plain-text step and Sheets silently rewrote
+`09:00` as `9:00` in 43 rows; re-pasting into plain-text columns fixed it. The
+warning in step 1 below exists because of that, and it is measured, not
+theoretical.
+
+An attempt to drive steps 3–6 through the Chrome extension was abandoned: its
+`navigate` reported success while leaving tabs on `chrome://newtab`, and steps
+3–6 are roughly 70 interactions whose partial failure is expensive — creating a
+duty role writes a Sheet column, a hidden-metadata row and a database row at
+once, and a role that gains history can only be archived, never deleted.
 
 ## The decision
 
@@ -238,18 +252,47 @@ needed.
    every column round-trip literally, including anything typed later.
 2. **Point the app at it:** change `WORSHIP_GOOGLE_SHEET_TAB` in Vercel
    production from `2026 Entry` to `LV Zion Schedule`, then redeploy.
-3. **Create the six departments** in the app's admin panel, in the order of the
-   table above.
-4. **Create the duty roles** in each department, in the listed order. Each one
-   appends its own column to the right of H and the first one creates the hidden,
-   protected `_LVZION_META` tab. Use **Preview the next protected Sheet column**
-   before each, which is what supplies the expected revision.
+3. **Create the six departments** at https://lvzion.vercel.app/worship, in this
+   exact order — the order fixes which Sheet column each later role claims:
+
+   `Worship`, `Usher Sisters`, `Usher Brothers`, `Lobby`, `Translation`, `Media`
+
+4. **Create the duty roles**, department by department, in this exact order.
+   Each one appends its own column to the right of H, and the first one creates
+   the hidden, protected `_LVZION_META` tab. Press **Preview the next protected
+   Sheet column** before each — that is what supplies the expected revision.
+
+   | # | Department | Role | Lands in column |
+   |---|---|---|---|
+   | 1 | Worship | Presider | I |
+   | 2 | Worship | Sermon | J |
+   | 3 | Worship | Prayer of Thanks | K |
+   | 4 | Worship | Closing Prayer | L |
+   | 5 | Usher Sisters | Usher Door | M |
+   | 6 | Usher Sisters | Usher Front | N |
+   | 7 | Usher Sisters | Usher Back | O |
+   | 8 | Usher Brothers | Usher #1 | P |
+   | 9 | Usher Brothers | Usher #2 | Q |
+   | 10 | Usher Brothers | Lobby Security | R |
+   | 11 | Lobby | Lobby Desk #1 | S |
+   | 12 | Lobby | Lobby Desk #2 | T |
+   | 13 | Translation | Translation #1 | U |
+   | 14 | Translation | Translation #2 | V |
+   | 15 | Media | Media Booth #1 | W |
+   | 16 | Media | Media Booth #2 | X |
+
+   Leave **Positions per service** at 1 for every one of these; no duty column in
+   `2026 Entry` ever held two names. Tick **Presider** only on role 1.
+
 5. **Import the roster** per department: open the department's coordinator
    tools, paste the matching `roster-<department>.csv` into the CSV box, press
-   **Preview CSV**, then **Import**. Skip Media.
+   **Preview CSV**, then **Import**. Five files, in the same department order.
+   **Skip Media** — it has no names, and the import needs at least one.
+
 6. **`import-preview`.** It should report **134 services, 0 assignments, 6
    departments, 0 removed, no errors**. If those four numbers match, run
-   **import**.
+   **import**. If any number differs, stop and read the error list rather than
+   importing — the preview is the only cheap place to catch a mistake.
 
 Step 1 is the only one that touches the Sheet by hand, and it is a single paste.
 Everything after belongs to the app.
