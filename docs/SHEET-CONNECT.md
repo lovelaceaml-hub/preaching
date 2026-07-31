@@ -221,10 +221,21 @@ step needs a passkey step-up. He signs in as the administrator, which the code
 already treats as coordinator of every department, so no extra memberships are
 needed.
 
-1. **Add the tab.** In "LV Zion Worship Duty Schedule", add a tab named
-   `LV Zion Schedule`, click cell A1, and paste the whole of
-   `data/sheet-connect/schedule-rows.tsv`. That lands the eight headers and all
-   134 service rows in one action. Leave everything right of column H empty.
+1. **Add the tab.** In [LV Zion Worship Duty Schedule](https://docs.google.com/spreadsheets/d/17YrNykmijnJ_LQPky512X47LZUDUot3KfiWJbeWnLuQ/edit),
+   add a tab named `LV Zion Schedule`. **Before pasting, select columns A to H
+   and set Format → Number → Plain text.** Then click cell A1 and paste the
+   whole of `data/sheet-connect/schedule-rows.tsv`. That lands the eight headers
+   and all 134 service rows in one action. Leave everything right of column H
+   empty.
+
+   **The plain-text step is not optional.** Measured on July 31, 2026: pasting
+   into a default-formatted tab makes Sheets parse `09:00` as a time value and
+   render it back as `9:00`. The app reads with `FORMATTED_VALUE`
+   (`src/lib/worship/google-sheets.ts`) and requires two-digit `HH:MM`, so 43 of
+   the 134 rows — every `09:00` morning and `05:00` early-morning service — fail
+   `import-preview`. Dates, IDs, slots, timezone, state and revision survive a
+   default paste unharmed; only the time column is destroyed. Plain text makes
+   every column round-trip literally, including anything typed later.
 2. **Point the app at it:** change `WORSHIP_GOOGLE_SHEET_TAB` in Vercel
    production from `2026 Entry` to `LV Zion Schedule`, then redeploy.
 3. **Create the six departments** in the app's admin panel, in the order of the
