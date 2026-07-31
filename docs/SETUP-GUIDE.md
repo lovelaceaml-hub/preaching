@@ -28,11 +28,14 @@ six-digit PIN.
 - Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
 
-Production is current through Partner migration `021`/schema `1021`. Protected backup schema `private_backup_pre_018_20260730` contains 68 copied tables and 930 rows with zero count mismatches and no browser-role access.
+Production is current through Partner migration `025`/schema `1025`, applied
+July 30, 2026. Protected backup schema `private_backup_pre_022_20260730`
+contains 75 copied tables and 938 rows with zero count mismatches and no
+browser-role access, and is retained until post-launch sign-off.
 
-Branch migrations `022`–`025` are additive Worship migrations and must remain
-unapplied until a fresh verified backup and a release decision. Do not point a
-branch preview at production Supabase.
+Migrations `022`–`025` are purely additive, so the deployed production commit
+`f77ef88` — which asserts schema `1021` exactly — keeps running unchanged
+against `1025`. Do not point a branch preview at production Supabase.
 
 ### Feature switches
 
