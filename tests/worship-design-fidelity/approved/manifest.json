@@ -4,11 +4,11 @@
     "id": "service-timeline",
     "status": "approved",
     "approvedBy": "Anthony",
-    "approvedOn": "2026-07-29",
-    "approvalRevision": 1,
-    "approvalNote": "Anthony selected direction 2, Service Timeline, for Worship Duty phone and desktop implementation."
+    "approvedOn": "2026-07-30",
+    "approvalRevision": 2,
+    "approvalNote": "Revision 2, material design revision approved by Anthony on 2026-07-30 after reviewing side-by-side captures of every affected screen. Two changes are blessed. First, all nine screens now render in Instrument Sans, the typeface origin/main added to the document root, so Worship and Preaching share one typeface inside the shared LV Zion app; this alone moved every case past the one percent threshold. Second, the member phone schedule keeps the EVERYONE SERVING IN THIS SERVICE roster block and the PUBLISHED SCHEDULE duty counts that the revision 1 prototype did not have, and no longer prints the Seasonal time marker on the member duty line. Anthony accepted that loss knowingly. Revision 1 remains recorded in git history."
   },
-  "approvedAt": "2026-07-30T07:03:13.508Z",
+  "approvedAt": "2026-07-31T01:46:07.741Z",
   "maxDiffPixelRatio": 0.01,
   "pixelThreshold": 0.2,
   "cases": [
@@ -21,7 +21,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-schedule-phone.png",
-      "sha256": "7bc62c849d67bd622b30f294d9ac52ab148ec8ea457db212823a5644f962ccc2",
+      "sha256": "aa66cd98db1267b1c71ffc9408e42b2bbab3f2b4dd68ebe01098648cf81f2912",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=schedule"
@@ -49,7 +49,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-schedule-desktop.png",
-      "sha256": "d197ed89ff5a81ccbb22c7ce77bcf170694d5588bbaf63a701b0cd742be2c6be",
+      "sha256": "2c4700540774a5111422c75bbab0cad41c05f0dc42ea9f409c1684db76a7d2e1",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=schedule"
@@ -77,7 +77,7 @@
       },
       "fullPage": false,
       "referenceFile": "member-schedule-phone.png",
-      "sha256": "c33f4b92e8030dc0c2d42fb22ce2734ec63036c3a27350ffffa2ba39edf5aacb",
+      "sha256": "9185826d4c9b40a254b568abf049e631ed5a6f14dba0fed0f50f892cda9b5011",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=member&screen=schedule"
@@ -105,7 +105,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-assign-phone.png",
-      "sha256": "3643e9df2bfd7b9031b15364161c6f6638b6241d83a8fac4a5295089980db392",
+      "sha256": "a6f3d1d4ff1877223a8e8b96dac75b2e6a743a0bd89b08eb564c8f863704a187",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=assign"
@@ -133,7 +133,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-review-desktop.png",
-      "sha256": "0a13956204bac9b45ca07224217cd544172020c365ffd72fa84eb4ff1f528c0a",
+      "sha256": "ecfbd06f161c914267b8ceea51f375b89ae047caa6a7e2586dcd4549115b8544",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=review"
@@ -161,7 +161,7 @@
       },
       "fullPage": false,
       "referenceFile": "member-empty-phone.png",
-      "sha256": "fc8465d2ca4ef174541c75409627957f3876ae5e8c3d57c4666bb36a22879886",
+      "sha256": "cabfafb9950410913469a6cd58e94ef226f130c85d29c5f684808c8bdde02e7b",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=member&screen=empty"
@@ -189,7 +189,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-loading-phone.png",
-      "sha256": "ab64ff8fb93dfa762e474c6dd87957dd85059913c8135392b14a709195847bbb",
+      "sha256": "2865ade55375d9b88635ef8d584df536285f6a16566e7f963734e533d62dd6c0",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=loading"
@@ -217,7 +217,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-error-phone.png",
-      "sha256": "36c8dc91b1ba29543893dd1c829347e0ab691f853371baafea9b80aae633053b",
+      "sha256": "4e6a715b78df540b82e89883d47950512e2ebc87444b1805c8e5fdc33b61d1fb",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=error"
@@ -245,7 +245,7 @@
       },
       "fullPage": false,
       "referenceFile": "coordinator-success-phone.png",
-      "sha256": "5d9eb90d58663d9ae2a4d1134459756b3edb26a67122e9b8dd612fdcd6e2c9e5",
+      "sha256": "9ccd4dcd1e12b6442a0e6e79ec46d1af97420be4dc76285a69d876b205f886d4",
       "source": {
         "type": "route",
         "path": "/worship-directions/service-timeline?role=coordinator&screen=success"

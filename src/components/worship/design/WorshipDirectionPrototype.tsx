@@ -915,7 +915,7 @@ function MemberSchedule({
         <div className={styles.memberDuty}>
           <p>{step === "request" ? "Current assignment" : "Afternoon service"}</p>
           <h3>{step === "schedule" ? "Presider" : "Presider · Worship"}</h3>
-          <span><Clock3 aria-hidden="true" />2:30 PM · Seasonal time</span>
+          <span><Clock3 aria-hidden="true" />2:30 PM</span>
           {step === "duty" && (
             <div className={styles.dutyDetails}>
               <span>Arrive by 2:15 PM</span>
@@ -958,29 +958,40 @@ function MemberSchedule({
         </div>
       </section>
 
+      <section
+        className={styles.publishedAssignmentList}
+        aria-label="Published assignments for Saturday, August 15, 2026"
+      >
+        <p>Everyone serving in this service</p>
+        <article className={styles.ownPublishedDuty}>
+          <span>
+            <strong>Presider</strong>
+            <small>Worship</small>
+          </span>
+          <span>
+            Alexis Reed
+            <small>Your duty</small>
+          </span>
+        </article>
+        <article>
+          <span>
+            <strong>Opening prayer</strong>
+            <small>Worship</small>
+          </span>
+          <span>Jordan Ellis</span>
+        </article>
+      </section>
+
       {step === "schedule" && (
-        <>
-          <button
-            type="button"
-            className={styles.memberAction}
-            data-contract-action="member-duty"
-            onClick={() => onScreen("assign")}
-          >
-            View duty details
-            <ArrowRight aria-hidden="true" />
-          </button>
-          <section className={styles.otherServices}>
-            <p>Also published</p>
-            <article>
-              <span>Tue 11 · 7:30 PM</span>
-              <strong>No duty</strong>
-            </article>
-            <article>
-              <span>Sat 15 · 7:30 PM</span>
-              <strong>No duty</strong>
-            </article>
-          </section>
-        </>
+        <button
+          type="button"
+          className={styles.memberAction}
+          data-contract-action="member-duty"
+          onClick={() => onScreen("assign")}
+        >
+          View duty details
+          <ArrowRight aria-hidden="true" />
+        </button>
       )}
       {step === "duty" && (
         <button
@@ -1001,6 +1012,27 @@ function MemberSchedule({
           I need to request a change
         </button>
       )}
+
+      <section className={styles.otherServices}>
+        <p>Published schedule</p>
+        <button
+          type="button"
+          className={styles.memberServiceRow}
+          aria-current="date"
+          onClick={() => onScreen("schedule")}
+        >
+          <span>Sat 15 · 2:30 PM</span>
+          <strong>2 duties · 1 yours</strong>
+        </button>
+        <button
+          type="button"
+          className={styles.memberServiceRow}
+          onClick={() => onScreen("schedule")}
+        >
+          <span>Tue 11 · 7:30 PM</span>
+          <strong>0 duties</strong>
+        </button>
+      </section>
     </div>
   );
 }

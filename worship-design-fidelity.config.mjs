@@ -19,10 +19,10 @@ const worshipDesignFidelityConfig = {
     id: "service-timeline",
     status: "approved",
     approvedBy: "Anthony",
-    approvedOn: "2026-07-29",
-    approvalRevision: 1,
+    approvedOn: "2026-07-30",
+    approvalRevision: 2,
     approvalNote:
-      "Anthony selected direction 2, Service Timeline, for Worship Duty phone and desktop implementation.",
+      "Revision 2, material design revision approved by Anthony on 2026-07-30 after reviewing side-by-side captures of every affected screen. Two changes are blessed. First, all nine screens now render in Instrument Sans, the typeface origin/main added to the document root, so Worship and Preaching share one typeface inside the shared LV Zion app; this alone moved every case past the one percent threshold. Second, the member phone schedule keeps the EVERYONE SERVING IN THIS SERVICE roster block and the PUBLISHED SCHEDULE duty counts that the revision 1 prototype did not have, and no longer prints the Seasonal time marker on the member duty line. Anthony accepted that loss knowingly. Revision 1 remains recorded in git history.",
   },
   webServer: {
     command: "npm run start -- --hostname 127.0.0.1 --port 3016",
