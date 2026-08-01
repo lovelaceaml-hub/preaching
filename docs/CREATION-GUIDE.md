@@ -12,11 +12,12 @@ remains hidden until its own release gate opens. One manifest and service worker
 cover the same origin so members do not install competing apps.
 
 During the temporary public Worship launch mode, `/worship` has a separate
-server-rendered public schedule path. It reads only published services and
-published assignments; account metadata, rosters, drafts, availability,
-Preaching Companion, and private contact APIs remain behind their normal
-boundaries. The bottom Admin access path uses a Vercel-encrypted PIN to mint a
-signed, HTTP-only 12-hour **Worship-only** cookie. That cookie is interpreted
+server-rendered public schedule data path plus a client-side month navigator.
+It reads only published services and published assignments; account metadata,
+rosters, drafts, availability, Preaching Companion, and private contact APIs
+remain behind their normal boundaries. The bottom Admin access path uses a
+Vercel-encrypted PIN to mint a signed, HTTP-only 12-hour **Worship-only**
+cookie. That cookie is interpreted
 only by `worshipRoute`; it is never accepted by Partner/Companion routes. The
 Worship header includes a same-origin **Lock admin** action that expires this
 cookie early. When there are several active administrators, the temporary
@@ -222,9 +223,10 @@ database triggers, and publish-time state updates keep those rules in force
 when requests arrive concurrently or bypass the browser.
 
 The real `/worship` module follows Anthony’s approved **Service Timeline**:
-a date rail, one continuous service sequence, and a single review/publish path.
-The coordinator navigation can switch departments without merging their
-workspaces. Member Schedule shows the complete published service and
+a month navigator, a date rail scoped to one calendar month, one continuous
+service sequence, and a single review/publish path. The coordinator navigation
+can switch departments without merging their workspaces. Member Schedule uses
+the same previous/next month control, shows the complete published service, and
 highlights only the signed-in member’s duties.
 
 ## Scheduling design

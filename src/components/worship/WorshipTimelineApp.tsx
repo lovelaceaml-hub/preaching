@@ -29,6 +29,11 @@ import {
   WorshipSongPlansPanel,
 } from "@/components/worship/WorshipCoordinatorTools";
 import { partnerFetch } from "@/lib/partner/client-http";
+import {
+  groupServicesByMonth,
+  initialScheduleMonthKey,
+  scheduleMonthKey,
+} from "@/lib/worship/schedule-months";
 import type {
   WorshipAppSnapshot,
   WorshipPublishedService,
@@ -208,6 +213,50 @@ function initials(value: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
     .join("");
+}
+
+function TimelineMonthNavigation({
+  months,
+  selectedMonthKey,
+  onSelectMonth,
+}: {
+  months: Array<{ key: string; label: string }>;
+  selectedMonthKey: string;
+  onSelectMonth: (monthKey: string) => void;
+}) {
+  const selectedMonthIndex = months.findIndex(
+    (month) => month.key === selectedMonthKey,
+  );
+  const previousMonth = months[selectedMonthIndex - 1];
+  const selectedMonth = months[selectedMonthIndex] ?? months[0];
+  const nextMonth = months[selectedMonthIndex + 1];
+
+  if (!selectedMonth) return null;
+
+  return (
+    <nav className={styles.monthNavigation} aria-label="Schedule months">
+      <button
+        type="button"
+        disabled={!previousMonth}
+        onClick={() => previousMonth && onSelectMonth(previousMonth.key)}
+      >
+        <ArrowLeft aria-hidden="true" />
+        <span>Previous</span>
+      </button>
+      <p aria-live="polite">
+        <span>Schedule month</span>
+        <strong>{selectedMonth.label}</strong>
+      </p>
+      <button
+        type="button"
+        disabled={!nextMonth}
+        onClick={() => nextMonth && onSelectMonth(nextMonth.key)}
+      >
+        <span>Next</span>
+        <ArrowRight aria-hidden="true" />
+      </button>
+    </nav>
+  );
 }
 
 function TimelineHeader({
@@ -690,11 +739,26 @@ function CoordinatorTimeline({
   onLoadReview: () => void;
   onPublish: () => void;
 }) {
+  const months = useMemo(
+    () => groupServicesByMonth(workspace.services),
+    [workspace.services],
+  );
+  const defaultMonthKey = initialScheduleMonthKey(
+    months.map((month) => month.key),
+  );
+  const [selectedMonthKey, setSelectedMonthKey] = useState(defaultMonthKey);
+  const selectedMonth =
+    months.find((month) => month.key === selectedMonthKey) ?? months[0];
+  const monthServices = selectedMonth?.services ?? [];
   const [selectedServiceId, setSelectedServiceId] = useState(
-    workspace.services[2]?.id ?? workspace.services[0]?.id ?? "",
+    monthServices[2]?.id ??
+      monthServices[0]?.id ??
+      workspace.services[0]?.id ??
+      "",
   );
   const selectedService =
     workspace.services.find((service) => service.id === selectedServiceId) ??
+    monthServices[0] ??
     workspace.services[0];
   const [selectedRosterId, setSelectedRosterId] = useState(
     (preview
@@ -771,7 +835,15 @@ function CoordinatorTimeline({
         ? "review"
         : screen === "published"
           ? "published"
-          : "service";
+        : "service";
+
+  function selectMonth(monthKey: string) {
+    const month = months.find((candidate) => candidate.key === monthKey);
+    if (!month?.services[0]) return;
+    setSelectedMonthKey(monthKey);
+    setSelectedServiceId(month.services[0].id);
+    onSelectScreen("schedule");
+  }
 
   if (!selectedService) {
     return (
@@ -818,9 +890,15 @@ function CoordinatorTimeline({
         </span>
       </header>
 
+      <TimelineMonthNavigation
+        months={months}
+        selectedMonthKey={selectedMonth?.key ?? ""}
+        onSelectMonth={selectMonth}
+      />
+
       <div className={styles.timelineLayout}>
-        <ol className={styles.serviceRail} aria-label="Upcoming services">
-          {workspace.services.slice(0, 8).map((service) => {
+        <ol className={styles.serviceRail} aria-label="Services in the selected month">
+          {monthServices.map((service) => {
             const parts = serviceDateParts(service.serviceDate);
             return (
               <li key={service.id}>
@@ -828,6 +906,7 @@ function CoordinatorTimeline({
                   type="button"
                   aria-current={service.id === selectedService.id ? "date" : undefined}
                   onClick={() => {
+                    setSelectedMonthKey(scheduleMonthKey(service.serviceDate));
                     setSelectedServiceId(service.id);
                     onSelectScreen("schedule");
                   }}
@@ -1168,11 +1247,27 @@ function MemberTimeline({
   const ownDutyServices = snapshot.services.filter((service) =>
     service.assignments.some((assignment) => assignment.isOwnDuty),
   );
+  const months = useMemo(
+    () => groupServicesByMonth(snapshot.services),
+    [snapshot.services],
+  );
+  const defaultMonthKey = initialScheduleMonthKey(
+    months.map((month) => month.key),
+  );
+  const [selectedMonthKey, setSelectedMonthKey] = useState(defaultMonthKey);
+  const selectedMonth =
+    months.find((month) => month.key === selectedMonthKey) ?? months[0];
+  const monthServices = selectedMonth?.services ?? [];
+  const firstDutyInSelectedMonth = ownDutyServices.find(
+    (service) => scheduleMonthKey(service.serviceDate) === selectedMonth?.key,
+  );
   const [selectedServiceId, setSelectedServiceId] = useState(
-    ownDutyServices[0]?.id ?? snapshot.services[0]?.id ?? "",
+    firstDutyInSelectedMonth?.id ?? monthServices[0]?.id ?? snapshot.services[0]?.id ?? "",
   );
   const selectedService =
     snapshot.services.find((service) => service.id === selectedServiceId) ??
+    firstDutyInSelectedMonth ??
+    monthServices[0] ??
     snapshot.services[0];
   const selectedOwnAssignments =
     selectedService?.assignments.filter((assignment) => assignment.isOwnDuty) ??
@@ -1196,8 +1291,19 @@ function MemberTimeline({
       : screen === "review"
         ? "acknowledge"
         : screen === "published"
-          ? "request"
-          : "schedule";
+        ? "request"
+        : "schedule";
+
+  function selectMonth(monthKey: string) {
+    const month = months.find((candidate) => candidate.key === monthKey);
+    if (!month?.services[0]) return;
+    const ownDuty = ownDutyServices.find(
+      (service) => scheduleMonthKey(service.serviceDate) === monthKey,
+    );
+    setSelectedMonthKey(monthKey);
+    setSelectedServiceId(ownDuty?.id ?? month.services[0].id);
+    onSelectScreen("schedule");
+  }
 
   return (
     <div className={`${styles.memberView} ${styles.member_timeline}`}>
@@ -1333,9 +1439,15 @@ function MemberTimeline({
         </button>
       ) : null}
 
+      <TimelineMonthNavigation
+        months={months}
+        selectedMonthKey={selectedMonth?.key ?? ""}
+        onSelectMonth={selectMonth}
+      />
+
       <section className={styles.otherServices}>
-        <p>Published schedule</p>
-        {snapshot.services.map((service) => {
+        <p>Published schedule · {selectedMonth?.label}</p>
+        {monthServices.map((service) => {
           const ownDuties = service.assignments.filter(
             (assignment) => assignment.isOwnDuty,
           );
@@ -1347,6 +1459,7 @@ function MemberTimeline({
               key={service.id}
               aria-current={service.id === selectedService.id ? "date" : undefined}
               onClick={() => {
+                setSelectedMonthKey(scheduleMonthKey(service.serviceDate));
                 setSelectedServiceId(service.id);
                 onSelectScreen("schedule");
               }}

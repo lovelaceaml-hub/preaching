@@ -25,6 +25,7 @@ import {
 } from "./google-sheets";
 import {
   generateStandardWorshipServiceDrafts,
+  getWorshipTimelineRange,
   lasVegasDate,
 } from "./service-calendar";
 import {
@@ -753,12 +754,15 @@ export async function getWorshipDepartmentWorkspace(
   await requireCoordinator(actor, departmentId, db);
   const department = await activeDepartment(db, departmentId);
   const today = lasVegasDate(new Date());
-  const fromDate = options.fromDate ?? today;
+  const defaultRange = getWorshipTimelineRange(today);
+  const fromDate = options.fromDate ?? defaultRange.fromDate;
   const throughDate =
     options.throughDate ??
-    new Date(Date.parse(`${today}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
-      .toISOString()
-      .slice(0, 10);
+    (options.fromDate
+      ? new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
+          .toISOString()
+          .slice(0, 10)
+      : defaultRange.throughDate);
   if (
     !/^\d{4}-\d{2}-\d{2}$/.test(fromDate) ||
     !/^\d{4}-\d{2}-\d{2}$/.test(throughDate) ||

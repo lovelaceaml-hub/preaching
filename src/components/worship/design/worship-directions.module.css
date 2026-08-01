@@ -1691,6 +1691,69 @@
   line-height: 0.8;
 }
 
+.monthNavigation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+  border-block: 1px solid var(--line);
+  padding: 13px 0;
+}
+
+.monthNavigation button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.monthNavigation button:first-child {
+  justify-self: start;
+}
+
+.monthNavigation button:last-child {
+  justify-self: end;
+}
+
+.monthNavigation button svg {
+  width: 17px;
+  height: 17px;
+}
+
+.monthNavigation button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.monthNavigation p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  text-align: center;
+}
+
+.monthNavigation p > span {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 850;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.monthNavigation p > strong {
+  color: var(--ink);
+  font-size: 1.05rem;
+  letter-spacing: -0.03em;
+}
+
 .timelineLayout {
   display: grid;
   grid-template-columns: 116px minmax(390px, 1fr) 280px;
@@ -2830,6 +2893,10 @@
   .timelineLayout {
     display: block;
     margin-top: 26px;
+  }
+
+  .monthNavigation {
+    margin-top: 22px;
   }
 
   .serviceRail {

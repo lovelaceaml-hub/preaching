@@ -10,7 +10,7 @@ import {
   requirePublishedScheduleAccess,
 } from "./authorization";
 import { decryptWorshipPayload, encryptWorshipPayload } from "./crypto";
-import { lasVegasDate } from "./service-calendar";
+import { getWorshipTimelineRange, lasVegasDate } from "./service-calendar";
 import type {
   WorshipAppSnapshot,
   WorshipAuditEventInput,
@@ -428,12 +428,15 @@ export async function getWorshipSnapshot(
   const capabilities = await getWorshipCapabilities(userId, db);
   requirePublishedScheduleAccess(capabilities);
   const today = lasVegasDate(new Date());
-  const fromDate = options.fromDate ?? today;
+  const defaultRange = getWorshipTimelineRange(today);
+  const fromDate = options.fromDate ?? defaultRange.fromDate;
   const throughDate =
     options.throughDate ??
-    new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
-      .toISOString()
-      .slice(0, 10);
+    (options.fromDate
+      ? new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
+          .toISOString()
+          .slice(0, 10)
+      : defaultRange.throughDate);
   if (!validDate(fromDate) || !validDate(throughDate)) {
     throw new WorshipDataError(
       "invalid_date_range",
@@ -492,12 +495,15 @@ export async function getPublicWorshipSchedule(
 ): Promise<WorshipPublishedService[]> {
   const db = options.db ?? getPartnerDb();
   await ensureWorshipSchema(db);
-  const fromDate = options.fromDate ?? lasVegasDate(new Date());
+  const defaultRange = getWorshipTimelineRange(lasVegasDate(new Date()));
+  const fromDate = options.fromDate ?? defaultRange.fromDate;
   const throughDate =
     options.throughDate ??
-    new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
-      .toISOString()
-      .slice(0, 10);
+    (options.fromDate
+      ? new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
+          .toISOString()
+          .slice(0, 10)
+      : defaultRange.throughDate);
   if (!validDate(fromDate) || !validDate(throughDate)) {
     throw new WorshipDataError(
       "invalid_date_range",

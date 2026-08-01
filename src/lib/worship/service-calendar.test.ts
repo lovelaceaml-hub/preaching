@@ -4,6 +4,7 @@ import {
   addCalendarMonths,
   generateStandardWorshipServiceDrafts,
   getDefaultOneMonthWorshipRange,
+  getWorshipTimelineRange,
   isSeasonalWorshipDate,
   lasVegasDate,
   lasVegasLocalDateTimeToInstant,
@@ -19,6 +20,10 @@ describe("worship service calendar", () => {
       endDateExclusive: "2026-08-29",
     });
     expect(addCalendarMonths("2027-01-31", 1)).toBe("2027-02-28");
+    expect(getWorshipTimelineRange("2026-08-15")).toEqual({
+      fromDate: "2026-02-01",
+      throughDate: "2027-07-31",
+    });
     expect(() => generateStandardWorshipServiceDrafts()).toThrow(
       "explicit Las Vegas anchor"
     );

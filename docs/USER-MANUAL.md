@@ -61,6 +61,11 @@ schedule without an account at https://lvzion.vercel.app/worship. This view
 shows only published services and published duties. It cannot change a roster,
 assignment, service, or Sheet.
 
+The schedule opens on the current Las Vegas calendar month. Use **Previous**
+and **Next** above the services to move between months; this makes past
+published services and filled duties easy to review without scrolling through
+the whole season.
+
 The **Temporary Admin access** link is at the bottom of that schedule. It is
 for Anthony’s short-term administration only, creates a 12-hour session, and
 will be removed once member sign-in is ready. Use **Lock admin** in the

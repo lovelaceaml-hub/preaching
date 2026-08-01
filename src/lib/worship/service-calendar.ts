@@ -145,6 +145,23 @@ export function addCalendarMonths(date: string, months: number): string {
 }
 
 /**
+ * The Worship timeline retains eighteen whole calendar months: the six before
+ * this one, the current month, and the following eleven. The span stays inside
+ * the API's 550-day maximum while letting people review complete past months.
+ */
+export function getWorshipTimelineRange(today: string): {
+  fromDate: string;
+  throughDate: string;
+} {
+  requireIsoDate(today, "today");
+  const currentMonthStart = `${today.slice(0, 7)}-01`;
+  return {
+    fromDate: addCalendarMonths(currentMonthStart, -6),
+    throughDate: addDays(addCalendarMonths(currentMonthStart, 12), -1),
+  };
+}
+
+/**
  * Default planning window: one Las Vegas calendar month beginning on the
  * supplied local day. The exclusive end makes January 31 → February 28
  * explicit and avoids adding an accidental extra day.

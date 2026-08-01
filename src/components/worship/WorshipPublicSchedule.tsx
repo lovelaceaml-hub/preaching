@@ -1,6 +1,13 @@
-import { CalendarDays, LockKeyhole } from "lucide-react";
-import Link from "next/link";
+"use client";
 
+import { ArrowLeft, ArrowRight, CalendarDays, LockKeyhole } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import {
+  groupServicesByMonth,
+  initialScheduleMonthKey,
+} from "@/lib/worship/schedule-months";
 import type { WorshipPublishedService } from "@/lib/worship/types";
 
 function serviceDate(value: string): string {
@@ -30,6 +37,18 @@ export function WorshipPublicSchedule({
   services: WorshipPublishedService[];
   unavailable?: boolean;
 }) {
+  const months = useMemo(() => groupServicesByMonth(services), [services]);
+  const [selectedMonthKey, setSelectedMonthKey] = useState(() =>
+    initialScheduleMonthKey(months.map((month) => month.key)),
+  );
+  const selectedMonth =
+    months.find((month) => month.key === selectedMonthKey) ?? months[0];
+  const selectedMonthIndex = selectedMonth
+    ? months.findIndex((month) => month.key === selectedMonth.key)
+    : -1;
+  const previousMonth = months[selectedMonthIndex - 1];
+  const nextMonth = months[selectedMonthIndex + 1];
+
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
       <a
@@ -68,40 +87,76 @@ export function WorshipPublicSchedule({
             <section className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 text-sm leading-6 text-[#606861]">
               The published schedule is temporarily unavailable. Please check back later.
             </section>
-          ) : services.length ? services.map((service) => (
-            <article
-              key={service.id}
-              className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-5 shadow-[0_12px_35px_rgba(71,61,48,0.06)] sm:p-6"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold text-[#8c4a37]">
-                    {serviceDate(service.serviceDate)} · {serviceTime(service.localStartTime)}
+          ) : selectedMonth ? (
+            <>
+              <nav
+                aria-label="Published schedule months"
+                className="flex items-center justify-between gap-3 rounded-[24px] border border-[#d7d0c5] bg-[#ece6dd] p-3 sm:px-4"
+              >
+                <button
+                  type="button"
+                  disabled={!previousMonth}
+                  onClick={() => previousMonth && setSelectedMonthKey(previousMonth.key)}
+                  className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-[#27343d] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+                >
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Previous</span>
+                </button>
+                <div className="min-w-0 text-center">
+                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6b716d]">
+                    Schedule month
                   </p>
-                  <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em]">
-                    {service.name}
+                  <h2 aria-live="polite" className="mt-1 text-lg font-semibold tracking-[-0.02em]">
+                    {selectedMonth.label}
                   </h2>
                 </div>
-                <span className="rounded-full bg-[#ece6dd] px-3 py-1 text-xs font-semibold text-[#5f5a53]">
-                  {service.slot}
-                </span>
-              </div>
-              {service.assignments.length ? (
-                <dl className="mt-5 grid gap-x-8 gap-y-3 border-t border-[#e5ddd3] pt-5 sm:grid-cols-2">
-                  {service.assignments.map((assignment) => (
-                    <div key={assignment.id} className="flex items-baseline justify-between gap-3">
-                      <dt className="text-sm text-[#6a706b]">{assignment.roleName}</dt>
-                      <dd className="text-right text-sm font-semibold">{assignment.memberDisplayName}</dd>
+                <button
+                  type="button"
+                  disabled={!nextMonth}
+                  onClick={() => nextMonth && setSelectedMonthKey(nextMonth.key)}
+                  className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-sm font-semibold text-[#27343d] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+                >
+                  <span className="hidden sm:inline">Next</span>
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </button>
+              </nav>
+
+              {selectedMonth.services.map((service) => (
+                <article
+                  key={service.id}
+                  className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-5 shadow-[0_12px_35px_rgba(71,61,48,0.06)] sm:p-6"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-[#8c4a37]">
+                        {serviceDate(service.serviceDate)} · {serviceTime(service.localStartTime)}
+                      </p>
+                      <h3 className="mt-1 text-xl font-semibold tracking-[-0.02em]">
+                        {service.name}
+                      </h3>
                     </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="mt-5 border-t border-[#e5ddd3] pt-5 text-sm text-[#6a706b]">
-                  Duties will appear here after they are assigned and published.
-                </p>
-              )}
-            </article>
-          )) : (
+                    <span className="rounded-full bg-[#ece6dd] px-3 py-1 text-xs font-semibold text-[#5f5a53]">
+                      {service.slot}
+                    </span>
+                  </div>
+                  {service.assignments.length ? (
+                    <dl className="mt-5 grid gap-x-8 gap-y-3 border-t border-[#e5ddd3] pt-5 sm:grid-cols-2">
+                      {service.assignments.map((assignment) => (
+                        <div key={assignment.id} className="flex items-baseline justify-between gap-3">
+                          <dt className="text-sm text-[#6a706b]">{assignment.roleName}</dt>
+                          <dd className="text-right text-sm font-semibold">{assignment.memberDisplayName}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : (
+                    <p className="mt-5 border-t border-[#e5ddd3] pt-5 text-sm text-[#6a706b]">
+                      Duties will appear here after they are assigned and published.
+                    </p>
+                  )}
+                </article>
+              ))}
+            </>
+          ) : (
             <section className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 text-sm leading-6 text-[#606861]">
               No published services are scheduled yet.
             </section>
