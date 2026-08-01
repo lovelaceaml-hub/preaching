@@ -1,13 +1,14 @@
 # Study Rooms — Migration, Release, and Rollback Runbook
 
-Last updated: July 31, 2026
+Last updated: August 1, 2026
 
 ## Current boundary
 
-The code is prepared on `codex/lv-zion-study-rooms`; production is not changed.
-Keep `STUDY_ROOMS_ENABLED` unset or anything other than exact `true` until every
-gate below passes. The standalone Firebase scheduler remains the only live
-booking system during rehearsal. Do not accept bookings in both systems.
+The approved code is integrated into LV Zion's production branch, but the
+module remains fail-closed. Keep `STUDY_ROOMS_ENABLED` unset or anything other
+than exact `true` until every gate below passes. The standalone Firebase
+scheduler remains the only live booking system during rehearsal. Do not accept
+bookings in both systems.
 
 Never commit an export, backup, database URL, encryption key, member name, or
 other real church data. Store exports and encrypted backups outside the

@@ -220,7 +220,7 @@ This evidence covers the three clickable design candidates and Anthony's July 31
 | Static checks | Pass | ESLint, generated Next.js route types, TypeScript, and 186 Vitest tests passed with the direction routes present. |
 | Visual review | Pass for owner selection | Full desktop and phone captures were inspected for every direction. This is not the later approved-reference fidelity gate. |
 | Independent design-stage review | Pass after correction | A fresh reviewer found misleading day/resource content, hard-coded Room confirmation, missing Other-purpose validation, lost direction signatures, and inert visible actions. The prototypes now change their fictional schedules and service bands by day/resource, confirm the selected unit type, preserve Study Member and required Other detail, carry each signature through ending/details, and give every visible action a handler. |
-| Open Span approval package | Pass | `npm run design:rooms:approve` passed the three-direction phone/desktop interaction contract and froze 10 privacy-safe references under `tests/rooms-design-fidelity/approved`. The versioned manifest records each SHA-256 hash, revision 1 approval note, viewport, role, source, future real-component target, and zero masks. All 10 captures were visually inspected. |
+| Open Span approval package | Pass | `npm run design:rooms:approve` passed the three-direction phone/desktop interaction contract and froze 10 privacy-safe references under `tests/rooms-design-fidelity/approved`. Anthony approved the rendered phone revision; the revision-3 manifest records each SHA-256 hash, the exact owner-approved phone capture, viewport, role, source, future real-component target, and zero masks. All 10 captures were visually inspected. |
 
 ## July 31 Study Rooms implementation evidence
 
@@ -231,7 +231,7 @@ and the idempotent Firebase importer. Production and Firebase remain unchanged.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
-| Approved-reference fidelity | Revision 1 passed before the August 1 phone correction | The earlier implementation passed all 10 immutable cases at 0.000–0.513% changed pixels. The corrected phone Availability composition now fails that old reference as expected; the other nine still pass, including desktop Availability. Revision 1 remains unchanged until Anthony approves the rendered phone revision. |
+| Approved-reference fidelity | Pass — approval revision 3 | The owner-approved full-day phone timeline is frozen as a durable fictional capture. All 10 real-component cases pass at 0.000–0.513% changed pixels. |
 | Member and coordinator browser paths | Pass in Chromium | Desktop and Pixel journeys cover booking, exact ending, purpose, success, My reservations, the real owner-linked add form, private-note reading, End early, cancellation controls, and coordinator appointment controls. |
 | Lobby privacy and reconnect | Pass in Chromium | Only Study Rooms appear; whiteboards, TVs, notes, account IDs, and management data are absent. Cached display and reconnect behavior pass, including clearing the prior day on a failed date switch. |
 | Lobby display fit | Pass | Automated geometry checks pass at 1280 × 720 and 1920 × 1080 without document overflow. |
@@ -264,11 +264,10 @@ desktop and 390 × 844 phone Chromium. The phone test now proves all 22
 reservable full-day time rows, all three service blocks, a four-slot 10:00 AM–12:00 PM
 reservation block, the final 10:30 PM opening, an open Study Room 4 action at
 10:00 AM, exact 390 × 844 and 320-pixel reflow, no document overflow, the full
-booking journey, and no serious or critical Axe finding. Revision-1 fidelity
-references remain untouched pending Anthony's explicit approval of this
-rendered phone revision. The revision-1 comparison records the expected phone
-Availability difference at 8.282%; the other nine cases pass, including desktop
-Availability at 0.205%.
+booking journey, and no serious or critical Axe finding. Anthony then approved
+the rendered phone revision. The revision-3 fidelity package preserves the
+exact fictional phone capture he approved and the final comparison passes all
+10 cases at 0.000–0.513% changed pixels.
 
 A fresh usability review found and corrected two phone-specific ambiguities:
 30-minute reservations retain member, purpose, and exact range at readable

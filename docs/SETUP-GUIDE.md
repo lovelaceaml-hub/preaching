@@ -32,8 +32,8 @@ six-digit PIN.
 - Production branch: `main`.
 - Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
-- Study Rooms implementation branch: `codex/lv-zion-study-rooms`. Production
-  and Firebase remain unchanged until every gate in
+- Study Rooms is integrated into LV Zion's production branch but remains
+  disabled. Firebase remains unchanged until every gate in
   `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` passes.
 
 Production is current through Partner migration `025`/schema `1025`, applied

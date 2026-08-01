@@ -27,13 +27,12 @@ release-ready Study Rooms third module.
   directions are preserved on the protected feature branch. Anthony selected
   **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
   public `/rooms/tv` lobby, server-only Postgres domain, and dry-run Firebase
-  importer are implemented on `codex/lv-zion-study-rooms`. Production remains
-  unchanged: the feature flag is off and the standalone Firebase scheduler
-  remains the live booking and lobby system until the release runbook passes.
+  importer are integrated into LV Zion's production code. The feature flag is
+  off, so the standalone Firebase scheduler remains the live booking and lobby
+  system until the release runbook passes.
   The [protected Study Rooms preview](https://lv-preaching-git-codex-lv-zion-study-rooms-lvzion.vercel.app/rooms-preview)
-  contains the August 1 full-day phone timeline correction for Anthony's
-  approval; its frozen phone reference remains revision 1 until he approves the
-  rendered update.
+  is the approved August 1 full-day phone timeline; its exact phone reference
+  is frozen at approval revision 3.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Production address:** https://lvzion.vercel.app, added as an additional

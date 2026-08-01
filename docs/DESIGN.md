@@ -205,9 +205,8 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 - **Fidelity package:** `tests/rooms-design-fidelity/approved`, generated only through `npm run design:rooms:approve`.
 - **Implementation target:** The real member/coordinator component renders at
   `/rooms`; the privacy-safe `/rooms-preview` route uses that same component.
-  Before the August 1 phone correction it passed all 10 revision-1 references
-  at 0.000–0.513% changed pixels. The corrected phone Availability composition
-  intentionally exceeds the revision-1 limit while the other nine cases pass.
+  Approval revision 3 freezes the exact owner-approved phone preview capture;
+  all 10 real-component cases now pass at 0.000–0.513% changed pixels.
 - **Approval boundary:** The reference package must be committed as its own milestone before production Rooms UI implementation. References may never be replaced to hide a mismatch.
 
 ### August 1 phone-layout correction

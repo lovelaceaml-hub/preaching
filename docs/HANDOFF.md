@@ -1,18 +1,19 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: July 31, 2026
+Last updated: August 1, 2026
 
 ## Where the launch stands right now
 
-**Study Rooms branch is release-prepared, not production-enabled.** Anthony
-selected Open Span, and `codex/lv-zion-study-rooms` contains the real `/rooms`
-member/coordinator module, public `/rooms/tv` display, additive migration `026`,
-server-only APIs, encrypted private notes/audits, backup coverage, and the
-default-dry-run Firebase importer. `STUDY_ROOMS_ENABLED` remains off in
-production; `lvrooms.web.app` is still the only live booking system. Follow
-`docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` for backups, real restore, migration,
-count comparison, human testing, one-system cutover, and rollback. Firebase
-Functions, Firestore, Hosting history, and the private repository are retained.
+**Study Rooms is integrated, not production-enabled.** Anthony approved the
+Open Span phone composition at revision 3. LV Zion's production branch contains
+the real `/rooms` member/coordinator module, public `/rooms/tv` display,
+additive migration `026`, server-only APIs, encrypted private notes/audits,
+backup coverage, and the default-dry-run Firebase importer.
+`STUDY_ROOMS_ENABLED` remains off in production; `lvrooms.web.app` is still the
+only live booking system. Follow `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` for
+backups, real restore, migration, count comparison, human testing, one-system
+cutover, and rollback. Firebase Functions, Firestore, Hosting history, and the
+private repository are retained.
 
 Anthony approved a launch plan on July 30, 2026 that releases **both** modules —
 Worship Duty and Preaching Companion for every age group — from one shared LV
