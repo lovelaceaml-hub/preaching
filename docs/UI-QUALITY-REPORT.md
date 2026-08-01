@@ -253,8 +253,10 @@ no longer read as a timeline. The current implementation restores the original
 scheduler relationship: time runs vertically, units remain aligned in numbered
 columns, each reservation is one connected block spanning its exact range, all
 22 reservable Saturday half-hours are visible, and the morning, afternoon, and
-evening services block the complete timeline width. The desktop lane board
-remains unchanged.
+evening services block the complete timeline width. At Anthony's final mobile
+review, each service was compacted to one visible timeline row, the resource
+tabs became short horizontal controls, and the availability heading was sized
+to remain on one line. The desktop lane board remains unchanged.
 
 Verification after the correction: ESLint passed; all 218 Vitest checks passed;
 the Next.js production build passed; and all 8 Rooms Playwright checks passed on
@@ -265,7 +267,7 @@ reservation block, the final 10:30 PM opening, an open Study Room 4 action at
 booking journey, and no serious or critical Axe finding. Revision-1 fidelity
 references remain untouched pending Anthony's explicit approval of this
 rendered phone revision. The revision-1 comparison records the expected phone
-Availability difference at 8.841%; the other nine cases pass, including desktop
+Availability difference at 8.282%; the other nine cases pass, including desktop
 Availability at 0.205%.
 
 A fresh usability review found and corrected two phone-specific ambiguities:

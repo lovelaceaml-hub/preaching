@@ -15,6 +15,21 @@ test("approved member journey works by phone and desktop", async ({ page }) => {
     await expect(mobileSchedule.locator("[data-mobile-service='Morning service']")).toContainText("9:00 AM–10:00 AM");
     await expect(mobileSchedule.locator("[data-mobile-service='Afternoon service']")).toContainText("3:00 PM–4:00 PM");
     await expect(mobileSchedule.locator("[data-mobile-service='Evening service']")).toContainText("8:00 PM–9:00 PM");
+    const compactPhoneMetrics = await page.evaluate(() => {
+      const heading = document.querySelector("[data-testid='rooms-availability-heading']") as HTMLElement;
+      const resourceButtons = [...document.querySelectorAll("[aria-label='Resource type'] button")] as HTMLElement[];
+      const morningService = document.querySelector("[data-mobile-service='Morning service']") as HTMLElement;
+      return {
+        headingHeight: heading.getBoundingClientRect().height,
+        headingFits: heading.scrollWidth <= heading.clientWidth,
+        resourceHeights: resourceButtons.map((button) => button.getBoundingClientRect().height),
+        morningServiceHeight: morningService.getBoundingClientRect().height,
+      };
+    });
+    expect(compactPhoneMetrics.headingFits).toBe(true);
+    expect(compactPhoneMetrics.headingHeight).toBeLessThanOrEqual(22);
+    expect(compactPhoneMetrics.resourceHeights.every((height) => height <= 48)).toBe(true);
+    expect(compactPhoneMetrics.morningServiceHeight).toBeLessThanOrEqual(48);
     await expect(mobileSchedule.locator("[data-mobile-start='22:30']")).toBeVisible();
     const elenaReservation = mobileSchedule.locator("[data-mobile-reservation='rrsv_preview_1']");
     await expect(elenaReservation).toHaveAttribute("data-duration-slots", "4");

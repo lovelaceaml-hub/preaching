@@ -620,7 +620,7 @@ function AvailabilityView({
   return (
     <div className={approved.lanesLayout}>
       <section className={approved.lanesHero}>
-        <div><p>{dateLabel(snapshot.date)} availability</p><h1>Choose an open span through your day.</h1></div>
+        <div><p>{dateLabel(snapshot.date)} availability</p><h1 data-testid="rooms-availability-heading">Choose an open span through your day.</h1></div>
         <span>{previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
       </section>
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
@@ -678,11 +678,21 @@ function MobileTimeline({
   chooseStart: (value: string) => void;
 }) {
   const bounds = timelineBounds(snapshot.date);
-  const timelineStarts = Array.from(
-    { length: (bounds.end - bounds.start) / 30 },
-    (_, index) => minutesTime(bounds.start + index * 30),
-  );
   const services = serviceBlocks(snapshot.date);
+  const timelineRows: Array<{
+    slot: string;
+    service?: { start: number; end: number; label: string };
+  }> = [];
+  for (let slotMinutes = bounds.start; slotMinutes < bounds.end;) {
+    const service = services.find((block) => block.start === slotMinutes);
+    if (service) {
+      timelineRows.push({ slot: minutesTime(slotMinutes), service });
+      slotMinutes = service.end;
+    } else {
+      timelineRows.push({ slot: minutesTime(slotMinutes) });
+      slotMinutes += 30;
+    }
+  }
   const columns = `46px repeat(${units.length}, minmax(0, 1fr))`;
 
   return (
@@ -699,22 +709,19 @@ function MobileTimeline({
         className={styles.mobileTimelineBody}
         style={{
           gridTemplateColumns: columns,
-          gridTemplateRows: `repeat(${timelineStarts.length}, 48px)`,
+          gridTemplateRows: `repeat(${timelineRows.length}, 48px)`,
         }}
         role="region"
         aria-label={`Full-day ${RESOURCE_LABELS[resource].toLowerCase()} timeline`}
       >
-        {timelineStarts.map((slot, rowIndex) => {
+        {timelineRows.map(({ slot, service }, rowIndex) => {
           const slotMinutes = minutes(slot);
-          const service = services.find((block) => slotMinutes >= block.start && slotMinutes < block.end);
           if (service) {
-            if (slotMinutes !== service.start) return null;
-            const span = (service.end - service.start) / 30;
             const serviceName = service.label.split(" · ")[0];
             return (
               <div
                 className={styles.mobileTimelineService}
-                style={{ gridColumn: `1 / ${units.length + 2}`, gridRow: `${rowIndex + 1} / span ${span}` }}
+                style={{ gridColumn: `1 / ${units.length + 2}`, gridRow: rowIndex + 1 }}
                 key={`service-${service.start}`}
                 data-mobile-service={serviceName}
                 role="group"

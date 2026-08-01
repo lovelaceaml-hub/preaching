@@ -569,14 +569,15 @@
   .controlCluster,
   .serviceLayout > .controlCluster { grid-template-columns: 1fr; }
   .dateControl { border-radius: 12px; }
-  .resourceControl { border-radius: 12px; }
-  .resourceControl button { flex-direction: column; gap: 2px; padding: 4px; font-size: 10px; }
+  .resourceControl { min-height: 46px; border-radius: 12px; }
+  .resourceControl button { flex-direction: row; gap: 4px; min-height: 46px; padding: 0 5px; font-size: 10px; white-space: nowrap; }
+  .resourceControl svg { width: 14px; }
   .resourceControl button small { display: none; }
   .lanesLayout,
   .serviceLayout { padding: 14px 12px 24px; }
   .lanesHero,
   .serviceHero { grid-template-columns: 1fr; gap: 8px; }
-  .lanesHero h1,
+  .lanesHero h1 { font-size: clamp(15px, 4.6vw, 18px); line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; }
   .serviceHero h1 { font-size: 34px; line-height: 1.02; }
   .lanesHero > span { padding: 9px 0 0; border-top: 1px solid var(--rooms-line); border-left: 0; font-size: 12px; line-height: 1.45; }
   .laneBoard { padding: 12px; border-radius: 16px; overflow: visible; }

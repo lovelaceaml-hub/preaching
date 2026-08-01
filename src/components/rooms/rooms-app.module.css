@@ -518,26 +518,26 @@
     position: relative;
     z-index: 4;
     display: grid;
-    grid-template-columns: 20px 1fr auto;
-    gap: 7px;
+    grid-template-columns: 16px 1fr auto;
+    gap: 5px;
     align-items: center;
-    margin: 3px 0;
-    padding: 8px 10px;
+    margin: 2px 0;
+    padding: 5px 8px;
     border-block: 1px solid var(--rooms-line);
     color: var(--rooms-soft);
     background: repeating-linear-gradient(135deg,#eef0eb,#eef0eb 8px,#e2e7e1 8px,#e2e7e1 16px);
   }
 
   .mobileTimelineService svg {
-    width: 17px;
+    width: 14px;
   }
 
   .mobileTimelineService strong {
-    font-size: 10px;
+    font-size: 9px;
   }
 
   .mobileTimelineService span {
-    font-size: 9px;
+    font-size: 8px;
     font-weight: 750;
   }
 
