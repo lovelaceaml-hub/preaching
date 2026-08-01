@@ -9,8 +9,9 @@ six-digit PIN.
 ## Current release boundary
 
 - Public production: https://lvzion.vercel.app — the shared LV Zion app is
-  temporarily a sign-in-free, sample-data-only demo. The real Worship,
-  Preaching, and Study Rooms data APIs remain authenticated.
+  temporarily sign-in-free. Worship Duty and Study Rooms render read-only,
+  schedule-only feeds from their established Firebase schedules; Preaching
+  alone uses sample data. LV Zion's real data APIs remain authenticated.
 - The project was **not** renamed to get that address — renaming releases
   `lv-preaching.vercel.app` to strangers. It was added as an additional domain
   on the same project, and the old address redirects to it.
@@ -58,7 +59,7 @@ against `1025`. Do not point a branch preview at production Supabase.
 | `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
 | `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Temporary launch switch. Exactly `true` lets anyone view the published Worship schedule at `/worship`; omitted or any other value preserves normal sign-in. It does not expose private Companion/contact APIs. |
 | `WORSHIP_TEMPORARY_ADMIN_PIN` | Vercel-encrypted temporary PIN for the bottom-of-schedule Admin access link. Never commit, paste into documentation, or reuse as a member PIN. Removing this value and the public-access switch returns the normal sign-in boundary. |
-| `LV_ZION_PUBLIC_DEMO` | Temporary master public-demo switch. It defaults to enabled so a missing configuration cannot expose real data. Set it to exactly `false` and redeploy only when the private sign-in release is ready. While enabled, browser routes for Worship, Preaching, and Study Rooms redirect to isolated sample-data demos; authenticated APIs retain their normal authorization and legacy public-data APIs are disabled. |
+| `LV_ZION_PUBLIC_DEMO` | Temporary master public-release switch. It defaults to enabled so a missing configuration cannot expose LV Zion private data. Set it to exactly `false` and redeploy only when the private sign-in release is ready. While enabled, Worship Duty and Study Rooms render schedule-only Firebase feeds on the LV Zion server, Preaching routes display isolated sample data, authenticated APIs retain their normal authorization, and legacy LV Zion public-data APIs are disabled. |
 
 Opening Companion to all age groups is therefore an environment change, not a
 deployment of new code: delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and
@@ -68,9 +69,10 @@ redeploy. Re-adding it re-confines the module immediately.
 
 This is the current owner-approved release state. `LV_ZION_PUBLIC_DEMO` is
 enabled by default, so all member-facing paths for Worship, Preaching, and
-Study Rooms go to their separate public demo pages. Each page has the same top
-app switcher and uses built-in fictional fixtures only. Preaching also displays
-**Not released yet — public demo view**.
+Study Rooms go to their separate public-release pages. Worship Duty and Study
+Rooms use their established schedule-only Firebase feeds as the live read-only
+source of truth, inside the shared top app switcher. Preaching uses built-in
+fictional fixtures and displays **Not released yet — public demo view**.
 
 Do not remove API authorization or database checks to make this mode public.
 The browser demos must remain the only member-facing paths. Legacy Prime Time

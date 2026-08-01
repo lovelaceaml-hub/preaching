@@ -1,22 +1,15 @@
 import type { Metadata } from "next";
-import { RoomsApp } from "@/components/rooms/RoomsApp";
-import { roomsPreviewSnapshot } from "@/components/rooms/preview-fixture";
+import { PublicRoomsSchedule } from "@/components/PublicFirebaseSchedules";
+import { getPublicRoomsSchedule } from "@/lib/firebase-public-schedules";
 
 export const metadata: Metadata = {
-  title: "Study Rooms — Public Demo",
-  description: "A sample-data-only demonstration of LV Zion Study Rooms.",
+  title: "Study Rooms — Live Schedule",
+  description: "The live LV Zion Study Rooms lobby schedule.",
   robots: { index: false, follow: false },
 };
 
-export default function RoomsDemoPage() {
-  return (
-    <RoomsApp
-      initialSnapshot={roomsPreviewSnapshot()}
-      displayName="Grace Lee"
-      initialStart="10:30"
-      initialEnd="11:30"
-      initialAssignedLabel="Study Room 4"
-      previewMode
-    />
-  );
+export const dynamic = "force-dynamic";
+
+export default async function RoomsDemoPage() {
+  return <PublicRoomsSchedule bookings={await getPublicRoomsSchedule()} />;
 }

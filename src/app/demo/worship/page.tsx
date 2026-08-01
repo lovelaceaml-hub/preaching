@@ -1,22 +1,15 @@
 import type { Metadata } from "next";
-import { WorshipTimelineApp } from "@/components/worship/WorshipTimelineApp";
-import { worshipPreviewSnapshot, worshipPreviewWorkspace } from "@/lib/worship/preview-fixture";
+import { PublicWorshipSchedule } from "@/components/PublicFirebaseSchedules";
+import { getPublicWorshipSchedule } from "@/lib/firebase-public-schedules";
 
 export const metadata: Metadata = {
-  title: "Worship Duty — Public Demo",
-  description: "A sample-data-only demonstration of LV Zion Worship Duty.",
+  title: "Worship Duty — Live Schedule",
+  description: "The live published LV Zion Worship Duty schedule.",
   robots: { index: false, follow: false },
 };
 
-export default function WorshipDemoPage() {
-  return (
-    <WorshipTimelineApp
-      snapshot={worshipPreviewSnapshot}
-      displayName="Alexis Reed"
-      preview
-      publicDemo
-      initialRole="member"
-      initialWorkspace={worshipPreviewWorkspace}
-    />
-  );
+export const dynamic = "force-dynamic";
+
+export default async function WorshipDemoPage() {
+  return <PublicWorshipSchedule services={await getPublicWorshipSchedule()} />;
 }

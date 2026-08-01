@@ -5,7 +5,7 @@ release-ready Study Rooms third module.
 
 ## Quick links and release status
 
-- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app is now in temporary public demo mode. Worship Duty, Preaching, and Study Rooms open with fictional sample information and a top app switcher; no member sign-in or real records are exposed.
+- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app is in temporary public release mode. Worship Duty and Study Rooms render their established live Firebase schedules through read-only schedule-only feeds behind the shared top app switcher; Preaching is the only fictional demo. No LV Zion member sign-in, private records, or reservation notes are exposed.
 - **Preaching release state:** Preaching is deliberately labeled **Not released yet — public demo view**. Its sample workspace is safe to explore and reset in the browser; it does not write or read the production schedule.
 - **Temporary Worship launch mode:** the public may view the published Worship
   schedule without an account. The bottom-of-schedule **Temporary Admin

@@ -59,14 +59,14 @@ export default async function HomePage() {
         <section className="grid flex-1 items-center gap-10 py-12 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#8c4a37]">
-              {publicDemo ? "Temporary public demo" : "One private account"}
+              {publicDemo ? "Temporary public access" : "One private account"}
             </p>
             <h1 className="mt-4 max-w-xl text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
               Your service and ministry work, in one place.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-[#606861]">
               {publicDemo
-                ? "Explore all three LV Zion apps with sample information. Sign-in and real member data stay off during this temporary demo."
+                ? "Worship Duty and Study Rooms show their current Firebase schedules. Preaching remains a sample-only preview while sign-in stays off."
                 : temporaryPublicWorshipAccess
                 ? "Worship Duty is open to view while member sign-in is being completed."
                 : preachingEnabled && roomsEnabled
@@ -83,10 +83,10 @@ export default async function HomePage() {
             <ModuleCard
               href={publicDemo ? "/demo/worship" : actor || temporaryPublicWorshipAccess ? "/worship" : "/partner/access?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
-              eyebrow={publicDemo ? "Public demo" : "Available now"}
+              eyebrow={publicDemo ? "Live schedule" : "Available now"}
               title="Worship Duty"
-              description="See the published schedule, review your duties, and coordinate your department."
-              action={publicDemo ? "Open Worship Duty demo" : actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
+              description={publicDemo ? "See the same current published schedule as the Worship Duty Firebase app." : "See the published schedule, review your duties, and coordinate your department."}
+              action={publicDemo ? "Open live schedule" : actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
             />
             <ModuleCard
               href={publicDemo ? "/demo/preaching" : actor && preachingEnabled ? "/partner" : undefined}
@@ -115,10 +115,10 @@ export default async function HomePage() {
                   : undefined
               }
               icon={<DoorOpen className="size-6" aria-hidden="true" />}
-              eyebrow={publicDemo ? "Public demo" : roomsEnabled ? "Available now" : "Preparing for release"}
+              eyebrow={publicDemo ? "Live schedule" : roomsEnabled ? "Available now" : "Preparing for release"}
               title="Study Rooms"
-              description="Reserve a study room, whiteboard, or TV for Tuesday or Saturday."
-              action={publicDemo ? "Open Study Rooms demo" : roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
+              description={publicDemo ? "See the same current room schedule as the public Firebase lobby display." : "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."}
+              action={publicDemo ? "Open live schedule" : roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
               tone="rooms"
             />
           </div>
@@ -126,7 +126,7 @@ export default async function HomePage() {
 
         <footer className="border-t border-[#d7d0c5] pt-5 text-sm text-[#6b716d]">
           {publicDemo
-            ? "Temporary public demo. Every name, schedule, and reservation is fictional; no real account or record is available here."
+            ? "Worship Duty and Study Rooms use their established public Firebase schedules. Preaching is fictional; sign-in, private records, and reservation notes stay unavailable."
             : temporaryPublicWorshipAccess
             ? "The published Worship schedule is open to everyone during this temporary launch."
             : "Private to signed-in LV Zion members."}

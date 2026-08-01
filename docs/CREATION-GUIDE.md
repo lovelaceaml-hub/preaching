@@ -14,18 +14,23 @@ cover the same origin so members do not install competing apps.
 ### Temporary public demo boundary
 
 The current release defaults `LV_ZION_PUBLIC_DEMO` to enabled. Its proxy sends
-every browser request for `/worship*`, `/partner*`, and `/rooms*` into a new
-public demo route that renders only committed fictional fixtures. The demos
-share an always-visible top app switcher for Home, Worship Duty, Preaching,
-and Study Rooms. Preaching carries the exact label **Not released yet — public
-demo view**.
+every browser request for `/worship*`, `/partner*`, and `/rooms*` into a public
+release route. Worship Duty and Study Rooms render server-fetched,
+schedule-only Firebase projections, so both always match their source systems
+without copying data into LV Zion or adding a synchronization path. Preaching
+alone renders committed fictional fixtures. Every route shares an
+always-visible top app switcher for Home, Worship Duty, Preaching, and Study
+Rooms; Preaching carries the exact label **Not released yet — public demo
+view**.
 
 This is intentionally a routing boundary, not an authorization bypass: real
-APIs retain their ordinary authenticated server checks, while legacy
-public-data APIs (including the Rooms lobby feed) are stopped by the proxy.
-The home page does not load a member session in demo mode. The owner restores normal private
-routes only by setting `LV_ZION_PUBLIC_DEMO=false` in Vercel and deploying a
-new build.
+APIs retain their ordinary authenticated server checks, while legacy LV Zion
+public-data APIs (including the former Rooms lobby feed) are stopped by the
+proxy. The schedule projections are validated again before LV Zion renders
+them, and no browser reads either Firebase database. The home page does not
+load a member session in public mode. The owner restores normal private routes
+only by setting `LV_ZION_PUBLIC_DEMO=false` in Vercel and deploying a new
+build.
 
 During the temporary public Worship launch mode, `/worship` has a separate
 server-rendered public schedule data path plus a client-side month navigator.

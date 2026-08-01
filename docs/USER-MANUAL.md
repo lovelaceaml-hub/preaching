@@ -14,11 +14,13 @@ Open https://lvzion.vercel.app. For now, no one needs to sign in. The home
 screen and the bar at the top of every module let you switch between **Home**,
 **Worship Duty**, **Preaching**, and **Study Rooms**.
 
-All three modules use fictional sample information in this temporary mode.
-Preaching is clearly marked **Not released yet — public demo view**. You may
-explore and reset the demo, but it cannot read, change, or reveal a real
-member, schedule, contact, duty, or reservation. The normal private app is
-restored only after the owner turns this demo mode off.
+Worship Duty shows the same live published schedule as the established Firebase
+app. Study Rooms shows the same live, read-only lobby schedule as its Firebase
+app; it does not offer booking controls or private reservation notes. Both are
+shown through a schedule-only feed, so this public page receives none of the
+source apps' private records. Preaching is the only fictional module and is
+clearly marked **Not released yet — public demo view**. The normal private app
+is restored only after the owner turns this temporary public mode off.
 
 ## Reserve a Study Room
 

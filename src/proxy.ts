@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { isPublicDemoMode } from "@/lib/public-demo";
 
 /**
- * Public demo mode redirects every member-facing module path to its isolated,
- * sample-data-only demo. When it is off, the Companion master switch still
- * hides only Companion feature screens, keeping shared account and
- * organization pages available to Worship Duty.
+ * Public demo mode redirects member-facing module paths to their public
+ * release surfaces: schedule-only Firebase projections for Worship and Rooms,
+ * and an isolated sample-data-only demo for Preaching. When it is off, the
+ * Companion master switch still hides only Companion feature screens, keeping
+ * shared account and organization pages available to Worship Duty.
  */
 export const config = {
   matcher: [
