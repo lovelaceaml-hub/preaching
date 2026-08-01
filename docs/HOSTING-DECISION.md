@@ -84,3 +84,21 @@ Official sources checked: [Vercel plans](https://vercel.com/docs/plans),
 [Vercel Terms](https://vercel.com/legal/terms),
 [Vercel Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing),
 and [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase).
+
+## Study Rooms extension — July 31, 2026
+
+- Preserve the approved Vercel + west-region Supabase architecture; add the
+  authenticated module at `/rooms` and the privacy-filtered public display at
+  `/rooms/tv`.
+- Store reservations and numbered-unit allocations in the existing server-only
+  Postgres database. Browsers never receive Supabase credentials or direct
+  table access.
+- Private member/coordinator responses remain `private, no-store`. The public
+  TV endpoint may use an ETag and short safe CDN revalidation because its
+  payload contains only abbreviated confirmed Study Room assignments.
+- `STUDY_ROOMS_ENABLED=false` returns 404 from every Study Rooms page and API,
+  including the public TV route. Branch previews remain the only release path
+  until design approval, migration rehearsal, backup restore, and QA pass.
+- No new provider, paid plan, project, or domain is needed. The old Firebase
+  project remains an intact rollback system and receives no production change
+  before cutover authorization.

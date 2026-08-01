@@ -1,6 +1,6 @@
 # LV Zion
 
-One private, installable app for Worship Duty and Preaching.
+One private, installable app for Worship Duty and Preaching, with Study Rooms now in design selection as its planned third module.
 
 ## Quick links and release status
 
@@ -22,6 +22,11 @@ One private, installable app for Worship Duty and Preaching.
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
   live as the rollback system for this launch, and the Signal song-ingest daemon
   it feeds is deliberately unchanged.
+- **Study Rooms integration:** Three fictional, clickable phone-and-desktop
+  directions are ready on the protected feature branch. Anthony must select one
+  before the real `/rooms` interface is implemented. The standalone Firebase
+  scheduler remains the live booking and lobby system until a separately
+  verified migration and cutover.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Production address:** https://lvzion.vercel.app, added as an additional
@@ -75,6 +80,7 @@ at revision 2 and pass 9/9.
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
 - [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
 - [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — Service Timeline approval and the three preserved design records
+- [Study Rooms Design Directions](docs/ROOMS-DESIGN-DIRECTIONS.md) — the three clickable makeover candidates awaiting Anthony's selection
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 

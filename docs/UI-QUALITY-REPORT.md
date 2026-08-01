@@ -203,3 +203,21 @@ Automated Chromium and simulated viewports cannot close these gates:
 - real SMS consent, STOP, HELP, delivery, and failure behavior.
 
 The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Sunday pilot week is also required before the old tracker is changed to its read-only retirement notice.
+
+## July 31 Study Rooms direction-stage evidence
+
+This evidence covers the three clickable design candidates only. It does not approve a direction or claim that production Study Rooms is complete.
+
+| Check | Result | Evidence / limitation |
+| --- | --- | --- |
+| Three genuinely different directions | Pass | Open Span, Quiet Ledger, and Service-Day Chapters use different hierarchy, density, layout, and interaction rhythm while remaining in the LV Zion family. |
+| Complete member booking journey | Pass in Chromium | Each direction completes open start → exact end → purpose → confirm → success → My reservations. |
+| Coordinator and important-state review | Pass | Manage plus empty, loading, error, and success views are directly selectable in every prototype. |
+| Canonical phone viewport | Pass | All three directions were exercised at 390 × 844 with no horizontal overflow. |
+| Canonical desktop viewport | Pass | All three directions were exercised at 1440 × 900 with no horizontal overflow. |
+| Browser console | Pass | The six canonical direction/viewport checks produced no console errors. |
+| Keyboard and touch foundations | Pass at prototype stage | Controls have visible focus treatment, semantic labels, and 44-pixel minimum interactive targets on phone. Full production accessibility testing remains required. |
+| Static checks | Pass | ESLint, generated Next.js route types, TypeScript, and 186 Vitest tests passed with the direction routes present. |
+| Visual review | Pass for owner selection | Full desktop and phone captures were inspected for every direction. This is not the later approved-reference fidelity gate. |
+
+Still open: Anthony's explicit direction selection, frozen approval references, production route implementation, real-device assistive-technology checks, 200% text and 320-pixel reflow on the production UI, 720p/1080p lobby display checks, performance gates, and the 5–8 person no-instructions study.

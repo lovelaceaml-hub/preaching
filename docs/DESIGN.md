@@ -178,6 +178,30 @@ The July 28 baseline excluded Counter and Casting Lots. Anthony’s July 29 Comp
 - **Motion decision:** No signature animation is approved for this pilot. Functional state transitions remain usable with reduced motion.
 - **Fidelity status:** The approval package is frozen by `design:approve`. The real Today, report, contacts, contact-detail, follow-up, and important-state targets must pass `design:verify`; references may not be refreshed to hide mismatches.
 
+## Study Rooms direction review — awaiting Anthony's selection
+
+Study Rooms has three deliberately different, clickable directions. None is approved for production yet.
+
+| Direction | Character | Desktop structure | Phone structure |
+| --- | --- | --- | --- |
+| **Open Span** | measured, breathable, precise | A wide availability canvas with parallel resource lanes and open time spans | One focused resource lane with large, direct time choices |
+| **Quiet Ledger** | orderly, grounded, dependable | A compact ruled register with schedule, detail, and reservation columns | A calm chronological register with explicit row actions |
+| **Service-Day Chapters** | welcoming, guided, contextual | Tuesday and Saturday presented as distinct service-day chapters | A narrative day-first path that reveals the next choice in sequence |
+
+- **Gallery route:** `/rooms-directions`
+- **Clickable routes:** `/rooms-directions/open-span`, `/rooms-directions/quiet-ledger`, and `/rooms-directions/service-day`
+- **Canonical phone target:** 390 × 844.
+- **Canonical desktop target:** 1440 × 900.
+- **Complete primary journey in every direction:** Availability → open start → exact end → purpose → confirm → success → My reservations.
+- **Role view:** Member and Room Coordinator views are selectable.
+- **Important states:** Empty, loading, error, and success are selectable in every direction.
+- **Identity:** All directions retain Instrument Sans and the LV Zion family restraint while introducing evergreen/mineral-teal Rooms cues.
+- **External assets:** None. The prototypes use typography, layout, CSS surfaces, and the existing icon system only.
+- **Data:** Every name, time, reservation, and coordinator record is fictional.
+- **Approval boundary:** These are selection models, not production Rooms pages. The selected direction's phone and desktop primary journey and important states must be frozen before production implementation.
+
+The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
+
 ## Hierarchy and content
 
 - **Leader desktop:** sticky age-group/dynamic-group scope and week rail; center day schedule; right exception rail and pair inspector.

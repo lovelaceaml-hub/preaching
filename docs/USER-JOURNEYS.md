@@ -205,3 +205,40 @@ Last updated: July 29, 2026
 - **Journey:** Back up Supabase, rehearse migration in an isolated preview, pass real-device/Twilio tests, train leaders, and invite one group at a time.
 - **Go-live:** Complete one Monday–Sunday cycle without a serious privacy/security defect.
 - **Cutover:** Keep Preaching Companion at the existing root only after the gate. Preserve legacy rows as private/read-only history; never infer identities from typed names. Retire the empty contact tracker with a link, not deletion.
+
+## Member reserves a Study Room or equipment
+
+- **Start:** A signed-in member opens Study Rooms from the LV Zion module home.
+- **Journey:** Choose the upcoming Tuesday or Saturday, choose Study Room,
+  Whiteboard, or TV, choose an open start, choose the exact ending, select the
+  purpose, and confirm.
+- **Success:** The server assigns one numbered unit that is continuously open
+  for the complete `[start, end)` range and the reservation appears on every
+  signed-in device.
+- **Recovery:** If the complete range is no longer open, the app offers the
+  longest valid shorter ending. No unverified schedule can appear open.
+- **Control:** The owner may cancel or end early; ending early must keep at least
+  one 30-minute block and immediately releases the unused range.
+
+## Room Coordinator manages the service day
+
+- **Start:** An app administrator has appointed the signed-in person as an
+  active Room Coordinator.
+- **Journey:** After recent passkey confirmation, review the day board, resolve
+  legacy pending requests, add a direct reservation, end early, cancel, and
+  maintain private notes.
+- **Success:** Every privileged change is authorized server-side, conflict
+  checked, and written with an immutable audit event in the same transaction.
+- **Boundary:** App administrators may manage all rooms and appoint or end Room
+  Coordinators. The shared `0000` Admin PIN is not carried into LV Zion.
+
+## Lobby TV shows the safe room timetable
+
+- **Start:** A lobby display opens `/rooms/tv` without a member session.
+- **Journey:** Choose an eligible Tuesday or Saturday and read four Study Room
+  lanes, service bands, current-time position, and connection status.
+- **Privacy:** Show confirmed Study Room allocations only, abbreviated names,
+  and safe purpose labels. Never expose owner IDs, notes, free-text Other
+  details, pending requests, Whiteboards, TVs, or management controls.
+- **Recovery:** Keep the last privacy-safe schedule during reconnect and refresh
+  it when the public endpoint verifies newer data.

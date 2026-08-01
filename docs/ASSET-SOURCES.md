@@ -22,6 +22,8 @@ frozen.
 | Worship Duty direction gallery | Original project work at `/worship-directions` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Command Board, Service Timeline, and Department Desk comparison; no external images | Not applicable |
 | Worship Duty clickable approval models | Original project work under `/worship-directions/*` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Fictional phone/desktop coordinator and member journeys plus important states | Not applicable |
 | Service Timeline approved direction | Original project work at `/worship-directions/service-timeline` | Anthony and OpenAI Codex | Project-owned | July 29, 2026 | Frozen Worship phone/desktop direction and state references | Not applicable |
+| Study Rooms direction gallery | Original project work at `/rooms-directions` | Anthony and OpenAI Codex | Project-owned | July 31, 2026 | Open Span, Quiet Ledger, and Service-Day Chapters comparison with fictional data | Not applicable |
+| Study Rooms clickable direction models | Original project work under `/rooms-directions/*` | Anthony and OpenAI Codex | Project-owned | July 31, 2026 | Phone/desktop member, coordinator, and state review before approval | Not applicable |
 
 ## Notes
 

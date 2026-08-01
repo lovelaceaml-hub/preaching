@@ -117,3 +117,25 @@ The pilot requires WCAG 2.2 AA-conscious phone/desktop journeys, salted/peppered
 - Contact ownership transfer, additional curricula, and automatic retirement of either legacy app
 
 Legacy Prime Time remains available at `/prime-time` until the real pilot gate passes. The separate Bible Study Contact Tracker currently has no contact records; after the pilot it receives a read-only retirement notice linking to Preaching Companion while its private source and database remain preserved.
+
+## Study Rooms module
+
+- **Audience:** Signed-in LV Zion members reserving Study Rooms, Whiteboards, or
+  TVs; named Room Coordinators; app administrators; and people viewing the
+  privacy-filtered lobby TV.
+- **Problem:** The reliable standalone scheduler looks and behaves like a
+  separate product, identifies members only by typed name and device, and does
+  not share the LV Zion account.
+- **First success:** A member recognizes a truly open start, chooses the exact
+  ending, selects a purpose, and receives a numbered unit with no hidden extra
+  half hour.
+- **Product decision:** Rebuild at `/rooms` as LV Zion’s third signed-in module,
+  preserve the existing Tuesday/Saturday policy, and keep `/rooms/tv` public and
+  privacy filtered.
+- **Design decision:** Calm, clear, organized; same LV Zion family with a
+  room-specific evergreen/mineral-teal identity. Three clickable directions
+  require Anthony’s explicit selection before production UI implementation.
+- **Migration boundary:** Import active future Firebase reservations only.
+  Historical, cancelled, and declined records remain in Firebase. Exact unique
+  normalized-name matches may link to a shared profile; ambiguous or unmatched
+  bookings remain unclaimed for coordinator management.

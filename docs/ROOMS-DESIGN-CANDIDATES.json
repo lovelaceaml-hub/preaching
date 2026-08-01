@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "status": "direction-review",
+  "categories": [
+    {
+      "id": "layout-templates",
+      "relevant": false,
+      "reason": "The three Study Rooms directions are original scheduling compositions; no external template is being adopted."
+    },
+    {
+      "id": "components",
+      "relevant": false,
+      "reason": "Existing semantic React controls cover the booking journey without adding an external component package."
+    },
+    {
+      "id": "icons",
+      "relevant": false,
+      "reason": "The project already ships one reviewed Lucide icon family; the redesign adds no external icon asset."
+    },
+    {
+      "id": "typography",
+      "relevant": false,
+      "reason": "The project already self-hosts licensed Instrument Sans; the redesign adds no external type asset."
+    },
+    {
+      "id": "photography",
+      "relevant": false,
+      "reason": "Photography would add privacy and authenticity concerns without improving room availability comprehension."
+    },
+    {
+      "id": "illustration",
+      "relevant": false,
+      "reason": "The module gets its identity from time, room, and service-day composition rather than decorative illustration."
+    },
+    {
+      "id": "motion",
+      "relevant": false,
+      "reason": "No signature animation is proposed; state changes remain immediate and reduced-motion safe."
+    }
+  ]
+}
