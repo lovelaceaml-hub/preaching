@@ -16,7 +16,7 @@ import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
-import { safePartnerReturnTo } from "@/lib/partner/navigation";
+import { partnerAccessPathFor, safePartnerReturnTo } from "@/lib/partner/navigation";
 import { SupportButton } from "./SupportButton";
 
 type SessionSummary = {
@@ -95,7 +95,9 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
         if (controller.signal.aborted) return;
         if (reason instanceof PartnerHttpError && reason.status === 401) {
           setSession(null);
-          if (!publicRoute) router.replace("/partner/access");
+          if (!publicRoute) {
+            router.replace(partnerAccessPathFor(`${pathname}${window.location.search}`));
+          }
           return;
         }
         setSessionError(
@@ -170,7 +172,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   );
   const displayItems = companionEnabled
     ? mainItems
-    : mainItems.filter((item) => item.href !== "/partner/contacts");
+    : mainItems.filter((item) => item.href === "/partner/me");
   const compactUserName = session?.user.displayName ?? "";
 
   return (
@@ -183,11 +185,11 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="sticky top-0 z-40 border-b border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-paper)_95%,transparent)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
-          <Link href="/partner" className="flex min-h-12 items-center gap-3 rounded-xl">
+          <Link href={companionEnabled ? "/partner" : "/"} className="flex min-h-12 items-center gap-3 rounded-xl">
             <Image src="/app-icon.svg" alt="" width={36} height={36} className="size-9 rounded-xl" priority />
             <span>
-              <span className="block text-sm font-semibold leading-tight">Preaching Companion</span>
-              <span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">Assignment to follow-up</span>
+              <span className="block text-sm font-semibold leading-tight">{companionEnabled ? "Preaching Companion" : "LV Zion"}</span>
+              <span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">{companionEnabled ? "Assignment to follow-up" : "Shared account"}</span>
             </span>
           </Link>
 
@@ -234,7 +236,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav aria-label="Primary" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-xl rounded-[1.4rem] border border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-surface)_96%,transparent)] p-1.5 shadow-[0_12px_32px_rgba(44,52,64,0.14)] backdrop-blur lg:hidden">
-        <div className={`grid ${companionEnabled ? "grid-cols-5" : "grid-cols-4"}`}>
+        <div className={`grid ${companionEnabled ? "grid-cols-5" : "grid-cols-1"}`}>
           {displayItems.map((item) => {
             const active = item.href === "/partner" ? pathname === item.href : pathname.startsWith(item.href);
             const Icon = item.icon;

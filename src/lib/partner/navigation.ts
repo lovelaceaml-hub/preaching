@@ -6,8 +6,12 @@ const PRIVATE_PILOT_PUBLIC_PATHS = [
   "/partner/recover/",
 ] as const;
 
+export function partnerAccessPathFor(returnTo: string): string {
+  return `/partner/access?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
 export function safePartnerReturnTo(value: string | null | undefined): string {
-  if (!value) return "/partner";
+  if (!value) return "/";
   try {
     const parsed = new URL(value, "http://partner.local");
     const isPrivateAppPath =
@@ -26,8 +30,8 @@ export function safePartnerReturnTo(value: string | null | undefined): string {
     );
     return isPrivateAppPath && !isPublicEntry
       ? `${parsed.pathname}${parsed.search}${parsed.hash}`
-      : "/partner";
+      : "/";
   } catch {
-    return "/partner";
+    return "/";
   }
 }

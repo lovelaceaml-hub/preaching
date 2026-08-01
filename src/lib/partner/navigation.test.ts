@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { safePartnerReturnTo } from "./navigation";
+import { partnerAccessPathFor, safePartnerReturnTo } from "./navigation";
 
 describe("safe Partner return paths", () => {
+  it("uses the shared LV Zion hub when no destination was requested", () => {
+    expect(safePartnerReturnTo(null)).toBe("/");
+    expect(safePartnerReturnTo(undefined)).toBe("/");
+  });
+
+  it("carries a protected Companion destination through sign-in", () => {
+    const accessPath = partnerAccessPathFor("/partner/contacts?view=follow_up");
+    expect(accessPath).toBe(
+      "/partner/access?returnTo=%2Fpartner%2Fcontacts%3Fview%3Dfollow_up",
+    );
+    const requestedReturnTo = new URL(accessPath, "https://lvzion.vercel.app")
+      .searchParams.get("returnTo");
+    expect(safePartnerReturnTo(requestedReturnTo))
+      .toBe("/partner/contacts?view=follow_up");
+  });
+
   it("keeps authenticated Partner destinations", () => {
     expect(safePartnerReturnTo("/partner/contacts?view=follow_up"))
       .toBe("/partner/contacts?view=follow_up");
@@ -25,7 +41,7 @@ describe("safe Partner return paths", () => {
       "/partner-elsewhere",
       "https://example.org/partner",
     ]) {
-      expect(safePartnerReturnTo(value)).toBe("/partner");
+      expect(safePartnerReturnTo(value)).toBe("/");
     }
   });
 });
