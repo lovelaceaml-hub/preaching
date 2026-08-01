@@ -1,5 +1,5 @@
 # LV Zion shared app — Codex handoff
-Date: July 31, 2026 · Prepared by Claude · Status: DRAFT (becomes CONFIRMED in Step 3)
+Date: July 31, 2026 · Prepared by Claude · Status: **CONFIRMED**
 
 ## What this project is
 
@@ -167,3 +167,4 @@ Owner steps to surface to Anthony (not yours to do): the Vercel model-training o
   - Q43 (rollback/daemon evidence): concrete evidence bar defined. → Remaining work 3.
   - Q44 (writable sandbox): first session runs workspace-write. → How to work it.
   - Q45 (attribution): your normal Codex Co-Authored-By line. → How to work it.
+- **Round 2 (July 31, 2026, gpt-5.6-sol · high): `HANDOFF CONFIRMED.`** Two rounds total.
