@@ -9,17 +9,31 @@ test("approved member journey works by phone and desktop", async ({ page }) => {
   if ((page.viewportSize()?.width ?? 0) <= 700) {
     const mobileSchedule = page.getByTestId("mobile-room-schedule");
     await expect(mobileSchedule).toBeVisible();
-    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(5);
-    await expect(mobileSchedule.locator("[data-mobile-start='10:00'] [data-mobile-unit]")).toHaveCount(4);
-    await expect(mobileSchedule.locator("[data-mobile-unit='room-4']").first()).toContainText("Open");
-    const laterButton = page.getByRole("button", { name: "Later" });
-    while (await laterButton.isEnabled()) await laterButton.click();
+    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 9:00 AM–11:00 PM");
+    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(22);
+    await expect(mobileSchedule.locator("[data-mobile-service]")).toHaveCount(3);
+    await expect(mobileSchedule.locator("[data-mobile-service='Morning service']")).toContainText("9:00 AM–10:00 AM");
+    await expect(mobileSchedule.locator("[data-mobile-service='Afternoon service']")).toContainText("3:00 PM–4:00 PM");
+    await expect(mobileSchedule.locator("[data-mobile-service='Evening service']")).toContainText("8:00 PM–9:00 PM");
     await expect(mobileSchedule.locator("[data-mobile-start='22:30']")).toBeVisible();
-    await expect(page.getByTestId("room-window-label")).toHaveText("8:30 PM–11:00 PM");
-    const earlierButton = page.getByRole("button", { name: "Earlier" });
-    while (await earlierButton.isEnabled()) await earlierButton.click();
-    await expect(mobileSchedule.locator("[data-mobile-start='10:00']")).toBeVisible();
-    await expect(page.getByTestId("room-window-label")).toHaveText("10:00 AM–12:30 PM");
+    const elenaReservation = mobileSchedule.locator("[data-mobile-reservation='rrsv_preview_1']");
+    await expect(elenaReservation).toHaveAttribute("data-duration-slots", "4");
+    await expect(elenaReservation).toContainText("Elena M.");
+    await expect(elenaReservation).toContainText("Contact");
+    await expect(elenaReservation).toContainText("10a–12p");
+    const graceReservation = mobileSchedule.locator("[data-mobile-reservation='rrsv_preview_grace']");
+    await expect(graceReservation).toContainText("Grace L.");
+    await expect(graceReservation).toContainText("Contact");
+    await expect(graceReservation).toContainText("10–10:30a");
+    await expect(page.getByRole("button", { name: "Choose 10:00 AM start; 1 of 4 study rooms open. Numbered unit assigned after confirmation." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Later" })).toBeHidden();
+    await page.getByRole("button", { name: "Next eligible day" }).click();
+    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 10:00 AM–11:00 PM");
+    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(24);
+    await expect(mobileSchedule.locator("[data-mobile-service]")).toHaveCount(1);
+    await expect(mobileSchedule.locator("[data-mobile-service='Evening service']")).toContainText("8:00 PM–9:00 PM");
+    await page.getByRole("button", { name: "Previous eligible day" }).click();
+    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 9:00 AM–11:00 PM");
     await page.setViewportSize({ width: 320, height: 640 });
     const narrowDimensions = await page.evaluate(() => ({
       documentWidth: document.documentElement.scrollWidth,

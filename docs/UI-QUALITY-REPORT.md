@@ -1,6 +1,6 @@
 # UI Quality Report — LV Zion
 
-Last updated: July 30, 2026
+Last updated: August 1, 2026
 
 ## Decision
 
@@ -248,20 +248,28 @@ single-system compatibility-page cutover.
 ### August 1 Study Rooms phone correction
 
 Anthony's phone review found that the narrow layout exposed only two of five
-loaded starts per room and hid time navigation in the preview. The corrected
-implementation replaces that phone-only lane translation with time-first cards:
-every visible half-hour shows every numbered unit, a plain-language open count,
-and one start action. Five starts render at once, Earlier/Later works in the
-preview and real module, and the desktop lane board remains unchanged.
+loaded starts per room. Anthony then rejected a time-card correction because it
+no longer read as a timeline. The current implementation restores the original
+scheduler relationship: time runs vertically, units remain aligned in numbered
+columns, each reservation is one connected block spanning its exact range, all
+22 reservable Saturday half-hours are visible, and the morning, afternoon, and
+evening services block the complete timeline width. The desktop lane board
+remains unchanged.
 
 Verification after the correction: ESLint passed; all 218 Vitest checks passed;
 the Next.js production build passed; and all 8 Rooms Playwright checks passed on
-desktop and 390 × 844 phone Chromium. The phone test now proves five visible
-start cards, four Study Room statuses at 10:00 AM, access through the final
-10:30 PM start with a matching time heading, return through Earlier, exact
-390 × 844 and 320-pixel reflow, no document overflow, the full booking
-journey, and no serious or critical Axe finding. Revision-1 fidelity references
-remain untouched pending Anthony's explicit approval of this rendered phone
-revision. The final revision-1 comparison records the expected phone
-Availability difference at 12.103%; the other nine cases pass, including
-desktop Availability at 0.205%.
+desktop and 390 × 844 phone Chromium. The phone test now proves all 22
+reservable full-day time rows, all three service blocks, a four-slot 10:00 AM–12:00 PM
+reservation block, the final 10:30 PM opening, an open Study Room 4 action at
+10:00 AM, exact 390 × 844 and 320-pixel reflow, no document overflow, the full
+booking journey, and no serious or critical Axe finding. Revision-1 fidelity
+references remain untouched pending Anthony's explicit approval of this
+rendered phone revision. The revision-1 comparison records the expected phone
+Availability difference at 8.841%; the other nine cases pass, including desktop
+Availability at 0.205%.
+
+A fresh usability review found and corrected two phone-specific ambiguities:
+30-minute reservations retain member, purpose, and exact range at readable
+timeline type sizes, and the single start-time control now sits on the time axis
+instead of making any open unit cell look like a member-selected assignment.
+The numbered unit remains server-assigned after confirmation.

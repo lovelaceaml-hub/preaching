@@ -11,9 +11,12 @@ behind its release switch until migration and first-use testing finish.
 1. Sign in to LV Zion and choose **Study Rooms**.
 2. Under **Availability**, choose the next eligible Tuesday or Saturday and
    select **Study rooms**, **Whiteboards**, or **TVs**.
-3. On a phone, each starting-time card shows the status of every numbered unit
-   and how many remain open. Use **Earlier** or **Later** to move through the
-   day, then choose the starting time. Service bands cannot be reserved.
+3. On a phone, read time down the left and numbered units across the top.
+   Reservation blocks show the member, purpose, and complete reserved range;
+   taller blocks last longer. Every open half-hour remains a tappable **Open**
+   cell. Tap the time at the left to choose a start; the server assigns one
+   continuously open numbered unit after confirmation. Service blocks span the
+   entire timeline and cannot be reserved.
 4. Choose the exact ending. LV Zion shows only endings for which one numbered
    unit stays continuously open.
 5. Choose Contact, New Member, Group Study, Study Member, Meeting, or Other.

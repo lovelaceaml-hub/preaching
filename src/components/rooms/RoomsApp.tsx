@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type { RoomCapabilities, RoomPurpose, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
@@ -162,12 +162,6 @@ function purposeLabel(purpose: RoomPurpose): string {
   return PURPOSES.find((item) => item.id === purpose)?.label ?? "Reserved";
 }
 
-function compactUnitLabel(unit: RoomUnit): string {
-  return unit.label
-    .replace(/^Study Room /, "Room ")
-    .replace(/^Whiteboard /, "Board ");
-}
-
 function serviceBlocks(date: string): Array<{ start: number; end: number; label: string }> {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
   return weekday === 6
@@ -177,6 +171,26 @@ function serviceBlocks(date: string): Array<{ start: number; end: number; label:
         { start: 1200, end: 1260, label: "Evening service · 8:00–9:00 PM" },
       ]
     : [{ start: 1200, end: 1260, label: "Evening service · 8:00–9:00 PM" }];
+}
+
+function timelineBounds(date: string): { start: number; end: number } {
+  const saturday = new Date(`${date}T12:00:00Z`).getUTCDay() === 6;
+  return { start: saturday ? 540 : 600, end: 1380 };
+}
+
+function compactRange(start: string, end: string): string {
+  const short = (value: string) => {
+    const label = timeLabel(value);
+    return {
+      time: label.replace(":00", "").replace(/ (AM|PM)$/, ""),
+      suffix: label.endsWith(" AM") ? "a" : "p",
+    };
+  };
+  const from = short(start);
+  const to = short(end);
+  return from.suffix === to.suffix
+    ? `${from.time}–${to.time}${to.suffix}`
+    : `${from.time}${from.suffix}–${to.time}${to.suffix}`;
 }
 
 function overlaps(start: number, end: number, otherStart: number, otherEnd: number): boolean {
@@ -298,6 +312,14 @@ export function RoomsApp({
     const date = snapshot.eligibleDates[index];
     if (!date || date === snapshot.date) return;
     setWindowStart(0);
+    if (previewMode) {
+      setSnapshot((current) => ({
+        ...current,
+        date,
+        schedule: initialSnapshot.schedule.filter((reservation) => reservation.date === date),
+      }));
+      return;
+    }
     await refreshSnapshot(date);
   }
 
@@ -604,7 +626,11 @@ function AvailabilityView({
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
       <section className={approved.laneBoard} aria-labelledby="rooms-lane-title">
         <div className={approved.laneBoardHeading}>
-          <div><p data-testid="room-window-label">{`${timeLabel(visibleStarts[0])}–${timeLabel(minutesTime(minutes(visibleStarts.at(-1) ?? "10:00") + 30))}`}</p><h2 id="rooms-lane-title">{RESOURCE_LABELS[resource]}</h2></div>
+          <div>
+            <p className={styles.desktopWindowLabel} data-testid="room-window-label">{`${timeLabel(visibleStarts[0])}–${timeLabel(minutesTime(minutes(visibleStarts.at(-1) ?? "10:00") + 30))}`}</p>
+            <p className={styles.mobileTimelineLabel} data-testid="room-timeline-label">Full day · {timeLabel(minutesTime(timelineBounds(snapshot.date).start))}–{timeLabel(minutesTime(timelineBounds(snapshot.date).end))}</p>
+            <h2 id="rooms-lane-title">{RESOURCE_LABELS[resource]}</h2>
+          </div>
           <span><Clock3 aria-hidden="true" /> Updated from the shared schedule</span>
         </div>
         <div className={`${styles.scheduleWindow} ${styles.desktopSchedule}`}>
@@ -628,57 +654,146 @@ function AvailabilityView({
             ))}
           </div>
         </div>
-        <div className={styles.mobileSchedule} data-testid="mobile-room-schedule">
-          {visibleStarts.map((slot) => {
-            const blocked = !bookableRange(snapshot.date, slot, minutesTime(minutes(slot) + 30));
-            const unitStatuses = units.map((unit) => ({
-              unit,
-              occupied: reservationAt(snapshot.schedule, unit.id, slot),
-            }));
-            const openCount = blocked ? 0 : unitStatuses.filter(({ occupied }) => !occupied).length;
-
-            return (
-              <article className={styles.mobileTimeCard} key={slot} data-mobile-start={slot}>
-                <div className={styles.mobileTimeHeading}>
-                  <time dateTime={`${snapshot.date}T${slot}:00`}>{timeLabel(slot)}</time>
-                  <span className={blocked ? styles.mobileServiceLabel : openCount > 0 ? styles.mobileOpenLabel : styles.mobileFullLabel}>
-                    {blocked ? "Service" : openCount > 0 ? `${openCount} of ${units.length} open` : "Fully reserved"}
-                  </span>
-                </div>
-                <div className={styles.mobileUnitGrid} aria-label={`${timeLabel(slot)} ${RESOURCE_LABELS[resource].toLowerCase()} status`}>
-                  {unitStatuses.map(({ unit, occupied }) => (
-                    <span
-                      className={blocked || occupied ? styles.mobileUnitBusy : styles.mobileUnitOpen}
-                      key={unit.id}
-                      data-mobile-unit={unit.id}
-                    >
-                      <strong>{compactUnitLabel(unit)}</strong>
-                      <small>{blocked ? "Service" : occupied?.displayName ?? "Open"}</small>
-                    </span>
-                  ))}
-                </div>
-                {!blocked && openCount > 0 ? (
-                  <button
-                    type="button"
-                    data-contract-action={slot === "10:00" ? "open-span-start" : undefined}
-                    onClick={() => chooseStart(slot)}
-                    aria-label={`Choose ${timeLabel(slot)} start; ${openCount} of ${units.length} ${RESOURCE_LABELS[resource].toLowerCase()} are open`}
-                  >
-                    Choose {timeLabel(slot)}
-                    <ArrowRight aria-hidden="true" />
-                  </button>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-        {nextService ? <div className={approved.serviceBand}><ShieldCheck aria-hidden="true" />{nextService.label}</div> : null}
+        <MobileTimeline snapshot={snapshot} resource={resource} units={units} chooseStart={chooseStart} />
+        {nextService ? <div className={`${approved.serviceBand} ${styles.desktopServiceBand}`}><ShieldCheck aria-hidden="true" />{nextService.label}</div> : null}
         <div className={`${styles.schedulePager} ${previewMode ? styles.previewSchedulePager : ""}`}>
           <button type="button" onClick={() => setWindowStart(Math.max(0, windowStart - PAGE_STEP))} disabled={windowStart === 0}><ChevronLeft aria-hidden="true" /> Earlier</button>
           <span>{timeLabel(visibleStarts[0])} to {timeLabel(visibleStarts.at(-1) ?? visibleStarts[0])}</span>
           <button type="button" onClick={() => setWindowStart(Math.min(START_TIMES.length - PAGE_SIZE, windowStart + PAGE_STEP))} disabled={windowStart >= START_TIMES.length - PAGE_SIZE}>Later <ChevronRight aria-hidden="true" /></button>
         </div>
       </section>
+    </div>
+  );
+}
+
+function MobileTimeline({
+  snapshot,
+  resource,
+  units,
+  chooseStart,
+}: {
+  snapshot: RoomsSnapshotView;
+  resource: RoomResourceType;
+  units: RoomUnit[];
+  chooseStart: (value: string) => void;
+}) {
+  const bounds = timelineBounds(snapshot.date);
+  const timelineStarts = Array.from(
+    { length: (bounds.end - bounds.start) / 30 },
+    (_, index) => minutesTime(bounds.start + index * 30),
+  );
+  const services = serviceBlocks(snapshot.date);
+  const columns = `46px repeat(${units.length}, minmax(0, 1fr))`;
+
+  return (
+    <div className={styles.mobileSchedule} data-testid="mobile-room-schedule">
+      <div className={styles.mobileTimelineHeader} style={{ gridTemplateColumns: columns }} aria-hidden="true">
+        <span>Time</span>
+        {units.map((unit) => (
+          <strong key={unit.id}>
+            {resource === "room" ? `R${unit.unitNumber}` : resource === "whiteboard" ? `W${unit.unitNumber}` : `TV${unit.unitNumber}`}
+          </strong>
+        ))}
+      </div>
+      <div
+        className={styles.mobileTimelineBody}
+        style={{
+          gridTemplateColumns: columns,
+          gridTemplateRows: `repeat(${timelineStarts.length}, 48px)`,
+        }}
+        role="region"
+        aria-label={`Full-day ${RESOURCE_LABELS[resource].toLowerCase()} timeline`}
+      >
+        {timelineStarts.map((slot, rowIndex) => {
+          const slotMinutes = minutes(slot);
+          const service = services.find((block) => slotMinutes >= block.start && slotMinutes < block.end);
+          if (service) {
+            if (slotMinutes !== service.start) return null;
+            const span = (service.end - service.start) / 30;
+            const serviceName = service.label.split(" · ")[0];
+            return (
+              <div
+                className={styles.mobileTimelineService}
+                style={{ gridColumn: `1 / ${units.length + 2}`, gridRow: `${rowIndex + 1} / span ${span}` }}
+                key={`service-${service.start}`}
+                data-mobile-service={serviceName}
+                role="group"
+                aria-label={`${serviceName}, ${timeLabel(minutesTime(service.start))} to ${timeLabel(minutesTime(service.end))}`}
+              >
+                <ShieldCheck aria-hidden="true" />
+                <strong>{serviceName}</strong>
+                <span>{timeLabel(minutesTime(service.start))}–{timeLabel(minutesTime(service.end))}</span>
+              </div>
+            );
+          }
+
+          const openCount = units.filter((unit) => !reservationAt(snapshot.schedule, unit.id, slot)).length;
+
+          return (
+            <Fragment key={slot}>
+              {openCount > 0 ? (
+                <button
+                  className={`${styles.mobileTimelineTime} ${styles.mobileTimelineStart}`}
+                  style={{ gridColumn: 1, gridRow: rowIndex + 1 }}
+                  type="button"
+                  data-mobile-start={slot}
+                  data-contract-action={slot === "10:00" ? "open-span-start" : undefined}
+                  onClick={() => chooseStart(slot)}
+                  aria-label={`Choose ${timeLabel(slot)} start; ${openCount} of ${units.length} ${RESOURCE_LABELS[resource].toLowerCase()} open. Numbered unit assigned after confirmation.`}
+                >
+                  {timeLabel(slot).replace(" ", "\n")}
+                </button>
+              ) : (
+                <time
+                  className={styles.mobileTimelineTime}
+                  style={{ gridColumn: 1, gridRow: rowIndex + 1 }}
+                  dateTime={`${snapshot.date}T${slot}:00`}
+                  data-mobile-start={slot}
+                >
+                  {timeLabel(slot).replace(" ", "\n")}
+                </time>
+              )}
+              {units.map((unit, unitIndex) => {
+                const occupied = reservationAt(snapshot.schedule, unit.id, slot);
+                if (!occupied) {
+                  return (
+                    <span
+                      className={styles.mobileTimelineOpen}
+                      style={{ gridColumn: unitIndex + 2, gridRow: rowIndex + 1 }}
+                      key={`${unit.id}-${slot}`}
+                      data-mobile-unit={unit.id}
+                      aria-label={`${unit.label} open at ${timeLabel(slot)}`}
+                    >
+                      Open
+                    </span>
+                  );
+                }
+
+                const occupiedStart = Math.max(minutes(occupied.start), bounds.start);
+                if (slotMinutes !== occupiedStart) return null;
+                const occupiedEnd = Math.min(minutes(occupied.end), bounds.end);
+                const span = Math.max(1, (occupiedEnd - occupiedStart) / 30);
+                return (
+                  <div
+                    className={styles.mobileTimelineBooking}
+                    style={{ gridColumn: unitIndex + 2, gridRow: `${rowIndex + 1} / span ${span}` }}
+                    key={`${occupied.id}-${unit.id}`}
+                    data-mobile-unit={unit.id}
+                    data-mobile-reservation={occupied.id}
+                    data-duration-slots={span}
+                    role="group"
+                    aria-label={`${unit.label}, reserved by ${occupied.displayName} for ${purposeLabel(occupied.purpose)}, ${timeLabel(occupied.start)} to ${timeLabel(occupied.end)}`}
+                  >
+                    <strong>{occupied.displayName}</strong>
+                    <small>{purposeLabel(occupied.purpose)}</small>
+                    <span>{compactRange(occupied.start, occupied.end)}</span>
+                  </div>
+                );
+              })}
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }

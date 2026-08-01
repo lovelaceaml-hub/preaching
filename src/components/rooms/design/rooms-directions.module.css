@@ -552,7 +552,7 @@
   .reviewBar label { grid-row: auto; }
   .reviewBar label:last-child { grid-column: auto; }
   .reviewBar select { width: 100%; min-width: 0; }
-  .prototypeShell { min-height: calc(100dvh - 142px); border: 0; border-radius: 0; box-shadow: none; }
+  .prototypeShell { min-height: calc(100dvh - 142px); overflow: visible; border: 0; border-radius: 0; box-shadow: none; }
   .quietLedger .prototypeShell,
   .serviceDay .prototypeShell { border-radius: 0; box-shadow: none; }
   .moduleHeader { min-height: 64px; padding: 8px 14px; }
@@ -579,7 +579,7 @@
   .lanesHero h1,
   .serviceHero h1 { font-size: 34px; line-height: 1.02; }
   .lanesHero > span { padding: 9px 0 0; border-top: 1px solid var(--rooms-line); border-left: 0; font-size: 12px; line-height: 1.45; }
-  .laneBoard { padding: 12px; border-radius: 16px; overflow: hidden; }
+  .laneBoard { padding: 12px; border-radius: 16px; overflow: visible; }
   .laneBoardHeading { align-items: start; }
   .laneBoardHeading h2 { font-size: 23px; }
   .laneBoardHeading > span { display: none; }

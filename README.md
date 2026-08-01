@@ -31,8 +31,9 @@ release-ready Study Rooms third module.
   unchanged: the feature flag is off and the standalone Firebase scheduler
   remains the live booking and lobby system until the release runbook passes.
   The [protected Study Rooms preview](https://lv-preaching-git-codex-lv-zion-study-rooms-lvzion.vercel.app/rooms-preview)
-  contains the August 1 phone correction for Anthony's approval; its frozen
-  phone reference remains revision 1 until he approves the rendered update.
+  contains the August 1 full-day phone timeline correction for Anthony's
+  approval; its frozen phone reference remains revision 1 until he approves the
+  rendered update.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Production address:** https://lvzion.vercel.app, added as an additional

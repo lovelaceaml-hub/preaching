@@ -184,7 +184,7 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 
 | Direction | Character | Desktop structure | Phone structure |
 | --- | --- | --- | --- |
-| **Open Span** | measured, breathable, precise | A wide availability canvas with parallel resource lanes and open time spans | Time-first cards that show every numbered unit and a direct start-time action |
+| **Open Span** | measured, breathable, precise | A wide availability canvas with parallel resource lanes and open time spans | A full-day vertical timeline with numbered unit columns and connected duration blocks |
 | **Quiet Ledger** | orderly, grounded, dependable | A compact ruled register with schedule, detail, and reservation columns | A calm chronological register with explicit row actions |
 | **Service-Day Chapters** | welcoming, guided, contextual | Tuesday and Saturday presented as distinct service-day chapters | A narrative day-first path that reveals the next choice in sequence |
 
@@ -213,13 +213,13 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 ### August 1 phone-layout correction
 
 Anthony reported that the first phone implementation hid most of each room's
-time choices. The cause was a narrow-screen rule that displayed only two of the
-five loaded half-hours while the fictional preview also removed the Earlier and
-Later controls. The corrected phone composition is time-first: each visible
-half-hour shows all numbered units in a two-column status grid, states how many
-are open, and presents one direct start-time action. All five loaded starts and
-the Earlier/Later controls remain reachable without horizontal scrolling. The
-desktop lane composition is unchanged.
+time choices. A first correction changed the schedule into time cards; Anthony
+rejected that because it removed the timeline relationship. The current phone
+composition preserves the scheduler's timeline: time runs vertically, numbered
+units stay in aligned columns, one reservation block spans its exact duration,
+every open half-hour is visible, and each Saturday service blocks the complete
+timeline width. The full 9:00 AM–11:00 PM day fits without horizontal scrolling.
+The desktop lane composition is unchanged.
 
 This is a material phone-reference revision. Revision 1 remains immutable while
 Anthony reviews the corrected branch preview; only an explicit approval of the
