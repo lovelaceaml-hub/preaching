@@ -60,7 +60,14 @@ export default async function WorshipPage() {
   );
   if (!actor) {
     if (isTemporaryPublicWorshipAccessEnabled()) {
-      return <WorshipPublicSchedule services={await getPublicWorshipSchedule()} />;
+      let services: Awaited<ReturnType<typeof getPublicWorshipSchedule>> = [];
+      let unavailable = false;
+      try {
+        services = await getPublicWorshipSchedule();
+      } catch {
+        unavailable = true;
+      }
+      return <WorshipPublicSchedule services={services} unavailable={unavailable} />;
     }
     redirect("/partner/access?returnTo=/worship");
   }

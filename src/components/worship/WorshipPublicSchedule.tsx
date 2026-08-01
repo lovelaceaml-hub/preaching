@@ -25,8 +25,10 @@ function serviceTime(value: string): string {
 
 export function WorshipPublicSchedule({
   services,
+  unavailable = false,
 }: {
   services: WorshipPublishedService[];
+  unavailable?: boolean;
 }) {
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -62,7 +64,11 @@ export function WorshipPublicSchedule({
         </section>
 
         <section id="published-services" tabIndex={-1} className="space-y-4">
-          {services.length ? services.map((service) => (
+          {unavailable ? (
+            <section className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 text-sm leading-6 text-[#606861]">
+              The published schedule is temporarily unavailable. Please check back later.
+            </section>
+          ) : services.length ? services.map((service) => (
             <article
               key={service.id}
               className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-5 shadow-[0_12px_35px_rgba(71,61,48,0.06)] sm:p-6"
