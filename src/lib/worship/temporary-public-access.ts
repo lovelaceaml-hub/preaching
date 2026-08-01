@@ -98,7 +98,7 @@ async function temporaryAdminActor(): Promise<PartnerActor> {
         AND role.role = 'app_admin'
         AND role.started_at <= CURRENT_TIMESTAMP
         AND role.ended_at IS NULL
-      WHERE profile.active = TRUE
+      WHERE profile.active = 1
       ORDER BY profile.id
       LIMIT 1`,
   );
