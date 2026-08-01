@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { PublicRoomsSchedule } from "@/components/PublicFirebaseSchedules";
+import { RoomsApp } from "@/components/rooms/RoomsApp";
 import { getPublicRoomsSchedule } from "@/lib/firebase-public-schedules";
+import { roomsScheduleSnapshot } from "@/lib/public-schedule-adapters";
 
 export const metadata: Metadata = {
   title: "Study Rooms — Live Schedule",
@@ -11,5 +12,15 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function RoomsDemoPage() {
-  return <PublicRoomsSchedule bookings={await getPublicRoomsSchedule()} />;
+  const bookings = await getPublicRoomsSchedule();
+  return (
+    <RoomsApp
+      initialSnapshot={roomsScheduleSnapshot(bookings ?? [])}
+      displayName="Public schedule"
+      initialUnavailable={bookings === null}
+      initialScreen={bookings === null ? "error" : "availability"}
+      previewMode
+      publicSchedule
+    />
+  );
 }

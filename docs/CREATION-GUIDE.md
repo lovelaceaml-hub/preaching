@@ -15,10 +15,11 @@ cover the same origin so members do not install competing apps.
 
 The current release defaults `LV_ZION_PUBLIC_DEMO` to enabled. Its proxy sends
 every browser request for `/worship*`, `/partner*`, and `/rooms*` into a public
-release route. Worship Duty and Study Rooms render server-fetched,
-schedule-only Firebase projections, so both always match their source systems
-without copying data into LV Zion or adding a synchronization path. Preaching
-alone renders committed fictional fixtures. Every route shares an
+release route. Worship Duty and Study Rooms keep their established Vercel
+interfaces while rendering server-fetched, schedule-only Firebase projections,
+so both always match their source systems without copying data into LV Zion or
+adding a synchronization path. Preaching alone renders committed fictional
+fixtures. Every route shares an
 always-visible top app switcher for Home, Worship Duty, Preaching, and Study
 Rooms; Preaching carries the exact label **Not released yet — public demo
 view**.

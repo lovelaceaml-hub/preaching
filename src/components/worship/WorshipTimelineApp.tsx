@@ -325,6 +325,11 @@ function TimelineHeader({
             </button>
           ) : null}
         </div>
+      ) : publicDemo ? (
+        <span className={styles.roleSwitchProfile} aria-label="Live public schedule">
+          <span aria-hidden="true">LV</span>
+          <strong>Live schedule</strong>
+        </span>
       ) : (
         <Link href="/partner/me" className={styles.roleSwitchProfile}>
           <span aria-hidden="true">{initials(displayName)}</span>
@@ -339,7 +344,7 @@ function TimelineHeader({
         onClick={onMenu}
       >
         {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-        <span>{preview ? "Preview screens" : "Menu"}</span>
+        <span>{publicDemo ? "Schedule" : preview ? "Preview screens" : "Menu"}</span>
       </button>
     </header>
   );
@@ -350,6 +355,7 @@ function TimelineNavigation({
   canManageOrganization,
   screen,
   preview,
+  publicDemo,
   menuOpen,
   activePanel,
   memberCanUseSongPlans,
@@ -364,6 +370,7 @@ function TimelineNavigation({
   canManageOrganization: boolean;
   screen: WorshipTimelineScreen;
   preview: boolean;
+  publicDemo: boolean;
   menuOpen: boolean;
   activePanel: WorshipToolPanel | "admin" | "availability" | null;
   memberCanUseSongPlans: boolean;
@@ -402,7 +409,7 @@ function TimelineNavigation({
           ))}
         </ol>
       </div>
-      {preview ? (
+      {preview && !publicDemo ? (
         <div className={styles.stateNav}>
           <p>Important states</p>
           {stateScreens.map((state) => (
@@ -416,7 +423,7 @@ function TimelineNavigation({
             </button>
           ))}
         </div>
-      ) : role === "coordinator" ? (
+      ) : !publicDemo && role === "coordinator" ? (
         <div className={styles.workspaceLinks}>
           <p>Workspace</p>
           {departments.length ? (
@@ -472,7 +479,7 @@ function TimelineNavigation({
             </button>
           ) : null}
         </div>
-      ) : (
+      ) : !publicDemo ? (
         <div className={styles.workspaceLinks}>
           <p>Member tools</p>
           <button
@@ -492,10 +499,14 @@ function TimelineNavigation({
             </button>
           ) : null}
         </div>
-      )}
+      ) : null}
       <p className={styles.fictionNote}>
         <ShieldCheck aria-hidden="true" />
-        {preview ? "Fictional names and schedules" : "Private authenticated schedule"}
+        {publicDemo
+          ? "Live Firebase schedule · read-only"
+          : preview
+            ? "Fictional names and schedules"
+            : "Private authenticated schedule"}
       </p>
     </nav>
   );
@@ -1237,12 +1248,14 @@ function MemberTimeline({
   snapshot,
   screen,
   preview,
+  publicDemo,
   displayName,
   onSelectScreen,
 }: {
   snapshot: WorshipAppSnapshot;
   screen: WorshipTimelineScreen;
   preview: boolean;
+  publicDemo: boolean;
   displayName: string;
   onSelectScreen: (screen: WorshipTimelineScreen) => void;
 }) {
@@ -1478,7 +1491,7 @@ function MemberTimeline({
           );
         })}
       </section>
-      <WorshipNotificationControl />
+      {!publicDemo ? <WorshipNotificationControl /> : null}
     </div>
   );
 }
@@ -1955,7 +1968,8 @@ export function WorshipTimelineApp({
 
   return (
     <div
-      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline}`}
+      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${publicDemo ? styles.publicDemoCanvas : ""}`}
+      data-public-schedule={publicDemo || undefined}
     >
       <a className={styles.skipLink} href="#worship-content">
         Skip to Worship Duty
@@ -1985,6 +1999,7 @@ export function WorshipTimelineApp({
           canManageOrganization={snapshot.capabilities.canManageOrganization}
           screen={screen}
           preview={preview}
+          publicDemo={publicDemo}
           menuOpen={menuOpen}
           activePanel={activePanel}
           memberCanUseSongPlans={Boolean(presiderWorkspace)}
@@ -2075,6 +2090,7 @@ export function WorshipTimelineApp({
               snapshot={snapshot}
               screen={screen}
               preview={preview}
+              publicDemo={publicDemo}
               displayName={displayName}
               onSelectScreen={selectScreen}
             />

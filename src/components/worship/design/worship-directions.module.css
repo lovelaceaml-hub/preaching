@@ -9,6 +9,15 @@
   font-family: var(--font-instrument-sans), "Avenir Next", Avenir, "Segoe UI", sans-serif;
 }
 
+/* Reserve the compact shared LV Zion switcher so it never covers the restored header. */
+.publicDemoCanvas {
+  top: 3rem;
+}
+
+.publicDemoCanvas .skipLink {
+  top: calc(3rem + 8px);
+}
+
 .fixedCanvas :where(button, a, select, textarea, input):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;

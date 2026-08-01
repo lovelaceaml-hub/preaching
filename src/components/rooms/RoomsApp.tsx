@@ -236,6 +236,7 @@ export function RoomsApp({
   displayName,
   initialUnavailable = false,
   previewMode = false,
+  publicSchedule = false,
   initialScreen = "availability",
   initialStart = "10:00",
   initialEnd = "10:30",
@@ -245,6 +246,7 @@ export function RoomsApp({
   displayName: string;
   initialUnavailable?: boolean;
   previewMode?: boolean;
+  publicSchedule?: boolean;
   initialScreen?: RoomsScreen;
   initialStart?: string;
   initialEnd?: string;
@@ -437,9 +439,9 @@ export function RoomsApp({
             <span><small>LV Zion</small><strong>Study Rooms</strong></span>
           </Link>
           <div className={approved.headerContext}>
-            <span>{previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
-            <button type="button" onClick={previewMode ? resetJourney : () => void (verified ? refreshSnapshot(snapshot.date) : retrySchedule())} disabled={loading && !previewMode}>
-              {previewMode ? <RotateCcw aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} {previewMode ? "Reset" : "Refresh"}
+            <span>{publicSchedule ? "Live Firebase schedule · read-only" : previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
+            <button type="button" onClick={publicSchedule ? () => window.location.reload() : previewMode ? resetJourney : () => void (verified ? refreshSnapshot(snapshot.date) : retrySchedule())} disabled={loading && !previewMode}>
+              {publicSchedule ? <RefreshCw aria-hidden="true" /> : previewMode ? <RotateCcw aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} {publicSchedule ? "Refresh" : previewMode ? "Reset" : "Refresh"}
             </button>
           </div>
         </header>
@@ -448,9 +450,9 @@ export function RoomsApp({
           <button type="button" className={screen === "availability" || ["end-time", "details", "success", "empty", "loading", "error"].includes(screen) ? approved.activeNav : ""} onClick={resetJourney}>
             <LayoutGrid aria-hidden="true" /> Availability
           </button>
-          <button type="button" disabled={!verified} className={screen === "mine" ? approved.activeNav : ""} onClick={() => { setScreen("mine"); setNotice(""); }}>
+          {!publicSchedule ? <button type="button" disabled={!verified} className={screen === "mine" ? approved.activeNav : ""} onClick={() => { setScreen("mine"); setNotice(""); }}>
             <CalendarDays aria-hidden="true" /> My reservations
-          </button>
+          </button> : null}
           {snapshot.capabilities.canManage ? (
             <button type="button" disabled={!verified} className={screen === "manage" ? approved.activeNav : ""} onClick={() => void openManage()}>
               <ShieldCheck aria-hidden="true" /> Manage
@@ -475,6 +477,7 @@ export function RoomsApp({
               chooseStart={chooseStart}
               changeDate={changeDate}
               previewMode={previewMode}
+              publicSchedule={publicSchedule}
             />
           ) : null}
           {!loading && (screen === "end-time" || screen === "details") ? (
@@ -571,6 +574,8 @@ function ResourceControls({
   changeDate: (index: number) => void;
 }) {
   const dateIndex = snapshot.eligibleDates.indexOf(snapshot.date);
+  const resourceTypes = (["room", "whiteboard", "tv"] as RoomResourceType[])
+    .filter((item) => snapshot.units.some((unit) => unit.resourceType === item));
   return (
     <div className={approved.controlCluster}>
       <div className={approved.dateControl}>
@@ -579,7 +584,7 @@ function ResourceControls({
         <button type="button" onClick={() => void changeDate(dateIndex + 1)} disabled={dateIndex >= snapshot.eligibleDates.length - 1} aria-label="Next eligible day"><ChevronRight aria-hidden="true" /></button>
       </div>
       <div className={approved.resourceControl} aria-label="Resource type">
-        {(["room", "whiteboard", "tv"] as RoomResourceType[]).map((item) => {
+        {resourceTypes.map((item) => {
           const count = snapshot.units.filter((unit) => unit.resourceType === item).length;
           return (
             <button key={item} type="button" aria-pressed={resource === item} onClick={() => setResource(item)}>
@@ -604,6 +609,7 @@ function AvailabilityView({
   chooseStart,
   changeDate,
   previewMode,
+  publicSchedule,
 }: {
   snapshot: RoomsSnapshotView;
   resource: RoomResourceType;
@@ -615,13 +621,14 @@ function AvailabilityView({
   chooseStart: (value: string) => void;
   changeDate: (index: number) => void;
   previewMode: boolean;
+  publicSchedule: boolean;
 }) {
   const nextService = serviceBlocks(snapshot.date).find((block) => block.start >= minutes(visibleStarts[0] ?? "10:00"));
   return (
     <div className={approved.lanesLayout}>
       <section className={approved.lanesHero}>
         <div><p>{dateLabel(snapshot.date)} availability</p><h1 data-testid="rooms-availability-heading">Choose an open span through your day.</h1></div>
-        <span>{previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
+        <span>{publicSchedule ? "View the published availability for this day. Reservations stay unavailable in this public view." : previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
       </section>
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
       <section className={approved.laneBoard} aria-labelledby="rooms-lane-title">
@@ -645,7 +652,7 @@ function AvailabilityView({
                   return occupied || blocked ? (
                     <span key={slot} className={approved.occupiedCell}>{blocked ? "Service" : occupied?.displayName}</span>
                   ) : (
-                    <button key={slot} type="button" data-contract-action={unit.id === "room-4" && slot === "10:00" ? "open-span-start" : undefined} onClick={() => chooseStart(slot)} aria-label={`Choose ${timeLabel(slot)} start; a numbered ${RESOURCE_LABELS[resource].toLowerCase()} unit will be assigned after the full range is checked`}>
+                    <button key={slot} type="button" disabled={publicSchedule} data-contract-action={publicSchedule ? undefined : unit.id === "room-4" && slot === "10:00" ? "open-span-start" : undefined} onClick={publicSchedule ? undefined : () => chooseStart(slot)} aria-label={publicSchedule ? `${unit.label} is open at ${timeLabel(slot)}.` : `Choose ${timeLabel(slot)} start; a numbered ${RESOURCE_LABELS[resource].toLowerCase()} unit will be assigned after the full range is checked`}>
                       Open <span className={approved.mobileTime}>{timeLabel(slot)}</span>
                     </button>
                   );
@@ -654,7 +661,7 @@ function AvailabilityView({
             ))}
           </div>
         </div>
-        <MobileTimeline snapshot={snapshot} resource={resource} units={units} chooseStart={chooseStart} />
+        <MobileTimeline snapshot={snapshot} resource={resource} units={units} chooseStart={chooseStart} publicSchedule={publicSchedule} />
         {nextService ? <div className={`${approved.serviceBand} ${styles.desktopServiceBand}`}><ShieldCheck aria-hidden="true" />{nextService.label}</div> : null}
         <div className={`${styles.schedulePager} ${previewMode ? styles.previewSchedulePager : ""}`}>
           <button type="button" onClick={() => setWindowStart(Math.max(0, windowStart - PAGE_STEP))} disabled={windowStart === 0}><ChevronLeft aria-hidden="true" /> Earlier</button>
@@ -671,11 +678,13 @@ function MobileTimeline({
   resource,
   units,
   chooseStart,
+  publicSchedule,
 }: {
   snapshot: RoomsSnapshotView;
   resource: RoomResourceType;
   units: RoomUnit[];
   chooseStart: (value: string) => void;
+  publicSchedule: boolean;
 }) {
   const bounds = timelineBounds(snapshot.date);
   const services = serviceBlocks(snapshot.date);
@@ -738,7 +747,7 @@ function MobileTimeline({
 
           return (
             <Fragment key={slot}>
-              {openCount > 0 ? (
+              {openCount > 0 && !publicSchedule ? (
                 <button
                   className={`${styles.mobileTimelineTime} ${styles.mobileTimelineStart}`}
                   style={{ gridColumn: 1, gridRow: rowIndex + 1 }}
@@ -789,10 +798,10 @@ function MobileTimeline({
                     data-mobile-reservation={occupied.id}
                     data-duration-slots={span}
                     role="group"
-                    aria-label={`${unit.label}, reserved by ${occupied.displayName} for ${purposeLabel(occupied.purpose)}, ${timeLabel(occupied.start)} to ${timeLabel(occupied.end)}`}
+                    aria-label={`${unit.label}, reserved by ${occupied.displayName}${publicSchedule ? "" : ` for ${purposeLabel(occupied.purpose)}`}, ${timeLabel(occupied.start)} to ${timeLabel(occupied.end)}`}
                   >
                     <strong>{occupied.displayName}</strong>
-                    <small>{purposeLabel(occupied.purpose)}</small>
+                  <small>{publicSchedule ? "Live schedule" : purposeLabel(occupied.purpose)}</small>
                     <span>{compactRange(occupied.start, occupied.end)}</span>
                   </div>
                 );
