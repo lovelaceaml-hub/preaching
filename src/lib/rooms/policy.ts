@@ -148,6 +148,9 @@ export function publicRoomName(value: unknown): string {
     .split(/\s+/)
     .filter(Boolean)
     .filter((part) => !/^(brother|sister|elder|missionary|deacon|deaconess|pastor)$/i.test(part));
+  if (parts.length > 2 && /^[A-Za-z]$/.test(parts[0])) {
+    return `${parts[0]} ${parts.slice(1, -1).join(" ")} ${parts.at(-1)?.charAt(0).toUpperCase()}.`;
+  }
   if (parts.length > 1 && /^[BSEMDP]\.$/i.test(parts[0])) parts.shift();
   if (parts.length === 0) return "Reserved";
   if (parts.length === 1) return parts[0];

@@ -54,6 +54,7 @@ describe("Study Rooms policy", () => {
   it("produces lobby-safe names and purpose labels", () => {
     expect(publicRoomName("Brother Anthony Lovelace")).toBe("Anthony L.");
     expect(publicRoomName("B. Anthony L.")).toBe("Anthony L.");
+    expect(publicRoomName("D Chloe Daniels")).toBe("D Chloe D.");
     expect(publicPurpose("other")).toBe("Other");
     expect(publicPurpose("blocked")).toBe("Reserved");
   });
