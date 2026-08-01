@@ -14,6 +14,31 @@ Never commit an export, backup, database URL, encryption key, member name, or
 other real church data. Store exports and encrypted backups outside the
 repository with restricted local permissions.
 
+### August 1, 2026 preparation record
+
+The Firebase rollback snapshot was freshly encrypted and copied to the private
+backup location; 129 of 129 documents restored into isolated rehearsal
+collections and were then removed. The LV Zion production database received a
+fresh encrypted 471-table/5,819-row backup, followed by a matching 206
+non-empty-table restore rehearsal. A targeted repeat then recreated all six
+Rooms tables from that encrypted backup: five empty tables at 0/0 and
+`rooms_resource_units` at 12/12. The temporary schema was removed after each
+comparison.
+Migration `026` was applied with `STUDY_ROOMS_ENABLED` still off: 12 resource
+units, six Rooms tables, RLS, zero browser grants, and 12 exclusion constraints
+are present; zero Rooms reservations or allocations exist. Two identical
+Firebase import dry runs found 18 eligible upcoming bookings: 4 uniquely linked
+to active profiles, 14 unmatched, 0 ambiguous, and 0 database writes.
+
+This is preparation only. Firebase remains the sole live booking system until
+the representative-member test, final booking pause/fresh export, idempotent
+apply/count reconciliation, and compatibility cutover below all pass.
+
+Before public enablement, rotate the production database credential used during
+this release preparation, update the Vercel server-only `DATABASE_URL` and the
+Keychain backup connection, then verify the new connection and deploy. Do not
+enable the module if that rotation has not completed.
+
 ## 1. Prepare an isolated rehearsal
 
 1. Create an isolated Supabase preview database that does not share production

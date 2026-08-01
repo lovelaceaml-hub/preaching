@@ -36,10 +36,11 @@ six-digit PIN.
   disabled. Firebase remains unchanged until every gate in
   `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` passes.
 
-Production is current through Partner migration `025`/schema `1025`, applied
-July 30, 2026. Protected backup schema `private_backup_pre_022_20260730`
-contains 75 copied tables and 938 rows with zero count mismatches and no
-browser-role access, and is retained until post-launch sign-off.
+Production is current through Partner migration `026`/schema `1026`, applied
+August 1, 2026. A fresh encrypted external backup captured 471 tables and
+5,819 rows and passed a 206 non-empty-table restore rehearsal before the
+additive Rooms schema was applied. Rooms remains disabled and has no imported
+reservations until its final cutover gates pass.
 
 Migrations `022`–`025` are purely additive, so the deployed production commit
 `f77ef88` — which asserts schema `1021` exactly — keeps running unchanged

@@ -669,10 +669,38 @@ export async function approveLegacyRoomReservation(
     const end = String(row.end_time);
     const error = roomBookingError(date, start, end);
     if (error) throw new RoomsDataError("invalid_time", error, 409);
+    // Firebase pending requests can carry a historical unit assignment. That
+    // allocation is intentionally inactive until a coordinator approves it.
+    // Reuse it when it remains open, otherwise assign a currently available
+    // unit. Updating the existing allocation avoids violating its one-row-per-
+    // resource uniqueness constraint during approval.
+    const pendingAllocations = await tx.all<Row>(
+      `SELECT id, resource_type, resource_unit_id
+         FROM rooms_reservation_allocations
+        WHERE reservation_id = ?
+        ORDER BY resource_type, id`,
+      [reservationId],
+    );
+    const pendingByType = new Map<RoomResourceType, { id: string; unitId: string }>();
+    for (const allocation of pendingAllocations) {
+      const type = roomResourceType(allocation.resource_type);
+      if (type && !pendingByType.has(type)) {
+        pendingByType.set(type, {
+          id: String(allocation.id),
+          unitId: String(allocation.resource_unit_id),
+        });
+      }
+    }
     const chosen: Array<{ type: RoomResourceType; unitId: string }> = [];
     for (const type of types) {
       await advisoryLock(tx, `rooms-capacity:${date}:${type}`);
-      const assignment = await assignUnit(tx, type, date, start, end, null, reservationId);
+      const previous = pendingByType.get(type);
+      let assignment = await assignUnit(tx, type, date, start, end, previous?.unitId ?? null, reservationId);
+      // A previous source assignment is a preference, never an authority. If
+      // another confirmed reservation now occupies it, use any open unit.
+      if (!assignment.unitId && previous) {
+        assignment = await assignUnit(tx, type, date, start, end, null, reservationId);
+      }
       if (!assignment.unitId) {
         throw new RoomsDataError(
           "no_continuous_availability",
@@ -684,12 +712,23 @@ export async function approveLegacyRoomReservation(
       chosen.push({ type, unitId: assignment.unitId });
     }
     for (const allocation of chosen) {
-      await tx.run(
-        `INSERT INTO rooms_reservation_allocations
-          (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
-         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
-        [newId("ralc"), reservationId, allocation.unitId, allocation.type],
-      );
+      const previous = pendingByType.get(allocation.type);
+      if (previous) {
+        await tx.run(
+          `UPDATE rooms_reservation_allocations
+              SET resource_unit_id = ?, starts_at = CURRENT_TIMESTAMP,
+                  ends_at = CURRENT_TIMESTAMP + INTERVAL '30 minutes'
+            WHERE id = ? AND reservation_id = ?`,
+          [allocation.unitId, previous.id, reservationId],
+        );
+      } else {
+        await tx.run(
+          `INSERT INTO rooms_reservation_allocations
+            (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
+           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
+          [newId("ralc"), reservationId, allocation.unitId, allocation.type],
+        );
+      }
     }
     await tx.run(
       `UPDATE rooms_reservations
@@ -704,7 +743,10 @@ export async function approveLegacyRoomReservation(
       action: "legacy_reservation_approved",
       resourceType: "reservation",
       resourceId: reservationId,
-      before: { status: "pending_legacy" },
+      before: {
+        status: "pending_legacy",
+        pendingAllocations: [...pendingByType].map(([type, allocation]) => ({ type, unitId: allocation.unitId })),
+      },
       after: { status: "confirmed", allocations: chosen },
     });
     return { id: reservationId, status: "confirmed" as const, allocations: chosen };

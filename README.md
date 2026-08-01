@@ -5,7 +5,7 @@ release-ready Study Rooms third module.
 
 ## Quick links and release status
 
-- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1025`. **Both modules are open:** Worship Duty and Preaching Companion, to every age group, since July 31, 2026.
+- **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1026`. **Both modules are open:** Worship Duty and Preaching Companion, to every age group, since July 31, 2026.
 - **Temporary Worship launch mode:** the public may view the published Worship
   schedule without an account. The bottom-of-schedule **Temporary Admin
   access** link is deliberately short-lived and Vercel-controlled; it exists
@@ -32,9 +32,12 @@ release-ready Study Rooms third module.
   directions are preserved on the protected feature branch. Anthony selected
   **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
   public `/rooms/tv` lobby, server-only Postgres domain, and dry-run Firebase
-  importer are integrated into LV Zion's production code. The feature flag is
-  off, so the standalone Firebase scheduler remains the live booking and lobby
-  system until the release runbook passes.
+  importer are integrated into LV Zion's production code. On August 1, the
+  additive migration, encrypted backup/restore rehearsal, and two identical
+  Firebase import dry runs passed (18 active upcoming bookings; 4 uniquely
+  linked, 14 deliberately unclaimed). The feature flag is still off, so the
+  standalone Firebase scheduler remains the live booking and lobby system
+  until representative-member testing and one-system cutover pass.
   The [protected Study Rooms preview](https://lv-preaching-git-codex-lv-zion-study-rooms-lvzion.vercel.app/rooms-preview)
   is the approved August 1 full-day phone timeline; its exact phone reference
   is frozen at approval revision 3.
@@ -66,12 +69,11 @@ production `404`s for every preview and design-gallery route, and an installed
 PWA that starts at the shared home instead of inside one module. Administrators
 and Worship coordinators are passkey-only; members keep username plus PIN.
 
-Remaining release gates: the [Sheet connection](docs/SHEET-CONNECT.md); a real
-restore rehearsal, which is blocked behind getting this database into
-`~/Projects/church-data-backup` — **until that happens it has no off-site
-backup**; and the Companion design comparison, which fails for a structural
-reason that predates this launch and needs re-scoping rather than re-approval
-(see [Handoff](docs/HANDOFF.md)). The nine frozen Worship references were settled
+Remaining Study Rooms release gates are the 5–8 representative-member
+no-instructions test, a final Firebase booking pause plus fresh source export,
+the idempotent apply/reconciliation, and one-system Firebase compatibility
+cutover. The Preaching database now has a verified encrypted off-site backup
+and restore rehearsal. The nine frozen Worship references were settled
 at revision 2 and pass 9/9.
 
 ## Documentation
@@ -194,7 +196,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `026_study_rooms.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `025`/schema `1025`; additive Study Rooms migration `026` is rehearsed but not applied. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `026_study_rooms.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `026`/schema `1026`; the Rooms module is still disabled and contains no imported reservations. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 

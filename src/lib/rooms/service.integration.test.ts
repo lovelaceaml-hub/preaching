@@ -16,6 +16,7 @@ import {
   getRoomsManagementSnapshot,
   getRoomsSnapshot,
   listRoomCoordinators,
+  approveLegacyRoomReservation,
 } from "./service";
 import { RoomsDataError } from "./types";
 
@@ -238,6 +239,53 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       isActiveCoordinator: true,
     });
     expect(result.candidates[0]).not.toHaveProperty("username");
+  });
+
+  it("approves a pending Firebase request that retains a source unit assignment", async () => {
+    const reservationId = "rrsv_pending_imported_assignment";
+    await sql.run(
+      `INSERT INTO rooms_reservations
+        (id, display_name_snapshot, booking_date, starts_at, ends_at, original_ends_at,
+         requested_resource_types, purpose, status, source, legacy_firestore_id)
+       VALUES (?, ?, '2026-08-01'::DATE, '2026-08-01T20:30:00Z'::TIMESTAMPTZ,
+               '2026-08-01T21:00:00Z'::TIMESTAMPTZ, '2026-08-01T21:00:00Z'::TIMESTAMPTZ,
+               ?::TEXT[], 'meeting', 'pending_legacy', 'firebase_import', ?)`,
+      [reservationId, "Legacy Assigned Member", ["room"], "firebase-pending-assigned-1"],
+    );
+    await sql.run(
+      `INSERT INTO rooms_reservation_allocations
+        (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
+       VALUES (?, ?, 'room-1', 'room', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
+      ["ralc_pending_imported_assignment", reservationId],
+    );
+    await sql.run(
+      "UPDATE partner_sessions SET authentication_method = 'passkey' WHERE id = ?",
+      [ids.sessionAdmin],
+    );
+
+    const approved = await approveLegacyRoomReservation(admin, reservationId, sql);
+
+    expect(approved).toEqual({
+      id: reservationId,
+      status: "confirmed",
+      allocations: [{ type: "room", unitId: "room-1" }],
+    });
+    const allocation = await sql.get<{ id: string; resource_unit_id: string; active: boolean }>(
+      `SELECT id, resource_unit_id, active
+         FROM rooms_reservation_allocations
+        WHERE reservation_id = ? AND resource_type = 'room'`,
+      [reservationId],
+    );
+    expect(allocation).toEqual({
+      id: "ralc_pending_imported_assignment",
+      resource_unit_id: "room-1",
+      active: true,
+    });
+    const auditRow = await sql.get<{ before_json: { pendingAllocations: Array<{ unitId: string }> } }>(
+      "SELECT before_json FROM rooms_audit_events WHERE resource_id = ? AND action = 'legacy_reservation_approved'",
+      [reservationId],
+    );
+    expect(auditRow?.before_json.pendingAllocations).toEqual([{ type: "room", unitId: "room-1" }]);
   });
 
   it("keeps notes and management data out of the public room-only TV snapshot", async () => {
