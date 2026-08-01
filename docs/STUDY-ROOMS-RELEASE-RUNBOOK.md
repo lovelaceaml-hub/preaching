@@ -4,11 +4,11 @@ Last updated: August 1, 2026
 
 ## Current boundary
 
-The approved code is integrated into LV Zion's production branch, but the
-module remains fail-closed. Keep `STUDY_ROOMS_ENABLED` unset or anything other
-than exact `true` until every gate below passes. The standalone Firebase
-scheduler remains the only live booking system during rehearsal. Do not accept
-bookings in both systems.
+**Dual-live owner decision, August 1, 2026.** `STUDY_ROOMS_ENABLED=true` serves
+the LV Zion member module and public lobby, while `lvrooms.web.app` remains the
+established Firebase scheduler. Both systems accept bookings by Anthony's
+direction. They use separate databases and do not synchronize; never represent
+availability from one as availability in the other.
 
 Never commit an export, backup, database URL, encryption key, member name, or
 other real church data. Store exports and encrypted backups outside the
@@ -30,9 +30,8 @@ are present; zero Rooms reservations or allocations exist. Two identical
 Firebase import dry runs found 18 eligible upcoming bookings: 4 uniquely linked
 to active profiles, 14 unmatched, 0 ambiguous, and 0 database writes.
 
-This is preparation only. Firebase remains the sole live booking system until
-the representative-member test, final booking pause/fresh export, idempotent
-apply/count reconciliation, and compatibility cutover below all pass.
+This preparation was completed before LV Zion was enabled. It did not retire
+the Firebase scheduler.
 
 The production database credential used during this preparation was rotated
 through Supabase on August 1. The Vercel server-only `DATABASE_URL` and the
@@ -115,6 +114,29 @@ confirm every imported row is now unchanged. Compare Firestore eligible totals
 with imported plus unchanged totals before continuing.
 
 ## 4. First-use release gates
+
+### August 1, 2026 dual-live activation record
+
+1. A final encrypted Firebase 129-document snapshot was taken and preserved
+   before import; the existing Firebase booking system was subsequently
+   restored for continued use.
+2. The importer dry-run reported 18 eligible active future reservations, then
+   applied 18 rows and a final dry-run reported 18 unchanged rows: 4 matched a
+   single active LV Zion account and 14 remained intentionally unclaimed for
+   Room Coordinator management. Production shows 18 reservations, 18 active
+   allocations, and 18 immutable import audits.
+3. `STUDY_ROOMS_ENABLED=true` was deployed to LV Zion. `/rooms` remains
+   member-authenticated, while `/rooms/tv` and its privacy-filtered endpoint
+   are public.
+4. `lvrooms.web.app` was restored as the existing Firebase scheduler. By
+   owner decision it remains active alongside LV Zion; bookings do not
+   synchronize between the two systems.
+5. Automated implementation, privacy, migration-idempotency, and independent
+   review checks passed. The release owner explicitly waived the 5–8
+   representative-member no-instructions test because of time constraints.
+
+Firebase Functions, Firestore data, the previous Hosting release, and the
+private repository remain preserved. No Firebase resource was deleted.
 
 1. Test with 5–8 representative members without instructions. Record whether
    each person can choose a day/resource/start/end/purpose, confirm, find My

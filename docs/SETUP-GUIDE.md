@@ -32,16 +32,18 @@ six-digit PIN.
 - Production branch: `main`.
 - Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
-- Study Rooms is integrated into LV Zion's production branch but remains
-  disabled. Firebase remains unchanged until every gate in
-  `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` passes.
+- Study Rooms is live at https://lvzion.vercel.app/rooms. Its August 1 import
+  added 18 active future reservations (4 account-linked; 14 unclaimed legacy
+  bookings). At Anthony's direction, https://lvrooms.web.app remains a second,
+  live Firebase scheduler. The two calendars do not synchronize.
 
 Production is current through Partner migration `026`/schema `1026`, applied
 August 1, 2026. A fresh encrypted external backup captured 471 tables and
 5,819 rows and passed a 206 non-empty-table restore rehearsal plus a targeted
 six-Rooms-table repeat. The Supabase-managed database password was rotated and
-the protected Vercel and Keychain connections verified afterward. Rooms remains
-disabled and has no imported reservations until its final cutover gates pass.
+the protected Vercel and Keychain connections verified afterward. The final
+cutover source snapshot held 129 documents; the idempotent importer produced
+18 active reservation/allocation pairs and 18 import audits.
 
 Migrations `022`–`025` are purely additive, so the deployed production commit
 `f77ef88` — which asserts schema `1021` exactly — keeps running unchanged
@@ -446,8 +448,9 @@ For Study Rooms, also verify the complete phone and desktop booking path,
 cross-device My reservations, coordinator passkey management, 720p/1080p lobby
 fit, lobby cache/reconnect, Tuesday/Saturday and service-band rules, concurrent
 allocation, public privacy, and the default dry-run importer. The required
-no-instructions study uses 5–8 representative members and remains a human
-release gate.
+no-instructions study uses 5–8 representative members. It was explicitly
+waived by the release owner for the August 1 time-constrained cutover and
+should be completed before any material Rooms redesign.
 
 ## Rollback
 

@@ -4,9 +4,9 @@ Last updated: August 1, 2026
 
 ## Where the launch stands right now
 
-**Study Rooms is integrated and schema-prepared, not production-enabled.** Anthony approved the
-Open Span phone composition at revision 3. LV Zion's production branch contains
-the real `/rooms` member/coordinator module, public `/rooms/tv` display,
+**Study Rooms is production-enabled in LV Zion.** Anthony approved the Open
+Span phone composition at revision 3. LV Zion's production branch contains the
+real `/rooms` member/coordinator module, public `/rooms/tv` display,
 additive migration `026`, server-only APIs, encrypted private notes/audits,
 backup coverage, and the default-dry-run Firebase importer. On August 1, 2026,
 production migration `026` was applied after a verified encrypted backup and
@@ -16,12 +16,14 @@ identical Firebase dry runs found 18 active/upcoming bookings, of which 4 map
 uniquely to active LV Zion profiles and 14 remain unclaimed.
 The production database credential was rotated through Supabase after this
 preparation; Vercel's protected connection, the backup Keychain connection,
-and the August 1 production deployment were verified.
-`STUDY_ROOMS_ENABLED` remains off in production; `lvrooms.web.app` is still the
-only live booking system. Follow `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` for
-backups, real restore, migration, count comparison, human testing, one-system
-cutover, and rollback. Firebase Functions, Firestore, Hosting history, and the
-private repository are retained.
+and the August 1 production deployment were verified. The importer reconciled
+18 active future reservations (4 account-linked and 14 unclaimed legacy rows).
+`STUDY_ROOMS_ENABLED=true` is live. At Anthony's direction, the existing
+Firebase scheduler at `lvrooms.web.app` was restored as a second live system;
+it is not a compatibility page. The systems do not synchronize reservations.
+The release owner explicitly waived the representative-member test due to time
+constraints. Firebase Functions, Firestore, Hosting history, and the private
+repository remain preserved.
 
 Anthony approved a launch plan on July 30, 2026 that releases **both** modules —
 Worship Duty and Preaching Companion for every age group — from one shared LV
@@ -32,7 +34,7 @@ Section 8.
 | Thing | State today |
 |---|---|
 | Production app | https://lvzion.vercel.app — the shared LV Zion app. `lv-preaching.vercel.app` stays on the same project and redirects |
-| Production schema | `1026` — 27 Partner migrations, including the disabled Rooms domain |
+| Production schema | `1026` — 27 Partner migrations, including the active Rooms domain |
 | Companion in production | **Live and open to every age group** since July 31, 2026 |
 | Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
 | Worship push processing | Supabase Cron, every 5 minutes, verified `200` — see below |
@@ -161,7 +163,7 @@ long-term fix and is **not** done yet.
 
 ## Release decisions
 
-- **Current production:** https://lvzion.vercel.app runs `main` — the shared LV Zion app — at Supabase schema `1026`, with Worship Duty and Companion live. Rooms remains fail-closed until its final human test, fresh cutover export, reconciliation, and compatibility routing are complete. The previous production commit `f77ef88` remains the rollback target.
+- **Current production:** https://lvzion.vercel.app runs `main` — the shared LV Zion app — at Supabase schema `1026`, with Worship Duty, Companion, and Study Rooms live. The August 1 import added 18 active future Rooms reservations (4 linked; 14 unclaimed) from the Firebase source. At Anthony's direction, `lvrooms.web.app` is also live as the established Firebase scheduler; its bookings are separate from LV Zion and do not synchronize. The representative-member test was owner-waived due to time constraints. The prior Firebase Hosting release and the previous LV Zion production commit `f77ef88` remain preserved.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Companion opens to all age groups (owner decision, July 30, 2026):** the
   remaining member-testing and pilot-week gates were consciously skipped by
@@ -224,7 +226,7 @@ long-term fix and is **not** done yet.
   local and branch-preview builds so the design gates still run.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** current through Partner migration `026`/schema `1026` as of August 1, 2026. A fresh encrypted backup captured 471 tables/5,819 rows and restored every one of its 206 non-empty tables into a verified temporary schema before cleanup. Migration `026` seeded 12 resource units and adds six server-only Rooms tables, 12 exclusion constraints, RLS, and zero `anon`/`authenticated` grants; it has zero reservations and allocations until final cutover import. The protected pre-`022` schema remains retained for the earlier Worship release.
+- **Production database:** current through Partner migration `026`/schema `1026` as of August 1, 2026. A fresh encrypted backup captured 471 tables/5,819 rows and restored every one of its 206 non-empty tables into a verified temporary schema before cleanup. Migration `026` seeded 12 resource units and adds six server-only Rooms tables, 12 exclusion constraints, RLS, and zero `anon`/`authenticated` grants. The import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). Those LV Zion rows do not synchronize with the now-live Firebase scheduler. The protected pre-`022` schema remains retained for the earlier Worship release.
 - **Pilot boundary:** seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports are fail-closed to the configured Male Young Adults ID. Non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
 - **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.

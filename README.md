@@ -28,7 +28,7 @@ release-ready Study Rooms third module.
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
   live as the rollback system for this launch, and the Signal song-ingest daemon
   it feeds is deliberately unchanged.
-- **Study Rooms integration:** Three fictional, clickable phone-and-desktop
+- **Study Rooms is live:** Three fictional, clickable phone-and-desktop
   directions are preserved on the protected feature branch. Anthony selected
   **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
   public `/rooms/tv` lobby, server-only Postgres domain, and dry-run Firebase
@@ -37,9 +37,13 @@ release-ready Study Rooms third module.
   Firebase import dry runs passed (18 active upcoming bookings; 4 uniquely
   linked, 14 deliberately unclaimed). The production database credential was
   then rotated through Supabase, its Vercel and backup Keychain connections
-  were verified, and the production deployment passed. The feature flag is still off, so the
-  standalone Firebase scheduler remains the live booking and lobby system
-  until representative-member testing and one-system cutover pass.
+  were verified, and the production deployment passed. On August 1,
+  `STUDY_ROOMS_ENABLED=true` opened the member module and public lobby. The
+  final Firebase import reconciled 18 active future reservations (4
+  account-linked and 14 deliberately unclaimed for coordinator management).
+  By Anthony's August 1 decision, the established Firebase scheduler at
+  `lvrooms.web.app` remains live alongside LV Zion. The two systems are
+  independent calendars; reservations do not synchronize between them.
   The [protected Study Rooms preview](https://lv-preaching-git-codex-lv-zion-study-rooms-lvzion.vercel.app/rooms-preview)
   is the approved August 1 full-day phone timeline; its exact phone reference
   is frozen at approval revision 3.
@@ -71,12 +75,13 @@ production `404`s for every preview and design-gallery route, and an installed
 PWA that starts at the shared home instead of inside one module. Administrators
 and Worship coordinators are passkey-only; members keep username plus PIN.
 
-Remaining Study Rooms release gates are the 5–8 representative-member
-no-instructions test, a final Firebase booking pause plus fresh source export,
-the idempotent apply/reconciliation, and one-system Firebase compatibility
-cutover. The Preaching database now has a verified encrypted off-site backup
-and restore rehearsal. The nine frozen Worship references were settled
-at revision 2 and pass 9/9.
+Study Rooms is active in both systems by Anthony's August 1 owner decision:
+the new shared-account module at `lvzion.vercel.app/rooms` and the established
+Firebase scheduler at `lvrooms.web.app`. They are independent calendars and
+must not be assumed to synchronize. The representative-member no-instructions
+test was waived because of time constraints. The Preaching database has a
+verified encrypted off-site backup and restore rehearsal. The nine frozen
+Worship references were settled at revision 2 and pass 9/9.
 
 ## Documentation
 

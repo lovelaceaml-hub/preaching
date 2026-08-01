@@ -42,8 +42,10 @@ Study Rooms is the third module. It reuses the shared account and adds an
 authenticated booking workspace at `/rooms`, a privacy-filtered public lobby at
 `/rooms/tv`, exact numbered-unit allocation, cross-device ownership, appointed
 Room Coordinators, encrypted private notes, and immutable audit history. The
-standalone Firebase scheduler remains the rollback system until an independently
-verified migration and one-system cutover.
+standalone Firebase scheduler remains a separately live legacy system by
+Anthony's August 1, 2026 decision. Its Functions, Firestore data, previous
+Hosting release, and private repository remain preserved. Firebase and LV Zion
+reservations do not synchronize.
 
 Preaching Companion remains the second module. The previous public Prime Time
 home is preserved temporarily at `/prime-time` as a controlled fallback:

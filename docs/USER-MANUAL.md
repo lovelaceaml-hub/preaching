@@ -3,8 +3,10 @@
 Last updated: August 1, 2026
 
 Worship Duty is the first module in the shared LV Zion app. Preaching
-Companion is the second. Study Rooms is the prepared third module and remains
-behind its release switch until migration and first-use testing finish.
+Companion is the second. Study Rooms is the live third module at
+https://lvzion.vercel.app/rooms. The established Firebase scheduler at
+https://lvrooms.web.app also remains live by owner decision. They are separate
+calendars: a reservation in one does not appear in the other.
 
 ## Reserve a Study Room
 
