@@ -38,7 +38,9 @@ test("temporary public demo home opens all three modules without a sign-in", asy
 
 test("every public demo has the same top app switcher and Preaching is clearly unreleased", async ({ page, request }) => {
   await page.goto("/demo/worship");
-  await expect(page.getByRole("navigation", { name: "LV Zion apps" })).toBeVisible();
+  const appSwitcher = page.getByRole("navigation", { name: "LV Zion apps" });
+  await expect(appSwitcher).toBeVisible();
+  await expect(appSwitcher).toHaveText("🏠🙏🎤📚");
   await expect(page.getByRole("link", { name: "LV Zion home", exact: true })).toHaveAttribute("href", "/");
   await expect(page.getByRole("link", { name: "Preaching" })).toHaveAttribute("href", "/demo/preaching");
   await expect(page.getByRole("link", { name: "Study Rooms" })).toHaveAttribute("href", "/demo/rooms");
