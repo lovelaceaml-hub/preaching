@@ -40,7 +40,10 @@ test("the live schedules keep their established Vercel interfaces and Preaching 
   await page.goto("/demo/worship");
   const appSwitcher = page.getByRole("navigation", { name: "LV Zion apps" });
   await expect(appSwitcher).toBeVisible();
-  await expect(appSwitcher).toHaveText("🏠🙏🎤📚");
+  await expect(appSwitcher.locator("svg.lucide-house")).toHaveCount(1);
+  await expect(appSwitcher.locator("svg.lucide-calendar-days")).toHaveCount(1);
+  await expect(appSwitcher.locator("svg.lucide-map-pinned")).toHaveCount(1);
+  await expect(appSwitcher.locator("svg.lucide-door-open")).toHaveCount(1);
   await expect(page.getByRole("link", { name: "LV Zion home", exact: true })).toHaveAttribute("href", "/");
   await expect(page.getByRole("link", { name: "Preaching" })).toHaveAttribute("href", "/demo/preaching");
   await expect(page.getByRole("link", { name: "Study Rooms" })).toHaveAttribute("href", "/demo/rooms");

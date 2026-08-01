@@ -2,19 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CalendarDays, DoorOpen, House, MapPinned } from "lucide-react";
 
 export function LvZionModuleNav({ publicDemo }: { publicDemo: boolean }) {
   const pathname = usePathname();
   const modules = publicDemo
     ? [
-      { href: "/demo/worship", label: "Worship Duty", emoji: "🙏", match: "/demo/worship" },
-      { href: "/demo/preaching", label: "Preaching", emoji: "🎤", match: "/demo/preaching" },
-      { href: "/demo/rooms", label: "Study Rooms", emoji: "📚", match: "/demo/rooms" },
+      { href: "/demo/worship", label: "Worship Duty", icon: CalendarDays, match: "/demo/worship" },
+      { href: "/demo/preaching", label: "Preaching", icon: MapPinned, match: "/demo/preaching" },
+      { href: "/demo/rooms", label: "Study Rooms", icon: DoorOpen, match: "/demo/rooms" },
     ]
     : [
-      { href: "/worship", label: "Worship Duty", emoji: "🙏", match: "/worship" },
-      { href: "/partner", label: "Preaching", emoji: "🎤", match: "/partner" },
-      { href: "/rooms", label: "Study Rooms", emoji: "📚", match: "/rooms" },
+      { href: "/worship", label: "Worship Duty", icon: CalendarDays, match: "/worship" },
+      { href: "/partner", label: "Preaching", icon: MapPinned, match: "/partner" },
+      { href: "/rooms", label: "Study Rooms", icon: DoorOpen, match: "/rooms" },
     ];
 
   return (
@@ -28,10 +29,11 @@ export function LvZionModuleNav({ publicDemo }: { publicDemo: boolean }) {
           aria-label="LV Zion home"
           className={`inline-flex size-10 items-center justify-center rounded-lg text-xl leading-none transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${pathname === "/" ? "bg-white/20" : ""}`}
         >
-          <span aria-hidden="true">🏠</span>
+          <House className="size-5" aria-hidden="true" />
         </Link>
         {modules.map((module) => {
           const active = pathname === module.match || pathname.startsWith(`${module.match}/`);
+          const Icon = module.icon;
           return (
             <Link
               key={module.href}
@@ -40,7 +42,7 @@ export function LvZionModuleNav({ publicDemo }: { publicDemo: boolean }) {
               aria-current={active ? "page" : undefined}
               className={`inline-flex size-10 items-center justify-center rounded-lg text-xl leading-none transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${active ? "bg-white text-[#27343d]" : ""}`}
             >
-              <span aria-hidden="true">{module.emoji}</span>
+              <Icon className="size-5" aria-hidden="true" />
             </Link>
           );
         })}
