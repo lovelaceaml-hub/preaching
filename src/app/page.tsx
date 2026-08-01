@@ -116,7 +116,9 @@ export default async function HomePage() {
         </section>
 
         <footer className="border-t border-[#d7d0c5] pt-5 text-sm text-[#6b716d]">
-          Private to signed-in LV Zion members.
+          {temporaryPublicWorshipAccess
+            ? "The published Worship schedule is open to everyone during this temporary launch."
+            : "Private to signed-in LV Zion members."}
         </footer>
       </div>
     </main>
