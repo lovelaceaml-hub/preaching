@@ -19,8 +19,11 @@ boundaries. The bottom Admin access path uses a Vercel-encrypted PIN to mint a
 signed, HTTP-only 12-hour **Worship-only** cookie. That cookie is interpreted
 only by `worshipRoute`; it is never accepted by Partner/Companion routes. The
 Worship header includes a same-origin **Lock admin** action that expires this
-cookie early. Its feature switch defaults off, and removing the Production
-switch and PIN restores normal member sign-in immediately.
+cookie early. When there are several active administrators, the temporary
+path uses the first stable active administrator solely for Worship audit and
+authorization; it does not authenticate anyone to Partner/Companion. Its
+feature switch defaults off, and removing the Production switch and PIN
+restores normal member sign-in immediately.
 
 Worship Duty uses the shared identity tables and adds:
 

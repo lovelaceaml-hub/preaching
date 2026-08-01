@@ -100,12 +100,12 @@ async function temporaryAdminActor(): Promise<PartnerActor> {
         AND role.ended_at IS NULL
       WHERE profile.active = TRUE
       ORDER BY profile.id
-      LIMIT 2`,
+      LIMIT 1`,
   );
   if (rows.length !== 1) {
     throw new PartnerError(
       "temporary_access_unavailable",
-      "Temporary admin access needs exactly one active LV Zion administrator.",
+      "Temporary admin access needs an active LV Zion administrator.",
       503,
     );
   }
