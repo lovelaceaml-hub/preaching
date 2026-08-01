@@ -26,6 +26,7 @@ export default defineConfig({
       ...process.env,
       STUDY_ROOMS_ENABLED: "true",
       ADMIN_PASSCODE: "local-rooms-e2e-only-passcode",
+      LV_ZION_PUBLIC_DEMO: "false",
     },
   },
 });

@@ -29,6 +29,7 @@ export default defineConfig({
       PARTNER_PIN_PEPPER: "local-worship-e2e-only-pin-pepper",
       PARTNER_WEBAUTHN_ORIGIN: "http://127.0.0.1:3215",
       PARTNER_WEBAUTHN_RP_ID: "127.0.0.1",
+      LV_ZION_PUBLIC_DEMO: "false",
     },
   },
 });

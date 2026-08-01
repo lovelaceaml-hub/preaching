@@ -55,7 +55,7 @@ const canEnterForOthers = (role: PreviewRole) => role !== "member";
 const canPrepareTeams = (role: PreviewRole) => ["unit-leader", "group-leader", "overseer", "assistant-overseer"].includes(role);
 const canPublishWeek = (role: PreviewRole) => ["group-leader", "overseer", "assistant-overseer"].includes(role);
 
-export function PartnerPreviewApp() {
+export function PartnerPreviewApp({ publicDemo = false }: { publicDemo?: boolean }) {
   const [state, setState] = useState<PreviewState>(defaultPreviewState);
   const [hydrated, setHydrated] = useState(false);
   const [statusMessage, setStatusMessage] = useState("Sample workspace ready.");
@@ -108,7 +108,9 @@ export function PartnerPreviewApp() {
         <div className="mx-auto flex min-h-12 max-w-[1600px] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-sm sm:justify-between sm:text-left">
           <p className="flex items-center gap-2 font-semibold">
             <Info className="size-4 shrink-0" aria-hidden="true" />
-            Sample data only — nothing here changes a real schedule.
+            {publicDemo
+              ? "Not released yet — public demo view. Sample data only; nothing here changes a real schedule."
+              : "Sample data only — nothing here changes a real schedule."}
           </p>
           <button type="button" onClick={() => setConfirmReset(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 font-bold underline decoration-[#b99a55] underline-offset-4 hover:bg-[#f7e7bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#805d1f]">
             <RefreshCcw className="size-4" aria-hidden="true" /> Reset sample

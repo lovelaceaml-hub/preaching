@@ -1,12 +1,14 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { LvZionModuleNav } from "@/components/LvZionModuleNav";
 import { BottomNav, TopBar } from "@/components/Nav";
 
-export function AppFrame({ children }: { children: React.ReactNode }) {
+export function AppFrame({ children, publicDemo }: { children: React.ReactNode; publicDemo: boolean }) {
   const pathname = usePathname();
   const isIndependentApp =
     pathname === "/" ||
+    pathname.startsWith("/demo/") ||
     pathname === "/offline" ||
     pathname.startsWith("/partner") ||
     pathname.startsWith("/companion-directions") ||
@@ -17,8 +19,17 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/worship") ||
     pathname.startsWith("/worship-directions");
 
+  const hasModuleNavigation =
+    pathname.startsWith("/demo/") ||
+    pathname === "/partner" ||
+    pathname.startsWith("/partner/") ||
+    pathname === "/rooms" ||
+    pathname.startsWith("/rooms/") ||
+    pathname === "/worship" ||
+    pathname.startsWith("/worship/");
+
   if (isIndependentApp) {
-    return <>{children}</>;
+    return <>{hasModuleNavigation ? <LvZionModuleNav publicDemo={publicDemo} /> : null}{children}</>;
   }
 
   return (

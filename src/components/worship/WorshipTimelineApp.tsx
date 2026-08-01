@@ -264,6 +264,7 @@ function TimelineHeader({
   canCoordinate,
   displayName,
   preview,
+  publicDemo,
   menuOpen,
   inert,
   onRoleChange,
@@ -275,6 +276,7 @@ function TimelineHeader({
   canCoordinate: boolean;
   displayName: string;
   preview: boolean;
+  publicDemo: boolean;
   menuOpen: boolean;
   inert?: boolean;
   onRoleChange: (role: WorshipTimelineRole) => void;
@@ -286,12 +288,12 @@ function TimelineHeader({
     <header className={styles.prototypeHeader} inert={inert}>
       <div className={styles.brandBlock}>
         <Link
-          href={preview ? "/worship-directions" : "/"}
+          href={publicDemo ? "/" : preview ? "/worship-directions" : "/"}
           className={styles.backLink}
-          aria-label={preview ? "Back to all Worship Duty design directions" : "Back to LV Zion"}
+          aria-label={publicDemo ? "Back to LV Zion home" : preview ? "Back to all Worship Duty design directions" : "Back to LV Zion"}
         >
           <ArrowLeft aria-hidden="true" />
-          <span>{preview ? "Directions" : "LV Zion"}</span>
+          <span>{publicDemo ? "Home" : preview ? "Directions" : "LV Zion"}</span>
         </Link>
         <div>
           <p>LV Zion · Worship Duty</p>
@@ -1559,6 +1561,7 @@ export function WorshipTimelineApp({
   unavailable = false,
   workspaceUnavailable = false,
   preview = false,
+  publicDemo = false,
   initialRole,
   initialScreen = "schedule",
   initialWorkspace = null,
@@ -1569,6 +1572,7 @@ export function WorshipTimelineApp({
   unavailable?: boolean;
   workspaceUnavailable?: boolean;
   preview?: boolean;
+  publicDemo?: boolean;
   initialRole?: WorshipTimelineRole;
   initialScreen?: WorshipTimelineScreen;
   initialWorkspace?: WorshipDepartmentWorkspace | null;
@@ -1961,6 +1965,7 @@ export function WorshipTimelineApp({
         canCoordinate={canCoordinate}
         displayName={displayName}
         preview={preview}
+        publicDemo={publicDemo}
         menuOpen={menuOpen}
         inert={showRosterGate}
         onRoleChange={(next) => {

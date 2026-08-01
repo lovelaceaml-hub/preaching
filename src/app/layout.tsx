@@ -4,6 +4,7 @@ import "./globals.css";
 import { LangProvider } from "@/lib/i18n";
 import { AppFrame } from "@/components/AppFrame";
 import { PwaRegistration } from "@/components/PwaRegistration";
+import { isPublicDemoMode } from "@/lib/public-demo";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
   },
   applicationName: "LV Zion",
   description:
-    "Private schedules and ministry tools for LV Zion members.",
+    "Schedules and ministry tools for LV Zion.",
   manifest: "/manifest.webmanifest",
   formatDetection: {
     telephone: false,
@@ -36,7 +37,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "LV Zion",
     description:
-      "Private schedules and ministry tools for LV Zion members.",
+      "Schedules and ministry tools for LV Zion.",
     siteName: "LV Zion",
     locale: "en_US",
     type: "website",
@@ -59,11 +60,12 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const publicDemo = isPublicDemoMode();
   return (
     <html lang="en" className={`${instrumentSans.variable} h-full antialiased`}>
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">
         <LangProvider>
-          <AppFrame>{children}</AppFrame>
+          <AppFrame publicDemo={publicDemo}>{children}</AppFrame>
           <PwaRegistration />
         </LangProvider>
       </body>

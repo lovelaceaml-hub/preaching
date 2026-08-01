@@ -15,6 +15,7 @@
     "test:e2e": "playwright test",
     "test:e2e:worship": "npm run build && playwright test --config=playwright.worship.config.ts",
     "test:e2e:rooms": "npm run build && playwright test --config=playwright.rooms.config.ts",
+    "test:e2e:public-demo": "npm run build && playwright test --config=playwright.public-demo.config.ts",
     "test:e2e:private-pilot": "playwright test --config=playwright.private-pilot.config.ts",
     "design:contract": "node scripts/design-contract.mjs",
     "design:approve": "npm run design:contract && node scripts/design-fidelity.mjs approve",

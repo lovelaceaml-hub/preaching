@@ -1,6 +1,6 @@
 # LV Zion — Creation Guide
 
-Last updated: July 31, 2026
+Last updated: August 1, 2026
 
 This document explains how the shared Worship Duty, Preaching, and Study Rooms app is built
 and why its boundaries matter.
@@ -10,6 +10,22 @@ and why its boundaries matter.
 The installed app starts at `/`. Members choose Worship Duty, while Preaching
 remains hidden until its own release gate opens. One manifest and service worker
 cover the same origin so members do not install competing apps.
+
+### Temporary public demo boundary
+
+The current release defaults `LV_ZION_PUBLIC_DEMO` to enabled. Its proxy sends
+every browser request for `/worship*`, `/partner*`, and `/rooms*` into a new
+public demo route that renders only committed fictional fixtures. The demos
+share an always-visible top app switcher for Home, Worship Duty, Preaching,
+and Study Rooms. Preaching carries the exact label **Not released yet — public
+demo view**.
+
+This is intentionally a routing boundary, not an authorization bypass: real
+APIs retain their ordinary authenticated server checks, while legacy
+public-data APIs (including the Rooms lobby feed) are stopped by the proxy.
+The home page does not load a member session in demo mode. The owner restores normal private
+routes only by setting `LV_ZION_PUBLIC_DEMO=false` in Vercel and deploying a
+new build.
 
 During the temporary public Worship launch mode, `/worship` has a separate
 server-rendered public schedule data path plus a client-side month navigator.

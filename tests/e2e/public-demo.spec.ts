@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+
+test("temporary public demo home opens all three modules without a sign-in", async ({ page, request }) => {
+  await page.goto("/");
+
+  await expect(page.getByText("Temporary public demo", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Preaching" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Study Rooms" })).toBeVisible();
+
+  await expect(page.getByRole("link", { name: /Open Worship Duty demo/ })).toHaveAttribute("href", "/demo/worship");
+  await expect(page.getByRole("link", { name: /Open demo/ })).toHaveAttribute("href", "/demo/preaching");
+  await expect(page.getByRole("link", { name: /Open Study Rooms demo/ })).toHaveAttribute("href", "/demo/rooms");
+
+  for (const [path, destination] of [
+    ["/partner/access", "/demo/preaching"],
+    ["/worship", "/demo/worship"],
+    ["/rooms", "/demo/rooms"],
+  ]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status()).toBe(307);
+    expect(response.headers().location).toBe(destination);
+  }
+
+  const legacyScreen = await request.get("/prime-time", { maxRedirects: 0 });
+  expect(legacyScreen.status()).toBe(307);
+  expect(legacyScreen.headers().location).toBe("/");
+
+  for (const path of ["/api/rooms/tv", "/api/signups", "/api/directory"]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(404);
+  }
+
+  const privateApi = await request.get("/api/partner/me");
+  expect(privateApi.status()).toBe(401);
+});
+
+test("every public demo has the same top app switcher and Preaching is clearly unreleased", async ({ page, request }) => {
+  await page.goto("/demo/worship");
+  await expect(page.getByRole("navigation", { name: "LV Zion apps" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "LV Zion home", exact: true })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Preaching" })).toHaveAttribute("href", "/demo/preaching");
+  await expect(page.getByRole("link", { name: "Study Rooms" })).toHaveAttribute("href", "/demo/rooms");
+  await page.getByRole("link", { name: "Preaching" }).click();
+  await expect(page).toHaveURL(/\/demo\/preaching$/);
+
+  const preachingDemo = await request.get("/demo/preaching");
+  expect(preachingDemo.ok()).toBe(true);
+  expect(await preachingDemo.text()).toContain("Not released yet — public demo view");
+
+  const roomsDemo = await request.get("/demo/rooms");
+  expect(roomsDemo.ok()).toBe(true);
+  expect(await roomsDemo.text()).toContain("Study Rooms");
+});

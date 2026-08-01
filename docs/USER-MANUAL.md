@@ -8,6 +8,18 @@ https://lvzion.vercel.app/rooms. The established Firebase scheduler at
 https://lvrooms.web.app also remains live by owner decision. They are separate
 calendars: a reservation in one does not appear in the other.
 
+## Temporary public demo
+
+Open https://lvzion.vercel.app. For now, no one needs to sign in. The home
+screen and the bar at the top of every module let you switch between **Home**,
+**Worship Duty**, **Preaching**, and **Study Rooms**.
+
+All three modules use fictional sample information in this temporary mode.
+Preaching is clearly marked **Not released yet — public demo view**. You may
+explore and reset the demo, but it cannot read, change, or reveal a real
+member, schedule, contact, duty, or reservation. The normal private app is
+restored only after the owner turns this demo mode off.
+
 ## Reserve a Study Room
 
 1. Sign in to LV Zion and choose **Study Rooms**.

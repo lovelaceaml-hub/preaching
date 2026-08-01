@@ -1,16 +1,20 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { NextRequest } from "next/server";
 import { config, proxy } from "./proxy";
 
 const previousEnabled = process.env.PREACHING_COMPANION_ENABLED;
+const previousPublicDemo = process.env.LV_ZION_PUBLIC_DEMO;
 
 afterEach(() => {
   if (previousEnabled === undefined) delete process.env.PREACHING_COMPANION_ENABLED;
   else process.env.PREACHING_COMPANION_ENABLED = previousEnabled;
+  if (previousPublicDemo === undefined) delete process.env.LV_ZION_PUBLIC_DEMO;
+  else process.env.LV_ZION_PUBLIC_DEMO = previousPublicDemo;
 });
 
 describe("Preaching Companion route kill switch", () => {
-  it("matches Companion feature screens without covering shared account screens", () => {
+  it("matches every member-facing module screen so demo mode can safely redirect it", () => {
     for (const url of [
       "/partner",
       "/partner/schedule",
@@ -19,27 +23,54 @@ describe("Preaching Companion route kill switch", () => {
       "/partner/contacts",
       "/partner/contacts/contact_123",
       "/partner/assignments/assignment_123/report",
+      "/partner/access",
+      "/partner/me",
+      "/partner/manage",
+      "/worship",
+      "/worship/join/example",
+      "/rooms",
+      "/rooms/tv",
+      "/prime-time",
+      "/signup",
+      "/board",
+      "/locations",
+      "/me",
+      "/admin",
+      "/dispatch",
+      "/api/directory",
+      "/api/signups",
+      "/api/admin",
+      "/api/rooms/tv",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
     }
 
     for (const url of [
-      "/partner/access",
-      "/partner/me",
-      "/partner/manage",
-      "/worship",
+      "/api/partner/me",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
     }
   });
 
   it("returns 404 when disabled and passes matched requests through when enabled", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
     process.env.PREACHING_COMPANION_ENABLED = "false";
-    expect(proxy().status).toBe(404);
+    expect(proxy(new NextRequest("http://localhost/partner")).status).toBe(404);
 
     process.env.PREACHING_COMPANION_ENABLED = "true";
-    const enabledResponse = proxy();
+    const enabledResponse = proxy(new NextRequest("http://localhost/partner"));
     expect(enabledResponse.status).toBe(200);
     expect(enabledResponse.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("redirects browser module routes to separate public demos while leaving APIs out of scope", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+
+    expect(proxy(new NextRequest("http://localhost/partner/access")).headers.get("location")).toBe("http://localhost/demo/preaching");
+    expect(proxy(new NextRequest("http://localhost/worship")).headers.get("location")).toBe("http://localhost/demo/worship");
+    expect(proxy(new NextRequest("http://localhost/rooms/tv")).headers.get("location")).toBe("http://localhost/demo/rooms");
+    expect(proxy(new NextRequest("http://localhost/prime-time")).headers.get("location")).toBe("http://localhost/");
+    expect(proxy(new NextRequest("http://localhost/api/rooms/tv")).status).toBe(404);
+    expect(proxy(new NextRequest("http://localhost/api/signups")).status).toBe(404);
   });
 });
