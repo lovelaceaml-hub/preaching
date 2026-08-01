@@ -54,6 +54,21 @@ display visible through a brief connection loss and refreshes after reconnect.
 
 ## Open Worship Duty
 
+### Temporary public launch access
+
+While LV Zion completes member sign-in, anyone may open the published Worship
+schedule without an account at https://lvzion.vercel.app/worship. This view
+shows only published services and published duties. It cannot change a roster,
+assignment, service, or Sheet.
+
+The **Temporary Admin access** link is at the bottom of that schedule. It is
+for Anthony’s short-term administration only, creates a 12-hour session, and
+will be removed once member sign-in is ready. Use **Lock admin** in the
+Worship header when you are done, especially on a shared device. Do not share
+the temporary PIN in a group chat, document, or screenshot.
+
+### Member sign-in (returning after temporary launch access)
+
 1. Sign in with the shared username and six-digit PIN, or use a registered
    passkey.
 2. Choose **Worship Duty**. A member opens directly to **Schedule**.

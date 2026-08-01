@@ -12,6 +12,10 @@ import {
   completeIdempotentMutation,
   failIdempotentMutation,
 } from "./idempotency";
+import {
+  resolveWorshipActorWithTemporaryAccess,
+  temporaryWorshipAdminActorForRequest,
+} from "@/lib/worship/temporary-public-access";
 
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
 export const PARTNER_LEGACY_SESSION_COOKIE = LEGACY_PREACHING_SESSION_COOKIE;
@@ -109,7 +113,12 @@ function assertSameOrigin(req: NextRequest) {
 
 export function partnerRoute(
   handler: PartnerHandler,
-  options: { auth?: boolean; write?: boolean; loadActor?: boolean } = {},
+  options: {
+    auth?: boolean;
+    write?: boolean;
+    loadActor?: boolean;
+    temporaryWorshipAccess?: boolean;
+  } = {},
 ) {
   return async (req: NextRequest): Promise<NextResponse> => {
     const startedAt = performance.now();
@@ -137,9 +146,16 @@ export function partnerRoute(
       const currentToken = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
       const legacyToken = req.cookies.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
       const token = currentToken || legacyToken;
+      const ordinaryActor = () => privatePilotActorForRequest(req)
+        .then((pilotActor) => pilotActor ?? actorFromSessionToken(token));
       const actor = options.loadActor === false
         ? null
-        : await privatePilotActorForRequest(req) ?? await actorFromSessionToken(token);
+        : options.temporaryWorshipAccess
+          ? await resolveWorshipActorWithTemporaryAccess(
+            () => temporaryWorshipAdminActorForRequest(req),
+            ordinaryActor,
+          )
+          : await ordinaryActor();
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
       if (options.write && actor && req.method !== "GET") {
         const idempotencyKey = req.headers.get("idempotency-key");

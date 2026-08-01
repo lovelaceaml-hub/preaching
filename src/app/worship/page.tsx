@@ -5,14 +5,23 @@ import {
   type WorshipDepartmentWorkspace,
   WorshipTimelineApp,
 } from "@/components/worship/WorshipTimelineApp";
+import { WorshipPublicSchedule } from "@/components/worship/WorshipPublicSchedule";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
-import { getWorshipSnapshot } from "@/lib/worship/db";
-import { isWorshipDisabled } from "@/lib/worship/flags";
+import { getPublicWorshipSchedule, getWorshipSnapshot } from "@/lib/worship/db";
+import {
+  isTemporaryPublicWorshipAccessEnabled,
+  isWorshipDisabled,
+} from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
+import {
+  TEMPORARY_WORSHIP_ADMIN_COOKIE,
+  resolveWorshipActorWithTemporaryAccess,
+  temporaryWorshipAdminActorFromCookie,
+} from "@/lib/worship/temporary-public-access";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
 export const dynamic = "force-dynamic";
@@ -43,8 +52,18 @@ export default async function WorshipPage() {
   const token =
     cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||
     cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
-  const actor = await actorFromSessionToken(token).catch(() => null);
-  if (!actor) redirect("/partner/access?returnTo=/worship");
+  const actor = await resolveWorshipActorWithTemporaryAccess(
+    () => temporaryWorshipAdminActorFromCookie(
+      cookieStore.get(TEMPORARY_WORSHIP_ADMIN_COOKIE)?.value,
+    ).catch(() => null),
+    () => actorFromSessionToken(token).catch(() => null),
+  );
+  if (!actor) {
+    if (isTemporaryPublicWorshipAccessEnabled()) {
+      return <WorshipPublicSchedule services={await getPublicWorshipSchedule()} />;
+    }
+    redirect("/partner/access?returnTo=/worship");
+  }
 
   let unavailable = false;
   let workspaceUnavailable = false;
@@ -80,6 +99,7 @@ export default async function WorshipPage() {
       unavailable={unavailable}
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}
+      temporaryAdmin={actor.temporaryWorshipAdmin === true}
     />
   );
 }

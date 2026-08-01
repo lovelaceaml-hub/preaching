@@ -52,10 +52,29 @@ against `1025`. Do not point a branch preview at production Supabase.
 | `PREACHING_COMPANION_ENABLED` | Master Companion switch. Anything other than exactly `true` hides every Companion screen without deleting data. |
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing, so a typo cannot accidentally open the module. |
 | `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
+| `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Temporary launch switch. Exactly `true` lets anyone view the published Worship schedule at `/worship`; omitted or any other value preserves normal sign-in. It does not expose private Companion/contact APIs. |
+| `WORSHIP_TEMPORARY_ADMIN_PIN` | Vercel-encrypted temporary PIN for the bottom-of-schedule Admin access link. Never commit, paste into documentation, or reuse as a member PIN. Removing this value and the public-access switch returns the normal sign-in boundary. |
 
 Opening Companion to all age groups is therefore an environment change, not a
 deployment of new code: delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and
 redeploy. Re-adding it re-confines the module immediately.
+
+### Temporary public Worship launch mode
+
+This is a narrowly scoped bridge while member accounts are being finished. It
+is not a general authentication design: visitors may read only published
+Worship services and their published duties. The bottom **Temporary Admin
+access** link creates a signed, HTTP-only, 12-hour Worship-only session after
+the operator enters the Vercel-stored temporary PIN. Use **Lock admin** in the
+Worship header whenever that temporary session is no longer needed. It does
+not create a Partner session, so `/partner` and every private contact endpoint
+remain unavailable.
+
+To turn it off, delete both `WORSHIP_TEMPORARY_PUBLIC_ACCESS` and
+`WORSHIP_TEMPORARY_ADMIN_PIN` from the Vercel Production environment, then
+redeploy. This invalidates the temporary path immediately; existing temporary
+cookies cannot authorize a request after the switch is absent. Record the
+date in `docs/CODEX-HANDOFF.md`.
 
 ### Routes that must not appear in production
 

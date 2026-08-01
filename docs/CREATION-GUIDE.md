@@ -11,6 +11,17 @@ The installed app starts at `/`. Members choose Worship Duty, while Preaching
 remains hidden until its own release gate opens. One manifest and service worker
 cover the same origin so members do not install competing apps.
 
+During the temporary public Worship launch mode, `/worship` has a separate
+server-rendered public schedule path. It reads only published services and
+published assignments; account metadata, rosters, drafts, availability,
+Preaching Companion, and private contact APIs remain behind their normal
+boundaries. The bottom Admin access path uses a Vercel-encrypted PIN to mint a
+signed, HTTP-only 12-hour **Worship-only** cookie. That cookie is interpreted
+only by `worshipRoute`; it is never accepted by Partner/Companion routes. The
+Worship header includes a same-origin **Lock admin** action that expires this
+cookie early. Its feature switch defaults off, and removing the Production
+switch and PIN restores normal member sign-in immediately.
+
 Worship Duty uses the shared identity tables and adds:
 
 1. Administrator-to-coordinator and coordinator-to-member department invites.

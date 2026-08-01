@@ -13,3 +13,14 @@
 export function isWorshipDisabled(): boolean {
   return process.env.WORSHIP_ENABLED === "false";
 }
+
+/**
+ * Temporary launch mode: anyone may open the published Worship schedule.
+ *
+ * It is intentionally opt-in and defaults to off. Removing this one
+ * environment value returns the app to its normal signed-in-only behaviour;
+ * the accompanying admin-PIN route refuses to operate unless this is on.
+ */
+export function isTemporaryPublicWorshipAccessEnabled(): boolean {
+  return process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS === "true";
+}

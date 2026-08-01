@@ -1,0 +1,120 @@
+import { CalendarDays, LockKeyhole } from "lucide-react";
+import Link from "next/link";
+
+import type { WorshipPublishedService } from "@/lib/worship/types";
+
+function serviceDate(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "America/Los_Angeles",
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function serviceTime(value: string): string {
+  const [hours, minutes] = value.split(":").map(Number);
+  const time = new Date(Date.UTC(2026, 0, 1, hours, minutes));
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(time);
+}
+
+export function WorshipPublicSchedule({
+  services,
+}: {
+  services: WorshipPublishedService[];
+}) {
+  return (
+    <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
+      <a
+        href="#published-services"
+        className="fixed left-3 top-3 z-50 -translate-y-24 rounded-xl bg-[#27343d] px-4 py-3 font-semibold text-white transition-transform focus:translate-y-0"
+      >
+        Skip to schedule
+      </a>
+      <div className="mx-auto max-w-4xl px-5 py-8 sm:px-8 lg:px-12">
+        <header className="flex items-center justify-between border-b border-[#d7d0c5] pb-5">
+          <Link href="/" className="text-lg font-semibold tracking-[-0.02em]">
+            LV Zion
+          </Link>
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#6b716d]">
+            <CalendarDays className="size-4" aria-hidden="true" />
+            Worship Duty
+          </span>
+        </header>
+
+        <section className="py-10 sm:py-14">
+          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#8c4a37]">
+            Published schedule
+          </p>
+          <h1 className="mt-4 max-w-2xl text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
+            Worship Duty
+          </h1>
+          <p className="mt-4 max-w-2xl text-base leading-7 text-[#606861]">
+            This schedule is open for everyone to view while LV Zion finishes the
+            member sign-in rollout. Only the temporary Admin access link below
+            can make changes.
+          </p>
+        </section>
+
+        <section id="published-services" tabIndex={-1} className="space-y-4">
+          {services.length ? services.map((service) => (
+            <article
+              key={service.id}
+              className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-5 shadow-[0_12px_35px_rgba(71,61,48,0.06)] sm:p-6"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[#8c4a37]">
+                    {serviceDate(service.serviceDate)} · {serviceTime(service.localStartTime)}
+                  </p>
+                  <h2 className="mt-1 text-xl font-semibold tracking-[-0.02em]">
+                    {service.name}
+                  </h2>
+                </div>
+                <span className="rounded-full bg-[#ece6dd] px-3 py-1 text-xs font-semibold text-[#5f5a53]">
+                  {service.slot}
+                </span>
+              </div>
+              {service.assignments.length ? (
+                <dl className="mt-5 grid gap-x-8 gap-y-3 border-t border-[#e5ddd3] pt-5 sm:grid-cols-2">
+                  {service.assignments.map((assignment) => (
+                    <div key={assignment.id} className="flex items-baseline justify-between gap-3">
+                      <dt className="text-sm text-[#6a706b]">{assignment.roleName}</dt>
+                      <dd className="text-right text-sm font-semibold">{assignment.memberDisplayName}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <p className="mt-5 border-t border-[#e5ddd3] pt-5 text-sm text-[#6a706b]">
+                  Duties will appear here after they are assigned and published.
+                </p>
+              )}
+            </article>
+          )) : (
+            <section className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 text-sm leading-6 text-[#606861]">
+              No published services are scheduled yet.
+            </section>
+          )}
+        </section>
+
+        <footer className="mt-12 border-t border-[#d7d0c5] pt-6 text-center">
+          <Link
+            href="/worship/admin-access"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#bdb4a8] bg-white px-4 py-2.5 text-sm font-semibold text-[#27343d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+          >
+            <LockKeyhole className="size-4" aria-hidden="true" />
+            Temporary Admin access
+          </Link>
+          <p className="mt-3 text-xs leading-5 text-[#6b716d]">
+            Temporary launch access. Turn this off after the member sign-in rollout.
+          </p>
+        </footer>
+      </div>
+    </main>
+  );
+}

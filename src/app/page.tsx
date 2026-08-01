@@ -7,6 +7,7 @@ import {
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
 import { isCompanionConfinedToPilot } from "@/lib/partner/companion-access";
+import { isTemporaryPublicWorshipAccessEnabled } from "@/lib/worship/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function HomePage() {
   const preachingEnabled = process.env.PREACHING_COMPANION_ENABLED === "true";
   const preachingConfined = isCompanionConfinedToPilot();
   const roomsEnabled = process.env.STUDY_ROOMS_ENABLED === "true";
+  const temporaryPublicWorshipAccess = isTemporaryPublicWorshipAccessEnabled();
 
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -40,7 +42,7 @@ export default async function HomePage() {
             >
               {actor.user.displayName}
             </Link>
-          ) : (
+          ) : temporaryPublicWorshipAccess ? null : (
             <Link
               href="/partner/access?returnTo=/"
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#27343d] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
@@ -60,24 +62,26 @@ export default async function HomePage() {
               Your service and ministry work, in one place.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-[#606861]">
-              {preachingEnabled && roomsEnabled
-                ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
-                : preachingEnabled
-                  ? "Worship Duty and Preaching are open. Study Rooms will appear here after its verified migration."
-                : roomsEnabled
-                  ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
-                  : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
+              {temporaryPublicWorshipAccess
+                ? "Worship Duty is open to view while member sign-in is being completed."
+                : preachingEnabled && roomsEnabled
+                  ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
+                  : preachingEnabled
+                    ? "Worship Duty and Preaching are open. Study Rooms will appear here after its verified migration."
+                    : roomsEnabled
+                      ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
+                      : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
             </p>
           </div>
 
           <div id="lv-zion-modules" className="grid gap-4" tabIndex={-1}>
             <ModuleCard
-              href={actor ? "/worship" : "/partner/access?returnTo=/worship"}
+              href={actor || temporaryPublicWorshipAccess ? "/worship" : "/partner/access?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
               eyebrow="Available now"
               title="Worship Duty"
               description="See the published schedule, review your duties, and coordinate your department."
-              action={actor ? "Open Worship Duty" : "Sign in to open"}
+              action={actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
             />
             <ModuleCard
               href={actor && preachingEnabled ? "/partner" : undefined}

@@ -6,6 +6,11 @@ release-ready Study Rooms third module.
 ## Quick links and release status
 
 - **Live app today:** https://lvzion.vercel.app — the shared LV Zion app, at Supabase schema `1025`. **Both modules are open:** Worship Duty and Preaching Companion, to every age group, since July 31, 2026.
+- **Temporary Worship launch mode:** the public may view the published Worship
+  schedule without an account. The bottom-of-schedule **Temporary Admin
+  access** link is deliberately short-lived and Vercel-controlled; it exists
+  only while Anthony completes the member sign-in rollout. It never opens
+  Preaching Companion or private contact data.
 - **Launch in progress:** Anthony approved a plan on July 30, 2026 that releases
   Worship Duty and opens Preaching Companion to **every** age group from one
   shared app, moving production to `lvzion.vercel.app`. Sections 1–7 (merge,

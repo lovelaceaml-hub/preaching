@@ -478,6 +478,45 @@ export async function getWorshipSnapshot(
   };
 }
 
+/**
+ * The deliberately narrow, temporary public view. It exposes only services
+ * already published to the congregation and the names attached to those
+ * published duties; it never returns account, contact, roster, or draft data.
+ */
+export async function getPublicWorshipSchedule(
+  options: {
+    fromDate?: string;
+    throughDate?: string;
+    db?: PartnerSql;
+  } = {},
+): Promise<WorshipPublishedService[]> {
+  const db = options.db ?? getPartnerDb();
+  await ensureWorshipSchema(db);
+  const fromDate = options.fromDate ?? lasVegasDate(new Date());
+  const throughDate =
+    options.throughDate ??
+    new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
+      .toISOString()
+      .slice(0, 10);
+  if (!validDate(fromDate) || !validDate(throughDate)) {
+    throw new WorshipDataError(
+      "invalid_date_range",
+      "Schedule dates must use YYYY-MM-DD.",
+    );
+  }
+  const rangeDays =
+    (Date.parse(`${throughDate}T00:00:00Z`) -
+      Date.parse(`${fromDate}T00:00:00Z`)) /
+    (24 * 60 * 60_000);
+  if (rangeDays < 0 || rangeDays > 550) {
+    throw new WorshipDataError(
+      "invalid_date_range",
+      "Choose a schedule range of 18 months or less.",
+    );
+  }
+  return listPublishedServices(db, "", fromDate, throughDate);
+}
+
 export async function recordWorshipAuditEvent(
   input: WorshipAuditEventInput,
   db: PartnerSql = getPartnerDb(),

@@ -30,6 +30,8 @@ export interface PartnerActor {
   sessionId: string;
   sessionExpiresAt?: string;
   sessionRenewedAt?: string;
+  /** A short-lived, Worship-only administrator session created by the temporary public-access PIN. */
+  temporaryWorshipAdmin?: boolean;
   user: PartnerProfile;
   memberships: PartnerMembership[];
   isAppAdmin: boolean;

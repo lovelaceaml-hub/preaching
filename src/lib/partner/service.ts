@@ -421,7 +421,10 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
   return buildActor(db, session, String(session.session_id));
 }
 
-async function actorForUser(db: PartnerSql, userId: string): Promise<PartnerActor | null> {
+export async function activeActorForUser(
+  db: PartnerSql,
+  userId: string,
+): Promise<PartnerActor | null> {
   const profile = await db.get<Row>("SELECT * FROM partner_profiles WHERE id = ? AND active = 1", [userId]);
   if (!profile) return null;
   return buildActor(db, profile, "");
@@ -2703,7 +2706,7 @@ async function claimedInvitationPreviewRow(
 }
 
 async function requireInvitationStillAuthorized(db: PartnerSql, invite: Row): Promise<void> {
-  const inviter = await actorForUser(db, String(invite.inviter_user_id));
+  const inviter = await activeActorForUser(db, String(invite.inviter_user_id));
   if (!inviter) throw new PartnerError("not_found", "Invitation not found.", 404);
   await validateInviteAuthority(
     db,

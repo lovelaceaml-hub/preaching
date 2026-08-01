@@ -219,6 +219,8 @@ function TimelineHeader({
   inert,
   onRoleChange,
   onMenu,
+  temporaryAdmin,
+  onLockTemporaryAdmin,
 }: {
   role: WorshipTimelineRole;
   canCoordinate: boolean;
@@ -228,6 +230,8 @@ function TimelineHeader({
   inert?: boolean;
   onRoleChange: (role: WorshipTimelineRole) => void;
   onMenu: () => void;
+  temporaryAdmin: boolean;
+  onLockTemporaryAdmin: () => void;
 }) {
   return (
     <header className={styles.prototypeHeader} inert={inert}>
@@ -264,6 +268,11 @@ function TimelineHeader({
           >
             Member
           </button>
+          {temporaryAdmin ? (
+            <button type="button" onClick={onLockTemporaryAdmin}>
+              Lock admin
+            </button>
+          ) : null}
         </div>
       ) : (
         <Link href="/partner/me" className={styles.roleSwitchProfile}>
@@ -1440,6 +1449,7 @@ export function WorshipTimelineApp({
   initialRole,
   initialScreen = "schedule",
   initialWorkspace = null,
+  temporaryAdmin = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1449,6 +1459,7 @@ export function WorshipTimelineApp({
   initialRole?: WorshipTimelineRole;
   initialScreen?: WorshipTimelineScreen;
   initialWorkspace?: WorshipDepartmentWorkspace | null;
+  temporaryAdmin?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -1472,6 +1483,7 @@ export function WorshipTimelineApp({
         : "",
   );
   const [busy, setBusy] = useState(false);
+  const [lockingTemporaryAdmin, setLockingTemporaryAdmin] = useState(false);
   const [showRosterGate, setShowRosterGate] = useState(false);
   const [publishPreview, setPublishPreview] = useState<PublishPreview | null>(null);
   const [activePanel, setActivePanel] = useState<
@@ -1803,6 +1815,27 @@ export function WorshipTimelineApp({
               : "empty"
             : null;
 
+  async function lockTemporaryAdmin() {
+    if (lockingTemporaryAdmin) return;
+    setLockingTemporaryAdmin(true);
+    try {
+      await partnerFetch("/api/worship/temporary-admin-access", {
+        method: "DELETE",
+      }, {
+        fallbackMessage: "Temporary admin access could not be locked.",
+        redirectForStepUp: false,
+      });
+      window.location.assign("/worship");
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Temporary admin access could not be locked.",
+      );
+      setLockingTemporaryAdmin(false);
+    }
+  }
+
   return (
     <div
       className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline}`}
@@ -1825,6 +1858,8 @@ export function WorshipTimelineApp({
           setError("");
         }}
         onMenu={() => setMenuOpen((value) => !value)}
+        temporaryAdmin={temporaryAdmin}
+        onLockTemporaryAdmin={() => void lockTemporaryAdmin()}
       />
       <div className={styles.prototypeShell} inert={showRosterGate}>
         <TimelineNavigation

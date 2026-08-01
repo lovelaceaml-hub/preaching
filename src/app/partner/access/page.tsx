@@ -8,6 +8,7 @@ import type {
 } from "@simplewebauthn/browser";
 import { FormEvent, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { safePartnerReturnTo } from "@/lib/partner/navigation";
 
@@ -148,6 +149,9 @@ export default function PartnerAccessPage() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 py-4 lg:grid-cols-[1fr_420px] lg:items-start lg:py-12">
+      <Link href="/" className="lg:col-span-2 text-sm font-semibold text-[#7f3929] underline underline-offset-4">
+        Back to LV Zion
+      </Link>
       <section className="rounded-[28px] bg-[#303941] p-7 text-white sm:p-10">
         <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]"><ShieldCheck className="size-4" aria-hidden="true" />Private member account</span>
         <h1 className="mt-8 max-w-lg text-3xl font-semibold tracking-[-0.03em] sm:text-5xl">One sign-in for Worship Duty and Preaching.</h1>
