@@ -78,8 +78,8 @@ const screenLabels: Record<RoomsPrototypeScreen, string> = {
 };
 
 const dates = [
-  { short: "Sat · Aug 1", long: "Saturday, August 1", note: "Morning, afternoon, and evening" },
-  { short: "Tue · Aug 4", long: "Tuesday, August 4", note: "Morning, afternoon, and evening" },
+  { short: "Sat · Aug 1", long: "Saturday, August 1", month: "AUG", day: "1", weekday: "SAT" },
+  { short: "Tue · Aug 4", long: "Tuesday, August 4", month: "AUG", day: "4", weekday: "TUE" },
 ] as const;
 
 const resources: Array<{ id: ResourceType; label: string; count: number }> = [
@@ -88,16 +88,46 @@ const resources: Array<{ id: ResourceType; label: string; count: number }> = [
   { id: "tv", label: "TVs", count: 3 },
 ];
 
-const slots = [
-  { time: "10:00 AM", open: 2, occupied: ["Elena M.", "Grace L."] },
-  { time: "10:30 AM", open: 1, occupied: ["Elena M.", "Isaac V.", "Grace L."] },
-  { time: "11:00 AM", open: 1, occupied: ["Elena M.", "Isaac V.", "Grace L."] },
-  { time: "11:30 AM", open: 3, occupied: ["Elena M."] },
-  { time: "12:00 PM", open: 4, occupied: [] },
-] as const;
+const slotTimes = ["10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM"] as const;
+
+const occupancy: Record<ResourceType, [string[][], string[][]]> = {
+  room: [
+    [["Elena M.", "Grace L."], ["Elena M.", "Isaac V.", "Grace L."], ["Elena M.", "Isaac V.", "Grace L."], ["Elena M."], []],
+    [["Isaac V."], ["Isaac V.", "Grace L."], ["Grace L."], ["Grace L."], ["Grace L.", "Elena M."]],
+  ],
+  whiteboard: [
+    [["Isaac V."], ["Isaac V."], ["Elena M.", "Isaac V."], [], ["Grace L."]],
+    [[], ["Grace L."], ["Grace L."], ["Grace L.", "Elena M."], ["Elena M."]],
+  ],
+  tv: [
+    [["Grace L."], ["Grace L.", "Isaac V."], ["Isaac V."], ["Isaac V."], []],
+    [["Elena M."], ["Elena M."], ["Elena M.", "Grace L."], ["Grace L."], ["Grace L."]],
+  ],
+};
+
+function availabilityFor(resource: ResourceType, dateIndex: number) {
+  const count = resources.find((item) => item.id === resource)?.count ?? 0;
+  return slotTimes.map((time, index) => ({
+    time,
+    occupied: occupancy[resource][dateIndex][index],
+    open: count - occupancy[resource][dateIndex][index].length,
+  }));
+}
+
+function unitName(resource: ResourceType, number: number) {
+  if (resource === "room") return `Study Room ${number}`;
+  if (resource === "whiteboard") return `Whiteboard ${number}`;
+  return `TV ${number}`;
+}
+
+function resourceNoun(resource: ResourceType, count: number) {
+  if (resource === "room") return count === 1 ? "room" : "rooms";
+  if (resource === "whiteboard") return count === 1 ? "whiteboard" : "whiteboards";
+  return count === 1 ? "TV" : "TVs";
+}
 
 const ends = ["10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM", "1:00 PM"];
-const purposes = ["Contact", "New Member", "Meeting", "Other"];
+const purposes = ["Contact", "New Member", "Study Member", "Meeting", "Other"];
 
 type DirectionProps = {
   direction: RoomsDirection;
@@ -117,6 +147,7 @@ export function RoomsDirectionPrototype({
   const [start, setStart] = useState("10:30 AM");
   const [end, setEnd] = useState("11:30 AM");
   const [purpose, setPurpose] = useState("Contact");
+  const [purposeOther, setPurposeOther] = useState("");
   const [statusMessage, setStatusMessage] = useState("Fictional preview ready.");
   const config = directionConfig[direction];
   const selectedResource = resources.find((item) => item.id === resource) ?? resources[0];
@@ -134,8 +165,12 @@ export function RoomsDirectionPrototype({
   }
 
   function reserve() {
+    if (purpose === "Other" && !purposeOther.trim()) {
+      setStatusMessage("Describe the Other purpose before confirming.");
+      return;
+    }
     setScreen("success");
-    setStatusMessage("Fictional Study Room 4 reservation confirmed.");
+    setStatusMessage(`Fictional ${unitName(resource, selectedResource.count)} reservation confirmed.`);
   }
 
   function resetJourney() {
@@ -143,6 +178,7 @@ export function RoomsDirectionPrototype({
     setStart("10:30 AM");
     setEnd("11:30 AM");
     setPurpose("Contact");
+    setPurposeOther("");
     setStatusMessage("Reservation journey reset.");
   }
 
@@ -153,8 +189,9 @@ export function RoomsDirectionPrototype({
       start,
       end,
       purpose,
+      purposeOther,
     }),
-    [dateIndex, end, purpose, selectedResource, start],
+    [dateIndex, end, purpose, purposeOther, selectedResource, start],
   );
 
   return (
@@ -273,8 +310,11 @@ export function RoomsDirectionPrototype({
               chooseEnd={chooseEnd}
               purpose={purpose}
               setPurpose={setPurpose}
+              purposeOther={purposeOther}
+              setPurposeOther={setPurposeOther}
               reserve={reserve}
               setScreen={setScreen}
+              setStatusMessage={setStatusMessage}
             />
           ) : null}
           {direction === "quiet-ledger" ? (
@@ -289,8 +329,11 @@ export function RoomsDirectionPrototype({
               chooseEnd={chooseEnd}
               purpose={purpose}
               setPurpose={setPurpose}
+              purposeOther={purposeOther}
+              setPurposeOther={setPurposeOther}
               reserve={reserve}
               setScreen={setScreen}
+              setStatusMessage={setStatusMessage}
             />
           ) : null}
           {direction === "service-day" ? (
@@ -305,8 +348,11 @@ export function RoomsDirectionPrototype({
               chooseEnd={chooseEnd}
               purpose={purpose}
               setPurpose={setPurpose}
+              purposeOther={purposeOther}
+              setPurposeOther={setPurposeOther}
               reserve={reserve}
               setScreen={setScreen}
+              setStatusMessage={setStatusMessage}
             />
           ) : null}
         </main>
@@ -324,6 +370,7 @@ type Model = {
   start: string;
   end: string;
   purpose: string;
+  purposeOther: string;
 };
 
 type ViewProps = {
@@ -337,8 +384,11 @@ type ViewProps = {
   chooseEnd: (value: string) => void;
   purpose: string;
   setPurpose: (value: string) => void;
+  purposeOther: string;
+  setPurposeOther: (value: string) => void;
   reserve: () => void;
   setScreen: (value: RoomsPrototypeScreen) => void;
+  setStatusMessage: (value: string) => void;
 };
 
 function DateAndResourceControls({
@@ -398,11 +448,14 @@ function OpenLanesView(props: ViewProps) {
   if (props.screen !== "availability") {
     return <JourneyState {...props} direction="lanes" />;
   }
+  const availability = availabilityFor(props.resource, props.dateIndex);
+  const serviceStart = props.dateIndex === 0 ? "3:00 PM" : "8:00 PM";
+  const serviceName = props.dateIndex === 0 ? "Afternoon service" : "Evening service";
   return (
     <div className={styles.lanesLayout}>
       <section className={styles.lanesHero}>
         <div>
-          <p>Saturday availability</p>
+          <p>{props.model.date.long} availability</p>
           <h1>Choose an open span through your day.</h1>
         </div>
         <span>Every opening below is confirmed instantly while it remains available.</span>
@@ -411,23 +464,23 @@ function OpenLanesView(props: ViewProps) {
       <section className={styles.laneBoard} aria-labelledby="lane-board-title">
         <div className={styles.laneBoardHeading}>
           <div>
-            <p>Morning · 10:00 AM–3:00 PM</p>
+            <p>Open chapter · 10:00 AM–{serviceStart}</p>
             <h2 id="lane-board-title">{props.model.resource.label}</h2>
           </div>
           <span><Clock3 aria-hidden="true" /> Updated just now</span>
         </div>
         <div className={styles.laneTimes} aria-hidden="true">
           <span />
-          {slots.map((slot) => <span key={slot.time}>{slot.time.replace(" AM", "")}</span>)}
+          {availability.map((slot) => <span key={slot.time}>{slot.time.replace(" AM", "")}</span>)}
         </div>
-        {[1, 2, 3, 4].map((roomNumber) => (
-          <div className={styles.roomLane} key={roomNumber}>
-            <strong>Room {roomNumber}</strong>
-            {slots.map((slot, index) => {
-              const occupied = index < slot.occupied.length && roomNumber <= slot.occupied.length;
+        {Array.from({ length: props.model.resource.count }, (_, index) => index + 1).map((unitNumber) => (
+          <div className={styles.roomLane} key={unitNumber}>
+            <strong>{unitName(props.resource, unitNumber)}</strong>
+            {availability.map((slot) => {
+              const occupied = unitNumber <= slot.occupied.length;
               return occupied ? (
                 <span key={slot.time} className={styles.occupiedCell}>
-                  {slot.occupied[Math.min(roomNumber - 1, slot.occupied.length - 1)]}
+                  {slot.occupied[unitNumber - 1]}
                 </span>
               ) : (
                 <button key={slot.time} type="button" onClick={() => props.chooseSlot(slot.time)}>
@@ -439,7 +492,7 @@ function OpenLanesView(props: ViewProps) {
         ))}
         <div className={styles.serviceBand}>
           <MonitorUp aria-hidden="true" />
-          Afternoon service · rooms pause 3:00–4:00 PM
+          {serviceName} · resources pause {props.dateIndex === 0 ? "3:00–4:00 PM" : "8:00–9:00 PM"}
         </div>
       </section>
     </div>
@@ -450,12 +503,13 @@ function QuietLedgerView(props: ViewProps) {
   if (props.screen !== "availability") {
     return <JourneyState {...props} direction="ledger" />;
   }
+  const availability = availabilityFor(props.resource, props.dateIndex);
   return (
     <div className={styles.ledgerLayout}>
       <aside className={styles.ledgerRail}>
         <p>Reservation book</p>
         <h1>Find a precise opening.</h1>
-        <span>Saturday, August 1</span>
+        <span>{props.model.date.long}</span>
         <ol>
           <li className={styles.currentStep}><span>1</span> Choose time</li>
           <li><span>2</span> Confirm ending</li>
@@ -472,7 +526,7 @@ function QuietLedgerView(props: ViewProps) {
             </div>
             <span>{props.model.resource.count} total</span>
           </div>
-          {slots.map((slot) => (
+          {availability.map((slot) => (
             <div className={styles.ledgerRow} key={slot.time}>
               <time>{slot.time}</time>
               <span>{slot.open} open</span>
@@ -501,38 +555,40 @@ function ServiceDayView(props: ViewProps) {
   if (props.screen !== "availability") {
     return <JourneyState {...props} direction="service" />;
   }
+  const availability = availabilityFor(props.resource, props.dateIndex);
+  const saturday = props.dateIndex === 0;
   return (
     <div className={styles.serviceLayout}>
       <section className={styles.serviceHero}>
         <div>
-          <p>Saturday · August 1</p>
-          <h1>Rooms open in three chapters today.</h1>
+          <p>{props.model.date.short}</p>
+          <h1>{props.model.resource.label} open in {saturday ? "three" : "two"} chapters today.</h1>
         </div>
-        <span>Morning service is complete. The next service begins at 3:00 PM.</span>
+        <span>{saturday ? "Morning service is complete. The next service begins at 3:00 PM." : "The open chapter continues until evening service at 8:00 PM."}</span>
       </section>
       <DateAndResourceControls {...props} compact />
       <div className={styles.dayChapters}>
         <section className={styles.closedChapter}>
-          <time>9:00 AM</time>
+          <time>{saturday ? "9:00 AM" : "10:00 AM"}</time>
           <div>
-            <p>Morning service</p>
-            <span>Rooms unavailable until 10:00 AM</span>
+            <p>{saturday ? "Morning service" : "Day opens"}</p>
+            <span>{saturday ? "Resources unavailable until 10:00 AM" : `${props.model.resource.label} become available`}</span>
           </div>
           <Check aria-hidden="true" />
         </section>
         <section className={styles.openChapter}>
           <div className={styles.chapterTime}>
             <span>Now open</span>
-            <strong>10–3</strong>
+            <strong>{saturday ? "10–3" : "10–8"}</strong>
           </div>
           <div className={styles.chapterContent}>
-            <p>Morning rooms</p>
-            <h2>Four useful hours before afternoon service.</h2>
+            <p>Open {props.model.resource.label.toLowerCase()}</p>
+            <h2>{saturday ? "A useful opening before afternoon service." : "A long open chapter before evening service."}</h2>
             <div className={styles.featuredOpenings}>
-              {slots.slice(0, 3).map((slot) => (
+              {availability.slice(0, 3).map((slot) => (
                 <button key={slot.time} type="button" onClick={() => props.chooseSlot(slot.time)}>
                   <span>{slot.time}</span>
-                  <strong>{slot.open} {slot.open === 1 ? "room" : "rooms"} open</strong>
+                  <strong>{slot.open} {resourceNoun(props.resource, slot.open)} open</strong>
                   <ArrowRight aria-hidden="true" />
                 </button>
               ))}
@@ -540,10 +596,10 @@ function ServiceDayView(props: ViewProps) {
           </div>
         </section>
         <section className={styles.nextChapter}>
-          <time>3:00 PM</time>
+          <time>{saturday ? "3:00 PM" : "8:00 PM"}</time>
           <div>
-            <p>Afternoon service</p>
-            <span>Rooms reopen at 4:00 PM</span>
+            <p>{saturday ? "Afternoon service" : "Evening service"}</p>
+            <span>Resources reopen at {saturday ? "4:00 PM" : "9:00 PM"}</span>
           </div>
           <ChevronRight aria-hidden="true" />
         </section>
@@ -552,20 +608,88 @@ function ServiceDayView(props: ViewProps) {
   );
 }
 
+function JourneyContext({
+  direction,
+  model,
+  screen,
+  setScreen,
+}: {
+  direction: "lanes" | "ledger" | "service";
+  model: Model;
+  screen: RoomsPrototypeScreen;
+  setScreen: (value: RoomsPrototypeScreen) => void;
+}) {
+  const changeOpening = (
+    <button type="button" onClick={() => setScreen("availability")}>
+      <ArrowLeft aria-hidden="true" /> Change opening
+    </button>
+  );
+
+  if (direction === "lanes") {
+    return (
+      <section className={`${styles.selectionSummary} ${styles.spanSelection}`}>
+        {changeOpening}
+        <p>{model.date.long} · {model.resource.label}</p>
+        <h1>Your open span.</h1>
+        <div className={styles.selectedSpan}>
+          <span>{model.start}</span>
+          <i aria-hidden="true" />
+          <span>{screen === "details" ? model.end : "Choose end"}</span>
+        </div>
+        <small>The whole teal span must remain open on one numbered unit.</small>
+      </section>
+    );
+  }
+
+  if (direction === "ledger") {
+    return (
+      <aside className={`${styles.selectionSummary} ${styles.journeyReceipt}`}>
+        {changeOpening}
+        <p>Reservation receipt</p>
+        <h1>Entry 081.</h1>
+        <dl>
+          <div><dt>Day</dt><dd>{model.date.short}</dd></div>
+          <div><dt>Resource</dt><dd>{model.resource.label}</dd></div>
+          <div><dt>Starts</dt><dd>{model.start}</dd></div>
+          <div><dt>Ends</dt><dd>{screen === "details" ? model.end : "Choose next"}</dd></div>
+          <div><dt>Purpose</dt><dd>{screen === "details" ? model.purpose : "After ending"}</dd></div>
+        </dl>
+        <small>The receipt records each exact choice without leaving the schedule.</small>
+      </aside>
+    );
+  }
+
+  return (
+    <section className={`${styles.selectionSummary} ${styles.chapterSelection}`}>
+      {changeOpening}
+      <p>{model.date.long} · Open chapter</p>
+      <h1>Between services.</h1>
+      <div className={styles.selectedChapter}>
+        <span>Opening selected</span>
+        <strong>{model.start}{screen === "details" ? `–${model.end}` : " onward"}</strong>
+        <small>{model.resource.label} · next service {model.date.weekday === "SAT" ? "3:00 PM" : "8:00 PM"}</small>
+      </div>
+      <small>Finish this reservation without losing the service-day context.</small>
+    </section>
+  );
+}
+
 function JourneyState(
   props: ViewProps & { direction: "lanes" | "ledger" | "service" },
 ) {
   const { screen, model, direction } = props;
   const frameClass = `${styles.journeyFrame} ${styles[`${direction}Journey`]}`;
-  const startIndex = slots.findIndex((slot) => slot.time === model.start);
+  const startIndex = slotTimes.findIndex((time) => time === model.start);
   const validEnds = ends.slice(Math.max(0, startIndex));
+  const assignedUnit = unitName(model.resource.id, model.resource.count);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   if (screen === "loading") {
     return (
       <section className={`${frameClass} ${styles.centerState}`} role="status" aria-live="polite">
         <LoaderCircle className={styles.spinner} aria-hidden="true" />
         <p>Checking the shared room schedule</p>
-        <h1>Opening Saturday availability.</h1>
+        <h1>Opening {model.date.long} availability.</h1>
         <span>Your last safe schedule stays visible if the connection takes longer.</span>
       </section>
     );
@@ -597,7 +721,7 @@ function JourneyState(
       <section className={`${frameClass} ${styles.successState}`}>
         <div className={styles.successMark}><Check aria-hidden="true" /></div>
         <p>Reservation confirmed</p>
-        <h1>Study Room 4 is yours.</h1>
+        <h1>{assignedUnit} is yours.</h1>
         <dl>
           <div><dt>Day</dt><dd>{model.date.long}</dd></div>
           <div><dt>Time</dt><dd>{model.start}–{model.end}</dd></div>
@@ -612,18 +736,19 @@ function JourneyState(
     return (
       <div className={`${frameClass} ${styles.reservationsState}`}>
         <header><p>Across your signed-in devices</p><h1>My reservations</h1></header>
+        {actionNotice ? <div className={styles.actionNotice} role="status">{actionNotice}</div> : null}
         <article className={styles.reservationCard}>
-          <div className={styles.reservationDate}><span>AUG</span><strong>1</strong><small>SAT</small></div>
-          <div><p>Study Room 4</p><h2>10:30 AM–11:30 AM</h2><span>Contact · Confirmed instantly</span></div>
+          <div className={styles.reservationDate}><span>{model.date.month}</span><strong>{model.date.day}</strong><small>{model.date.weekday}</small></div>
+          <div><p>{assignedUnit}</p><h2>{model.start}–{model.end}</h2><span>{model.purpose}{model.purpose === "Other" && model.purposeOther ? ` · ${model.purposeOther}` : ""} · Confirmed instantly</span></div>
           <div className={styles.reservationActions}>
-            <button type="button">End early</button>
-            <button type="button">Cancel</button>
+            <button type="button" onClick={() => { const message = `End early preview: choose a new ending before ${model.end}. The original ending stays in history.`; setActionNotice(message); props.setStatusMessage(message); }}>End early</button>
+            <button type="button" onClick={() => { props.setScreen("empty"); props.setStatusMessage("Fictional reservation cancelled."); }}>Cancel</button>
           </div>
         </article>
         <article className={styles.reservationCard}>
           <div className={styles.reservationDate}><span>AUG</span><strong>4</strong><small>TUE</small></div>
           <div><p>TV 1</p><h2>2:00 PM–3:00 PM</h2><span>New Member · Confirmed instantly</span></div>
-          <div className={styles.reservationActions}><button type="button">View details</button></div>
+          <div className={styles.reservationActions}><button type="button" onClick={() => { const message = "TV 1 details: Tuesday, August 4 · 2:00–3:00 PM · New Member · confirmed."; setActionNotice(message); props.setStatusMessage(message); }}>View details</button></div>
         </article>
       </div>
     );
@@ -635,17 +760,18 @@ function JourneyState(
           <p>Room coordinator</p>
           <h1>Saturday at a glance.</h1>
           <span>12 confirmed reservations · 1 legacy request</span>
-          <button type="button">Add reservation</button>
+          <button type="button" onClick={() => { props.setScreen("availability"); props.setStatusMessage("Coordinator direct-add preview opened at availability."); }}>Add reservation</button>
         </aside>
         <section>
           <header><h2>Day board</h2><span>Study rooms</span></header>
+          {actionNotice ? <div className={styles.actionNotice} role="status">{actionNotice}</div> : null}
           {[
             ["10:00–11:30", "Elena M.", "Room 1 · Contact"],
             ["10:30–11:30", "Isaac V.", "Room 2 · Meeting"],
             ["11:00–12:00", "Grace L.", "Room 3 · New Member"],
           ].map(([time, name, detail]) => (
             <article key={`${time}-${name}`}>
-              <time>{time}</time><div><strong>{name}</strong><span>{detail}</span></div><button type="button">Manage</button>
+              <time>{time}</time><div><strong>{name}</strong><span>{detail}</span></div><button type="button" onClick={() => { const message = `${name}: change the ending, end early, cancel, or add a private coordinator note.`; setActionNotice(message); props.setStatusMessage(message); }}>Manage</button>
             </article>
           ))}
         </section>
@@ -660,14 +786,7 @@ function JourneyState(
 
   return (
     <div className={frameClass}>
-      <section className={styles.selectionSummary}>
-        <button type="button" onClick={() => props.setScreen("availability")}>
-          <ArrowLeft aria-hidden="true" /> Change opening
-        </button>
-        <p>{model.date.long}</p>
-        <h1>{model.resource.label}</h1>
-        <span>{model.start}{screen === "details" ? `–${model.end}` : " start"}</span>
-      </section>
+      <JourneyContext direction={direction} model={model} screen={screen} setScreen={props.setScreen} />
       {screen === "end-time" ? (
         <section className={styles.decisionPanel}>
           <p>Exact ending</p>
@@ -698,9 +817,20 @@ function JourneyState(
               </button>
             ))}
           </div>
+          {props.purpose === "Other" ? (
+            <label className={styles.otherPurpose}>
+              <span>Briefly describe the purpose</span>
+              <input
+                value={props.purposeOther}
+                onChange={(event) => props.setPurposeOther(event.target.value)}
+                placeholder="Short description"
+                required
+              />
+            </label>
+          ) : null}
           <div className={styles.confirmStrip}>
-            <div><small>Available for the full range</small><strong>Study Room 4</strong></div>
-            <button type="button" onClick={props.reserve}>Confirm reservation <ArrowRight aria-hidden="true" /></button>
+            <div><small>Available for the full range</small><strong>{assignedUnit}</strong></div>
+            <button type="button" onClick={props.reserve} disabled={props.purpose === "Other" && !props.purposeOther.trim()}>Confirm reservation <ArrowRight aria-hidden="true" /></button>
           </div>
         </section>
       )}

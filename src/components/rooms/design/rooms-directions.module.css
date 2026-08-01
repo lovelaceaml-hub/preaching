@@ -17,9 +17,10 @@
   color: white;
   background: #153f3a;
   font-weight: 750;
+  visibility: hidden;
 }
 
-.skipLink:focus-visible { transform: translateY(0); }
+.skipLink:focus-visible { transform: translateY(0); visibility: visible; }
 
 .galleryInner {
   width: min(1480px, 100%);
@@ -406,6 +407,24 @@
 .selectionSummary p { margin-top: 32px; }
 .selectionSummary h1 { margin: 7px 0; font-size: clamp(34px, 4vw, 56px); line-height: 1; letter-spacing: -.05em; }
 .selectionSummary > span { color: var(--rooms-soft); font-size: 18px; font-weight: 700; }
+.spanSelection { overflow: hidden; background: linear-gradient(150deg, var(--rooms-paper), #edf7f3); }
+.spanSelection > small,
+.journeyReceipt > small,
+.chapterSelection > small { display: block; margin-top: 18px; color: var(--rooms-soft); line-height: 1.55; }
+.selectedSpan { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 26px; padding: 18px; border-radius: 16px; color: white; background: var(--rooms-accent); }
+.selectedSpan span { font-size: 13px; font-weight: 850; }
+.selectedSpan i { height: 6px; border-radius: 999px; background: color-mix(in srgb, white 84%, transparent); }
+.journeyReceipt { border-radius: 0; background: #eee5d3; }
+.journeyReceipt h1 { font-size: 42px; }
+.journeyReceipt dl { margin-top: 24px; border-top: 1px solid var(--rooms-line); }
+.journeyReceipt dl div { display: grid; grid-template-columns: 82px 1fr; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--rooms-line); }
+.journeyReceipt dt { color: var(--rooms-soft); font-size: 11px; }
+.journeyReceipt dd { margin: 0; font-size: 12px; font-weight: 850; text-align: right; }
+.chapterSelection { overflow: hidden; border-radius: 4px 24px 4px 24px; background: #f7f1e7; }
+.selectedChapter { margin-top: 25px; padding: 22px; border-radius: 3px 18px 3px 18px; color: white; background: var(--rooms-ink); }
+.selectedChapter span,
+.selectedChapter small { display: block; color: #c2ded6; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.selectedChapter strong { display: block; margin: 9px 0; font-size: 28px; letter-spacing: -.04em; }
 .decisionPanel { padding: clamp(24px, 4vw, 48px); border: 1px solid var(--rooms-line); border-radius: 22px; background: var(--rooms-paper); }
 .decisionPanel h2 { margin: 8px 0 10px; font-size: clamp(34px, 4.4vw, 58px); line-height: .98; letter-spacing: -.055em; }
 .decisionPanel > span { display: block; color: var(--rooms-soft); line-height: 1.6; }
@@ -416,6 +435,10 @@
 .purposeGrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 26px; }
 .purposeGrid button { min-height: 54px; border: 1px solid var(--rooms-line); border-radius: 12px; font-weight: 800; }
 .purposeGrid button[aria-pressed="true"] { color: white; background: var(--rooms-accent); }
+.otherPurpose { display: grid; gap: 7px; margin-top: 16px; }
+.otherPurpose span { color: var(--rooms-soft); font-size: 11px; font-weight: 800; }
+.otherPurpose input { min-height: 50px; padding: 0 13px; border: 1px solid var(--rooms-line); border-radius: 11px; color: var(--rooms-ink); background: var(--rooms-paper); font: inherit; }
+.otherPurpose input:focus-visible { outline: 3px solid color-mix(in srgb, var(--rooms-accent) 36%, transparent); outline-offset: 2px; }
 .confirmStrip { display: flex; gap: 20px; align-items: center; justify-content: space-between; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rooms-line); }
 .confirmStrip small,
 .confirmStrip strong { display: block; }
@@ -426,6 +449,7 @@
 .successState button,
 .ledgerRail button { display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-height: 52px; padding: 0 18px; border-radius: 12px; color: white; background: var(--rooms-accent); font-weight: 820; }
 .confirmStrip button svg { width: 17px; }
+.confirmStrip button:disabled { cursor: not-allowed; opacity: .48; }
 .quietLedger .selectionSummary,
 .quietLedger .decisionPanel,
 .quietLedger .choiceGrid button,
@@ -458,6 +482,7 @@
 .reservationsState { max-width: 1000px; margin: 0 auto; }
 .reservationsState > header { margin-bottom: 24px; }
 .reservationsState h1 { margin: 6px 0 0; font-size: clamp(42px, 5vw, 70px); line-height: 1; letter-spacing: -.06em; }
+.actionNotice { margin: 0 0 14px; padding: 13px 15px; border-left: 4px solid var(--rooms-accent); color: var(--rooms-ink); background: color-mix(in srgb, var(--rooms-accent) 9%, var(--rooms-paper)); font-size: 13px; font-weight: 720; line-height: 1.5; }
 .reservationCard { display: grid; grid-template-columns: 90px 1fr auto; gap: 22px; align-items: center; min-height: 144px; margin-top: 12px; padding: 18px; border: 1px solid var(--rooms-line); border-radius: 20px; background: var(--rooms-paper); }
 .reservationDate { display: grid; place-items: center; min-height: 98px; border-right: 1px solid var(--rooms-line); }
 .reservationDate span,
@@ -592,6 +617,8 @@
   .selectionSummary { padding: 16px; border-radius: 15px; }
   .selectionSummary p { margin-top: 18px; }
   .selectionSummary h1 { font-size: 35px; }
+  .selectedSpan { grid-template-columns: 1fr; gap: 7px; }
+  .selectedSpan i { width: 100%; }
   .decisionPanel { padding: 22px 16px; border-radius: 15px; }
   .decisionPanel h2 { font-size: 39px; }
   .choiceGrid { grid-template-columns: 1fr; }
