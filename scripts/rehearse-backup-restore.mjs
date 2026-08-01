@@ -47,6 +47,21 @@ const REPRESENTATIVE_TABLES = [
     label: "encrypted accommodations",
     columns: ["id", "details_ciphertext"],
   },
+  {
+    table: "rooms_reservations",
+    label: "Study Rooms reservations",
+    columns: ["id", "booking_date", "starts_at", "ends_at"],
+  },
+  {
+    table: "rooms_reservation_allocations",
+    label: "Study Rooms numbered-unit allocations",
+    columns: ["id", "reservation_id", "resource_unit_id"],
+  },
+  {
+    table: "rooms_private_notes",
+    label: "encrypted Study Rooms notes",
+    columns: ["reservation_id", "encrypted_payload"],
+  },
 ];
 
 function fail(message) {

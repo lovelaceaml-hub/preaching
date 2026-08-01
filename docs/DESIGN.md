@@ -203,7 +203,9 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 - **Deterministic fixture:** Saturday, August 1 and Tuesday, August 4 with fictional names, purposes, and reservations only.
 - **Allowed deviations:** None. Accessibility semantics and focus treatment may improve without changing the approved composition or signature span.
 - **Fidelity package:** `tests/rooms-design-fidelity/approved`, generated only through `npm run design:rooms:approve`.
-- **Implementation target:** The real member/coordinator component rendered at `/rooms`; the privacy-safe `/rooms-preview` target will use that same production component for exact fidelity checks.
+- **Implementation target:** The real member/coordinator component renders at
+  `/rooms`; the privacy-safe `/rooms-preview` route now uses that same component
+  and passes all 10 frozen references at 0.000–0.513% changed pixels.
 - **Approval boundary:** The reference package must be committed as its own milestone before production Rooms UI implementation. References may never be replaced to hide a mismatch.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).

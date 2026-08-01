@@ -1,6 +1,7 @@
 # LV Zion
 
-One private, installable app for Worship Duty and Preaching, with Study Rooms now in design selection as its planned third module.
+One private, installable app for Worship Duty, Preaching Companion, and the
+release-ready Study Rooms third module.
 
 ## Quick links and release status
 
@@ -24,10 +25,11 @@ One private, installable app for Worship Duty and Preaching, with Study Rooms no
   it feeds is deliberately unchanged.
 - **Study Rooms integration:** Three fictional, clickable phone-and-desktop
   directions are preserved on the protected feature branch. Anthony selected
-  **Open Span** on July 31, 2026; its approval references are being frozen before
-  the real `/rooms` interface is implemented. The standalone Firebase
-  scheduler remains the live booking and lobby system until a separately
-  verified migration and cutover.
+  **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
+  public `/rooms/tv` lobby, server-only Postgres domain, and dry-run Firebase
+  importer are implemented on `codex/lv-zion-study-rooms`. Production remains
+  unchanged: the feature flag is off and the standalone Firebase scheduler
+  remains the live booking and lobby system until the release runbook passes.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
 - **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
 - **Production address:** https://lvzion.vercel.app, added as an additional
@@ -81,7 +83,8 @@ at revision 2 and pass 9/9.
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
 - [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
 - [Worship Design Directions](docs/WORSHIP-DESIGN-DIRECTIONS.md) — Service Timeline approval and the three preserved design records
-- [Study Rooms Design Directions](docs/ROOMS-DESIGN-DIRECTIONS.md) — the three clickable makeover candidates awaiting Anthony's selection
+- [Study Rooms Design Directions](docs/ROOMS-DESIGN-DIRECTIONS.md) — Open Span approval and the three preserved clickable directions
+- [Study Rooms Release Runbook](docs/STUDY-ROOMS-RELEASE-RUNBOOK.md) — backup, migration, count comparison, cutover, and rollback gates
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 
@@ -183,7 +186,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `025_worship_release_integrity.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `021`/schema `1021`; the four Worship migrations `022`–`025` are rehearsed but not applied. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `026_study_rooms.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `025`/schema `1025`; additive Study Rooms migration `026` is rehearsed but not applied. Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 

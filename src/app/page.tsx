@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, LockKeyhole, MapPinned } from "lucide-react";
+import { ArrowRight, CalendarDays, DoorOpen, LockKeyhole, MapPinned } from "lucide-react";
 import { cookies } from "next/headers";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
@@ -18,6 +18,7 @@ export default async function HomePage() {
   const actor = await actorFromSessionToken(token).catch(() => null);
   const preachingEnabled = process.env.PREACHING_COMPANION_ENABLED === "true";
   const preachingConfined = isCompanionConfinedToPilot();
+  const roomsEnabled = process.env.STUDY_ROOMS_ENABLED === "true";
 
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -59,9 +60,13 @@ export default async function HomePage() {
               Your service and ministry work, in one place.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-[#606861]">
-              {preachingEnabled
-                ? "Worship Duty and Preaching are both open. One sign-in covers both."
-                : "Worship Duty opens first. Preaching will appear here when its release is ready."}
+              {preachingEnabled && roomsEnabled
+                ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
+                : preachingEnabled
+                  ? "Worship Duty and Preaching are open. Study Rooms will appear here after its verified migration."
+                : roomsEnabled
+                  ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
+                  : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
             </p>
           </div>
 
@@ -88,6 +93,21 @@ export default async function HomePage() {
               description="Plan assignments, places, contacts, follow-ups, and Bible studies."
               action={preachingEnabled ? "Open Preaching" : "Not released yet"}
             />
+            <ModuleCard
+              href={
+                roomsEnabled
+                  ? actor
+                    ? "/rooms"
+                    : "/partner/access?returnTo=/rooms"
+                  : undefined
+              }
+              icon={<DoorOpen className="size-6" aria-hidden="true" />}
+              eyebrow={roomsEnabled ? "Available now" : "Preparing for release"}
+              title="Study Rooms"
+              description="Reserve a study room, whiteboard, or TV for Tuesday or Saturday."
+              action={roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
+              tone="rooms"
+            />
           </div>
         </section>
 
@@ -106,6 +126,7 @@ function ModuleCard({
   title,
   description,
   action,
+  tone = "warm",
 }: {
   href?: string;
   icon: React.ReactNode;
@@ -113,11 +134,19 @@ function ModuleCard({
   title: string;
   description: string;
   action: string;
+  tone?: "warm" | "rooms";
 }) {
+  const iconClass = tone === "rooms"
+    ? "bg-[#e4efea] text-[#347e72]"
+    : "bg-[#ebe3d8] text-[#7f3929]";
+  const actionClass = tone === "rooms" ? "text-[#2f756a]" : "text-[#7f3929]";
+  const focusClass = tone === "rooms"
+    ? "focus-visible:outline-[#347e72]"
+    : "focus-visible:outline-[#7f3929]";
   const content = (
     <>
       <div className="flex items-start justify-between gap-5">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#ebe3d8] text-[#7f3929]">
+        <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${iconClass}`}>
           {icon}
         </span>
         <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7a746c]">
@@ -126,7 +155,7 @@ function ModuleCard({
       </div>
       <h2 className="mt-8 text-2xl font-semibold tracking-[-0.025em]">{title}</h2>
       <p className="mt-2 max-w-xl text-sm leading-6 text-[#656b66]">{description}</p>
-      <span className="mt-7 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#7f3929]">
+      <span className={`mt-7 inline-flex min-h-11 items-center gap-2 text-sm font-semibold ${actionClass}`}>
         {action}
         {href ? <ArrowRight className="size-4" aria-hidden="true" /> : null}
       </span>
@@ -136,7 +165,7 @@ function ModuleCard({
   return href ? (
     <Link
       href={href}
-      className="rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 shadow-[0_12px_35px_rgba(71,61,48,0.06)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7f3929] sm:p-7"
+      className={`rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 shadow-[0_12px_35px_rgba(71,61,48,0.06)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-7 ${focusClass}`}
     >
       {content}
     </Link>

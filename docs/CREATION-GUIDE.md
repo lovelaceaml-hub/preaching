@@ -1,8 +1,8 @@
 # LV Zion — Creation Guide
 
-Last updated: July 29, 2026
+Last updated: July 31, 2026
 
-This document explains how the shared Worship Duty and Preaching app is built
+This document explains how the shared Worship Duty, Preaching, and Study Rooms app is built
 and why its boundaries matter.
 
 ## Product shape
@@ -22,6 +22,13 @@ Worship Duty uses the shared identity tables and adds:
    revision checks, reread verification, and append-only audits.
 6. Member acknowledgement/change requests and versioned Presider song plans.
 7. Generic Web Push, six-month schedule retention, and encrypted daily backups.
+
+Study Rooms is the third module. It reuses the shared account and adds an
+authenticated booking workspace at `/rooms`, a privacy-filtered public lobby at
+`/rooms/tv`, exact numbered-unit allocation, cross-device ownership, appointed
+Room Coordinators, encrypted private notes, and immutable audit history. The
+standalone Firebase scheduler remains the rollback system until an independently
+verified migration and one-system cutover.
 
 Preaching Companion remains the second module. The previous public Prime Time
 home is preserved temporarily at `/prime-time` as a controlled fallback:
@@ -64,6 +71,10 @@ Male Young Adults is the only launch scope. Other age groups are neither visible
   transaction and cleanup follows every Drive result page.
 - **Twilio Verify and Messaging Services** provide optional ownership verification and reminders.
 - **Vercel** hosts the app and invokes the reminder endpoint.
+- **Study Rooms remains server-authoritative.** Clients may display a schedule
+  snapshot, but one Postgres transaction chooses the lowest continuously
+  available numbered unit. Per-unit exclusion constraints enforce exact
+  `[start, end)` conflicts even during concurrent requests.
 
 Every private response is uncached. The shared
 `__Host-lv_zion_session` cookie has a role-sensitive absolute boundary: 12
@@ -149,6 +160,10 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
   enforces same-account double-duty protection across departments, corrects
   Worship notification types, and preserves the server-only RLS/revoke
   boundary.
+- `026` adds four Study Rooms, five Whiteboards, three TVs, reservations and
+  allocations, coordinator appointments, versioned encrypted private notes,
+  immutable audits, server-only RLS/revokes, and per-unit Postgres exclusion
+  constraints over each active exact `[start, end)` range.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -157,6 +172,14 @@ Important constraints cover active placement scope, all 224 weekly half-hour res
 Assignment reports are locked to the published assignment and created once inside a transaction. The report snapshots the assignment date, location, and team membership, while contact creation automatically grants those partners collaborator access. Event rows and completed-subject rows reject update/delete operations. Contact/report mutations use idempotency keys and contact identity/settings updates require the current record version, so safe retries cannot duplicate work and stale screens cannot silently overwrite the owner’s changes.
 
 Legacy free-text sign-ups remain historical records. A matching typed name never becomes proof of identity.
+
+The Study Rooms Firebase importer follows the same rule. It links an active
+future reservation only when a normalized display name has exactly one active
+LV Zion profile match. Unmatched and ambiguous rows remain unclaimed legacy
+bookings for a coordinator; the importer never guesses. Its default mode is a
+database-compared dry run, and `--apply` inserts the reviewed plan in one locked
+transaction. Repeated unchanged input is skipped; duplicate IDs, altered source
+records, unsupported units, or allocation conflicts stop the entire run.
 
 Worship records remain server-only even though the production database is
 Supabase. Every `worship_*` table has RLS enabled, with grants removed from
@@ -247,6 +270,19 @@ The Companion gate remains:
 4. `design:verify` compares the real Partner routes with the approved references and fails above 1% changed pixels.
 5. `design:review` creates the local reference/actual/difference gallery.
 6. `performance:verify` checks a production build for Core Web Vitals, response time, transfer size, cold-start evidence, and representative load.
+
+The Study Rooms gate follows the same immutable-reference rule:
+
+1. `/rooms-directions` preserves Open Span, Quiet Ledger, and Service-Day
+   Chapters; Anthony selected Open Span.
+2. `/rooms-preview` renders the real component with fictional availability,
+   booking, reservation, coordinator, empty, loading, error, and success states.
+3. `design:rooms:verify` compares the real component with the ten approved phone
+   and desktop references; approved files change only after Anthony approves a
+   material design revision.
+4. `test:e2e:rooms` exercises the member journey, coordinator references,
+   WCAG checks, privacy-filtered lobby cache/reconnect behavior, and 720p/1080p
+   display fit.
 
 The gate uses deterministic fictional API fixtures and hides no navigation, heading, primary action, composition, or signature design element. A failed comparison is corrected in the implementation; references are changed only after Anthony approves a material design revision. The hosting decision remains Vercel + Supabase for this existing app unless measurements show a clear migration benefit.
 

@@ -1,9 +1,51 @@
 # LV Zion — User Manual
 
-Last updated: July 30, 2026
+Last updated: July 31, 2026
 
 Worship Duty is the first module in the shared LV Zion app. Preaching
-Companion is the second, already live for its pilot age group.
+Companion is the second. Study Rooms is the prepared third module and remains
+behind its release switch until migration and first-use testing finish.
+
+## Reserve a Study Room
+
+1. Sign in to LV Zion and choose **Study Rooms**.
+2. Under **Availability**, choose the next eligible Tuesday or Saturday and
+   select **Study rooms**, **Whiteboards**, or **TVs**.
+3. Choose an open starting time. Service bands cannot be reserved.
+4. Choose the exact ending. LV Zion shows only endings for which one numbered
+   unit stays continuously open.
+5. Choose Contact, New Member, Group Study, Study Member, Meeting, or Other.
+   Other requires a short explanation.
+6. Review the exact day, range, resource, and purpose, then choose
+   **Confirm reservation**.
+   The server assigns the numbered unit and confirms it immediately.
+
+The signed-in account supplies the member name. There is no typed-name or
+device-only ownership. If the requested range was just taken, LV Zion offers a
+shorter available ending when one exists.
+
+## Manage my room reservations
+
+Open **My reservations** on any signed-in device. Upcoming reservations show
+their numbered resources, purpose, and status. A member may cancel a confirmed
+reservation or use **End early** to release the unused half-hour boundaries.
+
+## Coordinate Study Rooms
+
+App administrators automatically manage Rooms and may appoint active members
+as Room Coordinators. Privileged screens require a recently confirmed device
+passkey. A coordinator can add a named member or guest reservation, approve a
+legacy pending request, cancel a reservation, end it early, and save an
+encrypted private note. Every privileged change creates an immutable audit
+event. Only administrators appoint or end coordinator appointments.
+
+## Use the lobby display
+
+The public lobby route is `/rooms/tv`. It shows Study Rooms 1–4 only, service
+bands, a current-time marker, and abbreviated names and purposes for the chosen
+Tuesday or Saturday. It never exposes whiteboard/TV bookings, account IDs,
+private notes, or management data. A privacy-safe local cache keeps the last
+display visible through a brief connection loss and refreshes after reconnect.
 
 ## Open Worship Duty
 

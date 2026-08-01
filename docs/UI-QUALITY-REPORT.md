@@ -222,4 +222,25 @@ This evidence covers the three clickable design candidates and Anthony's July 31
 | Independent design-stage review | Pass after correction | A fresh reviewer found misleading day/resource content, hard-coded Room confirmation, missing Other-purpose validation, lost direction signatures, and inert visible actions. The prototypes now change their fictional schedules and service bands by day/resource, confirm the selected unit type, preserve Study Member and required Other detail, carry each signature through ending/details, and give every visible action a handler. |
 | Open Span approval package | Pass | `npm run design:rooms:approve` passed the three-direction phone/desktop interaction contract and froze 10 privacy-safe references under `tests/rooms-design-fidelity/approved`. The versioned manifest records each SHA-256 hash, revision 1 approval note, viewport, role, source, future real-component target, and zero masks. All 10 captures were visually inspected. |
 
-Still open: production route implementation, real-device assistive-technology checks, 200% text and 320-pixel reflow on the production UI, 720p/1080p lobby display checks, performance gates, and the 5–8 person no-instructions study.
+## July 31 Study Rooms implementation evidence
+
+The real Open Span component now powers `/rooms` and the privacy-safe
+`/rooms-preview` references. The feature branch also contains the public
+`/rooms/tv` lobby, server-only APIs, migration `026`, encrypted backup coverage,
+and the idempotent Firebase importer. Production and Firebase remain unchanged.
+
+| Check | Result | Evidence / limitation |
+| --- | --- | --- |
+| Approved-reference fidelity | Pass | `design:rooms:verify` passes all 10 immutable cases at 0.000–0.513% changed pixels. Real My reservations, empty, and Manage components—not static substitutes—render the targets. |
+| Member and coordinator browser paths | Pass in Chromium | Desktop and Pixel journeys cover booking, exact ending, purpose, success, My reservations, the real owner-linked add form, private-note reading, End early, cancellation controls, and coordinator appointment controls. |
+| Lobby privacy and reconnect | Pass in Chromium | Only Study Rooms appear; whiteboards, TVs, notes, account IDs, and management data are absent. Cached display and reconnect behavior pass, including clearing the prior day on a failed date switch. |
+| Lobby display fit | Pass | Automated geometry checks pass at 1280 × 720 and 1920 × 1080 without document overflow. |
+| Accessibility automation | Pass | The real preview has no Axe serious or critical violations on desktop or Pixel, with semantic controls and 44-pixel targets. |
+| Policy and database integration | Pass | Tuesday/Saturday rules, half-hour/service blocks, exact `[start,end)` unit conflicts, simultaneous last-room allocation, ownership, four-per-day protection, cancellation, End early, audit immutability, passkey management, TV privacy, and imported-owner behavior are covered. |
+| Independent implementation review | Pass after correction | Review corrected stale TV dates, failed-write idempotency, direct-add ownership, member-forged notes, false fallback availability, static Manage coverage, destructive confirmations, private-note visibility, shorter-ending recovery, and status/copy regressions. |
+
+Still open before production: a real isolated authenticated API rehearsal,
+production performance measurement, physical-device keyboard/assistive-technology
+and 200%/320-pixel checks, the 5–8 person no-instructions study, fresh Firebase
+and Supabase backups, a real restore, source/import count comparison, and the
+single-system compatibility-page cutover.

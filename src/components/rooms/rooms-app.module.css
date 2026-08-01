@@ -1,0 +1,375 @@
+.scheduleWindow {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.scheduleGrid {
+  min-width: 720px;
+}
+
+.schedulePager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.schedulePager button,
+.inlineAction,
+.primaryAction,
+.dangerAction {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--rooms-line);
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.recoveryAction {
+  display: block;
+  min-height: 44px;
+  margin: -6px 26px 16px;
+  padding: 0 16px;
+  border-radius: 11px;
+  color: white;
+  background: var(--rooms-accent);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.schedulePager button:disabled {
+  opacity: .35;
+}
+
+.schedulePager span {
+  color: var(--rooms-soft);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.primaryAction {
+  color: white;
+  border-color: var(--rooms-accent);
+  background: var(--rooms-accent);
+}
+
+.dangerAction {
+  color: var(--rooms-danger);
+  border-color: color-mix(in srgb, var(--rooms-danger) 45%, var(--rooms-line));
+}
+
+.errorNotice,
+.offlineNotice,
+.successNotice {
+  margin: 0 0 16px;
+  padding: 13px 15px;
+  border-left: 4px solid var(--rooms-danger);
+  color: var(--rooms-ink);
+  background: color-mix(in srgb, var(--rooms-danger) 8%, var(--rooms-paper));
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.offlineNotice {
+  border-left-color: #aa7d2d;
+  background: #fff8e7;
+}
+
+.successNotice {
+  border-left-color: var(--rooms-accent);
+  background: color-mix(in srgb, var(--rooms-accent) 9%, var(--rooms-paper));
+}
+
+.reservationList {
+  display: grid;
+  gap: 12px;
+}
+
+.reservationDetails {
+  grid-column: 1 / -1;
+  padding-top: 12px;
+  border-top: 1px solid var(--rooms-line);
+  color: var(--rooms-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.earlyEndPanel {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rooms-line);
+}
+
+.earlyEndPanel strong {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+
+.emptyPanel {
+  display: grid;
+  min-height: 330px;
+  place-content: center;
+  justify-items: center;
+  padding: 34px;
+  text-align: center;
+}
+
+.emptyPanel svg {
+  width: 46px;
+  height: 46px;
+  margin-bottom: 16px;
+  color: var(--rooms-accent);
+}
+
+.emptyPanel h1 {
+  margin: 8px 0;
+  font-size: clamp(34px, 5vw, 56px);
+  letter-spacing: -.045em;
+}
+
+.emptyPanel p {
+  max-width: 500px;
+  color: var(--rooms-soft);
+  line-height: 1.6;
+}
+
+.manageLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, .45fr);
+  gap: 18px;
+  padding: 26px;
+}
+
+.managePanel {
+  padding: 22px;
+  border: 1px solid var(--rooms-line);
+  border-radius: 18px;
+  background: var(--rooms-paper);
+}
+
+.managePanel h1,
+.managePanel h2 {
+  margin: 5px 0 14px;
+  letter-spacing: -.035em;
+}
+
+.managePanel > p {
+  color: var(--rooms-accent);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.manageCard {
+  display: grid;
+  grid-template-columns: 105px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 0;
+  border-top: 1px solid var(--rooms-line);
+}
+
+.manageCard time,
+.manageCard span {
+  color: var(--rooms-soft);
+  font-size: 11px;
+}
+
+.manageCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: flex-end;
+}
+
+.managerActionPanel {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rooms-line);
+}
+
+.privateNote {
+  padding: 12px;
+  border-left: 4px solid var(--rooms-accent);
+  background: color-mix(in srgb, var(--rooms-accent) 8%, var(--rooms-paper));
+}
+
+.privateNote p {
+  margin: 5px 0 0;
+  color: var(--rooms-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.coordinatorPanelButton {
+  width: 100%;
+  min-height: 0 !important;
+  margin-top: 0 !important;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: inherit !important;
+  background: transparent !important;
+  text-align: left;
+}
+
+.coordinatorTools {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rooms-line);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.formGrid label,
+.formGrid fieldset {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.formGrid label > span,
+.formGrid legend {
+  color: var(--rooms-soft);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.formGrid input,
+.formGrid select,
+.formGrid textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--rooms-line);
+  border-radius: 10px;
+  color: var(--rooms-ink);
+  background: white;
+  font: inherit;
+}
+
+.formGrid textarea {
+  min-height: 86px;
+  resize: vertical;
+}
+
+.fullField {
+  grid-column: 1 / -1;
+}
+
+.checkRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.checkRow label {
+  display: flex;
+  grid-template-columns: auto 1fr;
+  gap: 7px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--rooms-line);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.checkRow input {
+  width: 18px;
+  min-height: 18px;
+  padding: 0;
+}
+
+.coordinatorList {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0 20px;
+}
+
+.coordinatorRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--rooms-line);
+}
+
+.coordinatorRow span {
+  color: var(--rooms-soft);
+  font-size: 11px;
+}
+
+.busy {
+  pointer-events: none;
+  opacity: .62;
+}
+
+.screenReaderStatus {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+@media (max-width: 700px) {
+  .scheduleWindow {
+    overflow: visible;
+  }
+
+  .scheduleGrid {
+    min-width: 0;
+  }
+
+  .manageLayout {
+    grid-template-columns: 1fr;
+    padding: 16px 12px 96px;
+  }
+
+  .managePanel {
+    padding: 18px 14px;
+    border-radius: 14px;
+  }
+
+  .manageCard {
+    grid-template-columns: 78px 1fr;
+  }
+
+  .manageCardActions {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+
+  .manageCardActions button {
+    flex: 1;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .fullField {
+    grid-column: auto;
+  }
+}

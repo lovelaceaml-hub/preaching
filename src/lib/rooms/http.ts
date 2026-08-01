@@ -1,0 +1,68 @@
+import type { NextRequest, NextResponse } from "next/server";
+
+import { partnerRoute, type PartnerHandler, json } from "@/lib/partner/http";
+import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import type { PartnerActor } from "@/lib/partner/types";
+
+import { isStudyRoomsEnabled } from "./flags";
+import { RoomsDataError } from "./types";
+
+export type RoomsHandler = (
+  request: NextRequest,
+  actor: PartnerActor,
+) => Promise<NextResponse>;
+
+function roomsUnavailable(): NextResponse {
+  return json({ error: { code: "not_found", message: "Resource not found." } }, 404);
+}
+
+export function withStudyRoomsEnabled(
+  route: (request: NextRequest) => Promise<Response>,
+) {
+  return async (request: NextRequest): Promise<Response> => {
+    if (!isStudyRoomsEnabled()) return roomsUnavailable();
+    return route(request);
+  };
+}
+
+export function roomsRoute(
+  handler: RoomsHandler,
+  options: { write?: boolean; requireIdempotency?: boolean } = {},
+) {
+  const wrapped: PartnerHandler = async (request, actor) => {
+    if (!actor) {
+      return json({ error: { code: "unauthenticated", message: "Sign in to continue." } }, 401);
+    }
+    try {
+      if (options.write && request.method !== "GET") {
+        if (options.requireIdempotency !== false && !request.headers.get("idempotency-key")) {
+          throw new RoomsDataError(
+            "idempotency_key_required",
+            "A retry key is required for this change.",
+            400,
+          );
+        }
+        await enforceAuthRateLimit(request, "rooms_write", { subject: actor.user.id });
+      }
+      return await handler(request, actor);
+    } catch (error) {
+      if (error instanceof RoomsDataError) {
+        return json(
+          {
+            error: {
+              code: error.code,
+              message: error.message,
+              ...(error.details ? { details: error.details } : {}),
+            },
+          },
+          error.status,
+        );
+      }
+      throw error;
+    }
+  };
+  return withStudyRoomsEnabled(partnerRoute(wrapped, {
+    auth: true,
+    write: options.write,
+  }));
+}

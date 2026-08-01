@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: July 30, 2026
+Last updated: July 31, 2026
 
 This guide is for Anthony or a trusted technical operator. Members do not need
 to install software; they use a private invitation link and create a personal
@@ -32,6 +32,9 @@ six-digit PIN.
 - Production branch: `main`.
 - Companion backup branch: `codex/preaching-companion-iphone`.
 - Shared Worship implementation branch: `codex/lv-zion-worship-duty`.
+- Study Rooms implementation branch: `codex/lv-zion-study-rooms`. Production
+  and Firebase remain unchanged until every gate in
+  `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` passes.
 
 Production is current through Partner migration `025`/schema `1025`, applied
 July 30, 2026. Protected backup schema `private_backup_pre_022_20260730`
@@ -141,6 +144,13 @@ Required for Worship Duty:
 | `LV_ZION_FUNCTION_INVOCATIONS` | Optional trusted provider usage total supplied to the daily snapshot; leave unset rather than guessing |
 | `LV_ZION_BANDWIDTH_BYTES` | Optional trusted provider bandwidth total supplied to the daily snapshot; leave unset rather than guessing |
 
+Required for Study Rooms when the module is enabled:
+
+| Name | Purpose |
+|---|---|
+| `STUDY_ROOMS_ENABLED` | Fail-closed module switch; only exact `true` enables `/rooms`, `/rooms/tv`, and every Rooms API |
+| `ROOMS_ENCRYPTION_KEY_V1` | Independent base64 32-byte AES-256-GCM key for private coordinator notes |
+
 Use separate keys for database fields and backup envelopes. Generate keys with
 a trusted password manager or `openssl rand -base64 32`; never paste them into
 the repository, a screenshot, or chat.
@@ -187,7 +197,7 @@ non-commercial.
 
 The complete branch install path applies
 `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
-`025`. The Partner runner refuses to start when the shared legacy tables are
+`026`. The Partner runner refuses to start when the shared legacy tables are
 absent. Both runners reject missing files, changed checksums, or failed
 transactions. Migration `022` adds the server-only Worship domain. Migration
 `023` adds retention, generic push-delivery bookkeeping, and capacity
@@ -195,6 +205,9 @@ monitoring. Migration `024` adds the isolated Worship-invitation enrollment
 bridge for new shared accounts. Migration `025` adds request-bound
 unavailable-duty confirmations, cross-department account locking, the
 corrected notification constraint, and final release-integrity indexes/RLS.
+Migration `026` adds the complete server-only Study Rooms domain and exact
+per-unit conflict constraints. It must remain additive; do not remove or rename
+the previous migrations.
 
 Run them against production only inside the launch sequence below, after a fresh
 verified backup schema. **Use the Supabase session pooler on port `5432` for the
@@ -281,11 +294,12 @@ npm run backup:rehearse-restore -- /path/outside/the/repo/lv-zion-critical-2026-
 
 This is the release gate that proves a backup can actually be recovered. It
 decrypts a real downloaded envelope with the production code path, builds a
-throwaway in-memory PostgreSQL from the checked-in migrations through `025`,
+throwaway in-memory PostgreSQL from the checked-in migrations through `026`,
 restores every row with all foreign keys deferred so `COMMIT` validates the whole
 dataset at once, then checks row counts against the envelope and confirms the
 representative accounts, departments, services, assignments, and encrypted
-accommodations survived. It never connects to Supabase and never writes to
+accommodations plus Study Rooms reservations, allocations, and encrypted notes
+survived. It never connects to Supabase and never writes to
 production.
 
 `npm run backup:rehearse-restore -- --self-test` exercises the same path
@@ -381,8 +395,10 @@ npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
 npm run test:e2e
+npm run test:e2e:rooms
 npm run design:verify
 npm run design:review
+npm run design:rooms:verify
 npm run performance:verify
 ```
 
@@ -405,7 +421,21 @@ Also verify on real iPhone and Android hardware:
 
 For the legacy Prime Time fallback, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
+For Study Rooms, also verify the complete phone and desktop booking path,
+cross-device My reservations, coordinator passkey management, 720p/1080p lobby
+fit, lobby cache/reconnect, Tuesday/Saturday and service-band rules, concurrent
+allocation, public privacy, and the default dry-run importer. The required
+no-instructions study uses 5–8 representative members and remains a human
+release gate.
+
 ## Rollback
+
+Study Rooms rollback starts by setting `STUDY_ROOMS_ENABLED=false` and
+redeploying. Preserve migration `026`, imported rows, audits, Firebase
+Functions, Firestore data, the previous Firebase Hosting release, and the
+private scheduler repository. Never delete or permanently retire Firebase
+without a separate owner-approved review. See the release runbook for the
+single-system cutover and compatibility-page requirements.
 
 The preferred Companion rollback is to set `PREACHING_COMPANION_ENABLED=false` and redeploy. This hides the new screens while preserving schedules, contacts, counts, reports, feeds, applications, and append-only history. Do not drop migrations `016`–`021` or roll back to an older build that exposes partner tables. If a serious issue appears:
 

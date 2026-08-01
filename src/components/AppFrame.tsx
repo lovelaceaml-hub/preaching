@@ -10,7 +10,10 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     pathname === "/offline" ||
     pathname.startsWith("/partner") ||
     pathname.startsWith("/companion-directions") ||
+    pathname === "/rooms" ||
+    pathname.startsWith("/rooms/") ||
     pathname.startsWith("/rooms-directions") ||
+    pathname.startsWith("/rooms-preview") ||
     pathname.startsWith("/worship") ||
     pathname.startsWith("/worship-directions");
 

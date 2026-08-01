@@ -1,0 +1,370 @@
+import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { setPartnerDbForTests, type PartnerSql, type SqlRunResult } from "@/lib/partner/db";
+import type { PartnerActor } from "@/lib/partner/types";
+
+import {
+  appointRoomCoordinator,
+  cancelRoomReservation,
+  createManagedRoomReservation,
+  createRoomReservation,
+  endRoomReservationEarly,
+  getPublicRoomTvSnapshot,
+  getRoomsManagementSnapshot,
+  getRoomsSnapshot,
+  listRoomCoordinators,
+} from "./service";
+import { RoomsDataError } from "./types";
+
+type QueryClient = Pick<PGlite, "query"> | Transaction;
+type Row = Record<string, unknown>;
+
+function numbered(query: string): string {
+  let index = 0;
+  return query.replace(/\?/g, () => `$${++index}`);
+}
+
+class PGliteRoomsSql implements PartnerSql {
+  readonly dialect = "postgres" as const;
+
+  constructor(
+    private readonly client: QueryClient,
+    private readonly root: PGlite,
+  ) {}
+
+  async all<T extends Row>(query: string, params: unknown[] = []): Promise<T[]> {
+    return (await this.client.query<T>(numbered(query), params)).rows;
+  }
+
+  async get<T extends Row>(query: string, params: unknown[] = []): Promise<T | undefined> {
+    return (await this.all<T>(query, params))[0];
+  }
+
+  async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
+    const result = await this.client.query(numbered(query), params);
+    return { changes: Number(result.affectedRows ?? 0) };
+  }
+
+  async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
+    if (this.client !== this.root) throw new Error("Nested test transactions are unsupported.");
+    return this.root.transaction((tx) => work(new PGliteRoomsSql(tx, this.root)));
+  }
+}
+
+const ids = {
+  admin: "usr_rooms_admin",
+  member: "usr_rooms_member",
+  other: "usr_rooms_other",
+  limited: "usr_rooms_limited",
+  requester: "usr_rooms_requester",
+  sessionAdmin: "ses_rooms_admin",
+  sessionMember: "ses_rooms_member",
+  sessionOther: "ses_rooms_other",
+  sessionLimited: "ses_rooms_limited",
+  sessionRequester: "ses_rooms_requester",
+};
+
+function actor(userId: string, displayName: string, sessionId: string, admin = false): PartnerActor {
+  return {
+    sessionId,
+    user: {
+      id: userId,
+      displayName,
+      username: null,
+      memberTitle: null,
+      language: "en",
+      active: true,
+    },
+    memberships: [],
+    isAppAdmin: admin,
+    ageGroupIds: [],
+    managedGroupIds: [],
+    managedUnitIds: [],
+    capabilities: {} as PartnerActor["capabilities"],
+  };
+}
+
+const admin = actor(ids.admin, "Pastor Admin Person", ids.sessionAdmin, true);
+const member = actor(ids.member, "Brother Anthony Smith", ids.sessionMember);
+const other = actor(ids.other, "Sister Other Member", ids.sessionOther);
+const limited = actor(ids.limited, "Limited Member", ids.sessionLimited);
+const requester = actor(ids.requester, "Requesting Member", ids.sessionRequester);
+
+describe.sequential("Study Rooms PostgreSQL service", () => {
+  let database: PGlite;
+  let sql: PGliteRoomsSql;
+
+  beforeAll(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-31T19:00:00.000Z"));
+    process.env.ROOMS_ENCRYPTION_KEY_V1 = Buffer.alloc(32, 7).toString("base64");
+    database = new PGlite();
+    await database.exec(`
+      CREATE TABLE partner_schema_migrations (
+        version INTEGER PRIMARY KEY,
+        applied_at TEXT NOT NULL
+      );
+      CREATE TABLE partner_profiles (
+        id TEXT PRIMARY KEY,
+        display_name TEXT NOT NULL,
+        member_title TEXT,
+        active INTEGER NOT NULL DEFAULT 1,
+        deleted_at TIMESTAMPTZ,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE partner_global_role_appointments (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        role TEXT NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL,
+        ended_at TIMESTAMPTZ
+      );
+      CREATE TABLE partner_webauthn_credentials (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        revoked_at TIMESTAMPTZ
+      );
+      CREATE TABLE partner_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        last_authenticated_at TIMESTAMPTZ,
+        authentication_method TEXT,
+        revoked_at TIMESTAMPTZ
+      );
+      INSERT INTO partner_profiles(id, display_name, member_title, created_at, updated_at)
+      VALUES
+        ('${ids.admin}', 'Pastor Admin Person', 'pastor', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.member}', 'Brother Anthony Smith', 'brother', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.other}', 'Sister Other Member', 'sister', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.limited}', 'Limited Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.requester}', 'Requesting Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO partner_global_role_appointments(id, user_id, role, started_at)
+      VALUES ('gra_rooms_admin', '${ids.admin}', 'app_admin', '2026-01-01T00:00:00Z');
+      INSERT INTO partner_webauthn_credentials(id, user_id)
+      VALUES ('cred_rooms_admin', '${ids.admin}');
+      INSERT INTO partner_sessions(id, user_id, last_authenticated_at, authentication_method)
+      VALUES
+        ('${ids.sessionAdmin}', '${ids.admin}', '2026-07-31T19:00:00Z', 'pin'),
+        ('${ids.sessionMember}', '${ids.member}', '2026-07-31T19:00:00Z', 'passkey'),
+        ('${ids.sessionOther}', '${ids.other}', '2026-07-31T19:00:00Z', 'passkey'),
+        ('${ids.sessionLimited}', '${ids.limited}', '2026-07-31T19:00:00Z', 'passkey'),
+        ('${ids.sessionRequester}', '${ids.requester}', '2026-07-31T19:00:00Z', 'passkey');
+    `);
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/026_study_rooms.sql"),
+      "utf8",
+    ));
+    sql = new PGliteRoomsSql(database, database);
+    setPartnerDbForTests(sql);
+  }, 30_000);
+
+  afterAll(async () => {
+    setPartnerDbForTests(null);
+    vi.useRealTimers();
+    delete process.env.ROOMS_ENCRYPTION_KEY_V1;
+    await database.close();
+  });
+
+  it("uses account ownership across snapshots, rejects another member, and audits cancel/end early", async () => {
+    const cancelled = await createRoomReservation(member, {
+      date: "2026-08-01",
+      start: "10:00",
+      end: "11:00",
+      resourceType: "room",
+      purpose: "meeting",
+      privateNote: "Forged manager note",
+    }, sql);
+    const ended = await createRoomReservation(member, {
+      date: "2026-08-01",
+      start: "11:00",
+      end: "12:30",
+      resourceType: "room",
+      purpose: "group",
+    }, sql);
+
+    const snapshot = await getRoomsSnapshot(member, "2026-08-01", sql);
+    expect(snapshot.myReservations.map((item) => item.id)).toEqual(
+      expect.arrayContaining([cancelled.id, ended.id]),
+    );
+    expect(await sql.get(
+      "SELECT reservation_id FROM rooms_private_notes WHERE reservation_id = ?",
+      [cancelled.id],
+    )).toBeUndefined();
+    await expect(cancelRoomReservation(other, cancelled.id, {}, sql))
+      .rejects.toMatchObject({ code: "forbidden" });
+
+    await endRoomReservationEarly(member, ended.id, "12:00", {}, sql);
+    await cancelRoomReservation(member, cancelled.id, {}, sql);
+    const stored = await sql.all<{ action: string }>(
+      "SELECT action FROM rooms_audit_events WHERE resource_id = ANY(?::TEXT[]) ORDER BY created_at, id",
+      [[cancelled.id, ended.id]],
+    );
+    expect(stored.map((row) => row.action)).toEqual(expect.arrayContaining([
+      "reservation_created",
+      "reservation_ended_early",
+      "reservation_cancelled",
+    ]));
+    const allocation = await sql.get<{ end_time: string; active: boolean }>(
+      `SELECT to_char(allocation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+              allocation.active
+         FROM rooms_reservation_allocations allocation
+        WHERE allocation.reservation_id = ?`,
+      [ended.id],
+    );
+    expect(allocation?.end_time).toBe("12:00");
+    expect(allocation?.active).toBe(true);
+  });
+
+  it("requires a recent passkey for management and exposes only safe coordinator candidates", async () => {
+    await expect(listRoomCoordinators(admin, sql))
+      .rejects.toMatchObject({ code: "passkey_step_up_required" });
+    await sql.run(
+      "UPDATE partner_sessions SET authentication_method = 'passkey' WHERE id = ?",
+      [ids.sessionAdmin],
+    );
+    const appointment = await appointRoomCoordinator(admin, {
+      userId: ids.other,
+      reason: "Help manage Study Rooms",
+    }, sql);
+    expect(appointment.userId).toBe(ids.other);
+    const result = await listRoomCoordinators(admin, sql);
+    expect(result.candidates.find((item) => item.id === ids.other)).toEqual({
+      id: ids.other,
+      displayName: "Sister Other Member",
+      isActiveCoordinator: true,
+    });
+    expect(result.candidates[0]).not.toHaveProperty("username");
+  });
+
+  it("keeps notes and management data out of the public room-only TV snapshot", async () => {
+    const managed = await createManagedRoomReservation(admin, {
+      date: "2026-08-01",
+      start: "12:30",
+      end: "13:30",
+      resourceTypes: ["room", "tv"],
+      purpose: "other",
+      purposeDetails: "Private purpose details",
+      privateNote: "Coordinator-only pastoral note",
+      ownerUserId: ids.member,
+    }, sql);
+    const management = await getRoomsManagementSnapshot(admin, "2026-08-01", sql);
+    expect(management.reservations.find((item) => item.id === managed.id)?.privateNote)
+      .toBe("Coordinator-only pastoral note");
+    expect(management.members.find((item) => item.id === ids.member)).toEqual({
+      id: ids.member,
+      displayName: "Brother Anthony Smith",
+    });
+    expect(management.members[0]).not.toHaveProperty("username");
+    const memberSnapshot = await getRoomsSnapshot(member, "2026-08-01", sql);
+    expect(memberSnapshot.myReservations.some((item) => item.id === managed.id)).toBe(true);
+
+    const tv = await getPublicRoomTvSnapshot("2026-08-01", sql);
+    const item = tv.reservations.find((reservation) => reservation.start === "12:30");
+    expect(item).toEqual({
+      unitId: "room-1",
+      start: "12:30",
+      end: "13:30",
+      name: "Anthony S.",
+      purpose: "Other",
+    });
+    expect(JSON.stringify(tv)).not.toMatch(/pastoral|Private purpose|ownerUserId|tv-\d/i);
+  });
+
+  it("enforces four bookings per member per day before capacity assignment", async () => {
+    for (let index = 0; index < 4; index += 1) {
+      await createRoomReservation(limited, {
+        date: "2026-08-04",
+        start: "10:00",
+        end: "10:30",
+        resourceType: "whiteboard",
+        purpose: "meeting",
+      }, sql);
+    }
+    await expect(createRoomReservation(limited, {
+      date: "2026-08-04",
+      start: "10:30",
+      end: "11:00",
+      resourceType: "whiteboard",
+      purpose: "meeting",
+    }, sql)).rejects.toMatchObject({ code: "daily_limit", status: 429 });
+  });
+
+  it("serializes simultaneous last-room requests so only one client wins", async () => {
+    for (const bookingActor of [member, other, limited]) {
+      await createRoomReservation(bookingActor, {
+        date: "2026-08-01",
+        start: "16:00",
+        end: "17:00",
+        resourceType: "room",
+        purpose: "meeting",
+      }, sql);
+    }
+
+    const attempts = await Promise.allSettled([
+      createRoomReservation(requester, {
+        date: "2026-08-01",
+        start: "16:00",
+        end: "17:00",
+        resourceType: "room",
+        purpose: "contact",
+      }, sql),
+      createRoomReservation(admin, {
+        date: "2026-08-01",
+        start: "16:00",
+        end: "17:00",
+        resourceType: "room",
+        purpose: "group",
+      }, sql),
+    ]);
+
+    expect(attempts.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = attempts.find((result) => result.status === "rejected");
+    expect(rejected).toMatchObject({
+      status: "rejected",
+      reason: { code: "no_continuous_availability", status: 409 },
+    });
+    const active = await sql.get<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count
+         FROM rooms_reservation_allocations
+        WHERE resource_type = 'room' AND active
+          AND starts_at < '2026-08-02T00:00:00Z'::timestamptz
+          AND ends_at > '2026-08-01T23:00:00Z'::timestamptz`,
+    );
+    expect(Number(active?.count)).toBe(4);
+  });
+
+  it("returns the longest shorter ending when no unit is continuously open", async () => {
+    for (let unit = 1; unit <= 4; unit += 1) {
+      await createManagedRoomReservation(admin, {
+        date: "2026-08-04",
+        start: "11:00",
+        end: "12:00",
+        resourceTypes: ["room"],
+        unitIds: { room: `room-${unit}` },
+        displayName: `Managed hold ${unit}`,
+        purpose: "blocked",
+      }, sql);
+    }
+    try {
+      await createRoomReservation(requester, {
+        date: "2026-08-04",
+        start: "10:00",
+        end: "12:00",
+        resourceType: "room",
+        purpose: "meeting",
+      }, sql);
+      throw new Error("Expected continuous availability to fail.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(RoomsDataError);
+      expect(error).toMatchObject({
+        code: "no_continuous_availability",
+        status: 409,
+        details: { suggestedEnd: "11:00" },
+      });
+    }
+  });
+});

@@ -1,0 +1,31 @@
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests/e2e",
+  testMatch: "rooms-open-span.spec.ts",
+  fullyParallel: false,
+  workers: 2,
+  timeout: 60_000,
+  retries: 0,
+  reporter: "list",
+  use: {
+    baseURL: "http://127.0.0.1:3216",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [
+    { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "phone-chromium", use: { ...devices["Pixel 5"] } },
+  ],
+  webServer: {
+    command: "npm run start -- --hostname 127.0.0.1 --port 3216",
+    url: "http://127.0.0.1:3216/rooms-preview",
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      ...process.env,
+      STUDY_ROOMS_ENABLED: "true",
+      ADMIN_PASSCODE: "local-rooms-e2e-only-passcode",
+    },
+  },
+});

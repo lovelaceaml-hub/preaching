@@ -14,6 +14,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "test:e2e:worship": "npm run build && playwright test --config=playwright.worship.config.ts",
+    "test:e2e:rooms": "npm run build && playwright test --config=playwright.rooms.config.ts",
     "test:e2e:private-pilot": "playwright test --config=playwright.private-pilot.config.ts",
     "design:contract": "node scripts/design-contract.mjs",
     "design:approve": "npm run design:contract && node scripts/design-fidelity.mjs approve",
@@ -34,6 +35,7 @@
     "migrate:partner:check": "node scripts/migrate-partner.mjs --check",
     "migrate:partner:rehearse": "node scripts/check-partner-migrations.mjs",
     "migrate:partner": "node scripts/migrate-partner.mjs",
+    "rooms:import:firebase": "node scripts/import-study-rooms-firebase.mjs",
     "backup:rehearse-restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rehearse-backup-restore.mjs"
   },
   "dependencies": {

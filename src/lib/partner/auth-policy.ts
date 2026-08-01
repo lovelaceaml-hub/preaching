@@ -85,6 +85,7 @@ export interface RateLimitRule {
     | "worship_invite_preview"
     | "worship_invite_accept"
     | "worship_write"
+    | "rooms_write"
     | "legacy_admin"
     | "legacy_signup";
   dimension: RateLimitDimension;
@@ -117,6 +118,8 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "worship_invite_accept", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "worship_write", dimension: "ip", maxAttempts: 240, windowMs: 10 * MINUTE },
   { operation: "worship_write", dimension: "subject", maxAttempts: 120, windowMs: 10 * MINUTE },
+  { operation: "rooms_write", dimension: "ip", maxAttempts: 120, windowMs: 10 * MINUTE },
+  { operation: "rooms_write", dimension: "subject", maxAttempts: 60, windowMs: 10 * MINUTE },
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },

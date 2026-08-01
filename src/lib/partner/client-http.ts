@@ -13,6 +13,7 @@ type ApiErrorPayload = {
   error?: {
     code?: string;
     message?: string;
+    details?: Record<string, unknown>;
   };
 };
 
@@ -21,6 +22,7 @@ export class PartnerHttpError extends Error {
     message: string,
     public readonly code: string,
     public readonly status: number,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "PartnerHttpError";
@@ -179,6 +181,7 @@ export async function partnerFetch<T>(
         payload?.error?.message ?? options.fallbackMessage ?? "The request could not be completed.",
         code,
         response.status,
+        payload?.error?.details,
       );
     }
     if (

@@ -163,38 +163,52 @@ export function partnerRoute(
       const response = await handler(req, actor);
       handlerCompleted = true;
       if (mutationReservationId) {
-        stage = "idempotency_complete";
         let responseBody: unknown = null;
         try {
           responseBody = await response.clone().json();
         } catch {
           responseBody = { ok: response.ok };
         }
-        let completionConfirmed = false;
-        try {
-          await completeIdempotentMutation(mutationReservationId, responseBody, {
-            encryptResponse: encryptIdempotencyResponse,
-          });
-          completionConfirmed = true;
-        } catch {
+        if (!response.ok) {
+          stage = "idempotency_fail";
+          const errorCode = responseBody
+            && typeof responseBody === "object"
+            && "error" in responseBody
+            && responseBody.error
+            && typeof responseBody.error === "object"
+            && "code" in responseBody.error
+            ? String(responseBody.error.code)
+            : `http_${response.status}`;
+          await failIdempotentMutation(mutationReservationId, errorCode).catch(() => undefined);
+          mutationReservationId = null;
+        } else {
+          stage = "idempotency_complete";
+          let completionConfirmed = false;
           try {
             await completeIdempotentMutation(mutationReservationId, responseBody, {
               encryptResponse: encryptIdempotencyResponse,
             });
             completionConfirmed = true;
           } catch {
-            // The handler already completed successfully. Returning that success
-            // prevents a completion-record outage from prompting a duplicate retry.
-            // The 24-hour key remains server-side as an uncertainty boundary.
-            response.headers.set("X-Idempotency-Status", "completion-unconfirmed");
-            console.warn("partner_mutation_completion_unconfirmed", {
-              ...context,
-              reservationId: mutationReservationId,
-              durationMs: Math.round(performance.now() - startedAt),
-            });
+            try {
+              await completeIdempotentMutation(mutationReservationId, responseBody, {
+                encryptResponse: encryptIdempotencyResponse,
+              });
+              completionConfirmed = true;
+            } catch {
+              // The handler already completed successfully. Returning that success
+              // prevents a completion-record outage from prompting a duplicate retry.
+              // The 24-hour key remains server-side as an uncertainty boundary.
+              response.headers.set("X-Idempotency-Status", "completion-unconfirmed");
+              console.warn("partner_mutation_completion_unconfirmed", {
+                ...context,
+                reservationId: mutationReservationId,
+                durationMs: Math.round(performance.now() - startedAt),
+              });
+            }
           }
+          if (completionConfirmed) response.headers.set("X-Idempotency-Status", "confirmed");
         }
-        if (completionConfirmed) response.headers.set("X-Idempotency-Status", "confirmed");
       }
       if (actor && token) {
         stage = "session_renewal";

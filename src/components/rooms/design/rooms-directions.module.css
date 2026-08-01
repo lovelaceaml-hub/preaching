@@ -166,8 +166,8 @@
 
 .prototypeCanvas {
   --rooms-ink: #173d38;
-  --rooms-soft: #62716d;
-  --rooms-accent: #347e72;
+  --rooms-soft: #5c6965;
+  --rooms-accent: #30766b;
   --rooms-accent-2: #9fc9bf;
   --rooms-paper: #fbfdf9;
   --rooms-canvas: #eef3ef;
@@ -537,7 +537,6 @@
   .lanesJourney,
   .serviceJourney { grid-template-columns: 1fr; }
   .manageState { grid-template-columns: 1fr; }
-  .coordinatorNote { display: none; }
 }
 
 @media (max-width: 700px) {
