@@ -125,8 +125,8 @@ References are never replaced to hide a production mismatch.
 
 On August 1, Anthony rejected the first phone translation because its compact
 room lanes hid three of five loaded times, then rejected a card-based correction
-because it lost the timeline. The current branch preview restores the original
-scheduler relationship: one full-day time axis, numbered unit columns, connected
-blocks showing who reserved each unit and for how long, open half-hours, and
-full-width service blocks. This rendered phone revision must be approved before
-the revision-1 fidelity references are replaced.
+because it lost the timeline. He approved the final phone composition: one
+full-day time axis, numbered unit columns, connected blocks showing who reserved
+each unit and for how long, open half-hours, compact full-width service rows,
+horizontal resource tabs, and a one-line availability heading. This is approval
+revision 2; revision 1 remains in Git history as the prior record.

@@ -19,9 +19,9 @@ const roomsDesignFidelityConfig = {
     id: "open-span",
     status: "approved",
     approvedBy: "Anthony",
-    approvedOn: "2026-07-31",
-    approvalRevision: 1,
-    approvalNote: "Anthony selected direction 1, Open Span, after reviewing all three complete fictional phone-and-desktop journeys.",
+    approvedOn: "2026-08-01",
+    approvalRevision: 2,
+    approvalNote: "Anthony approved the full-day phone timeline, compact service bands, horizontal resource tabs, and one-line availability heading after reviewing the protected preview.",
   },
   webServer: {
     command: "npm run start -- --hostname 127.0.0.1 --port 3018",

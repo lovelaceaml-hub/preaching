@@ -221,10 +221,10 @@ every open half-hour is visible, and each Saturday service blocks the complete
 timeline width. The full 9:00 AM–11:00 PM day fits without horizontal scrolling.
 The desktop lane composition is unchanged.
 
-This is a material phone-reference revision. Revision 1 remains immutable while
-Anthony reviews the corrected branch preview; only an explicit approval of the
-rendered correction permits `design:rooms:approve --replace-approved-reference`
-and approval revision 2.
+Anthony approved this corrected phone composition on August 1, 2026. Approval
+revision 2 freezes the full-day timeline, connected reservation blocks, compact
+full-width service rows, horizontal resource tabs, and the one-line availability
+heading. Revision 1 remains in Git history as the prior design record.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
 

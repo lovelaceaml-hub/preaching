@@ -4,11 +4,11 @@
     "id": "open-span",
     "status": "approved",
     "approvedBy": "Anthony",
-    "approvedOn": "2026-07-31",
-    "approvalRevision": 1,
-    "approvalNote": "Anthony selected direction 1, Open Span, after reviewing all three complete fictional phone-and-desktop journeys."
+    "approvedOn": "2026-08-01",
+    "approvalRevision": 2,
+    "approvalNote": "Anthony approved the full-day phone timeline, compact service bands, horizontal resource tabs, and one-line availability heading after reviewing the protected preview."
   },
-  "approvedAt": "2026-08-01T06:40:41.006Z",
+  "approvedAt": "2026-08-01T14:42:29.605Z",
   "maxDiffPixelRatio": 0.01,
   "pixelThreshold": 0.2,
   "cases": [
@@ -21,7 +21,7 @@
       },
       "fullPage": false,
       "referenceFile": "availability-phone.png",
-      "sha256": "fd7662d2aa19ac59df784959f296d6ff5baaa0144f5ca4e411252798c24cfeeb",
+      "sha256": "e1157542526ac5e12eff1b004e99c35511baff930ea428ea3250d74ac4c7d9b8",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=availability&capture=1"
@@ -49,7 +49,7 @@
       },
       "fullPage": false,
       "referenceFile": "availability-desktop.png",
-      "sha256": "8fe5552b85bb320457b4e52de376938cc6a9720c4ad205186866c14c81a43323",
+      "sha256": "dbb5e8fe4fa29118ef56586f889bfdcaf6a0418c81ab90db3a97ad73d6acb079",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=availability&capture=1"
@@ -77,7 +77,7 @@
       },
       "fullPage": false,
       "referenceFile": "ending-phone.png",
-      "sha256": "694d6670f160c6d0e69fc76e9d68a0795bb05704f5752aa2cb18b0ffb2951eaf",
+      "sha256": "3d63d38ab4498bb28effd7c9d19942c77fd098f820804fe33fd7ff69eb335776",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=end-time&capture=1"
@@ -105,7 +105,7 @@
       },
       "fullPage": false,
       "referenceFile": "details-desktop.png",
-      "sha256": "0e714ab9ad8d2037faaab5854508072cc42ff44c660a2a5f03ca405a75aad141",
+      "sha256": "56ff206c9624061a8417680b2762fa080074bc12f3635d2bb8a5a1eb5f252915",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=details&capture=1"
@@ -133,7 +133,7 @@
       },
       "fullPage": false,
       "referenceFile": "reservations-phone.png",
-      "sha256": "b8f32a5701052518a738176a466c29b344a99554bd6caf9813378a13d9271275",
+      "sha256": "fe5724c334aeb2fe1235f9f8be5b016c6822cedb7d1187d22b699e978f63d031",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=mine&capture=1"
@@ -161,7 +161,7 @@
       },
       "fullPage": false,
       "referenceFile": "manage-desktop.png",
-      "sha256": "99462311ea03a28ada26d98200fe5b10b05438e6ea49e006f96d1d5cd2d25462",
+      "sha256": "7a43f60239ccaea95ddc9e17764db995a66b26f57ff5416d3e6c49b8461af8ac",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=coordinator&screen=manage&capture=1"
@@ -189,7 +189,7 @@
       },
       "fullPage": false,
       "referenceFile": "empty-phone.png",
-      "sha256": "155b12d65adaf62a2f17ce225929485e254482931a8cb45c7c2cb7c01b4da504",
+      "sha256": "2fdf116cfdfbd0b532a71cb6311dc99e7b4652024a3dea3ad540b58b90e90689",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=empty&capture=1"
@@ -217,7 +217,7 @@
       },
       "fullPage": false,
       "referenceFile": "loading-phone.png",
-      "sha256": "597d7ec97ed6905a6915b3ca174d58017a31627e51768dcd98856b8ccacf681e",
+      "sha256": "826da21c82baa59a6b0483b656fcd19efca671034c63ed3dbe6f2d576709b298",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=loading&capture=1"
@@ -245,7 +245,7 @@
       },
       "fullPage": false,
       "referenceFile": "error-phone.png",
-      "sha256": "970cd73defb7521a123f1ff0bbc6e86f086606e288030f02206217435afbe318",
+      "sha256": "aba13bee22cb33ad288b914a9bac320d0d1c5d852ef1a636f39d2c0d14680d8f",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=error&capture=1"
@@ -273,7 +273,7 @@
       },
       "fullPage": false,
       "referenceFile": "success-phone.png",
-      "sha256": "7fd53b040b3ea25206955451e79d62f425527e4311292be08f73b404a6a00603",
+      "sha256": "ba662d2c31bc8bfe077982863cfda3571ea01ffa5f3a5979e63e7f0f5e4e3dac",
       "source": {
         "type": "route",
         "path": "/rooms-directions/open-span?role=member&screen=success&capture=1"
