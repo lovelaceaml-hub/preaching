@@ -162,6 +162,12 @@ function purposeLabel(purpose: RoomPurpose): string {
   return PURPOSES.find((item) => item.id === purpose)?.label ?? "Reserved";
 }
 
+function compactUnitLabel(unit: RoomUnit): string {
+  return unit.label
+    .replace(/^Study Room /, "Room ")
+    .replace(/^Whiteboard /, "Board ");
+}
+
 function serviceBlocks(date: string): Array<{ start: number; end: number; label: string }> {
   const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
   return weekday === 6
@@ -598,10 +604,10 @@ function AvailabilityView({
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
       <section className={approved.laneBoard} aria-labelledby="rooms-lane-title">
         <div className={approved.laneBoardHeading}>
-          <div><p>{previewMode ? "Open chapter · 10:00 AM–3:00 PM" : `${timeLabel(visibleStarts[0])}–${timeLabel(minutesTime(minutes(visibleStarts.at(-1) ?? "10:00") + 30))}`}</p><h2 id="rooms-lane-title">{RESOURCE_LABELS[resource]}</h2></div>
+          <div><p data-testid="room-window-label">{`${timeLabel(visibleStarts[0])}–${timeLabel(minutesTime(minutes(visibleStarts.at(-1) ?? "10:00") + 30))}`}</p><h2 id="rooms-lane-title">{RESOURCE_LABELS[resource]}</h2></div>
           <span><Clock3 aria-hidden="true" /> Updated from the shared schedule</span>
         </div>
-        <div className={styles.scheduleWindow}>
+        <div className={`${styles.scheduleWindow} ${styles.desktopSchedule}`}>
           <div className={`${styles.scheduleGrid}`}>
             <div className={approved.laneTimes} aria-hidden="true"><span />{visibleStarts.map((slot) => <span key={slot}>{timeLabel(slot).replace(" AM", "").replace(" PM", "")}</span>)}</div>
             {units.map((unit) => (
@@ -622,8 +628,52 @@ function AvailabilityView({
             ))}
           </div>
         </div>
+        <div className={styles.mobileSchedule} data-testid="mobile-room-schedule">
+          {visibleStarts.map((slot) => {
+            const blocked = !bookableRange(snapshot.date, slot, minutesTime(minutes(slot) + 30));
+            const unitStatuses = units.map((unit) => ({
+              unit,
+              occupied: reservationAt(snapshot.schedule, unit.id, slot),
+            }));
+            const openCount = blocked ? 0 : unitStatuses.filter(({ occupied }) => !occupied).length;
+
+            return (
+              <article className={styles.mobileTimeCard} key={slot} data-mobile-start={slot}>
+                <div className={styles.mobileTimeHeading}>
+                  <time dateTime={`${snapshot.date}T${slot}:00`}>{timeLabel(slot)}</time>
+                  <span className={blocked ? styles.mobileServiceLabel : openCount > 0 ? styles.mobileOpenLabel : styles.mobileFullLabel}>
+                    {blocked ? "Service" : openCount > 0 ? `${openCount} of ${units.length} open` : "Fully reserved"}
+                  </span>
+                </div>
+                <div className={styles.mobileUnitGrid} aria-label={`${timeLabel(slot)} ${RESOURCE_LABELS[resource].toLowerCase()} status`}>
+                  {unitStatuses.map(({ unit, occupied }) => (
+                    <span
+                      className={blocked || occupied ? styles.mobileUnitBusy : styles.mobileUnitOpen}
+                      key={unit.id}
+                      data-mobile-unit={unit.id}
+                    >
+                      <strong>{compactUnitLabel(unit)}</strong>
+                      <small>{blocked ? "Service" : occupied?.displayName ?? "Open"}</small>
+                    </span>
+                  ))}
+                </div>
+                {!blocked && openCount > 0 ? (
+                  <button
+                    type="button"
+                    data-contract-action={slot === "10:00" ? "open-span-start" : undefined}
+                    onClick={() => chooseStart(slot)}
+                    aria-label={`Choose ${timeLabel(slot)} start; ${openCount} of ${units.length} ${RESOURCE_LABELS[resource].toLowerCase()} are open`}
+                  >
+                    Choose {timeLabel(slot)}
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
         {nextService ? <div className={approved.serviceBand}><ShieldCheck aria-hidden="true" />{nextService.label}</div> : null}
-        <div className={styles.schedulePager} hidden={previewMode}>
+        <div className={`${styles.schedulePager} ${previewMode ? styles.previewSchedulePager : ""}`}>
           <button type="button" onClick={() => setWindowStart(Math.max(0, windowStart - PAGE_STEP))} disabled={windowStart === 0}><ChevronLeft aria-hidden="true" /> Earlier</button>
           <span>{timeLabel(visibleStarts[0])} to {timeLabel(visibleStarts.at(-1) ?? visibleStarts[0])}</span>
           <button type="button" onClick={() => setWindowStart(Math.min(START_TIMES.length - PAGE_SIZE, windowStart + PAGE_STEP))} disabled={windowStart >= START_TIMES.length - PAGE_SIZE}>Later <ChevronRight aria-hidden="true" /></button>

@@ -7,12 +7,20 @@
   min-width: 720px;
 }
 
+.mobileSchedule {
+  display: none;
+}
+
 .schedulePager {
   display: flex;
   gap: 8px;
   align-items: center;
   justify-content: flex-end;
   margin-top: 14px;
+}
+
+.previewSchedulePager {
+  display: none;
 }
 
 .schedulePager button,
@@ -334,12 +342,137 @@
 }
 
 @media (max-width: 700px) {
-  .scheduleWindow {
-    overflow: visible;
+  .desktopSchedule {
+    display: none;
   }
 
-  .scheduleGrid {
+  .mobileSchedule {
+    display: grid;
+    gap: 10px;
+  }
+
+  .mobileTimeCard {
+    display: grid;
+    gap: 10px;
+    padding: 13px;
+    border: 1px solid var(--rooms-line);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--rooms-paper) 92%, var(--rooms-accent) 8%);
+  }
+
+  .mobileTimeHeading {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mobileTimeHeading time {
+    color: var(--rooms-ink);
+    font-size: 19px;
+    font-weight: 850;
+    letter-spacing: -.025em;
+  }
+
+  .mobileTimeHeading > span {
+    font-size: 11px;
+    font-weight: 850;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+
+  .mobileOpenLabel {
+    color: var(--rooms-accent);
+  }
+
+  .mobileFullLabel,
+  .mobileServiceLabel {
+    color: var(--rooms-soft);
+  }
+
+  .mobileUnitGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mobileUnitGrid > span {
+    display: grid;
     min-width: 0;
+    min-height: 45px;
+    align-content: center;
+    padding: 7px 9px;
+    border-radius: 9px;
+  }
+
+  .mobileUnitGrid strong,
+  .mobileUnitGrid small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobileUnitGrid strong {
+    font-size: 11px;
+  }
+
+  .mobileUnitGrid small {
+    margin-top: 2px;
+    font-size: 10px;
+  }
+
+  .mobileUnitOpen {
+    border: 1px solid color-mix(in srgb, var(--rooms-accent) 50%, var(--rooms-line));
+    color: var(--rooms-accent);
+    background: #f8fffb;
+  }
+
+  .mobileUnitBusy {
+    color: var(--rooms-soft);
+    background: #e6ebe7;
+  }
+
+  .mobileTimeCard > button {
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 13px;
+    border-radius: 10px;
+    color: white;
+    background: var(--rooms-accent);
+    font-size: 12px;
+    font-weight: 850;
+  }
+
+  .mobileTimeCard > button svg {
+    width: 17px;
+  }
+
+  .schedulePager {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 6px;
+    justify-content: stretch;
+  }
+
+  .previewSchedulePager {
+    display: grid;
+  }
+
+  .schedulePager button {
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
+  .schedulePager button:last-child {
+    justify-self: stretch;
+  }
+
+  .schedulePager span {
+    align-self: center;
+    max-width: 78px;
+    text-align: center;
   }
 
   .manageLayout {

@@ -1,6 +1,6 @@
 # LV Zion — User Manual
 
-Last updated: July 31, 2026
+Last updated: August 1, 2026
 
 Worship Duty is the first module in the shared LV Zion app. Preaching
 Companion is the second. Study Rooms is the prepared third module and remains
@@ -11,7 +11,9 @@ behind its release switch until migration and first-use testing finish.
 1. Sign in to LV Zion and choose **Study Rooms**.
 2. Under **Availability**, choose the next eligible Tuesday or Saturday and
    select **Study rooms**, **Whiteboards**, or **TVs**.
-3. Choose an open starting time. Service bands cannot be reserved.
+3. On a phone, each starting-time card shows the status of every numbered unit
+   and how many remain open. Use **Earlier** or **Later** to move through the
+   day, then choose the starting time. Service bands cannot be reserved.
 4. Choose the exact ending. LV Zion shows only endings for which one numbered
    unit stays continuously open.
 5. Choose Contact, New Member, Group Study, Study Member, Meeting, or Other.

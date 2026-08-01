@@ -2,10 +2,34 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("approved member journey works by phone and desktop", async ({ page }) => {
+  const initialViewport = page.viewportSize();
   await page.goto("/rooms-preview?screen=availability");
   await expect(page.locator("[data-prototype-screen='availability']")).toBeVisible();
 
-  await page.locator("[data-contract-action='open-span-start']").click();
+  if ((page.viewportSize()?.width ?? 0) <= 700) {
+    const mobileSchedule = page.getByTestId("mobile-room-schedule");
+    await expect(mobileSchedule).toBeVisible();
+    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(5);
+    await expect(mobileSchedule.locator("[data-mobile-start='10:00'] [data-mobile-unit]")).toHaveCount(4);
+    await expect(mobileSchedule.locator("[data-mobile-unit='room-4']").first()).toContainText("Open");
+    const laterButton = page.getByRole("button", { name: "Later" });
+    while (await laterButton.isEnabled()) await laterButton.click();
+    await expect(mobileSchedule.locator("[data-mobile-start='22:30']")).toBeVisible();
+    await expect(page.getByTestId("room-window-label")).toHaveText("8:30 PM–11:00 PM");
+    const earlierButton = page.getByRole("button", { name: "Earlier" });
+    while (await earlierButton.isEnabled()) await earlierButton.click();
+    await expect(mobileSchedule.locator("[data-mobile-start='10:00']")).toBeVisible();
+    await expect(page.getByTestId("room-window-label")).toHaveText("10:00 AM–12:30 PM");
+    await page.setViewportSize({ width: 320, height: 640 });
+    const narrowDimensions = await page.evaluate(() => ({
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+    }));
+    expect(narrowDimensions.documentWidth).toBeLessThanOrEqual(narrowDimensions.viewportWidth);
+    if (initialViewport) await page.setViewportSize(initialViewport);
+  }
+
+  await page.locator("[data-contract-action='open-span-start']:visible").click();
   await expect(page.locator("[data-prototype-screen='end-time']")).toBeVisible();
   await page.locator("[data-contract-action='rooms-ending']").nth(1).click();
   await expect(page.locator("[data-prototype-screen='details']")).toBeVisible();

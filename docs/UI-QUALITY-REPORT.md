@@ -231,7 +231,7 @@ and the idempotent Firebase importer. Production and Firebase remain unchanged.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
-| Approved-reference fidelity | Pass | `design:rooms:verify` passes all 10 immutable cases at 0.000–0.513% changed pixels. Real My reservations, empty, and Manage components—not static substitutes—render the targets. |
+| Approved-reference fidelity | Revision 1 passed before the August 1 phone correction | The earlier implementation passed all 10 immutable cases at 0.000–0.513% changed pixels. The corrected phone Availability composition now fails that old reference as expected; the other nine still pass, including desktop Availability. Revision 1 remains unchanged until Anthony approves the rendered phone revision. |
 | Member and coordinator browser paths | Pass in Chromium | Desktop and Pixel journeys cover booking, exact ending, purpose, success, My reservations, the real owner-linked add form, private-note reading, End early, cancellation controls, and coordinator appointment controls. |
 | Lobby privacy and reconnect | Pass in Chromium | Only Study Rooms appear; whiteboards, TVs, notes, account IDs, and management data are absent. Cached display and reconnect behavior pass, including clearing the prior day on a failed date switch. |
 | Lobby display fit | Pass | Automated geometry checks pass at 1280 × 720 and 1920 × 1080 without document overflow. |
@@ -244,3 +244,24 @@ production performance measurement, physical-device keyboard/assistive-technolog
 and 200%/320-pixel checks, the 5–8 person no-instructions study, fresh Firebase
 and Supabase backups, a real restore, source/import count comparison, and the
 single-system compatibility-page cutover.
+
+### August 1 Study Rooms phone correction
+
+Anthony's phone review found that the narrow layout exposed only two of five
+loaded starts per room and hid time navigation in the preview. The corrected
+implementation replaces that phone-only lane translation with time-first cards:
+every visible half-hour shows every numbered unit, a plain-language open count,
+and one start action. Five starts render at once, Earlier/Later works in the
+preview and real module, and the desktop lane board remains unchanged.
+
+Verification after the correction: ESLint passed; all 218 Vitest checks passed;
+the Next.js production build passed; and all 8 Rooms Playwright checks passed on
+desktop and 390 × 844 phone Chromium. The phone test now proves five visible
+start cards, four Study Room statuses at 10:00 AM, access through the final
+10:30 PM start with a matching time heading, return through Earlier, exact
+390 × 844 and 320-pixel reflow, no document overflow, the full booking
+journey, and no serious or critical Axe finding. Revision-1 fidelity references
+remain untouched pending Anthony's explicit approval of this rendered phone
+revision. The final revision-1 comparison records the expected phone
+Availability difference at 12.103%; the other nine cases pass, including
+desktop Availability at 0.205%.

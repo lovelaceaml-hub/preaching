@@ -39,7 +39,8 @@ to these routes.
   teal span, followed by a fixed reservation summary only after the range is
   complete.
 - **Composition:** Airy room lanes and strong time orientation; desktop uses the
-  available width while phone turns each room into a compact lane.
+  available width while phone turns each half-hour into a compact status card
+  showing every numbered unit.
 - **Type voice:** Large range headlines, tabular times, and restrained
   sentence-case guidance.
 - **Color/material:** Cool paper, evergreen ink, mineral teal selection, pale
@@ -121,3 +122,9 @@ three complete directions. The project freezes phone, desktop, decisive-action,
 empty, loading, error, success, My reservations, and coordinator references
 under `tests/rooms-design-fidelity/approved` before production UI work begins.
 References are never replaced to hide a production mismatch.
+
+On August 1, Anthony rejected the first phone translation because its compact
+room lanes hid three of five loaded times. The corrected branch preview keeps
+Open Span's identity but uses time-first phone cards with all units visible and
+restores Earlier/Later navigation. This rendered phone revision must be approved
+before the revision-1 fidelity references are replaced.

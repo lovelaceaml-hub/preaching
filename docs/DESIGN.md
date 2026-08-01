@@ -1,6 +1,6 @@
 # LV Zion — Design Direction
 
-Last updated: July 29, 2026
+Last updated: August 1, 2026
 
 > Anthony selected **Service Timeline** for Worship Duty on July 29, 2026.
 > Keep its continuous time spine, editorial type, warm paper, and guided
@@ -184,7 +184,7 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 
 | Direction | Character | Desktop structure | Phone structure |
 | --- | --- | --- | --- |
-| **Open Span** | measured, breathable, precise | A wide availability canvas with parallel resource lanes and open time spans | One focused resource lane with large, direct time choices |
+| **Open Span** | measured, breathable, precise | A wide availability canvas with parallel resource lanes and open time spans | Time-first cards that show every numbered unit and a direct start-time action |
 | **Quiet Ledger** | orderly, grounded, dependable | A compact ruled register with schedule, detail, and reservation columns | A calm chronological register with explicit row actions |
 | **Service-Day Chapters** | welcoming, guided, contextual | Tuesday and Saturday presented as distinct service-day chapters | A narrative day-first path that reveals the next choice in sequence |
 
@@ -204,9 +204,27 @@ Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewin
 - **Allowed deviations:** None. Accessibility semantics and focus treatment may improve without changing the approved composition or signature span.
 - **Fidelity package:** `tests/rooms-design-fidelity/approved`, generated only through `npm run design:rooms:approve`.
 - **Implementation target:** The real member/coordinator component renders at
-  `/rooms`; the privacy-safe `/rooms-preview` route now uses that same component
-  and passes all 10 frozen references at 0.000–0.513% changed pixels.
+  `/rooms`; the privacy-safe `/rooms-preview` route uses that same component.
+  Before the August 1 phone correction it passed all 10 revision-1 references
+  at 0.000–0.513% changed pixels. The corrected phone Availability composition
+  intentionally exceeds the revision-1 limit while the other nine cases pass.
 - **Approval boundary:** The reference package must be committed as its own milestone before production Rooms UI implementation. References may never be replaced to hide a mismatch.
+
+### August 1 phone-layout correction
+
+Anthony reported that the first phone implementation hid most of each room's
+time choices. The cause was a narrow-screen rule that displayed only two of the
+five loaded half-hours while the fictional preview also removed the Earlier and
+Later controls. The corrected phone composition is time-first: each visible
+half-hour shows all numbered units in a two-column status grid, states how many
+are open, and presents one direct start-time action. All five loaded starts and
+the Earlier/Later controls remain reachable without horizontal scrolling. The
+desktop lane composition is unchanged.
+
+This is a material phone-reference revision. Revision 1 remains immutable while
+Anthony reviews the corrected branch preview; only an explicit approval of the
+rendered correction permits `design:rooms:approve --replace-approved-reference`
+and approval revision 2.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
 

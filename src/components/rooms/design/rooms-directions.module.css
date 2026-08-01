@@ -573,22 +573,17 @@
   .resourceControl button { flex-direction: column; gap: 2px; padding: 4px; font-size: 10px; }
   .resourceControl button small { display: none; }
   .lanesLayout,
-  .serviceLayout { padding: 22px 12px 24px; }
+  .serviceLayout { padding: 14px 12px 24px; }
   .lanesHero,
-  .serviceHero { grid-template-columns: 1fr; gap: 14px; }
+  .serviceHero { grid-template-columns: 1fr; gap: 8px; }
   .lanesHero h1,
-  .serviceHero h1 { font-size: 43px; }
-  .lanesHero > span { padding: 13px 0 0; border-top: 1px solid var(--rooms-line); border-left: 0; }
+  .serviceHero h1 { font-size: 34px; line-height: 1.02; }
+  .lanesHero > span { padding: 9px 0 0; border-top: 1px solid var(--rooms-line); border-left: 0; font-size: 12px; line-height: 1.45; }
   .laneBoard { padding: 12px; border-radius: 16px; overflow: hidden; }
   .laneBoardHeading { align-items: start; }
+  .laneBoardHeading h2 { font-size: 23px; }
   .laneBoardHeading > span { display: none; }
   .laneTimes { display: none; }
-  .roomLane { grid-template-columns: 78px 1fr 1fr; gap: 5px; padding: 8px 0; border-top: 1px solid var(--rooms-line); }
-  .roomLane > strong { grid-row: 1 / span 3; padding: 0 6px; }
-  .roomLane button,
-  .occupiedCell { min-height: 48px; font-size: 9px; }
-  .mobileTime { display: block; margin-top: 2px; font-size: 8px; font-weight: 600; }
-  .roomLane > :nth-child(n+4) { display: none; }
   .serviceBand { font-size: 10px; }
   .ledgerLayout { grid-template-columns: 1fr; }
   .ledgerRail { padding: 22px 16px; border-right: 0; border-bottom: 1px solid var(--rooms-line); }
