@@ -222,9 +222,10 @@ timeline width. The full 9:00 AM–11:00 PM day fits without horizontal scrollin
 The desktop lane composition is unchanged.
 
 Anthony approved this corrected phone composition on August 1, 2026. Approval
-revision 2 freezes the full-day timeline, connected reservation blocks, compact
-full-width service rows, horizontal resource tabs, and the one-line availability
-heading. Revision 1 remains in Git history as the prior design record.
+revision 3 freezes the exact protected-preview phone screen: the full-day
+timeline, connected reservation blocks, compact full-width service rows,
+horizontal resource tabs, and the one-line availability heading. Revisions 1
+and 2 remain in Git history as prior design records.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
 

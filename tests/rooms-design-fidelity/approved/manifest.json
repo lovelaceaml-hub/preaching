@@ -5,10 +5,10 @@
     "status": "approved",
     "approvedBy": "Anthony",
     "approvedOn": "2026-08-01",
-    "approvalRevision": 2,
-    "approvalNote": "Anthony approved the full-day phone timeline, compact service bands, horizontal resource tabs, and one-line availability heading after reviewing the protected preview."
+    "approvalRevision": 3,
+    "approvalNote": "Anthony approved the exact full-day phone timeline in the protected preview, including compact service bands, horizontal resource tabs, and the one-line availability heading."
   },
-  "approvedAt": "2026-08-01T14:42:29.605Z",
+  "approvedAt": "2026-08-01T14:55:22.075Z",
   "maxDiffPixelRatio": 0.01,
   "pixelThreshold": 0.2,
   "cases": [
@@ -21,10 +21,10 @@
       },
       "fullPage": false,
       "referenceFile": "availability-phone.png",
-      "sha256": "e1157542526ac5e12eff1b004e99c35511baff930ea428ea3250d74ac4c7d9b8",
+      "sha256": "766ed1b7fb45c690808581d9519d9e20687bfe2ea9ea89a99519332ec8b99fe6",
       "source": {
-        "type": "route",
-        "path": "/rooms-directions/open-span?role=member&screen=availability&capture=1"
+        "type": "file",
+        "path": "tests/rooms-design-fidelity/approval-sources/availability-phone-revision-3.png"
       },
       "maxDiffPixelRatio": 0.01,
       "masks": [],

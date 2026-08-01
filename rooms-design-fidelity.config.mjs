@@ -1,11 +1,15 @@
 const phone = { width: 390, height: 844 };
 const desktop = { width: 1440, height: 900 };
+const target = (screen, role = "member") => ({
+  path: `/rooms-preview?role=${role}&screen=${screen}`,
+});
+const approvedPreviewCapture = {
+  type: "file",
+  path: "tests/rooms-design-fidelity/approval-sources/availability-phone-revision-3.png",
+};
 const prototype = (screen, role = "member") => ({
   type: "route",
   path: `/rooms-directions/open-span?role=${role}&screen=${screen}&capture=1`,
-});
-const target = (screen, role = "member") => ({
-  path: `/rooms-preview?role=${role}&screen=${screen}`,
 });
 
 const roomsDesignFidelityConfig = {
@@ -20,8 +24,8 @@ const roomsDesignFidelityConfig = {
     status: "approved",
     approvedBy: "Anthony",
     approvedOn: "2026-08-01",
-    approvalRevision: 2,
-    approvalNote: "Anthony approved the full-day phone timeline, compact service bands, horizontal resource tabs, and one-line availability heading after reviewing the protected preview.",
+    approvalRevision: 3,
+    approvalNote: "Anthony approved the exact full-day phone timeline in the protected preview, including compact service bands, horizontal resource tabs, and the one-line availability heading.",
   },
   webServer: {
     command: "npm run start -- --hostname 127.0.0.1 --port 3018",
@@ -32,7 +36,7 @@ const roomsDesignFidelityConfig = {
     {
       id: "availability-phone",
       role: "primary",
-      source: prototype("availability"),
+      source: approvedPreviewCapture,
       target: target("availability"),
       viewport: phone,
       fullPage: false,
