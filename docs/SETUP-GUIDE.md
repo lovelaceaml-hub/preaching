@@ -38,9 +38,10 @@ six-digit PIN.
 
 Production is current through Partner migration `026`/schema `1026`, applied
 August 1, 2026. A fresh encrypted external backup captured 471 tables and
-5,819 rows and passed a 206 non-empty-table restore rehearsal before the
-additive Rooms schema was applied. Rooms remains disabled and has no imported
-reservations until its final cutover gates pass.
+5,819 rows and passed a 206 non-empty-table restore rehearsal plus a targeted
+six-Rooms-table repeat. The Supabase-managed database password was rotated and
+the protected Vercel and Keychain connections verified afterward. Rooms remains
+disabled and has no imported reservations until its final cutover gates pass.
 
 Migrations `022`–`025` are purely additive, so the deployed production commit
 `f77ef88` — which asserts schema `1021` exactly — keeps running unchanged

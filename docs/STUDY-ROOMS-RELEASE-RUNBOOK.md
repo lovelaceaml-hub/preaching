@@ -34,10 +34,11 @@ This is preparation only. Firebase remains the sole live booking system until
 the representative-member test, final booking pause/fresh export, idempotent
 apply/count reconciliation, and compatibility cutover below all pass.
 
-Before public enablement, rotate the production database credential used during
-this release preparation, update the Vercel server-only `DATABASE_URL` and the
-Keychain backup connection, then verify the new connection and deploy. Do not
-enable the module if that rotation has not completed.
+The production database credential used during this preparation was rotated
+through Supabase on August 1. The Vercel server-only `DATABASE_URL` and the
+Keychain backup connection were updated, the replacement connection was
+verified, and production deployment `dpl_3CL1uMqRbqstF8u4LZQeTHoYaAZJ` reached
+Ready. Do not reuse the previous credential.
 
 ## 1. Prepare an isolated rehearsal
 

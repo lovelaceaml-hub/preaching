@@ -35,7 +35,9 @@ release-ready Study Rooms third module.
   importer are integrated into LV Zion's production code. On August 1, the
   additive migration, encrypted backup/restore rehearsal, and two identical
   Firebase import dry runs passed (18 active upcoming bookings; 4 uniquely
-  linked, 14 deliberately unclaimed). The feature flag is still off, so the
+  linked, 14 deliberately unclaimed). The production database credential was
+  then rotated through Supabase, its Vercel and backup Keychain connections
+  were verified, and the production deployment passed. The feature flag is still off, so the
   standalone Firebase scheduler remains the live booking and lobby system
   until representative-member testing and one-system cutover pass.
   The [protected Study Rooms preview](https://lv-preaching-git-codex-lv-zion-study-rooms-lvzion.vercel.app/rooms-preview)

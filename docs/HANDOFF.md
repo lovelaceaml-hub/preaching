@@ -10,9 +10,13 @@ the real `/rooms` member/coordinator module, public `/rooms/tv` display,
 additive migration `026`, server-only APIs, encrypted private notes/audits,
 backup coverage, and the default-dry-run Firebase importer. On August 1, 2026,
 production migration `026` was applied after a verified encrypted backup and
-206-table restore rehearsal; zero Rooms reservations were imported. Two
+206-table restore rehearsal, plus a targeted all-six-Rooms-table repeat; zero
+Rooms reservations were imported. Two
 identical Firebase dry runs found 18 active/upcoming bookings, of which 4 map
 uniquely to active LV Zion profiles and 14 remain unclaimed.
+The production database credential was rotated through Supabase after this
+preparation; Vercel's protected connection, the backup Keychain connection,
+and the August 1 production deployment were verified.
 `STUDY_ROOMS_ENABLED` remains off in production; `lvrooms.web.app` is still the
 only live booking system. Follow `docs/STUDY-ROOMS-RELEASE-RUNBOOK.md` for
 backups, real restore, migration, count comparison, human testing, one-system
