@@ -2,8 +2,9 @@
 
 Last updated: July 31, 2026
 
-Status: **Awaiting Anthony’s selection.** All names and reservations are
-fictional. No production data or booking behavior is connected to these routes.
+Status: **Open Span selected by Anthony on July 31, 2026.** All names and
+reservations are fictional. No production data or booking behavior is connected
+to these routes.
 
 ## Direction brief
 
@@ -115,8 +116,8 @@ signature motion would add weight or decoration without improving scheduling.
 
 ## Approval rule
 
-Anthony must explicitly select one complete direction before production Study
-Rooms UI work begins. After selection, the project freezes phone, desktop,
-decisive-action, empty, loading, error, and success references and validates
-them through the design contract. References are never replaced to hide a
-production mismatch.
+Anthony explicitly selected **Open Span** by replying **1** after reviewing the
+three complete directions. The project freezes phone, desktop, decisive-action,
+empty, loading, error, success, My reservations, and coordinator references
+under `tests/rooms-design-fidelity/approved` before production UI work begins.
+References are never replaced to hide a production mismatch.

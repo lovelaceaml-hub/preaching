@@ -178,9 +178,9 @@ The July 28 baseline excluded Counter and Casting Lots. Anthony’s July 29 Comp
 - **Motion decision:** No signature animation is approved for this pilot. Functional state transitions remain usable with reduced motion.
 - **Fidelity status:** The approval package is frozen by `design:approve`. The real Today, report, contacts, contact-detail, follow-up, and important-state targets must pass `design:verify`; references may not be refreshed to hide mismatches.
 
-## Study Rooms direction review — awaiting Anthony's selection
+## Study Rooms approved direction — Open Span
 
-Study Rooms has three deliberately different, clickable directions. None is approved for production yet.
+Anthony selected **Open Span** by replying **1** on July 31, 2026 after reviewing all three complete fictional phone-and-desktop journeys. Quiet Ledger and Service-Day Chapters remain preserved as unapproved alternatives.
 
 | Direction | Character | Desktop structure | Phone structure |
 | --- | --- | --- | --- |
@@ -189,7 +189,8 @@ Study Rooms has three deliberately different, clickable directions. None is appr
 | **Service-Day Chapters** | welcoming, guided, contextual | Tuesday and Saturday presented as distinct service-day chapters | A narrative day-first path that reveals the next choice in sequence |
 
 - **Gallery route:** `/rooms-directions`
-- **Clickable routes:** `/rooms-directions/open-span`, `/rooms-directions/quiet-ledger`, and `/rooms-directions/service-day`
+- **Approved clickable route:** `/rooms-directions/open-span`
+- **Other preserved routes:** `/rooms-directions/quiet-ledger` and `/rooms-directions/service-day`
 - **Canonical phone target:** 390 × 844.
 - **Canonical desktop target:** 1440 × 900.
 - **Complete primary journey in every direction:** Availability → open start → exact end → purpose → confirm → success → My reservations.
@@ -198,7 +199,12 @@ Study Rooms has three deliberately different, clickable directions. None is appr
 - **Identity:** All directions retain Instrument Sans and the LV Zion family restraint while introducing evergreen/mineral-teal Rooms cues.
 - **External assets:** None. The prototypes use typography, layout, CSS surfaces, and the existing icon system only.
 - **Data:** Every name, time, reservation, and coordinator record is fictional.
-- **Approval boundary:** These are selection models, not production Rooms pages. The selected direction's phone and desktop primary journey and important states must be frozen before production implementation.
+- **Approved composition:** Open Span's broad availability lanes, continuous teal selected range, large exact-time typography, cool paper, evergreen ink, minimal shadow, and direct start → ending → purpose journey.
+- **Deterministic fixture:** Saturday, August 1 and Tuesday, August 4 with fictional names, purposes, and reservations only.
+- **Allowed deviations:** None. Accessibility semantics and focus treatment may improve without changing the approved composition or signature span.
+- **Fidelity package:** `tests/rooms-design-fidelity/approved`, generated only through `npm run design:rooms:approve`.
+- **Implementation target:** The real member/coordinator component rendered at `/rooms`; the privacy-safe `/rooms-preview` target will use that same production component for exact fidelity checks.
+- **Approval boundary:** The reference package must be committed as its own milestone before production Rooms UI implementation. References may never be replaced to hide a mismatch.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
 

@@ -206,7 +206,7 @@ The required shared-app no-instructions study (5–8 representative first-time u
 
 ## July 31 Study Rooms direction-stage evidence
 
-This evidence covers the three clickable design candidates only. It does not approve a direction or claim that production Study Rooms is complete.
+This evidence covers the three clickable design candidates and Anthony's July 31 selection of **Open Span**. It does not claim that production Study Rooms is complete.
 
 | Check | Result | Evidence / limitation |
 | --- | --- | --- |
@@ -220,5 +220,6 @@ This evidence covers the three clickable design candidates only. It does not app
 | Static checks | Pass | ESLint, generated Next.js route types, TypeScript, and 186 Vitest tests passed with the direction routes present. |
 | Visual review | Pass for owner selection | Full desktop and phone captures were inspected for every direction. This is not the later approved-reference fidelity gate. |
 | Independent design-stage review | Pass after correction | A fresh reviewer found misleading day/resource content, hard-coded Room confirmation, missing Other-purpose validation, lost direction signatures, and inert visible actions. The prototypes now change their fictional schedules and service bands by day/resource, confirm the selected unit type, preserve Study Member and required Other detail, carry each signature through ending/details, and give every visible action a handler. |
+| Open Span approval package | Pass | `npm run design:rooms:approve` passed the three-direction phone/desktop interaction contract and froze 10 privacy-safe references under `tests/rooms-design-fidelity/approved`. The versioned manifest records each SHA-256 hash, revision 1 approval note, viewport, role, source, future real-component target, and zero masks. All 10 captures were visually inspected. |
 
-Still open: Anthony's explicit direction selection, frozen approval references, production route implementation, real-device assistive-technology checks, 200% text and 320-pixel reflow on the production UI, 720p/1080p lobby display checks, performance gates, and the 5–8 person no-instructions study.
+Still open: production route implementation, real-device assistive-technology checks, 200% text and 320-pixel reflow on the production UI, 720p/1080p lobby display checks, performance gates, and the 5–8 person no-instructions study.

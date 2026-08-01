@@ -4,6 +4,9 @@
   color: #203331;
   background: #f3f1eb;
 }
+.captureMode { padding: 0; }
+.captureMode .reviewBar { display: none; }
+.captureMode .prototypeShell { width: 100%; min-height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
 
 .skipLink {
   position: fixed;

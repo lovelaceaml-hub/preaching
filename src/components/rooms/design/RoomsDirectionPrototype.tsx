@@ -133,12 +133,14 @@ type DirectionProps = {
   direction: RoomsDirection;
   initialScreen?: RoomsPrototypeScreen;
   initialRole?: PrototypeRole;
+  captureMode?: boolean;
 };
 
 export function RoomsDirectionPrototype({
   direction,
   initialScreen = "availability",
   initialRole = "member",
+  captureMode = false,
 }: DirectionProps) {
   const [screen, setScreen] = useState<RoomsPrototypeScreen>(initialScreen);
   const [role, setRole] = useState<PrototypeRole>(initialRole);
@@ -195,11 +197,11 @@ export function RoomsDirectionPrototype({
   );
 
   return (
-    <div className={`${styles.prototypeCanvas} ${config.className}`}>
+    <div className={`${styles.prototypeCanvas} ${config.className} ${captureMode ? styles.captureMode : ""}`}>
       <a className={styles.skipLink} href="#rooms-prototype-main">
         Skip to prototype
       </a>
-      <div className={styles.reviewBar}>
+      <div className={styles.reviewBar} aria-hidden={captureMode || undefined}>
         <Link href="/rooms-directions">
           <ArrowLeft aria-hidden="true" />
           All directions
@@ -244,9 +246,9 @@ export function RoomsDirectionPrototype({
         </label>
       </div>
 
-      <div className={styles.prototypeShell}>
+      <div className={styles.prototypeShell} data-design-ready data-direction-signature={direction}>
         <header className={styles.moduleHeader}>
-          <Link href="/rooms-directions" aria-label="Return to the LV Zion module preview">
+          <Link href={captureMode ? "/" : "/rooms-directions"} aria-label="Return to the LV Zion module preview">
             <span className={styles.moduleMark} aria-hidden="true">
               <DoorOpen />
             </span>
@@ -297,7 +299,7 @@ export function RoomsDirectionPrototype({
           ) : null}
         </nav>
 
-        <main id="rooms-prototype-main" tabIndex={-1} className={styles.prototypeMain}>
+        <main id="rooms-prototype-main" tabIndex={-1} className={styles.prototypeMain} data-prototype-screen={screen}>
           {direction === "open-span" ? (
             <OpenLanesView
               screen={screen}
@@ -483,7 +485,12 @@ function OpenLanesView(props: ViewProps) {
                   {slot.occupied[unitNumber - 1]}
                 </span>
               ) : (
-                <button key={slot.time} type="button" onClick={() => props.chooseSlot(slot.time)}>
+                <button
+                  key={slot.time}
+                  type="button"
+                  data-contract-action={unitNumber === 3 && slot.time === "10:00 AM" ? "open-span-start" : undefined}
+                  onClick={() => props.chooseSlot(slot.time)}
+                >
                   Open <span className={styles.mobileTime}>{slot.time}</span>
                 </button>
               );
@@ -531,7 +538,7 @@ function QuietLedgerView(props: ViewProps) {
               <time>{slot.time}</time>
               <span>{slot.open} open</span>
               <span>{slot.occupied.length ? `${slot.occupied.join(", ")} reserved` : "No reservations"}</span>
-              <button type="button" onClick={() => props.chooseSlot(slot.time)}>
+              <button type="button" data-contract-action="quiet-ledger-start" onClick={() => props.chooseSlot(slot.time)}>
                 Choose <ArrowRight aria-hidden="true" />
               </button>
             </div>
@@ -586,7 +593,7 @@ function ServiceDayView(props: ViewProps) {
             <h2>{saturday ? "A useful opening before afternoon service." : "A long open chapter before evening service."}</h2>
             <div className={styles.featuredOpenings}>
               {availability.slice(0, 3).map((slot) => (
-                <button key={slot.time} type="button" onClick={() => props.chooseSlot(slot.time)}>
+                <button key={slot.time} type="button" data-contract-action="service-day-start" onClick={() => props.chooseSlot(slot.time)}>
                   <span>{slot.time}</span>
                   <strong>{slot.open} {resourceNoun(props.resource, slot.open)} open</strong>
                   <ArrowRight aria-hidden="true" />
@@ -631,7 +638,7 @@ function JourneyContext({
         {changeOpening}
         <p>{model.date.long} · {model.resource.label}</p>
         <h1>Your open span.</h1>
-        <div className={styles.selectedSpan}>
+        <div className={styles.selectedSpan} data-signature-design>
           <span>{model.start}</span>
           <i aria-hidden="true" />
           <span>{screen === "details" ? model.end : "Choose end"}</span>
@@ -728,7 +735,7 @@ function JourneyState(
           <div><dt>Purpose</dt><dd>{model.purpose}</dd></div>
         </dl>
         <span>If you finish early, release the unused time from My reservations.</span>
-        <button type="button" onClick={() => props.setScreen("mine")}>Open My reservations</button>
+        <button type="button" data-contract-action="rooms-open-mine" onClick={() => props.setScreen("mine")}>Open My reservations</button>
       </section>
     );
   }
@@ -794,7 +801,7 @@ function JourneyState(
           <span>The end you choose is the real ending—no hidden extra half hour.</span>
           <div className={styles.choiceGrid}>
             {validEnds.map((value) => (
-              <button key={value} type="button" onClick={() => props.chooseEnd(value)}>
+              <button key={value} type="button" data-contract-action="rooms-ending" onClick={() => props.chooseEnd(value)}>
                 {value}<ArrowRight aria-hidden="true" />
               </button>
             ))}
@@ -830,7 +837,7 @@ function JourneyState(
           ) : null}
           <div className={styles.confirmStrip}>
             <div><small>Available for the full range</small><strong>{assignedUnit}</strong></div>
-            <button type="button" onClick={props.reserve} disabled={props.purpose === "Other" && !props.purposeOther.trim()}>Confirm reservation <ArrowRight aria-hidden="true" /></button>
+            <button type="button" data-contract-action="rooms-confirm" data-primary-action onClick={props.reserve} disabled={props.purpose === "Other" && !props.purposeOther.trim()}>Confirm reservation <ArrowRight aria-hidden="true" /></button>
           </div>
         </section>
       )}

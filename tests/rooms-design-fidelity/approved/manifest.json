@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "direction": {
+    "id": "open-span",
+    "status": "approved",
+    "approvedBy": "Anthony",
+    "approvedOn": "2026-07-31",
+    "approvalRevision": 1,
+    "approvalNote": "Anthony selected direction 1, Open Span, after reviewing all three complete fictional phone-and-desktop journeys."
+  },
+  "approvedAt": "2026-08-01T06:40:41.006Z",
+  "maxDiffPixelRatio": 0.01,
+  "pixelThreshold": 0.2,
+  "cases": [
+    {
+      "id": "availability-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "availability-phone.png",
+      "sha256": "fd7662d2aa19ac59df784959f296d6ff5baaa0144f5ca4e411252798c24cfeeb",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=availability&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "f92f790d95acf3081c6c502e4df8b35646fd9c363873f6cc441669e3c349704a"
+    },
+    {
+      "id": "availability-desktop",
+      "role": "primary",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "availability-desktop.png",
+      "sha256": "8fe5552b85bb320457b4e52de376938cc6a9720c4ad205186866c14c81a43323",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=availability&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "f92f790d95acf3081c6c502e4df8b35646fd9c363873f6cc441669e3c349704a"
+    },
+    {
+      "id": "ending-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "ending-phone.png",
+      "sha256": "694d6670f160c6d0e69fc76e9d68a0795bb05704f5752aa2cb18b0ffb2951eaf",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=end-time&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=end-time"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "7c19bf6ef3b837d05fb165ddd505220e6172d0c1dcc11d483a65c2a4c9db684a"
+    },
+    {
+      "id": "details-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "details-desktop.png",
+      "sha256": "0e714ab9ad8d2037faaab5854508072cc42ff44c660a2a5f03ca405a75aad141",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=details&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=details"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "4fbaefa5443e090da9fa11944601c22358817ccb98850943b25c790ee0697e04"
+    },
+    {
+      "id": "reservations-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "reservations-phone.png",
+      "sha256": "b8f32a5701052518a738176a466c29b344a99554bd6caf9813378a13d9271275",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=mine&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=mine"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "ad1130400559c537429612bcd6e76afceb3deb42974af2616e0c617836cd92a5"
+    },
+    {
+      "id": "manage-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "manage-desktop.png",
+      "sha256": "99462311ea03a28ada26d98200fe5b10b05438e6ea49e006f96d1d5cd2d25462",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=coordinator&screen=manage&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=coordinator&screen=manage"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "ef4185e5bfe31c7f36d5c7c0ba9948a6a827ca8f36d1ebafa089f657818e9464"
+    },
+    {
+      "id": "empty-phone",
+      "role": "empty",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "empty-phone.png",
+      "sha256": "155b12d65adaf62a2f17ce225929485e254482931a8cb45c7c2cb7c01b4da504",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=empty&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "empty",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=empty"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "e4d5e2bf96d83455dd472a3df84b7adecf6d5ae0b87eaab40dd3753b224cad32"
+    },
+    {
+      "id": "loading-phone",
+      "role": "loading",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "loading-phone.png",
+      "sha256": "597d7ec97ed6905a6915b3ca174d58017a31627e51768dcd98856b8ccacf681e",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=loading&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "loading",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=loading"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "85c4c045001eac2402869e02dece6d3a18a544831a773216d3b9f7a025ce00fd"
+    },
+    {
+      "id": "error-phone",
+      "role": "error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "error-phone.png",
+      "sha256": "970cd73defb7521a123f1ff0bbc6e86f086606e288030f02206217435afbe318",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=error&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "error",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=error"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "c3a1906c33b34b43334a4582aee5af581c00cace85368ae5de401699054508af"
+    },
+    {
+      "id": "success-phone",
+      "role": "success",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "success-phone.png",
+      "sha256": "7fd53b040b3ea25206955451e79d62f425527e4311292be08f73b404a6a00603",
+      "source": {
+        "type": "route",
+        "path": "/rooms-directions/open-span?role=member&screen=success&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "success",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=success"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "992918df77aaa053acfeec3dfde17e7e9164417d9aba828a749181e1609528df"
+    }
+  ]
+}

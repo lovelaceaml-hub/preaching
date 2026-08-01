@@ -36,11 +36,11 @@ export default async function RoomsDirectionPage({
   searchParams,
 }: {
   params: Promise<{ direction: string }>;
-  searchParams: Promise<{ screen?: string; role?: string }>;
+  searchParams: Promise<{ screen?: string; role?: string; capture?: string }>;
 }) {
   assertPreviewRouteAvailable();
   const { direction } = await params;
-  const { screen, role } = await searchParams;
+  const { screen, role, capture } = await searchParams;
 
   if (!directions.includes(direction as RoomsDirection)) notFound();
 
@@ -53,6 +53,7 @@ export default async function RoomsDirectionPage({
           : undefined
       }
       initialRole={role === "coordinator" ? "coordinator" : "member"}
+      captureMode={capture === "1"}
     />
   );
 }

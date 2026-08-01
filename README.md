@@ -23,8 +23,9 @@ One private, installable app for Worship Duty and Preaching, with Study Rooms no
   live as the rollback system for this launch, and the Signal song-ingest daemon
   it feeds is deliberately unchanged.
 - **Study Rooms integration:** Three fictional, clickable phone-and-desktop
-  directions are ready on the protected feature branch. Anthony must select one
-  before the real `/rooms` interface is implemented. The standalone Firebase
+  directions are preserved on the protected feature branch. Anthony selected
+  **Open Span** on July 31, 2026; its approval references are being frozen before
+  the real `/rooms` interface is implemented. The standalone Firebase
   scheduler remains the live booking and lobby system until a separately
   verified migration and cutover.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.

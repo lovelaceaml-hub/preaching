@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "status": "direction-review",
+  "status": "approved",
+  "selectedDirectionId": "open-span",
+  "approvedBy": "Anthony",
+  "approvedOn": "2026-07-31",
+  "approvalRevision": 1,
   "categories": [
     {
       "id": "layout-templates",
