@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+
+import { setPartnerDbForTests } from "./db";
+import { recordAuthOutcome } from "./rate-limit";
 
 import {
   canPublishAgeGroup,
@@ -236,5 +240,36 @@ describe("text reminder integrity rules", () => {
       status: "sent",
       errorCode: null,
     });
+  });
+});
+
+describe("recordAuthOutcome never replaces the real answer", () => {
+  it("swallows a failed attempt write instead of turning a 503 into a 500", async () => {
+    // Observed on production, 2026-08-06: the operation for a new route was not
+    // yet in partner_auth_attempts' CHECK list, so the telemetry INSERT raised
+    // 23514 from inside the route's catch block — and the caller got an opaque
+    // internal_error instead of the deliberate "email sign-in is unavailable".
+    const request = new NextRequest("https://lvzion.example/api/partner/auth/email/link", {
+      method: "POST",
+      headers: { "x-forwarded-for": "203.0.113.9", "user-agent": "test" },
+    });
+    setPartnerDbForTests({
+      dialect: "postgres",
+      async all() { return []; },
+      async get() { return undefined; },
+      async run() {
+        throw Object.assign(new Error("check constraint"), { code: "23514" });
+      },
+      async transaction(work: (tx: unknown) => unknown) { return work(this as never); },
+    } as never);
+    try {
+      await expect(
+        recordAuthOutcome(request, "email_link_request", "email_auth_unavailable", {
+          succeeded: false,
+        }),
+      ).resolves.toBeUndefined();
+    } finally {
+      setPartnerDbForTests(null);
+    }
   });
 });

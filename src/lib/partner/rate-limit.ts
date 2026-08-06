@@ -50,23 +50,41 @@ export async function recordAuthOutcome(
   const safeOutcome = /^[a-z0-9_]{1,80}$/.test(outcomeCode) ? outcomeCode : "unknown";
   console.info("Partner authentication outcome", { operation, outcome: safeOutcome });
   if (db.dialect !== "postgres") return;
-  await db.run(
-    `INSERT INTO partner_auth_attempts
-      (id, operation, user_id, subject_hash, ip_hash, user_agent_hash, succeeded, outcome_code)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      newId("atm"),
+  try {
+    await db.run(
+      `INSERT INTO partner_auth_attempts
+        (id, operation, user_id, subject_hash, ip_hash, user_agent_hash, succeeded, outcome_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        newId("atm"),
+        operation,
+        options.userId ?? null,
+        options.subject ? auditHash("subject", options.subject) : null,
+        auditHash("ip", clientAddress(request)),
+        request.headers.get("user-agent")
+          ? auditHash("user-agent", request.headers.get("user-agent") as string)
+          : null,
+        options.succeeded,
+        safeOutcome,
+      ],
+    );
+  } catch (error) {
+    // Recording the attempt is telemetry about an operation, not the operation.
+    // Every caller runs this from a catch block, so a failure here would replace
+    // the real answer — a clean 503 or 401 — with an opaque 500. Observed on
+    // production: this route's operation is not in the CHECK list until
+    // migration 027 lands, and a `23514` turned "email sign-in is unavailable"
+    // into "internal error". The outcome still reaches the log above.
+    console.warn("partner_auth_outcome_not_recorded", {
       operation,
-      options.userId ?? null,
-      options.subject ? auditHash("subject", options.subject) : null,
-      auditHash("ip", clientAddress(request)),
-      request.headers.get("user-agent")
-        ? auditHash("user-agent", request.headers.get("user-agent") as string)
-        : null,
-      options.succeeded,
-      safeOutcome,
-    ],
-  );
+      outcome: safeOutcome,
+      code:
+        error && typeof error === "object" && "code" in error &&
+        /^[A-Z0-9_]{1,32}$/.test(String(error.code))
+          ? String(error.code)
+          : "unknown",
+    });
+  }
 }
 
 export async function enforceAuthRateLimit(
