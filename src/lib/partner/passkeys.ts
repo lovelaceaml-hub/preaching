@@ -118,7 +118,7 @@ export function webAuthnContext(requestOrigin: string): WebAuthnRequestContext {
 export async function createEnrollmentSession(
   db: PartnerSql,
   userId: string,
-  purpose: "invitation" | "recovery" | "bootstrap",
+  purpose: "invitation" | "recovery" | "bootstrap" | "email_recovery",
   invitationId: string | null = null,
   recoveryTokenId: string | null = null,
 ): Promise<{ token: string; expiresAt: string }> {
@@ -320,7 +320,10 @@ export async function verifyRegistration(
     if (consumedEnrollment.changes !== 1) {
       throw new PartnerError("invalid_credential", "The passkey setup expired. Please try again.", 401);
     }
-    if (tx.dialect === "postgres" && enrollment.purpose === "recovery") {
+    if (
+      tx.dialect === "postgres" &&
+      (enrollment.purpose === "recovery" || enrollment.purpose === "email_recovery")
+    ) {
       await tx.run(
         `UPDATE partner_webauthn_credentials
             SET revoked_at = ?, revoked_by_user_id = ?, revocation_reason = ?
@@ -328,17 +331,22 @@ export async function verifyRegistration(
         [
           at(),
           enrollment.user_id,
-          "Replaced during leader-assisted recovery",
+          enrollment.purpose === "recovery"
+            ? "Replaced during leader-assisted recovery"
+            : "Replaced during email account recovery",
           enrollment.user_id,
           credentialRowId,
         ],
       );
-      await tx.run(
-        `UPDATE partner_recovery_tokens
-            SET enrollment_completed_at = ?
-          WHERE id = ?`,
-        [at(), enrollment.recovery_token_id],
-      );
+      // Only a leader-issued recovery has a token to close out.
+      if (enrollment.recovery_token_id) {
+        await tx.run(
+          `UPDATE partner_recovery_tokens
+              SET enrollment_completed_at = ?
+            WHERE id = ?`,
+          [at(), enrollment.recovery_token_id],
+        );
+      }
     }
     const session = await createSession(tx, String(enrollment.user_id), "passkey");
     return { session };

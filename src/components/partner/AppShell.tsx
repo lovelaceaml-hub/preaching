@@ -16,7 +16,11 @@ import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
-import { partnerAccessPathFor, safePartnerReturnTo } from "@/lib/partner/navigation";
+import {
+  isPartnerPublicPath,
+  partnerAccessPathFor,
+  safePartnerReturnTo,
+} from "@/lib/partner/navigation";
 import { SupportButton } from "./SupportButton";
 
 type SessionSummary = {
@@ -59,11 +63,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<SessionSummary | null | undefined>(undefined);
   const [sessionError, setSessionError] = useState("");
   const [sessionAttempt, setSessionAttempt] = useState(0);
-  const publicRoute = pathname === "/partner/access" ||
-    pathname.startsWith("/partner/join/") ||
-    pathname.startsWith("/partner/join-group/") ||
-    pathname.startsWith("/partner/join-request/") ||
-    pathname.startsWith("/partner/recover/");
+  const publicRoute = isPartnerPublicPath(pathname);
   const privatePilotSessionReady =
     session?.scopes.privatePilotAutoAdmin === true;
   const companionEnabled = session?.scopes.companionEnabled === true;

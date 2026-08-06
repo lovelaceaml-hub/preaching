@@ -265,7 +265,24 @@ To invite a new group leader, open **Organization → Structure**, choose **Add 
 
 If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started setup, the person must begin again with the new link.
 
+### Sign in with your email instead
+
+Adding an email address to your account gives you two easier ways in, and one way to rescue yourself.
+
+1. Open **Me → Email and password** and enter your address. Nothing changes yet.
+2. Open the link we send to that address. Your address is now on the account.
+3. From then on, at **Sign in**, choose **Email link**, type your address, and open the link we send. There is no password to remember. The link works once and expires in 20 minutes.
+4. If you would rather have a password, set one at **Me → Email and password**. Use at least 10 characters — a short phrase you will remember beats a scramble you will not. Then choose **Password** at sign-in. **Forgot your password?** on that screen emails you a link to set a new one.
+
+Your address is stored encrypted, and the app only ever shows it back to you partly hidden (`m•••@example.com`). Changing it or removing it sends a notice to the old address, so nobody can move it quietly.
+
+**Coordinators and administrators cannot use email links or passwords.** They sign in with Face ID, fingerprint, or a device passkey, because those accounts can open other members' details.
+
+### If you cannot sign in at all
+
 If you forget your PIN, ask your authorized leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Saving a replacement PIN signs out old sessions and removes old passkeys; you may add a fresh passkey afterward.
+
+If your passkey is gone — a new phone, a lost device — and your account has a confirmed email address, you can rescue it yourself. At **Sign in**, open **I can't sign in**, enter your address, and open the link we email you. You will set a new PIN, and then add a passkey from **Me**. Everything signed in anywhere else is signed out, and the other administrators are told that the account was recovered.
 
 Do not forward an invitation or recovery link. It grants access to the person for whom it was created.
 

@@ -3,7 +3,7 @@
 Last updated: August 6, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The seven facts in this box were measured live on
+> reads as if it were still true.** The eight facts in this box were measured live on
 > August 6, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -93,9 +93,45 @@ PIN → adds a passkey → enters his phone number in the profile.
 > names its table: `FOR UPDATE OF invitation`. Nobody had hit it because there were no
 > rosters to invite anyone from. **Do not "simplify" that lock back to a bare `FOR UPDATE`.**
 
+**8. Members can now sign in with an emailed link or a password — in the code, not yet
+on production.** Section 3 of the current plan shipped magic-link sign-in, email +
+password sign-in, password reset by email, and self-service account recovery by email.
+Three things must happen before any of it works for a real person:
+
+| Gate | State | Who |
+|---|---|---|
+| Migration `027` applied to production | **open** | applies with the deploy runbook below |
+| `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **open** | Anthony (commands in `SETUP-GUIDE.md`) |
+| `BREVO_API_KEY` + `PARTNER_EMAIL_FROM` in Vercel Production | **open** | Anthony — LV Zion has never had a Brevo key in production |
+| Demo mode off, so `/partner/access` is reachable | **open** | Section 10 |
+
+Until then the flows **fail closed, deliberately**: every email-auth endpoint answers
+`503 email_auth_unavailable` rather than half-working. `requirePostgres()` in
+`src/lib/partner/email-auth.ts` checks for schema `1027` itself, so deploying this code
+before the migration is safe — the app's own startup gate stays at `1025` on purpose,
+because raising it would take the live site down between deploy and migration.
+
+**What this changes about fact 7.** Self-service recovery by email is what makes the
+backup administrator lockout-proof. The path is: Anthony (signed in, recent passkey) →
+`POST /api/partner/members/<backup-admin-id>/recovery-email` with
+`lovelace.aml@gmail.com` → the backup account now has a verified address → anyone
+holding that mailbox can request a recovery link and set a new PIN and passkey. It
+issues a **restricted enrollment, never a session**, so the "administrators sign in
+with a passkey" rule is not weakened. Do this at the Section 10 flip.
+
 Also still true and easy to get wrong:
 
-- Production schema is **`1026`**. Anywhere below that says `1021` or `1025` is stale.
+- **Administrators and Worship coordinators cannot sign in with a shared secret.**
+  PIN, magic link, and password all refuse them (`requiresPasskeySignIn()` in
+  `src/lib/partner/privileged-accounts.ts` — one definition, used by all three). Their
+  only routes in are a passkey or a recovery enrollment.
+- **`/partner/email/` is a signed-out page.** It, and every other page members arrive
+  on from a link, is listed once in `PARTNER_PUBLIC_PATHS` (`src/lib/partner/navigation.ts`).
+  AppShell reads that list. A second copy of it is how an emailed link ends up
+  redirecting the person it was mailed to — which is exactly what happened before the
+  browser walkthrough caught it on August 6.
+- Production schema is **`1026`**; the repo is at **`1027`**. Anywhere below that says
+  `1021` or `1025` is stale.
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
   see the comment in `src/lib/db/connection.ts`.
 

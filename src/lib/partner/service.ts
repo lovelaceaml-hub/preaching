@@ -1400,6 +1400,28 @@ async function anonymizeMember(
   }
   await tx.run("DELETE FROM partner_pin_credentials WHERE user_id = ?", [userId]);
   await tx.run("DELETE FROM partner_webauthn_credentials WHERE user_id = ?", [userId]);
+  if (tx.dialect === "postgres") {
+    // The account email is a stored contact detail like any other, so a deleted
+    // member's address leaves with them — and the emailed links that resolve to
+    // it stop resolving to anything. Guarded on the table existing because
+    // deleting a member must keep working on a database that has not taken
+    // migration 027 yet.
+    const emailAuth = await tx.get<Row>(
+      "SELECT to_regclass('public.partner_email_auth_tokens') AS relation_name",
+    );
+    if (emailAuth?.relation_name) {
+      await tx.run("DELETE FROM partner_password_credentials WHERE user_id = ?", [userId]);
+      await tx.run("DELETE FROM partner_email_auth_tokens WHERE user_id = ?", [userId]);
+      await tx.run(
+        `UPDATE partner_profiles
+            SET email_lookup_hash = NULL, email_ciphertext = NULL, email_iv = NULL,
+                email_tag = NULL, email_key_version = NULL, email_masked = NULL,
+                email_verified_at = NULL, email_updated_at = ?
+          WHERE id = ?`,
+        [deletedAt, userId],
+      );
+    }
+  }
   await tx.run(
     "UPDATE partner_memberships SET active = 0, ended_at = ? WHERE user_id = ? AND active = 1",
     [deletedAt, userId],

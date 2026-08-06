@@ -13,6 +13,13 @@ export const AUTH_POLICY = Object.freeze({
   recoveryTokenTtlMs: 15 * MINUTE,
   bootstrapTokenTtlMs: 15 * MINUTE,
   invitationDefaultTtlMs: 72 * HOUR,
+  // Emailed credentials. A sign-in, reset, or recovery link is a credential in
+  // an inbox, so it expires quickly; confirming an address you just typed is
+  // not a credential, so it may wait until the member gets back to their mail.
+  emailLinkTtlMs: 20 * MINUTE,
+  emailVerificationTtlMs: 24 * HOUR,
+  minimumPasswordLength: 10,
+  maximumPasswordLength: 128,
   // Anthony chose 60 minutes on July 31, 2026, accepting the trade-off: fewer
   // Face ID prompts during admin working sessions, at the cost of a longer
   // window in which a signed-in device can perform privileged writes.
@@ -74,6 +81,11 @@ export interface RateLimitRule {
     | "passkey_verify"
     | "pin_setup"
     | "pin_verify"
+    | "email_link_request"
+    | "email_link_consume"
+    | "password_verify"
+    | "password_setup"
+    | "email_change"
     | "invite_accept"
     | "recovery_issue"
     | "recovery_accept"
@@ -101,6 +113,17 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "pin_setup", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "pin_verify", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
   { operation: "pin_verify", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
+  // Asking for an emailed link is cheap for the requester and expensive for the
+  // person whose inbox it lands in, so the subject ceiling is the tight one.
+  { operation: "email_link_request", dimension: "ip", maxAttempts: 10, windowMs: HOUR },
+  { operation: "email_link_request", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
+  { operation: "email_link_consume", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
+  { operation: "password_verify", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
+  { operation: "password_verify", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "password_setup", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
+  { operation: "password_setup", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
+  { operation: "email_change", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
+  { operation: "email_change", dimension: "subject", maxAttempts: 3, windowMs: HOUR },
   { operation: "invite_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "recovery_accept", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "recovery_issue", dimension: "subject", maxAttempts: 3, windowMs: HOUR },
@@ -159,6 +182,13 @@ export const AUTH_RESPONSE_POLICY = Object.freeze({
   genericCredentialError: "We could not verify that sign-in. Try again or ask your leader for recovery.",
   genericInvitationError: "This invitation is unavailable. Ask the leader who shared it for a new link.",
   genericRecoveryError: "This recovery link is unavailable. Ask an authorized leader for a new link.",
+  genericEmailLinkError: "This link is no longer usable. Ask for a new one from the sign-in screen.",
+  // Said whether or not the address belongs to anybody. The screen must never
+  // become a way to find out who has an LV Zion account.
+  emailLinkAcknowledgement:
+    "If that address belongs to a member account, a link is on its way. Check your email.",
+  passkeyOnlyAccount:
+    "Administrators and Worship coordinators sign in with Face ID, fingerprint, or a device passkey. If you have lost yours, choose “I can’t sign in” to get a recovery link by email.",
   cacheControl: "private, no-store, max-age=0",
   referrerPolicy: "no-referrer",
 });

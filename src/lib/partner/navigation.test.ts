@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { partnerAccessPathFor, safePartnerReturnTo } from "./navigation";
+import {
+  isPartnerPublicPath,
+  partnerAccessPathFor,
+  safePartnerReturnTo,
+} from "./navigation";
 
 describe("safe Partner return paths", () => {
   it("uses the shared LV Zion hub when no destination was requested", () => {
@@ -43,5 +47,29 @@ describe("safe Partner return paths", () => {
     ]) {
       expect(safePartnerReturnTo(value)).toBe("/");
     }
+  });
+});
+
+describe("public partner paths", () => {
+  it("lets a signed-out visitor reach every page that arrives as a link", () => {
+    // Regression: /partner/email/ was missing from AppShell's own copy of this
+    // list, so an emailed sign-in link redirected the recipient to sign in.
+    for (const path of [
+      "/partner/access",
+      "/partner/email",
+      "/partner/recover/abc123",
+      "/partner/join/abc123",
+      "/partner/join-group/abc123",
+      "/partner/join-request/abc123",
+    ]) {
+      expect(isPartnerPublicPath(path), path).toBe(true);
+    }
+    for (const path of ["/partner", "/partner/me", "/partner/manage", "/partner/schedule"]) {
+      expect(isPartnerPublicPath(path), path).toBe(false);
+    }
+  });
+
+  it("never sends a member back to one of them after signing in", () => {
+    expect(safePartnerReturnTo("/partner/email")).toBe("/");
   });
 });

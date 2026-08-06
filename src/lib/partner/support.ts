@@ -65,6 +65,21 @@ function decryptAdminNotificationEmail(row: Row): string {
   ]).toString("utf8");
 }
 
+/**
+ * The address an administrator asked to be notified at, or null when the row
+ * carries none or the envelope cannot be opened. Shared with the account-email
+ * flows, which warn the other administrators when a leadership account changes
+ * hands.
+ */
+export function administratorNotificationAddress(row: Row): string | null {
+  if (!row.support_notification_email_ciphertext) return null;
+  try {
+    return decryptAdminNotificationEmail(row);
+  } catch {
+    return null;
+  }
+}
+
 function maskReplyContact(value: string): string | null {
   if (!value) return null;
   if (value.includes("@")) {

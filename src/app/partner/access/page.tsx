@@ -14,6 +14,14 @@ import { safePartnerReturnTo } from "@/lib/partner/navigation";
 
 const inputClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
 
+type SignInMethod = "link" | "password" | "pin";
+
+const METHOD_TABS: Array<{ id: SignInMethod; label: string }> = [
+  { id: "link", label: "Email link" },
+  { id: "password", label: "Password" },
+  { id: "pin", label: "PIN" },
+];
+
 export default function PartnerAccessPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -22,6 +30,10 @@ export default function PartnerAccessPage() {
   const passkeyOnly = stepUpValue === "passkey";
   const requestedReturnTo = searchParams.get("returnTo");
   const returnTo = safePartnerReturnTo(requestedReturnTo);
+  const [method, setMethod] = useState<SignInMethod>("link");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState("");
   const [username, setUsername] = useState("");
   const [pin, setPin] = useState("");
   const [setupName, setSetupName] = useState("");
@@ -54,6 +66,52 @@ export default function PartnerAccessPage() {
       finishSignIn(result.needsUsername ? "/partner/me?setupUsername=1" : returnTo);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "We could not verify that sign-in.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function signInWithPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setSubmitting(true);
+    try {
+      await partnerFetch("/api/partner/auth/password/verify", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      }, {
+        fallbackMessage: "We could not verify that sign-in.",
+        redirectForStepUp: false,
+      });
+      finishSignIn();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "We could not verify that sign-in.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  /**
+   * Asks for a sign-in, password-reset, or recovery link. The reply is the same
+   * sentence whatever happened on the server, so this screen cannot be used to
+   * find out who has an LV Zion account.
+   */
+  async function requestLink(purpose: "sign_in" | "password_reset" | "account_recovery") {
+    setError("");
+    setNotice("");
+    setSubmitting(true);
+    try {
+      const result = await partnerFetch<{ message: string }>("/api/partner/auth/email/link", {
+        method: "POST",
+        body: JSON.stringify({ email, purpose }),
+      }, {
+        fallbackMessage: "We could not send that link.",
+        redirectForStepUp: false,
+      });
+      setNotice(result.message);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "We could not send that link.");
     } finally {
       setSubmitting(false);
     }
@@ -155,7 +213,7 @@ export default function PartnerAccessPage() {
       <section className="rounded-[28px] bg-[#303941] p-7 text-white sm:p-10">
         <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#f0d9ce]"><ShieldCheck className="size-4" aria-hidden="true" />Private member account</span>
         <h1 className="mt-8 max-w-lg text-3xl font-semibold tracking-[-0.03em] sm:text-5xl">One sign-in for Worship Duty and Preaching.</h1>
-        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Members can use a personal PIN on any device. Coordinators and administrators sign in with a passkey.</p>
+        <p className="mt-5 max-w-xl text-base leading-7 text-[#dce0e1]">Members can sign in with an emailed link, an email and password, or a personal PIN. Coordinators and administrators sign in with a passkey.</p>
         <div className="mt-10 grid gap-3 text-sm text-[#e7e9e9] sm:grid-cols-3">
           <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Worship Duty</strong>See the published service schedule and your highlighted duties.</p>
           <p className="rounded-2xl border border-white/10 bg-white/5 p-4"><strong className="mb-1 block text-white">Private details</strong>Open assignments and changes only after authentication.</p>
@@ -166,11 +224,47 @@ export default function PartnerAccessPage() {
       <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 shadow-[0_16px_50px_rgba(74,62,50,0.08)] sm:p-8">
         <div className="grid size-12 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><KeyRound className="size-6" aria-hidden="true" /></div>
         <h2 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{stepUp ? "Confirm it’s you" : "Sign in to LV Zion"}</h2>
-        <p className="mt-2 text-sm leading-6 text-[#716b63]">{passkeyOnly ? "This coordinator or administrator action requires Face ID, fingerprint, or your device passkey." : stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "One account opens Worship Duty and, when released, Preaching. Enter your username and personal six-digit PIN."}</p>
-        {!passkeyOnly && <form onSubmit={signInWithPin} className="mt-6 space-y-4">
+        <p className="mt-2 text-sm leading-6 text-[#716b63]">{passkeyOnly ? "This coordinator or administrator action requires Face ID, fingerprint, or your device passkey." : stepUp ? "Enter your username and current PIN, or use Face ID/fingerprint, then you’ll return to the sensitive change." : "One account opens Worship Duty and, when released, Preaching. Pick whichever way is easiest for you."}</p>
+        {!passkeyOnly && !stepUp && (
+          <div role="tablist" aria-label="How to sign in" className="mt-6 grid grid-cols-3 gap-1 rounded-xl bg-[#efeae4] p-1">
+            {METHOD_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={method === tab.id}
+                onClick={() => { setMethod(tab.id); setError(""); setNotice(""); }}
+                className={`min-h-10 rounded-lg px-2 text-sm font-semibold ${method === tab.id ? "bg-white text-[#9b472f] shadow-sm" : "text-[#716b63]"}`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {notice && <p role="status" className="mt-5 rounded-xl border border-[#bcd3c5] bg-[#f0f7f3] px-4 py-3 text-sm font-medium text-[#2f5c44]">{notice}</p>}
+        {error && !passkeyOnly && <p role="alert" className="mt-5 rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
+
+        {!passkeyOnly && !stepUp && method === "link" && (
+          <form onSubmit={(event) => { event.preventDefault(); void requestLink("sign_in"); }} className="mt-5 space-y-4">
+            <label className="block text-sm font-semibold">Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} placeholder="you@example.com" /></label>
+            <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Sending…" : "Email me a sign-in link"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
+            <p className="text-xs leading-5 text-[#817a70]">No password to remember. The link works once and expires in 20 minutes.</p>
+          </form>
+        )}
+
+        {!passkeyOnly && !stepUp && method === "password" && (
+          <form onSubmit={signInWithPassword} className="mt-5 space-y-4">
+            <label className="block text-sm font-semibold">Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} placeholder="you@example.com" /></label>
+            <label className="block text-sm font-semibold">Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} /></label>
+            <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
+            <button type="button" onClick={() => void requestLink("password_reset")} disabled={submitting} className="text-sm font-semibold text-[#7f3929] underline underline-offset-4 disabled:opacity-60">Forgot your password?</button>
+          </form>
+        )}
+
+        {!passkeyOnly && (stepUp || method === "pin") && <form onSubmit={signInWithPin} className="mt-5 space-y-4">
           <label className="block text-sm font-semibold">Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className={inputClass} placeholder="Your username" /></label>
           <label className="block text-sm font-semibold">Personal PIN<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} className={`${inputClass} tracking-[0.35em]`} placeholder="••••••" /></label>
-          {error && <p role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p>}
           <button disabled={submitting || passkeyBusy} aria-busy={submitting} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white hover:bg-[#823923] disabled:opacity-60">{submitting && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}{submitting ? "Signing in…" : "Sign in"}{!submitting && <ArrowRight className="size-4" aria-hidden="true" />}</button>
         </form>}
         {passkeyOnly && error ? <p role="alert" className="mt-5 rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]">{error}</p> : null}
@@ -186,7 +280,13 @@ export default function PartnerAccessPage() {
             <button disabled={submitting || setupPin.length !== 6 || confirmPin.length !== 6} className="min-h-12 w-full rounded-xl bg-[#303941] px-4 font-semibold text-white disabled:opacity-60">{submitting ? "Setting up…" : "Set up administrator"}</button>
           </form>
         </details>}
-        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Need an account or a PIN reset? Ask your department coordinator or Preaching leader for a private setup link.</p>
+        {!stepUp && <details className="mt-7 border-t border-[#e2dcd5] pt-6">
+          <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">I can’t sign in</summary>
+          <p className="mt-3 text-sm leading-6 text-[#716b63]">If your passkey is gone — new phone, lost device — we can email a recovery link to the address on your account. You will set a new PIN and add a passkey.</p>
+          <label className="mt-4 block text-sm font-semibold">Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} placeholder="you@example.com" /></label>
+          <button type="button" onClick={() => void requestLink("account_recovery")} disabled={submitting || !email} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60">{submitting ? "Sending…" : "Email me a recovery link"}</button>
+        </details>}
+        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">No email on your account yet? Ask your department coordinator or Preaching leader for a private setup link.</p>
       </section>
     </div>
   );

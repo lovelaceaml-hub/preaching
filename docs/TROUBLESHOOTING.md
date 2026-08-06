@@ -102,6 +102,32 @@ An operator should verify `PARTNER_PIN_PEPPER` exists in the production environm
 
 If **Signing in…**, **Checking…**, or **Checking your secure sign-in…** takes too long, wait for the visible retry message. Schedule also provides **Try again**, **Go to sign in**, and **Go back**. A manual logout always clears the current device cookie even if the server is unavailable.
 
+## The sign-in link never arrives
+
+- Check junk mail first, then ask for a fresh link. Asking again cancels the old one, so use the newest message.
+- The screen says the same thing whether or not the address is on an account, on purpose — it must not become a way to find out who is a member. So "we sent it" is not proof the address is right. Confirm the spelling with the member.
+- Only a **confirmed** address receives links. An address typed at **Me → Email and password** but never confirmed does not exist to the sign-in screen yet.
+- Coordinators and administrators are refused on purpose; they sign in with a passkey. If one of them has lost their passkey, use **I can't sign in** instead, which sends a recovery link rather than a sign-in link.
+
+An operator should confirm `BREVO_API_KEY`, `PARTNER_EMAIL_FROM`, `PARTNER_EMAIL_LOOKUP_KEY`, and `PARTNER_EMAIL_ENCRYPTION_KEY_V1` all exist in the production environment, and that migration `027` has been applied. When any of them is missing the endpoints answer `503 email_auth_unavailable` rather than half-working, and PIN and passkey sign-in keep working.
+
+## An emailed link says it is no longer usable
+
+Every link is single-use and short-lived, and several ordinary things retire one early:
+
+- it was already opened, or a newer link of the same kind was requested;
+- more than 20 minutes passed (24 hours for an address confirmation);
+- the account's email address changed after the link was sent;
+- the password was reset, or the account was recovered, after the link was sent.
+
+Ask for a new one from the sign-in screen. The message is deliberately the same for every cause so a stranger holding an old link learns nothing from it.
+
+## Email sign-in works but the password is refused
+
+- Passwords need at least 10 characters, and the app refuses the handful of strings attackers try first and anything containing the front of your own address.
+- The refusal message is identical for a wrong password and an unknown address. If a member is sure of both, have them use **Forgot your password?** rather than guessing.
+- Setting a password requires a confirmed email address first — the address is the name you sign in with.
+
 ## Optional Face ID/fingerprint fails
 
 PIN access still works. Confirm the real HTTPS site is open and the device has Face ID, fingerprint, Windows Hello, or device unlock enabled. An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname. Cancelling optional passkey setup never deactivates the account.

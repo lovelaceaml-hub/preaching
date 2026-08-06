@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from "
 import { AUTH_RESPONSE_POLICY } from "./auth-policy";
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
+import { requiresPasskeySignIn } from "./privileged-accounts";
 import { requireRecoveryAuthority } from "./recovery-authority";
 import { activateClaimedInvitation, createSession } from "./service";
 import { normalizeLoginName } from "./titles";
@@ -116,15 +117,26 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
   }
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
-    const enrollment = actor
-      ? null
-      : enrollmentToken
-        ? await enrollmentForPinSetup(tx, enrollmentToken)
-        : null;
+    // A live enrollment outranks a session cookie. On a shared phone the
+    // browser may still hold somebody else's session while the person in front
+    // of it is finishing a recovery or invitation link — resolving to the
+    // session there would write this member's new PIN onto that other account.
+    // A spent or expired enrollment cookie is ignored so an ordinary signed-in
+    // PIN change is never blocked by a leftover one.
+    let enrollment: Row | null = null;
+    if (enrollmentToken) {
+      try {
+        enrollment = await enrollmentForPinSetup(tx, enrollmentToken);
+      } catch (error) {
+        const stale =
+          error instanceof PartnerError && error.code === "enrollment_unavailable";
+        if (!stale || !actor) throw error;
+      }
+    }
     if (!actor && !enrollment) {
       throw new PartnerError("enrollment_required", "Secure setup is required.", 401);
     }
-    const userId = actor?.user.id ?? String(enrollment?.user_id);
+    const userId = enrollment ? String(enrollment.user_id) : String(actor?.user.id);
     if (
       enrollment?.purpose === "invitation" ||
       enrollment?.purpose === "worship_invitation" ||
@@ -175,8 +187,11 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
         String(enrollment.worship_invitation_id),
       );
     }
-    if (enrollment?.purpose === "recovery") {
-      if (tx.dialect === "postgres" && enrollment.recovery_token_id) {
+    const recovering =
+      enrollment?.purpose === "recovery" ||
+      enrollment?.purpose === "email_recovery";
+    if (recovering) {
+      if (tx.dialect === "postgres" && enrollment?.recovery_token_id) {
         await requireRecoveryAuthority(tx, String(enrollment.recovery_token_id));
       }
       await tx.run(
@@ -201,7 +216,7 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
           "UPDATE partner_profiles SET auth_generation = auth_generation + 1, updated_at = ? WHERE id = ?",
           [changedAt, userId],
         );
-        if (enrollment.recovery_token_id) {
+        if (enrollment?.recovery_token_id) {
           await tx.run(
             "UPDATE partner_recovery_tokens SET enrollment_completed_at = ? WHERE id = ?",
             [changedAt, enrollment.recovery_token_id],
@@ -231,7 +246,7 @@ export async function setPersonalPin(input: Row, actor: PartnerActor | null, enr
       [
         newId("aud"),
         userId,
-        enrollment?.purpose === "recovery" ? "pin.recover" : "pin.set",
+        recovering ? "pin.recover" : "pin.set",
         userId,
         JSON.stringify({ outcome: "success" }),
         changedAt,
@@ -284,47 +299,10 @@ export async function verifyPersonalPin(input: Row) {
   if (!match?.id) {
     throw new PartnerError("invalid_credentials", AUTH_RESPONSE_POLICY.genericCredentialError, 401);
   }
-  const privileged = db.dialect === "postgres"
-    ? await db.get<Row>(
-      `SELECT (
-         EXISTS (
-           SELECT 1 FROM partner_global_role_appointments appointment
-            WHERE appointment.user_id = ?
-              AND appointment.role = 'app_admin'
-              AND appointment.ended_at IS NULL
-         )
-         OR EXISTS (
-           SELECT 1 FROM partner_memberships membership
-            WHERE membership.user_id = ?
-              AND membership.role = 'app_admin'
-              AND membership.active = 1
-         )
-         OR EXISTS (
-           SELECT 1 FROM worship_department_memberships membership
-            WHERE membership.user_id = ?
-              AND membership.membership_role = 'coordinator'
-              AND membership.ended_at IS NULL
-         )
-       ) AS required`,
-      [match.id, match.id, match.id],
-    )
-    : await db.get<Row>(
-      `SELECT EXISTS (
-         SELECT 1 FROM partner_memberships membership
-          WHERE membership.user_id = ?
-            AND membership.role = 'app_admin'
-            AND membership.active = 1
-       ) AS required`,
-      [match.id],
-    );
-  if (
-    privileged?.required === true ||
-    privileged?.required === 1 ||
-    privileged?.required === "1"
-  ) {
+  if (await requiresPasskeySignIn(db, String(match.id))) {
     throw new PartnerError(
       "passkey_required",
-      "Administrators and Worship coordinators sign in with Face ID, fingerprint, or a device passkey.",
+      AUTH_RESPONSE_POLICY.passkeyOnlyAccount,
       403,
     );
   }

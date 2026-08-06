@@ -48,6 +48,18 @@ Companion, and Study Rooms.
   credentials at the go-live flip (Section 10), which is his own decision on
   August 6, 2026, taken because demo mode redirects every enrollment page today. Until
   then his single account remains the only working administrator.
+- **Member email sign-in is built (August 6, 2026), and switched off until three
+  things are done.** Members can sign in with a link mailed to a confirmed address or
+  with email + password, reset a password by email, and — the point of the section —
+  rescue an account whose passkey is gone, which is what finally makes the backup
+  administrator lockout-proof. Administrators and coordinators still sign in with a
+  passkey only; an emailed recovery gives them a *setup* session, never a signed-in one.
+  Before any of it works for a real person: migration `027` must be applied to
+  production, `PARTNER_EMAIL_LOOKUP_KEY` and `PARTNER_EMAIL_ENCRYPTION_KEY_V1` must be
+  added to Vercel, **`BREVO_API_KEY` and `PARTNER_EMAIL_FROM` must be added to Vercel
+  for the first time** (production has never had them), and demo mode must come off at
+  Section 10. Until then every email endpoint answers `503` on purpose. The exact
+  commands are in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md).
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
   at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),
   encrypted, to `~/Backups/church-data/` and Google Drive. A real **restore rehearsal

@@ -118,7 +118,14 @@ npm run dev
 
 Open http://localhost:3000.
 
-Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen and must finish passkey registration. Members may use username plus PIN; administrators and Worship coordinators sign in with a passkey.
+Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen and must finish passkey registration. Members may sign in with an emailed link, an email and password, or a username plus PIN; administrators and Worship coordinators sign in with a passkey.
+
+**Email sign-in does not run on SQLite.** It needs Postgres, so on a local SQLite
+database every email endpoint answers `503 email_auth_unavailable` — which is the
+correct behaviour to see, not a misconfiguration. The flows are proven against real
+migrations on a real Postgres by `src/lib/partner/email-auth.integration.test.ts`
+(`npx vitest run src/lib/partner/email-auth.integration.test.ts`), which runs PGlite
+in-process and needs no server.
 
 ### Anthony’s sign-in-free private pilot
 
@@ -204,6 +211,39 @@ Companion rollout controls:
 | `PREACHING_COMPANION_ENABLED` | Must be exactly `true` to show contact/report screens; omitted or `false` hides them without deleting recorded data |
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | Stable database ID of the Male Young Adults age group; names are never used as an authorization boundary |
 | `PREACHING_PRIVATE_PILOT_AUTO_ADMIN` | Local loopback-only Anthony pilot bypass. Set only by the dedicated `dev:pilot`/`start:pilot` commands; never persist or deploy it |
+
+Required for member email sign-in (magic links, passwords, account recovery):
+
+| Name | Purpose |
+|---|---|
+| `PARTNER_EMAIL_LOOKUP_KEY` | Base64 HMAC key, 32 bytes or more, that turns a member's address into the only searchable value stored for it. Without it no account can be found by address, and every email sign-in endpoint answers `503`. |
+| `PARTNER_EMAIL_ENCRYPTION_KEY_V1` | Base64 32-byte AES-256-GCM key for the account email itself. Keep it distinct from the phone, ministry, worship, rooms, and backup keys. |
+| `PARTNER_PASSWORD_PEPPER` | Optional. Secret mixed into every salted password hash; falls back to `PARTNER_PIN_PEPPER`, which production already has. Set a separate value if you would rather rotate the two independently. |
+| `BREVO_API_KEY` + `PARTNER_EMAIL_FROM` | **Also required here**, and listed again below. Without them no link can be delivered, so no member can sign in by email. |
+
+These fail closed on purpose. A production deployment missing either key does not
+fall back to a weaker scheme and does not write a row it could not read back — it
+reports email sign-in as unavailable and leaves PIN and passkey sign-in working.
+
+Generate and store both keys without them ever appearing in chat, a file, or a
+screenshot — the value is piped straight from `openssl` into Vercel:
+
+```bash
+cd /Users/anthony/Projects/preaching && printf '%s' "$(openssl rand -base64 32)" | npx vercel env add PARTNER_EMAIL_LOOKUP_KEY production --sensitive
+```
+
+```bash
+cd /Users/anthony/Projects/preaching && printf '%s' "$(openssl rand -base64 32)" | npx vercel env add PARTNER_EMAIL_ENCRYPTION_KEY_V1 production --sensitive
+```
+
+**Rotating `PARTNER_EMAIL_LOOKUP_KEY` orphans every stored address**: the lookup hash
+is derived from it, so after a rotation no member resolves by email until each address
+is re-hashed. Treat it as permanent unless you are prepared to run that backfill.
+
+Migration `027` creates the tables. It is additive — new columns on `partner_profiles`,
+two new tables, and widened `CHECK` constraints — and applies to a live database
+without blocking traffic. Apply it before or with the deploy; the code detects schema
+`1027` itself and reports email sign-in unavailable until it lands.
 
 Required for stored invitation contacts and support replies:
 
