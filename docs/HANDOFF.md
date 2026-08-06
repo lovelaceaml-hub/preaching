@@ -106,7 +106,10 @@ Three things must happen before any of it works for a real person:
 | Demo mode off, so `/partner/access` is reachable | **open** | Section 10 |
 
 Until then the flows **fail closed, deliberately**: every email-auth endpoint answers
-`503 email_auth_unavailable` rather than half-working. `requirePostgres()` in
+`503 email_auth_unavailable` rather than half-working — **verified on production
+August 6, 2026**, after a fix (`2e6b954`) for a defect that made it answer `500`
+instead: `recordAuthOutcome` runs inside every route's catch block, and its own
+failure was replacing the real error. It can no longer throw. `requirePostgres()` in
 `src/lib/partner/email-auth.ts` checks for schema `1027` itself, so deploying this code
 before the migration is safe — the app's own startup gate stays at `1025` on purpose,
 because raising it would take the live site down between deploy and migration.
