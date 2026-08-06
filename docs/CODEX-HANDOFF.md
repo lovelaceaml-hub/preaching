@@ -1,22 +1,49 @@
 # LV Zion shared app — Codex handoff
-Date: July 31, 2026 · Prepared by Claude · Status: **CONFIRMED**
+Date: July 31, 2026 · Prepared by Claude · Status: **SUPERSEDED — closed August 6, 2026**
+
+> ## ⛔ This handoff is finished. Do not work from it.
+>
+> It was written to run **Section 9 of the old plan**
+> (`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`). That plan is
+> **closed**. Section 9 was completed on August 6, 2026: every row that does not depend
+> on rosters passed with evidence, and the roster-dependent rows moved to Section 2 of
+> the new plan.
+>
+> **The current plan is
+> `/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`.** Read its
+> Build log, not this file's "Remaining work".
+>
+> **The session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md`** —
+> read the box at the top of it first. This file is kept for its handoff review log
+> (the 45 questions and their answers), which is still useful history.
+>
+> Four things this file states that are **no longer true**:
+>
+> 1. It names **two** modules. There are **three**: Worship Duty (`/worship`),
+>    Preaching Companion (`/partner`), and Study Rooms (`/rooms`).
+> 2. It says the production database has **no off-site backup**. It has one —
+>    nightly since August 1, 2026, with a **restore rehearsal that PASSED** that day.
+>    See `/Users/anthony/Projects/church-data-backup/docs/RESTORE-REHEARSAL.md`.
+>    Remaining work item 4 below is therefore **done**, not open.
+> 3. It says the home page shows the modules "Available now" and that sign-in works.
+>    The site has been in **deliberate public-demo mode** since August 1, 2026:
+>    `/worship`, `/partner`, and `/rooms` all `307` to `/demo/*` and member sign-in is
+>    off. This is an owner decision, not a fault, and it ends when easier sign-up ships
+>    (Section 10 of the current plan).
+> 4. Production schema is **`1026`**, not `1025`.
 
 ## What this project is
 
 The LV Zion church's one shared app: **Worship Duty** (service schedule, duty
-assignments, a Google Sheet the app maintains) and **Preaching Companion**
-(contacts, partner scheduling), behind one account system. Members sign in with
+assignments, a Google Sheet the app maintains), **Preaching Companion**
+(contacts, partner scheduling), and **Study Rooms** (room reservations and the lobby
+TV display), behind one account system. Members sign in with
 username + 6-digit PIN; coordinators and administrators use passkeys. Live in
 production at **https://lvzion.vercel.app** (Vercel project `lv-preaching`,
 team `lvzion`; `lv-preaching.vercel.app` 308-redirects). Database is Supabase
-Postgres (project `cvuwdlmlukepwfffpgdu`), schema `1025`.
+Postgres (project `cvuwdlmlukepwfffpgdu`), schema `1026`.
 
-**This handoff = run launch Section 9: post-launch verification,
-documentation, wrap-up.** The plan lives at
-`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`; its Build
-log is the authoritative history — read the whole log before working.
-
-## Current state
+## Current state as recorded on July 31, 2026 — historical; see the box above
 
 **VERIFIED (July 31, 2026 night, all by direct measurement):**
 - Both modules live and open to all age groups. `HEAD`, local `main`,
@@ -34,10 +61,11 @@ log is the authoritative history — read the whole log before working.
 
 **Deliberately deferred / unfinished:**
 - **Rosters (Sheet-connection step 5) are deferred by Anthony.** All six departments have ZERO roster members. Paste-ready CSVs sit in `data/sheet-connect/roster-*.csv` (gitignored — member names never enter the repo). Note the subtlety Codex's review caught: a roster CSV import creates name-only entries **without** a linked user account (`importWorshipRosterCsv` in `src/lib/worship/service.ts` inserts no `user_id`); linking a signed-in account to a roster entry additionally requires a **worship invitation** created for that roster entry and accepted by the account. This matters for checklist rows that need a signed-in member to *see their own* duties.
-- The production database has **no off-site backup** (Remaining work item 4).
+- ~~The production database has **no off-site backup** (Remaining work item 4).~~
+  **Fixed August 1, 2026** — nightly encrypted backup plus a PASSED restore rehearsal.
 - Old Firebase app https://lv-zion-duties.web.app stays live as rollback; do not touch it or the song-ingest daemon.
 
-## Remaining work
+## Remaining work — ALL CLOSED (August 6, 2026). Historical contract, kept for its detail.
 
 Work these in order. This section is the contract. Where a step says
 "evidence", that means command output, a screenshot path, or a log line pasted
@@ -66,7 +94,13 @@ into your working notes — never "looks fine".
    - *Rollback intact:* `https://lv-zion-duties.web.app` returns 200 with app content, and the song-ingest daemon's launchd job shows running/last-exit-0 with a log line within 24 h (`launchctl list | grep -i song` + its log file — see `/Users/anthony/Projects/worship-duty-app` docs).
    Done when: every row has PASS+evidence or a deferral line per item 2's decision.
 
-4. **Wire the off-site backup — coordination role for you, execution split.** Target state: `/Users/anthony/Projects/church-data-backup` (read `docs/SETUP-GUIDE.md` step 2 and `docs/RESTORE-REHEARSAL.md` there) backs up the Preaching database nightly to `~/Backups/church-data/` **and** the mounted Google Drive.
+4. **DONE — August 1, 2026.** The Preaching database is backed up nightly to
+   `~/Backups/church-data/` and the mounted Google Drive, and a **real restore
+   rehearsal PASSED** (471 tables / 5,819 rows; all 206 non-empty tables plus all six
+   Study Rooms tables restored into an isolated scratch schema, then removed). Record:
+   `/Users/anthony/Projects/church-data-backup/docs/RESTORE-REHEARSAL.md`. The original
+   text follows for its design reasoning only.
+   **Wire the off-site backup — coordination role for you, execution split.** Target state: `/Users/anthony/Projects/church-data-backup` (read `docs/SETUP-GUIDE.md` step 2 and `docs/RESTORE-REHEARSAL.md` there) backs up the Preaching database nightly to `~/Backups/church-data/` **and** the mounted Google Drive.
    - The database side (creating a dedicated backup role) is a **production security change executed by Claude via its Supabase connection or by Anthony in the Supabase dashboard SQL editor — not by you.** Design constraint to hand them: a plain read-only role will be blocked by RLS on the RLS-enabled tables, so the session must either grant the role `BYPASSRLS` (simplest; acceptable because the role exists precisely to read everything for backup, and its password lives only in Keychain) or take a different documented route — that decision is made in that session with Anthony, not silently.
    - Acceptance: a **manually-triggered full run** of the backup job produces the encrypted Preaching envelope in **both** destinations, and a **real restore rehearsal** into an isolated scratch database passes per `church-data-backup/docs/RESTORE-REHEARSAL.md` (a listing alone is not enough — the Build log demands a rehearsal). The connection string goes into Keychain per that project's guide; the passphrase-in-password-manager step remains Anthony's and is tracked there, not here.
    Done when: backup green in both destinations + rehearsal evidence, or the whole item explicitly moved to the church-data-backup project with Anthony's agreement recorded here.
@@ -99,9 +133,10 @@ Owner steps to surface to Anthony (not yours to do): the Vercel model-training o
 
 | Path or link | What it is |
 |---|---|
-| `/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md` | THE plan; Section 9 checklist + authoritative Build log |
+| `/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md` | **THE current plan** (locked August 6, 2026) — 11 sections + the authoritative Build log |
+| `/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md` | The **closed** previous plan; Section 9 checklist + its Build log. History only |
 | `docs/SHEET-CONNECT.md` | Complete record of the Sheet connection, its bugs and fixes |
-| `docs/HANDOFF.md` | Session-start briefing — **stale in places; item 5 rewrites it** |
+| `docs/HANDOFF.md` | **Session-start briefing — start here. Its top box is the current truth** |
 | `docs/SETUP-GUIDE.md` | Secrets locations, migrations, deploy, cron SQL |
 | `docs/TROUBLESHOOTING.md` | Live-issue debugging guide |
 | `README.md` | Project front door + quick links |

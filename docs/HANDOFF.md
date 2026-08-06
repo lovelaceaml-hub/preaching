@@ -1,8 +1,78 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 1, 2026
+Last updated: August 6, 2026
 
-## Where the launch stands right now
+> **Read this box first. Everything below it is history, and some of that history
+> reads as if it were still true.** The five facts in this box were measured live on
+> August 6, 2026 and outrank any older statement further down this file.
+
+## Where the launch stands right now (verified August 6, 2026)
+
+**1. There are THREE live modules, not two.** Worship Duty (`/worship`), Preaching
+Companion (`/partner`), and Study Rooms (`/rooms`). The home page at
+https://lvzion.vercel.app lists all three. Anywhere below that says "both modules"
+or "two-module home", read "three".
+
+**2. The site is in public-demo mode ON PURPOSE. It is not broken and it is not an
+accident.** Member sign-in is off and every real route redirects to a demo:
+
+| Real route | Redirects to | Demo page |
+|---|---|---|
+| `/worship` | `307 → /demo/worship` | `200` — real published Worship schedule, read-only |
+| `/partner` | `307 → /demo/preaching` | `200` — fictional sample data only |
+| `/rooms` | `307 → /demo/rooms` | `200` — real Firebase lobby schedule, read-only |
+| `/rooms/tv` | `307 → /demo/rooms` | (the lobby TV route is redirected too) |
+
+The switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production, read by
+`isPublicDemoMode()` in `src/lib/public-demo.ts`. **It fails OPEN**: the variable must
+be exactly the string `"false"` to open the real app. Anything else — unset, blank,
+`"0"`, `"FALSE"` — keeps the demo on.
+
+**The demo ends when easier sign-up ships, and not before.** That is a locked owner
+decision, not a pending task. The turn-off is Section 10 of the current plan
+(`/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`), after a
+public request-access front door and email magic-link + password sign-in exist. Do not
+flip this variable as a side effect of any other work.
+
+**3. The production database HAS an off-site backup. Every claim below that it does
+not is stale.** `~/Projects/church-data-backup` runs nightly at 3:30 AM, reads the
+Preaching Supabase database as `postgres`, encrypts, and writes to
+`~/Backups/church-data/` and the mounted Google Drive. The August 5, 2026 run captured
+**477 tables / 5,810 rows**. A **real restore rehearsal PASSED on August 1, 2026** —
+471 tables / 5,819 rows dumped, all 206 non-empty tables plus all six Study Rooms
+tables restored into an isolated scratch schema, which was then removed. The record is
+`/Users/anthony/Projects/church-data-backup/docs/RESTORE-REHEARSAL.md`.
+
+> ⚠️ **Open, one night old:** the August 5 run's **off-site (Google Drive) copy failed
+> for every source** with `Unknown system error -11` — Drive was not mounted at 3:30 AM.
+> The local encrypted copies are fine; the Drive mirror's newest file is August 4.
+> August 3 and August 4 copied cleanly, so this is a mount problem, not a job defect.
+> Check `~/Library/Logs/church-data-backup/backup.log` after the next 3:30 AM run.
+
+**4. Study Rooms is DUAL-LIVE and the two calendars do not sync.** Both
+https://lvrooms.web.app (Firebase) and https://lvzion.vercel.app/rooms accept
+bookings, independently. **The same room can therefore be double-booked.** This is an
+owner-accepted risk that ends at Section 11 of the current plan, when the Firebase
+scheduler becomes a redirect. Do not "fix" it by syncing.
+
+**5. The current plan is
+`/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`.** Its Build
+log is the authoritative history from August 6, 2026 onward. The older plan,
+`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`, is **closed** —
+read it for history only.
+
+Also still true and easy to get wrong:
+
+- **Rosters are empty in all six departments.** Paste-ready CSVs sit in the gitignored
+  `data/sheet-connect/roster-*.csv`. Section 2 of the current plan imports them.
+- **There is still only one administrator account.** A second one is Section 2.
+- Production schema is **`1026`**. Anywhere below that says `1021` or `1025` is stale.
+- The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
+  see the comment in `src/lib/db/connection.ts`.
+
+---
+
+## Launch history (August 1, 2026 and earlier)
 
 **Study Rooms is production-enabled in LV Zion.** Anthony approved the Open
 Span phone composition at revision 3. LV Zion's production branch contains the
@@ -25,11 +95,11 @@ The release owner explicitly waived the representative-member test due to time
 constraints. Firebase Functions, Firestore, Hosting history, and the private
 repository remain preserved.
 
-Anthony approved a launch plan on July 30, 2026 that releases **both** modules —
-Worship Duty and Preaching Companion for every age group — from one shared LV
-Zion app. Sections 1–6 are complete. **Worship Duty is live in production.**
-Companion is deliberately still pilot-confined; opening it to everyone is
-Section 8.
+Anthony approved a launch plan on July 30, 2026 that releases **both** of the modules
+that existed then — Worship Duty and Preaching Companion for every age group — from one
+shared LV Zion app. All of its sections shipped. **Worship Duty is live in production.**
+(Superseded: Companion is no longer pilot-confined — that opened on July 31, 2026. And
+Study Rooms became the third module on August 1, 2026.)
 
 | Thing | State today |
 |---|---|
@@ -41,7 +111,7 @@ Section 8.
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | **Section 9's post-launch verification.** The Sheet connection is COMPLETE (July 31 night): 134 published services imported and verified in the database and the live member timeline. Rosters (step 5) deferred by Anthony — CSVs ready in `data/sheet-connect/` |
+| Next planned step | **Section 2 of the current plan** — import the six roster CSVs and create the second administrator account. The old plan's Section 9 was closed out on August 6, 2026; see its Build log. The Sheet connection is COMPLETE (July 31 night): 134 published services imported and verified in the database and the live member timeline. Rosters — CSVs ready in `data/sheet-connect/` |
 | Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows plus the 16 app-created role columns I–X and the protected `_LVZION_META` tab. `2026 Entry` is untouched and stays the human grid |
 | Worship 504 hang | **Found and fixed July 31 (evening):** signed-in `/worship` hung 300s → 504; concurrent DB fan-outs on the single-connection pool made sequential; page 200s and the 5-minute cron runs clean. Reasoning in `src/lib/db/connection.ts` |
 
@@ -199,11 +269,15 @@ long-term fix and is **not** done yet.
   The 26-case run was the gate the previous Codex session could not complete;
   it is now a recorded pass, not an open gate. The nine frozen Worship pixel
   comparisons remain **open** — see "Open design-fidelity decision" below.
-- **Still not a live pilot:** the encrypted backup envelope is integrity-tested,
-  and `scripts/rehearse-backup-restore.mjs` now performs a real offline restore
-  into an isolated migrated database, but it has not yet been run against a real
-  production envelope — that happens once the daily backup job produces one.
-  Real rule suggestions now use the preserved 509-song catalog;
+- **Backup restore — CLOSED, August 1, 2026.** (The paragraph that used to sit here
+  said the restore had never been run against a real envelope. That is no longer
+  true.) `~/Projects/church-data-backup` produced a real encrypted production envelope
+  and a real restore rehearsal PASSED: 471 tables / 5,819 rows, all 206 non-empty
+  tables plus all six Study Rooms tables restored into an isolated scratch schema and
+  cleaned up. Evidence:
+  `/Users/anthony/Projects/church-data-backup/docs/RESTORE-REHEARSAL.md`. The in-repo
+  `scripts/rehearse-backup-restore.mjs` remains useful as a self-test but is no longer
+  the gate. Real rule suggestions now use the preserved 509-song catalog;
   optional AI safely falls back to rules when unconfigured. Reusable
   special-service templates and broader event notifications remain completion
   work; manual songs, one-off special drafts, requested availability
@@ -227,7 +301,7 @@ long-term fix and is **not** done yet.
 - **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
 - **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
 - **Production database:** current through Partner migration `026`/schema `1026` as of August 1, 2026. A fresh encrypted backup captured 471 tables/5,819 rows and restored every one of its 206 non-empty tables into a verified temporary schema before cleanup. Migration `026` seeded 12 resource units and adds six server-only Rooms tables, 12 exclusion constraints, RLS, and zero `anon`/`authenticated` grants. The import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). Those LV Zion rows do not synchronize with the now-live Firebase scheduler. The protected pre-`022` schema remains retained for the earlier Worship release.
-- **Pilot boundary:** seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports are fail-closed to the configured Male Young Adults ID. Non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
+- **Pilot boundary — NO LONGER IN FORCE (July 31, 2026).** `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` was deleted from production, which opens Companion to every age group. What follows describes the boundary *while it was configured*, kept because re-adding the variable (`age_fb170d8445c36de2ddf6de1ada3e3c57`) restores exactly this behavior: seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports fail closed to the configured Male Young Adults ID, and non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
 - **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
 - **Fictional preview:** remains safe for sample-only exploration at https://lv-preaching-partner-preview.vercel.app.
@@ -310,22 +384,22 @@ is known good before it happens. Anthony settled the three open decisions:
 the import goes in as `published` — which notifies nobody, because the import
 path writes no `worship_notifications` rows and no trigger does either.
 
-What is left is the six-step laptop sequence in that document, about 20 minutes,
-each write behind a passkey. It is the one part of launch Section 8 still open.
+The six-step laptop sequence in that document was **completed on the night of July 31,
+2026** — 134 published services are live in the database and on the member timeline.
+Only roster entry (step 5) was left, and that is Section 2 of the current plan.
 
 ### Owner steps still outstanding
 
-1. Vercel dashboard → privacy settings → opt out of model training. This is a
-   Setup Guide gate and remains open.
-2. Put the Preaching database connection string into the existing
-   `~/Projects/church-data-backup` job — its Setup Guide step 2 has the exact
-   commands. See "Encrypted backups" below for why this replaced the in-app
-   Drive backup. **Until this is done the production database has no automated
-   off-site backup at all**; the only copy is the `private_backup_pre_022_20260730`
-   schema, which lives inside the same database. Nobody on this Mac has the
-   database password (see "Applying production migrations without a database
-   password"), so the practical way in is a dedicated read-only Postgres role
-   with a fresh password rather than resetting the live one.
+1. Vercel dashboard → privacy settings → opt out of model training
+   (https://vercel.com/lvzion/~/settings → Privacy). This is a Setup Guide gate and
+   remains open. It does not block anything.
+2. ~~Put the Preaching database connection string into `~/Projects/church-data-backup`.~~
+   **DONE.** The database is backed up nightly and the restore rehearsal PASSED on
+   August 1, 2026 — see the box at the top of this file. The paragraph that used to sit
+   here said "the production database has no automated off-site backup at all"; that has
+   been false since August 1 and misled two later sessions. The `private_backup_pre_022_20260730`
+   schema is now a second copy, not the only one; it stays until Section 11 of the
+   current plan and Anthony's explicit go.
 
 Editor access on the Sheet, listed here on July 30, is **done** — Anthony granted
 it when he sent the service account its invitation.
@@ -346,12 +420,13 @@ folder id returns `404 File not found`, not `403`. The documented ways out are a
 Google Workspace Shared Drive or OAuth as a real user — neither available or
 warranted here.
 
-**A better backup already exists.** `~/Projects/church-data-backup` runs nightly
-at 3:30 AM on Anthony's Mac, encrypts, and writes to `~/Backups/church-data/`
-**and** his own mounted Google Drive, with a rehearsed restore. Its status table
-already lists "Preaching Partner" as a target, awaiting only a connection
-string. It covers the whole database rather than the `CRITICAL_TABLES` subset,
-so finishing it is strictly better than building a third path.
+**A better backup already exists, and it is now connected.** `~/Projects/church-data-backup`
+runs nightly at 3:30 AM on Anthony's Mac, encrypts, and writes to
+`~/Backups/church-data/` **and** his own mounted Google Drive. It covers the whole
+database rather than the `CRITICAL_TABLES` subset. The Preaching connection was wired
+on August 1, 2026 and the restore rehearsal PASSED the same day; nightly runs since
+then have captured ~477 tables / ~5,810 rows each. This replaced the in-app Drive
+upload entirely.
 
 `/api/internal/lv-zion-backup` therefore checks `isDriveBackupConfigured()`
 first and returns `{ ok: true, skipped: "drive_not_configured" }` without doing
@@ -559,26 +634,33 @@ Sections 1–3 are done. The rest run in order, each in its own working session.
    new tables all under RLS with zero browser-role privileges, and no table
    outside the two ledgers changing row count. See "Applying production
    migrations without a database password" for how they were applied.
-6. **Next — production deploy**, still on `lv-preaching.vercel.app` and still
-   pilot-confined. This deploy only adds Worship and the two-module home;
-   Companion behavior is identical to today.
-7. **Domain move** to `lvzion.vercel.app`: add the domain, update
+6. **Done — production deploy** (then still on `lv-preaching.vercel.app` and still
+   pilot-confined). This deploy only added Worship and the two-module home;
+   Companion behavior was identical to before.
+7. **Done — domain move** to `lvzion.vercel.app`: add the domain, update
    `PARTNER_WEBAUTHN_ORIGIN`, `PARTNER_WEBAUTHN_RP_ID`, and
    `NEXT_PUBLIC_APP_URL`, redeploy, then 308-redirect the old host. Everyone
    signs in once on the new origin and Anthony re-registers his passkey before
    any Sheet action.
-8. **Supabase Cron, open Companion to all, live Sheet import.** Vercel Hobby
+8. **Done — Supabase Cron, open Companion to all, live Sheet import.** Vercel Hobby
    crons run once a day, so Worship push processing moves to Supabase Cron
    (`pg_cron` + `pg_net` + a Vault-held `CRON_SECRET`, every 5 minutes). Then
    delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and redeploy, and connect the
    live Sheet with Anthony confirming `import-preview` before the import.
    Finally, trigger one backup and run the restore rehearsal against the
    downloaded envelope.
-9. **Post-launch verification and wrap-up.**
+9. **Closed August 6, 2026 — post-launch verification and wrap-up.** Every row that
+   does not depend on rosters was verified with evidence; the roster-dependent rows
+   (member duty visibility, the member change-request round trip, the coordinator
+   Sheet-write, and iPhone push) moved to Section 2 of the current plan, where the
+   rosters are actually loaded. The closing entry is in that plan's Build log.
 
-Deliberately deferred: Firebase retirement and song-ingest rewiring, live-Sheet
-write cutover beyond coordinator publishes, Twilio texting, timely partner
-reminders, old contact-tracker retirement, and closing legacy `/prime-time`.
+That sequence is finished. The work now runs from
+`/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`, which picks
+up the items this one deferred: Firebase retirement and song-ingest rewiring, timely
+partner reminders, and old-tracker retirement. Still deferred beyond that: live-Sheet
+write cutover beyond coordinator publishes, Twilio texting, and closing legacy
+`/prime-time`.
 
 ## Applying production migrations without a database password
 
@@ -618,12 +700,25 @@ readable — for example Keychain service `lv-zion-app`, account
 
 ## Remaining rollout gates
 
-1. **Physical authentication:** verify PIN setup/sign-in/recovery plus optional Face ID/fingerprint on real iPhone and Android devices before broad invitations.
-2. **Real texting:** complete Twilio toll-free approval and verify consent, delivery, failure, retry, signed webhook replay, HELP, and STOP with real phones before enabling texts.
-3. **Reminder operations:** configure an authenticated scheduler at the required cadence and verify monitoring/alerts before enabling reminders.
-4. **People and training:** enroll Anthony plus a backup administrator and train the first group/unit leaders.
-5. **Pilot week:** complete one real Monday–Sunday cycle without a serious privacy, security, scheduling, or delivery defect.
-6. **Legacy retirement:** after the controlled rollout, close legacy public writes while preserving history privately.
+Each is labelled: **[closed]** = was a launch blocker and is now satisfied;
+**[deferred]** = a follow-up that was consciously not required for launch.
+
+1. **[closed] Physical authentication:** PIN setup, sign-in, and passkey re-registration
+   were verified on Anthony's real iPhone during the July 31 domain move.
+2. **[deferred] Real texting:** Twilio toll-free approval and the consent/delivery/
+   retry/HELP/STOP checks. Texting stays off; nothing depends on it.
+3. **[closed for Worship, open for reminders] Reminder operations:** Worship push
+   processing runs on Supabase Cron every 5 minutes, verified `200`.
+   `/api/partner/reminders/process` is still Vercel-daily and does nothing useful —
+   Section 6 of the current plan moves it and turns reminders on.
+4. **[open — Section 2 of the current plan] People and training:** enroll a **second
+   administrator** (there is still only one) and load the six department rosters.
+5. **[deferred by owner decision] Pilot week:** Anthony consciously skipped the
+   representative-member test and the real Monday–Sunday pilot week on July 30 and
+   again on August 1. Recorded, not pending.
+6. **[open — Section 11 of the current plan] Legacy retirement:** the Duty and Rooms
+   Firebase apps become redirects after a settle week. **Nothing is ever deleted**
+   without Anthony's explicit go.
 
 The required database command order is `npm run migrate:legacy` followed by `npm run migrate:partner`. Against an existing Prime Time database, the first command records and secures the existing base without replacing legacy rows.
 
