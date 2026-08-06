@@ -219,11 +219,27 @@ Required for member email sign-in (magic links, passwords, account recovery):
 | `PARTNER_EMAIL_LOOKUP_KEY` | Base64 HMAC key, 32 bytes or more, that turns a member's address into the only searchable value stored for it. Without it no account can be found by address, and every email sign-in endpoint answers `503`. |
 | `PARTNER_EMAIL_ENCRYPTION_KEY_V1` | Base64 32-byte AES-256-GCM key for the account email itself. Keep it distinct from the phone, ministry, worship, rooms, and backup keys. |
 | `PARTNER_PASSWORD_PEPPER` | Optional. Secret mixed into every salted password hash; falls back to `PARTNER_PIN_PEPPER`, which production already has. Set a separate value if you would rather rotate the two independently. |
-| `BREVO_API_KEY` + `PARTNER_EMAIL_FROM` | **Also required here**, and listed again below. Without them no link can be delivered, so no member can sign in by email. |
+| `PARTNER_EMAIL_FROM` | The address the link comes from. **Required** — without a sender nothing can be delivered, so no member can sign in by email. |
+| `RESEND_API_KEY` **or** `BREVO_API_KEY` | Whichever is set decides the provider; Resend wins if both are. The choice is about what each one asks of the account owner, not about the code — see the table below. |
 
 These fail closed on purpose. A production deployment missing either key does not
 fall back to a weaker scheme and does not write a row it could not read back — it
 reports email sign-in as unavailable and leaves PIN and passkey sign-in working.
+
+**Choosing the provider.** `src/lib/partner/email-delivery.ts` supports both and picks
+by which key is present, so moving between them is one environment variable and no code
+change. They differ only in what they ask of the account owner:
+
+| | Resend | Brevo |
+|---|---|---|
+| Free allowance | 3,000/month, 100/day | 300/day |
+| Sends from | **a domain you own and verify** — no domain, no sending to members | a domain, **or** a single verified address such as a Gmail |
+| Wants a postal address | no | yes, on the account |
+| Deliverability | DKIM/SPF aligned to your own domain | aligned only if you verify a domain; a bare Gmail sender is likelier to be filtered |
+
+For a congregation being asked to open a sign-in link, a verified domain earns the
+roughly $12 a year on its own: it is what keeps the mail out of spam, and it gives LV
+Zion a real address instead of `lvzion.vercel.app`.
 
 Generate and store both keys without them ever appearing in chat, a file, or a
 screenshot — the value is piped straight from `openssl` into Vercel:
@@ -233,7 +249,17 @@ cd /Users/anthony/Projects/preaching && printf '%s' "$(openssl rand -base64 32)"
 ```
 
 ```bash
-cd /Users/anthony/Projects/preaching && printf '%s' "$(openssl rand -base64 32)" | npx vercel env add PARTNER_EMAIL_ENCRYPTION_KEY_V1 production --sensitive
+cd /Users/anthony/Projects/preaching && cd /Users/anthony/Projects/preaching && printf '%s' "$(openssl rand -base64 32)" | npx vercel env add PARTNER_EMAIL_ENCRYPTION_KEY_V1 production --sensitive
+```
+
+The provider key and the sender address are typed in when prompted:
+
+```bash
+cd /Users/anthony/Projects/preaching && npx vercel env add RESEND_API_KEY production --sensitive
+```
+
+```bash
+cd /Users/anthony/Projects/preaching && npx vercel env add PARTNER_EMAIL_FROM production --sensitive
 ```
 
 **Rotating `PARTNER_EMAIL_LOOKUP_KEY` orphans every stored address**: the lookup hash

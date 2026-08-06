@@ -290,16 +290,19 @@ beforeEach(() => {
   sentMail = [];
   // Brevo is the only network call these flows make.
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    // Accepts either provider's payload shape, so these tests keep passing
+    // whichever one is configured — see email-delivery.ts.
     const body = JSON.parse(String(init.body)) as {
-      to: Array<{ email: string }>;
+      to: Array<{ email: string } | string>;
       subject: string;
-      textContent: string;
+      text?: string;
+      textContent?: string;
     };
     for (const recipient of body.to) {
       sentMail.push({
-        to: recipient.email,
+        to: typeof recipient === "string" ? recipient : recipient.email,
         subject: body.subject,
-        text: body.textContent,
+        text: body.text ?? body.textContent ?? "",
       });
     }
     return { ok: true } as Response;

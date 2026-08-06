@@ -56,9 +56,9 @@ Companion, and Study Rooms.
   passkey only; an emailed recovery gives them a *setup* session, never a signed-in one.
   Before any of it works for a real person: migration `027` must be applied to
   production, `PARTNER_EMAIL_LOOKUP_KEY` and `PARTNER_EMAIL_ENCRYPTION_KEY_V1` must be
-  added to Vercel, **`BREVO_API_KEY` and `PARTNER_EMAIL_FROM` must be added to Vercel
-  for the first time** (production has never had them), and demo mode must come off at
-  Section 10. Until then every email endpoint answers `503` on purpose. The exact
+  added to Vercel, **a sending provider must be set up for the first
+  time** — `RESEND_API_KEY` or `BREVO_API_KEY` plus `PARTNER_EMAIL_FROM`, none of which
+  production has ever had — and demo mode must come off at Section 10. Until then every email endpoint answers `503` on purpose. The exact
   commands are in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md).
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
   at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),

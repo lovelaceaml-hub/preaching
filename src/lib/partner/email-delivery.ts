@@ -1,5 +1,12 @@
 /**
- * One place that hands a message to Brevo, for the sign-in mail Section 3 adds.
+ * One place that hands a message to an email provider, for the sign-in mail
+ * Section 3 adds.
+ *
+ * Two providers are supported, chosen by whichever key is present, because the
+ * choice turns on something outside the code: Resend sends only from a domain
+ * you own, while Brevo will send from a single verified address (a Gmail) but
+ * wants a postal address on the account. Anthony gets to pick without waiting
+ * for a code change, and can move between them by swapping one variable.
  *
  * Delivery is a *credential channel* here, not a notification: if the mail
  * cannot leave, the member never receives the link, so the caller is told the
@@ -10,8 +17,33 @@
 
 export type EmailDeliveryOutcome = "sent" | "unconfigured" | "failed";
 
+type Provider =
+  | { name: "resend"; apiKey: string; from: string }
+  | { name: "brevo"; apiKey: string; from: string; fromName: string };
+
+function senderName(): string {
+  return process.env.PARTNER_EMAIL_FROM_NAME ?? "LV Zion";
+}
+
+function provider(): Provider | null {
+  const from = process.env.PARTNER_EMAIL_FROM;
+  if (!from) return null;
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) return { name: "resend", apiKey: resendKey, from };
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    return { name: "brevo", apiKey: brevoKey, from, fromName: senderName() };
+  }
+  return null;
+}
+
 export function transactionalEmailConfigured(): boolean {
-  return Boolean(process.env.BREVO_API_KEY && process.env.PARTNER_EMAIL_FROM);
+  return provider() !== null;
+}
+
+/** Which provider is live, for a status page. Never the key itself. */
+export function transactionalEmailProvider(): "resend" | "brevo" | null {
+  return provider()?.name ?? null;
 }
 
 export function publicOrigin(): string {
@@ -26,22 +58,38 @@ export async function sendTransactionalEmail(message: {
   subject: string;
   text: string;
 }): Promise<EmailDeliveryOutcome> {
-  const apiKey = process.env.BREVO_API_KEY;
-  const senderEmail = process.env.PARTNER_EMAIL_FROM;
-  if (!apiKey || !senderEmail) return "unconfigured";
-  try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": apiKey, "content-type": "application/json" },
-      body: JSON.stringify({
-        sender: {
-          email: senderEmail,
-          name: process.env.PARTNER_EMAIL_FROM_NAME ?? "LV Zion",
-        },
+  const target = provider();
+  if (!target) return "unconfigured";
+  const request: { url: string; headers: Record<string, string>; body: unknown } =
+    target.name === "resend"
+    ? {
+      url: "https://api.resend.com/emails",
+      headers: {
+        authorization: `Bearer ${target.apiKey}`,
+        "content-type": "application/json",
+      },
+      body: {
+        from: `${senderName()} <${target.from}>`,
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+      },
+    }
+    : {
+      url: "https://api.brevo.com/v3/smtp/email",
+      headers: { "api-key": target.apiKey, "content-type": "application/json" },
+      body: {
+        sender: { email: target.from, name: target.fromName },
         to: [{ email: message.to }],
         subject: message.subject,
         textContent: message.text,
-      }),
+      },
+    };
+  try {
+    const response = await fetch(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(8_000),
     });
     return response.ok ? "sent" : "failed";

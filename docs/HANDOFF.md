@@ -102,7 +102,7 @@ Three things must happen before any of it works for a real person:
 |---|---|---|
 | Migration `027` applied to production | **open** | applies with the deploy runbook below |
 | `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **open** | Anthony (commands in `SETUP-GUIDE.md`) |
-| `BREVO_API_KEY` + `PARTNER_EMAIL_FROM` in Vercel Production | **open** | Anthony — LV Zion has never had a Brevo key in production |
+| A sending provider in Vercel Production — `RESEND_API_KEY` **or** `BREVO_API_KEY`, plus `PARTNER_EMAIL_FROM` | **open** | Anthony. Production has never had any of them, so the older invitation-email path has never worked there either. Resend needs a domain he owns; Brevo needs a postal address on the account. `email-delivery.ts` supports both and picks by which key is set. |
 | Demo mode off, so `/partner/access` is reachable | **open** | Section 10 |
 
 Until then the flows **fail closed, deliberately**: every email-auth endpoint answers

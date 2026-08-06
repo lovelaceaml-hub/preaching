@@ -109,7 +109,7 @@ If **Signing in…**, **Checking…**, or **Checking your secure sign-in…** ta
 - Only a **confirmed** address receives links. An address typed at **Me → Email and password** but never confirmed does not exist to the sign-in screen yet.
 - Coordinators and administrators are refused on purpose; they sign in with a passkey. If one of them has lost their passkey, use **I can't sign in** instead, which sends a recovery link rather than a sign-in link.
 
-An operator should confirm `BREVO_API_KEY`, `PARTNER_EMAIL_FROM`, `PARTNER_EMAIL_LOOKUP_KEY`, and `PARTNER_EMAIL_ENCRYPTION_KEY_V1` all exist in the production environment, and that migration `027` has been applied. When any of them is missing the endpoints answer `503 email_auth_unavailable` rather than half-working, and PIN and passkey sign-in keep working.
+An operator should confirm `PARTNER_EMAIL_FROM`, `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1`, and one of `RESEND_API_KEY` or `BREVO_API_KEY` all exist in the production environment, and that migration `027` has been applied. On Resend, also confirm the sending domain still shows verified — a lapsed DNS record stops delivery without anything changing in the app. When any of them is missing the endpoints answer `503 email_auth_unavailable` rather than half-working, and PIN and passkey sign-in keep working.
 
 ## An emailed link says it is no longer usable
 
