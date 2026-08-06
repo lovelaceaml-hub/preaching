@@ -36,9 +36,18 @@ Companion, and Study Rooms.
   **complete** — the app's own Sheet tab feeds the live schedule with 134 published
   services, six departments, and sixteen duty roles, verified in the database and the
   member timeline. Post-launch verification closed August 6, 2026.
-- **Rosters are still empty in all six departments,** and there is still only **one
-  administrator account**. Paste-ready CSVs sit in the gitignored
-  `data/sheet-connect/roster-*.csv`. Both are the next section of the current plan.
+- **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
+  19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
+  purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet
+  export byte for byte. The entries are name-only: **no account is linked to any of them
+  yet**, because linking needs a worship invitation the member accepts, and public demo
+  mode redirects `/worship/join`. Linking happens at the go-live flip.
+- **There are now two administrator accounts,** but only one is usable. The second
+  ("Anthony Lovelace Backup Admin") exists with the `app_admin` appointment and
+  deliberately **no PIN and no passkey** — nobody can sign in as it. Anthony enrolls its
+  credentials at the go-live flip (Section 10), which is his own decision on
+  August 6, 2026, taken because demo mode redirects every enrollment page today. Until
+  then his single account remains the only working administrator.
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
   at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),
   encrypted, to `~/Backups/church-data/` and Google Drive. A real **restore rehearsal

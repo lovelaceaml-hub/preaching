@@ -3,7 +3,7 @@
 Last updated: August 6, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The five facts in this box were measured live on
+> reads as if it were still true.** The seven facts in this box were measured live on
 > August 6, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -61,11 +61,40 @@ log is the authoritative history from August 6, 2026 onward. The older plan,
 `/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`, is **closed** —
 read it for history only.
 
+**6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
+49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
+**Media 0 on purpose** (the Sheet lists no Media Booth members). Every name matches the
+gitignored `data/sheet-connect/roster-*.csv` export byte for byte, and each department
+carries a `roster_csv_imported` audit event. Anywhere below that says the rosters are
+empty is stale.
+
+A roster entry is a **name, not an account**. `worship_roster_entries.user_id` is NULL
+for all 49. Linking needs a worship invitation that the member opens and accepts — and
+`/worship/join` redirects to the demo today, so **no linking can happen until the
+go-live flip.** Everything that depends on a linked account (a member seeing their own
+duty, the change-request round trip, iPhone push) is verified in code by
+`src/lib/worship/roster-lifecycle.integration.test.ts`, not on production.
+
+**7. There are two administrator accounts, and only one of them works.** The second,
+"Anthony Lovelace Backup Admin", holds an active `app_admin` appointment with **no PIN
+and no passkey**, so nobody can sign in as it. This is deliberate: Anthony decided on
+August 6, 2026 to enroll it at the go-live flip rather than change demo mode to reach
+an enrollment page. **Until he does, LV Zion still has a single point of failure.**
+The enrollment path at go-live is: Anthony signs in as himself → issues a recovery link
+to the backup account (`issueRecoveryLink` needs `active = 1`, which it has) → sets a
+PIN → adds a passkey → enters his phone number in the profile.
+
+> **Defect found and fixed on August 6, 2026 while proving this path.** Accepting a
+> worship invitation was broken on production and had never been run. `invitationFromToken`
+> in `src/lib/worship/invitations.ts` locked its row with a bare `FOR UPDATE` over a query
+> that `LEFT JOIN`s the nullable roster entry, and PostgreSQL rejects that outright
+> (`0A000: FOR UPDATE cannot be applied to the nullable side of an outer join`). It was
+> confirmed against the production database, not only in the test harness. The lock now
+> names its table: `FOR UPDATE OF invitation`. Nobody had hit it because there were no
+> rosters to invite anyone from. **Do not "simplify" that lock back to a bare `FOR UPDATE`.**
+
 Also still true and easy to get wrong:
 
-- **Rosters are empty in all six departments.** Paste-ready CSVs sit in the gitignored
-  `data/sheet-connect/roster-*.csv`. Section 2 of the current plan imports them.
-- **There is still only one administrator account.** A second one is Section 2.
 - Production schema is **`1026`**. Anywhere below that says `1021` or `1025` is stale.
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
   see the comment in `src/lib/db/connection.ts`.
@@ -711,8 +740,12 @@ Each is labelled: **[closed]** = was a launch blocker and is now satisfied;
    processing runs on Supabase Cron every 5 minutes, verified `200`.
    `/api/partner/reminders/process` is still Vercel-daily and does nothing useful —
    Section 6 of the current plan moves it and turns reminders on.
-4. **[open — Section 2 of the current plan] People and training:** enroll a **second
-   administrator** (there is still only one) and load the six department rosters.
+4. **[rosters closed August 6, 2026; second admin open until Section 10] People and
+   training:** the six department rosters are loaded — **49 members** across five
+   departments (Media is 0 because the Sheet lists none). A second `app_admin` account
+   now exists, **without credentials**: Anthony chose on August 6 to enroll its PIN and
+   passkey at the go-live flip, because public demo mode redirects every enrollment
+   page. Until he does, LV Zion still has exactly one *usable* administrator.
 5. **[deferred by owner decision] Pilot week:** Anthony consciously skipped the
    representative-member test and the real Monday–Sunday pilot week on July 30 and
    again on August 1. Recorded, not pending.

@@ -248,6 +248,8 @@ async function invitationFromToken(
       404,
     );
   }
+  // The row lock has to name `invitation` explicitly: PostgreSQL refuses a
+  // bare FOR UPDATE on a query that LEFT JOINs the (nullable) roster entry.
   const row = await db.get<Row>(
     `SELECT invitation.*, department.name AS department_name,
             roster.display_name AS roster_display_name,
@@ -263,7 +265,7 @@ async function invitationFromToken(
         AND invitation.revoked_at IS NULL
         AND invitation.expires_at > CURRENT_TIMESTAMP
         AND department.archived_at IS NULL
-      ${lock ? "FOR UPDATE" : ""}`,
+      ${lock ? "FOR UPDATE OF invitation" : ""}`,
     [hashSecret(token)],
   );
   if (!row) {
