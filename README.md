@@ -91,6 +91,22 @@ Companion, and Study Rooms.
   [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). **Owner steps outstanding:** apply
   migration `029` and create the ten-minute Supabase Cron job — both are copy-paste
   SQL in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and neither sends anything.
+- **The song module has a home in LV Zion, and the move is rehearsed but not made
+  (August 7, 2026).** Migration `030` creates the tables the New Song system needs —
+  the 509-song catalog, setlists with their songs in order, append-only sung history, a
+  trigger-maintained times-sung/last-sung cache, presiders and the name-variant map.
+  The church's songs are still in Firebase, where they stay canonical until the Signal
+  robot is repointed. The whole import was rehearsed against a throwaway database built
+  from every migration and the **real** 110 setlists, 351 songs with history and 1,016
+  sung entries: it matched exactly and re-running it changed nothing. Run it yourself
+  any time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
+  live. **Owner steps outstanding:** apply migration `030` (after `029`), then run the
+  import; both are copy-paste in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and
+  neither changes anything a visitor can see. **One decision is Anthony's:** the
+  imported history carries member names going back to January 2026, which is older than
+  the app's own six-month retention rule — the function that would age those names out
+  exists and is deliberately switched off, with both options written out in the setup
+  guide.
 - **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
   `/partner/recover/*` are always reachable, and any request carrying a session cookie
   gets the real Preaching pages. The public still sees the demos, and Worship and Rooms

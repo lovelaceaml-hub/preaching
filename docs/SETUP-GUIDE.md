@@ -594,6 +594,87 @@ select cron.schedule(
    `{"gate":{"live":false,"reason":"public_demo_mode"},...}` — that is success,
    not a fault.
 
+## Section 7 — the song module
+
+Migration `030` creates the song module's own tables: the 509-song catalog,
+setlists and their ordered songs, append-only sung history, a trigger-maintained
+stats cache, the presider list and the variant→canonical name map. They sit
+beside `worship_song_plans` rather than inside it, because the ported data has
+no LV Zion service row and no Presider assignment, and because migration 023's
+retention worker purges plan items into an aggregate after six months — which
+would destroy exactly the sung history this module exists to keep.
+
+The Firestore editor PIN (`app/songSettings.editorPinHash`) is deliberately not
+carried across. LV Zion has accounts, roles and passkey step-up; a second shared
+secret would be a step backwards.
+
+### Owner steps to finish Section 7
+
+Neither step sends anything, and neither changes anything a visitor can see.
+Do them in order — `029` first, because migrations are applied in sequence.
+
+1. Apply migration `029`, if it is still outstanding, then migration `030`, in
+   the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, the same way
+   `027` and `028` were applied. The files are:
+
+```
+/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql
+/Users/anthony/Projects/preaching/migrations/partner/030_song_module.sql
+```
+
+   Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version
+   DESC LIMIT 1` should read `1030`.
+
+2. Import the songs. The export is read-only and the import defaults to a dry
+   run, so the first two commands change nothing:
+
+```bash
+cd /Users/anthony/Projects/preaching && npm run songs:export && npm run songs:rehearse
+```
+
+   The rehearsal applies every migration to a throwaway in-memory database,
+   imports the export into it, and prints the verification diff. Nothing on
+   production is contacted. When it reads "Rehearsal clean", run the real
+   import against production with `DATABASE_URL` set (session pooler, port
+   `5432`, never `6543`):
+
+```bash
+cd /Users/anthony/Projects/preaching && npm run songs:import -- --input data/song-export/songs.json --verify
+```
+
+   That is still a dry run: it prints what it would insert and update. Add
+   `--apply` to write, in one transaction under an advisory lock.
+
+The export file contains real member names — presiders, whoever marked a
+service sung, and Signal sender names. It is written under `data/`, which is
+gitignored. Do not move it anywhere else.
+
+### An open decision, not a defect: names and the six-month rule
+
+Migration 023 states LV Zion's retention rule — identifiable worship data does
+not survive past six months — and `worship_song_usage_history` was built with no
+presider, roster, assignment or account id precisely so song facts could outlive
+that window. The imported song history reaches back to January 2026 and carries
+names.
+
+Migration `030` therefore defines `worship_redact_song_identity(cutoff)`, which
+removes the names and keeps the song facts. **It is not wired into the
+maintenance cron.** Running it is irreversible, and on the day it first ran it
+would clear the presider from every service before roughly February 2026.
+Whether LV Zion keeps presider names on its own worship history indefinitely is
+Anthony's decision. Two ways to settle it:
+
+- **Keep the names.** Do nothing; record the decision in `docs/HANDOFF.md` as a
+  deliberate carve-out from the 023 rule, with the reason (this is the church's
+  own record of its worship, not member contact data).
+- **Age them out.** Add `SELECT worship_redact_song_identity()` to
+  `runLvZionMaintenance` in `src/lib/worship/retention-worker.ts`, behind a
+  `to_regprocedure` check so it is a no-op until `030` is applied.
+
+The re-import path already respects whichever answer is chosen: a row carrying
+`identity_redacted_at` keeps its redaction, and a later import will not put the
+name back.
+
 The checked-in backup job runs once daily. Confirm that it uploads an encrypted
 envelope from one repeatable-read snapshot, follows every Drive listing page,
 prunes files older than 30 days, and passes decryption/integrity validation.

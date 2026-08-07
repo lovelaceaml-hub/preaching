@@ -3,7 +3,7 @@
 Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The eleven facts in this box were measured live on
+> reads as if it were still true.** The twelve facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -313,6 +313,60 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 >
 > The route also stopped running its two jobs in a `Promise.all` — the pool is `max: 1`
 > and that is the exact shape that hung `/worship` for 300 seconds.
+
+**12. The song module has a schema and a proven importer, and production has neither
+yet (Section 7, August 7, 2026).** Migration `030` is checked in and **not applied**;
+the church's songs still live only in Firestore, where they remain canonical until
+Section 9's dual-write. What exists now is the destination and the road to it, both
+rehearsed end to end against the real 110 setlists, 351 song-stat documents and 1,016
+sung-history entries.
+
+- **The setlist id is the Firestore document id, verbatim** — `serviceIdFor(date,
+  serviceLabel)` = `YYYY-MM-DD_<slug>`. It is the primary key, so Section 9's dual-write
+  needs no lookup and a parity check is a straight key comparison. **Do not re-key it.**
+- **Four constraints that look missing are deliberate**, each because the live data
+  requires it: no `UNIQUE (service_date, service_label)` — three setlists end in `-2`
+  and two are genuine second services with different songs; no foreign key to the
+  catalog — seven appendix songs really sung (`appx-1, -5, -27, -32, -44, -52, -53`)
+  are in no catalog; a setlist may list one song twice, so position is the key; and
+  `worship_type` is free text, because the data holds eleven values where the app's
+  constant lists six. The reasoning is written out at the top of the migration.
+- **`worship_song_stats` is maintained by a trigger**, not by callers — `times_sung` is
+  the history row count and `last_sung` the maximum date, exactly `recompute()` in
+  `song-lib.js`. In Firestore those were client-written and could drift; here they
+  cannot. Do not write that table directly.
+- **`worship_song_history`'s primary key `(song_key, service_key)` IS the idempotency
+  rule** `applySung`/`applyBackfill` apply in JavaScript. Marking a service sung twice
+  cannot double-count, whichever client does it.
+- **`src/lib/worship/song-lib.ts` is a port, not a rewrite.** `song-lib.test.ts` loads
+  the real `/Users/anthony/Projects/worship-duty-app/song-lib.js` and asserts both
+  return the same thing, because from Section 9 the two run side by side.
+- **The Firestore editor PIN is deliberately not ported.** LV Zion has accounts, roles
+  and step-up; a second shared secret would be a step backwards.
+- **The importer updates changed setlists rather than refusing them** (the Study Rooms
+  importer refuses, because that was a frozen one-shot cutover; this one gets re-run).
+  It **never deletes** without `--prune`, and never touches a row LV Zion created
+  itself. It **reports source anomalies and repairs none of them** — see below.
+- ⚠️ **Two owner steps**, neither of which sends anything or changes what a visitor
+  sees: apply `029` then `030` in the Supabase SQL editor, then run the import.
+  Commands are in `docs/SETUP-GUIDE.md`.
+- ⚠️ **One decision is open and is Anthony's**: the imported history carries member
+  names and reaches back to January 2026, which is older than the six-month retention
+  rule migration 023 states. `worship_redact_song_identity()` exists to express that
+  rule and is **deliberately not wired into the cron**, because running it is
+  irreversible. Both options are written out in `docs/SETUP-GUIDE.md`.
+
+> **Five anomalies in the live Firestore data, found by importing it, all imported
+> faithfully and none repaired** — Firestore is still the system of record, and quietly
+> correcting a church's worship history in a copy is how two systems start disagreeing:
+> (1) `2026-05-20_early-morning-2` is a byte-for-byte duplicate of its sibling and is
+> the one setlist marked sung whose five songs carry no history rows at all;
+> (2) `2026-04-01_commemoration-2` and `2026-05-09_evening-2` are genuine second
+> services, which is what proves the `-2` suffix must be preserved; (3) seven appendix
+> songs sung are in no catalog; (4) `2026-07-25_morning` and `2026-07-25_afternoon`
+> each list one song twice; (5) eight setlists have no songs at all. Every Firestore
+> counter agreed with its own history — zero drift — which is worth knowing before
+> Section 9 makes two systems write the same numbers.
 
 ---
 

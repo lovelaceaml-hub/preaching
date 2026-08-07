@@ -137,7 +137,9 @@ describe.sequential("reminder delivery", () => {
       ],
     );
     setPartnerDbForTests(sql);
-  });
+    // Applying every partner migration to a fresh PGlite database costs more
+    // than Vitest's default 10s hook budget once the list passes thirty files.
+  }, 120_000);
 
   afterAll(() => {
     vi.useRealTimers();
