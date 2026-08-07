@@ -942,8 +942,12 @@ export async function saveSongSetlist(
  * functions inspect — they ask "does this song already have an entry for this
  * service?" and nothing else. Loading 1,016 rows to answer that would be a
  * different kind of wrong on a `max: 1` pool.
+ *
+ * Exported for `song-ingest.ts`, which has to build the same map from inside a
+ * transaction. Section 9's whole point is that the Signal robot and the presider
+ * reach the same arithmetic, so it reads this rather than growing a second copy.
  */
-async function statsMapFor(
+export async function statsMapFor(
   songKeys: readonly string[],
   db: PartnerSql,
 ): Promise<SongStatsMap> {

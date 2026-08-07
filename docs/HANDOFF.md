@@ -3,7 +3,7 @@
 Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The thirteen facts in this box were measured live on
+> reads as if it were still true.** The fourteen facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -418,6 +418,43 @@ on migration 030's tables. Nothing about the live site changed.
   button when there is none. Arriving from a link must not create a database row.
 - **The deep link** sits on the member's own Presider duty and reads "Plan the songs
   for this service".
+
+**14. The Signal song robot now writes to LV Zion as well as Firestore (Section 9,
+August 7, 2026). Firestore is still canonical.** `~/tools/song-ingest` is a LaunchAgent
+running every five minutes; it is the **sole** process reading the
+`LV | Worship Volunteers` Signal group and it carries the tee that feeds
+`~/tools/church-announcements`. It now posts each service to
+`POST /api/internal/song-ingest` after its Firestore write succeeds.
+
+- **Nothing in the dual-write may reach the Signal pipeline, and that is enforced, not
+  hoped for.** Every path returns a result object instead of throwing, is bounded by a
+  10-second timeout, and the outbox drain — which runs before `signal-cli receive` —
+  stops at the first transient failure and holds a 25-file / 60-second budget. If LV
+  Zion is down, the service is still recorded in Firestore, the announcements tee still
+  fires, and the payload waits in `~/tools/song-ingest/lvzion-outbox/`.
+- **The token is `SONG_INGEST_TOKEN`, not `CRON_SECRET`**, and it lives in Vercel
+  Production plus the login Keychain item `lv-zion-song-ingest`. `config.json` in the
+  song-ingest repo is committed to GitHub and must never hold it. With no token set,
+  the endpoint answers `503` rather than accepting an anonymous write.
+- **The endpoint does NOT read `WORSHIP_SONG_PLANNER_ENABLED`**, on purpose. The
+  dual-write has to run *before* that switch is flipped — the point is that LV Zion is
+  already carrying the record when presiders arrive. Do not gate it on the planner.
+- **It mirrors the daemon's Firestore semantics exactly**: songs are UNIONed into an
+  existing setlist, never clobbering a presider's hand-built plan, and a merge keeps the
+  setlist's own worship type so a human correction ("Passover", not the weekday rule's
+  "Sabbath Day") survives the robot.
+- **It never writes `worship_song_stats`.** Migration 030's trigger owns the counters.
+  Replaying a message is a no-op twice over: `applySung` skips a song that already has
+  an entry for that service, and the `(song_key, service_key)` primary key refuses a
+  duplicate underneath it.
+- **The parity line in `~/tools/song-ingest/ingest.log` makes three separate claims.**
+  `songs:` and `history:` must match today. `counters:` will read `N behind` until the
+  Section 7 song import is run against production, because LV Zion's tables are still
+  empty; that resolves itself once the import lands. `counters:MISMATCH … ahead in
+  lv-zion` is a real failure.
+- **Still open, and it is the one owner step:** the song import has not been run against
+  production, so `worship_song_setlists` holds only what the robot has filed since the
+  repoint. The order is import first, `WORSHIP_SONG_PLANNER_ENABLED` second.
 
 ---
 

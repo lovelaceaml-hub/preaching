@@ -734,6 +734,118 @@ accounts, departments, services, assignments, and encrypted accommodations
 have been checked. The application deliberately does not restore into the live
 database.
 
+## Section 9 — the Signal song robot's dual-write
+
+`~/tools/song-ingest` is a LaunchAgent that runs every five minutes. It is the
+**sole** process reading the `LV | Worship Volunteers` Signal group, and it also
+carries the tee that feeds `~/tools/church-announcements`. Since Section 9 it
+writes each service to LV Zion as well as to Firestore. Firestore stays
+canonical; Section 11 removes the Firestore write.
+
+**The endpoint:** `POST /api/internal/song-ingest`, bearer-authenticated with
+`SONG_INGEST_TOKEN`. It lives under `/api/internal`, which `proxy.ts` does not
+match, so public demo mode does not hide it — a daemon must be able to record
+Saturday's service whether or not members can sign in yet. It does **not** read
+`WORSHIP_SONG_PLANNER_ENABLED`: the dual-write has to run before that switch is
+flipped, because the point is that LV Zion is already carrying the record when
+presiders arrive. `GET` on the same path returns counts only, for a parity check.
+
+With no `SONG_INGEST_TOKEN` set, both verbs answer `503` — the endpoint refuses
+rather than accepting anonymous writes.
+
+### Where the token lives
+
+Two copies, and neither is in a repository:
+
+- **Vercel Production**, as `SONG_INGEST_TOKEN`.
+- **The login Keychain** on Anthony's Mac, as the generic password
+  `lv-zion-song-ingest`. `run-ingest.sh` loads it into
+  `LV_ZION_SONG_INGEST_TOKEN` before starting the daemon.
+
+```bash
+security find-generic-password -s lv-zion-song-ingest -w
+```
+
+`config.json` in the song-ingest repo is committed to GitHub and must never hold
+the token. It names the Keychain service instead. If the Keychain read fails,
+`ingest.js` logs `lv-zion dual-write OFF: …` and everything else — the Signal
+read, the Firestore write, the announcements tee — carries on exactly as before.
+
+To rotate: set a new value in both places, then redeploy. A daemon holding the
+old token gets `401`, which it treats as a **permanent** refusal and parks the
+payload in `lvzion-outbox/rejected/` — nothing is lost, but it needs a person.
+
+### What happens when LV Zion is unreachable
+
+Nothing is lost and the Signal side is untouched. The daemon writes Firestore
+first, and only then posts to LV Zion:
+
+- **Transient** (DNS, refused, timeout, 5xx, `503` because a migration is late,
+  `429`): the payload goes to `~/tools/song-ingest/lvzion-outbox/` and the next
+  run replays it. The drain runs **before** `signal-cli receive` and is bounded
+  three ways — 25 files, a 60-second budget, and an immediate stop at the first
+  transient failure — so an endpoint that is down cannot delay the Signal read.
+- **Permanent** (`4xx` other than 408/429 — a malformed payload, a wrong token):
+  the payload moves to `lvzion-outbox/rejected/`. It is never deleted.
+
+Replaying is safe: `applySung` skips a song that already has a history entry for
+that service, and `worship_song_history`'s primary key `(song_key, service_key)`
+refuses a duplicate underneath it.
+
+### Reading the parity line
+
+Every successful post logs one line into `~/tools/song-ingest/ingest.log`:
+
+```
+lv-zion OK setlist=2026-08-08_morning created history+=4 parity=songs:match history:match counters:match
+```
+
+Three separate claims:
+
+- **`songs:`** and **`history:`** must match today. Both systems ran the same
+  `applySung` over the same setlist, so `MISMATCH` here is a real defect and the
+  line prints both lists.
+- **`counters:`** is expected to read `N behind` until the one-time Firestore
+  history import has run — LV Zion's tables start empty, so a song sung eleven
+  times since January reads 1 there and 11 in Firestore. It turns into
+  `counters:match` by itself once the import lands. `counters:MISMATCH … ahead
+  in lv-zion` is a different thing entirely and is a genuine failure.
+
+A whole-system parity check, rather than a per-message one:
+
+```bash
+curl -s https://lvzion.vercel.app/api/internal/song-ingest \
+  -H "Authorization: Bearer $(security find-generic-password -s lv-zion-song-ingest -w)"
+```
+
+and compare against a fresh export plus `npm run songs:import -- --verify`.
+
+### Owner steps
+
+1. **Run the song import** (still open from Section 7): `npm run songs:export`
+   then `npm run songs:import -- --input data/song-export/songs.json --apply`
+   against production. Until it runs, LV Zion holds only the services the robot
+   has filed since the repoint, the planner stays unavailable by design, and
+   every parity line reads `counters: N behind`.
+2. **Then** set `WORSHIP_SONG_PLANNER_ENABLED=true` (above). Import first,
+   switch second.
+
+### Checking the daemon by hand
+
+```bash
+tail -40 ~/tools/song-ingest/ingest.log
+```
+
+```bash
+ls ~/tools/song-ingest/lvzion-outbox ~/tools/song-ingest/lvzion-outbox/rejected
+```
+
+Both tests run without a network and without touching production:
+
+```bash
+cd ~/tools/song-ingest && node test/tee.test.js && node test/lvzion.test.js
+```
+
 ## Release verification
 
 ```bash

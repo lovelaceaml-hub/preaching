@@ -120,6 +120,14 @@ Companion, and Study Rooms.
   straight into it. It stays dark until `WORSHIP_SONG_PLANNER_ENABLED=true` is set in
   Vercel **and** the songs have been imported; with an empty catalog it says so instead
   of opening onto a blank screen.
+- **The Signal song robot now writes to LV Zion too (August 7, 2026).** When somebody
+  posts the hymn numbers in the worship Signal group after a service, that service is
+  now recorded in LV Zion as well as in Firebase. Firebase stays the master copy until
+  the retirement step. If LV Zion is unreachable the robot holds the service in a retry
+  queue and delivers it on the next run — and the Signal reading, the Firebase write,
+  and the church-announcements feed that shares the same connection are untouched
+  either way. Each delivery logs a parity line comparing the two systems into
+  `~/tools/song-ingest/ingest.log`.
 - **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
   `/partner/recover/*` are always reachable, and any request carrying a session cookie
   gets the real Preaching pages. The public still sees the demos, and Worship and Rooms
@@ -134,8 +142,9 @@ Companion, and Study Rooms.
 - **Worship Duty implementation:** Anthony selected **Service Timeline**, design
   approval revision 2. The secure coordinator, member, and administrator
   journeys are live. The old Firebase app https://lv-zion-duties.web.app stays
-  live as the rollback system for this launch, and the Signal song-ingest daemon
-  it feeds is deliberately unchanged.
+  live as the rollback system for this launch. The Signal song-ingest daemon it
+  feeds now writes to LV Zion as well (see the dual-write above); its Firebase
+  write stays until the retirement step.
 - **Study Rooms is live:** Three fictional, clickable phone-and-desktop
   directions are preserved on the protected feature branch. Anthony selected
   **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
