@@ -66,11 +66,52 @@ describe("Preaching Companion route kill switch", () => {
   it("redirects browser module routes to separate public demos while leaving APIs out of scope", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "true";
 
-    expect(proxy(new NextRequest("http://localhost/partner/access")).headers.get("location")).toBe("http://localhost/demo/preaching");
+    // Was /partner/access until August 6, 2026. That page is now deliberately
+    // left open during demo mode — see "the sign-in doors stay open" below.
+    expect(proxy(new NextRequest("http://localhost/partner/me")).headers.get("location")).toBe("http://localhost/demo/preaching");
     expect(proxy(new NextRequest("http://localhost/worship")).headers.get("location")).toBe("http://localhost/demo/worship");
     expect(proxy(new NextRequest("http://localhost/rooms/tv")).headers.get("location")).toBe("http://localhost/demo/rooms");
     expect(proxy(new NextRequest("http://localhost/prime-time")).headers.get("location")).toBe("http://localhost/");
     expect(proxy(new NextRequest("http://localhost/api/rooms/tv")).status).toBe(404);
     expect(proxy(new NextRequest("http://localhost/api/signups")).status).toBe(404);
+  });
+});
+
+describe("the sign-in doors stay open during public demo mode", () => {
+  it("lets a signed-out person reach sign-in and the pages links land on", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    for (const path of ["/partner/access", "/partner/email", "/partner/recover/abc123"]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("location"), path).toBeNull();
+    }
+  });
+
+  it("still redirects every member surface, including the ones next to those doors", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    for (const path of [
+      "/partner",
+      "/partner/me",
+      "/partner/manage",
+      "/partner/schedule",
+      "/partner/contacts",
+      // Neighbours of an open path must not be opened by a prefix match.
+      "/partner/access-log",
+      "/partner/emails",
+      "/partner/join/abc123",
+    ]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.headers.get("location"), path).toContain("/demo/preaching");
+    }
+  });
+
+  it("leaves Worship and Rooms redirected exactly as before", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    expect(
+      proxy(new NextRequest("https://lvzion.example/worship")).headers.get("location"),
+    ).toContain("/demo/worship");
+    expect(
+      proxy(new NextRequest("https://lvzion.example/rooms")).headers.get("location"),
+    ).toContain("/demo/rooms");
   });
 });
