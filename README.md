@@ -14,6 +14,11 @@ Companion, and Study Rooms.
   [`/rooms` → `/demo/rooms`](https://lvzion.vercel.app/demo/rooms) (the real Firebase
   lobby schedule, read-only). No member sign-in, private records, or reservation notes
   are exposed.
+- **Lobby wall display:** [https://lvzion.vercel.app/rooms/tv](https://lvzion.vercel.app/rooms/tv)
+  — a large-type, no-buttons, auto-refreshing four-room board reading the same
+  published lobby schedule. This is the URL to put on the physical screen in the
+  church lobby. It used to redirect to the phone page; Section 5 gave it a real board
+  on August 7, 2026.
 - **Why the demo is on, and when it ends:** it is an owner decision, not a fault. The
   switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production — it **fails open**, so it must
   be exactly `"false"` to open the real app. It gets set to `"false"` once easier

@@ -21,8 +21,9 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
+import type { SampleWeek } from "@/lib/partner/preview/sample-week";
 import {
   ageGroups,
   ageGroupWeekSchedules,
@@ -55,7 +56,27 @@ const canEnterForOthers = (role: PreviewRole) => role !== "member";
 const canPrepareTeams = (role: PreviewRole) => ["unit-leader", "group-leader", "overseer", "assistant-overseer"].includes(role);
 const canPublishWeek = (role: PreviewRole) => ["group-leader", "overseer", "assistant-overseer"].includes(role);
 
-export function PartnerPreviewApp({ publicDemo = false }: { publicDemo?: boolean }) {
+/**
+ * The sample week reaches three views that sit at different depths of this
+ * file, so it travels by context rather than through four intermediate
+ * components that have no use for it. The fallback keeps the type honest; the
+ * provider below always supplies the server-derived value.
+ */
+const SampleWeekContext = createContext<SampleWeek>({
+  range: "this week",
+  publishedAt: "moments ago",
+});
+
+const useSampleWeek = () => useContext(SampleWeekContext);
+
+export function PartnerPreviewApp({
+  publicDemo = false,
+  week,
+}: {
+  publicDemo?: boolean;
+  /** Derived on the server so the demo never advertises a week that has passed. */
+  week: SampleWeek;
+}) {
   const [state, setState] = useState<PreviewState>(defaultPreviewState);
   const [hydrated, setHydrated] = useState(false);
   const [statusMessage, setStatusMessage] = useState("Sample workspace ready.");
@@ -103,13 +124,21 @@ export function PartnerPreviewApp({ publicDemo = false }: { publicDemo?: boolean
   }
 
   return (
+    <SampleWeekContext.Provider value={week}>
     <div className="min-h-dvh bg-[#f4f1ec] text-[#28313d]">
       <div role="region" aria-label="Sample preview notice" className="sticky top-0 z-50 border-b border-[#d9c8a6] bg-[#fff6dc] text-[#664b18]">
         <div className="mx-auto flex min-h-12 max-w-[1600px] flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-sm sm:justify-between sm:text-left">
           <p className="flex items-center gap-2 font-semibold">
             <Info className="size-4 shrink-0" aria-hidden="true" />
+            {/*
+              Shortened for the public page. "Not released yet — public demo
+              view. Sample data only; …" ran to three lines on a phone, on top
+              of the switcher and the sign-in notice, so a visitor met three
+              stacked bands of chrome before any of the app. One sentence says
+              the same thing.
+            */}
             {publicDemo
-              ? "Not released yet — public demo view. Sample data only; nothing here changes a real schedule."
+              ? "Sample information only — nothing here is a real schedule."
               : "Sample data only — nothing here changes a real schedule."}
           </p>
           <button type="button" onClick={() => setConfirmReset(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 font-bold underline decoration-[#b99a55] underline-offset-4 hover:bg-[#f7e7bd] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#805d1f]">
@@ -137,7 +166,7 @@ export function PartnerPreviewApp({ publicDemo = false }: { publicDemo?: boolean
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#a84f35] text-sm font-black tracking-tight text-white">PP</span>
             <span>
               <span className="block text-sm font-bold leading-tight">Preaching Companion</span>
-              <span className="block text-xs font-medium text-[#766f66]">Week Command Board</span>
+              <span className="block text-xs font-medium text-[#766f66]">Sample workspace</span>
             </span>
           </button>
 
@@ -210,10 +239,12 @@ export function PartnerPreviewApp({ publicDemo = false }: { publicDemo?: boolean
         </div>
       </nav>
     </div>
+    </SampleWeekContext.Provider>
   );
 }
 
 function TodayView({ role, roleLabel, onPrepare }: { role: PreviewRole; roleLabel: string; onPrepare: () => void }) {
+  const week = useSampleWeek();
   const memberView = role === "member";
   const adminView = role === "app-admin";
   const unitLeaderView = role === "unit-leader";
@@ -240,7 +271,7 @@ function TodayView({ role, roleLabel, onPrepare }: { role: PreviewRole; roleLabe
           </div>
         </section>
         <section className="rounded-3xl bg-[#2f3b47] p-6 text-white shadow-[0_18px_55px_rgba(44,52,64,0.16)]" aria-labelledby="prepare-callout">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#efc0af]">Week of July 20–23</p>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#efc0af]">Week of {week.range}</p>
           <h2 id="prepare-callout" className="mt-3 text-2xl font-bold tracking-[-0.03em]">{memberView ? "Your week is nearly ready" : adminView ? "Availability administration" : "3 things need attention"}</h2>
           <ul className="mt-5 space-y-3 text-sm text-[#eef1f3]">
             {memberView ? <><li>Answer your Monday–Thursday availability</li><li>View both groups in your age group</li><li>Your schedule stays read-only</li></> : adminView ? <><li>Enter proxy availability across age groups</li><li>Manage organization roles and access</li><li>Scheduling controls remain unavailable</li></> : <><li>2 brothers have not answered</li><li>1 coverage window is open</li><li>{unitLeaderView ? "3 suggestions can be prepared as drafts" : "3 team suggestions await review"}</li></>}
@@ -303,7 +334,8 @@ type PreparationProps = {
 };
 
 function PreparationView({ state, updateState, setStatusMessage, busyAction, setBusyAction }: PreparationProps) {
-  const answeredCount = useMemo(() => Object.values(state.availability).filter((week) => days.every((day) => week[day].status !== "not-answered")).length, [state.availability]);
+  const week = useSampleWeek();
+  const answeredCount = useMemo(() => Object.values(state.availability).filter((entry) => days.every((day) => entry[day].status !== "not-answered")).length, [state.availability]);
   const target = members.find((member) => member.id === state.targetMemberId) ?? members[0];
   const preparer = canPrepareTeams(state.role);
   const publisher = canPublishWeek(state.role);
@@ -337,7 +369,7 @@ function PreparationView({ state, updateState, setStatusMessage, busyAction, set
     setBusyAction("publish");
     setStatusMessage("Publishing this fictional sample week.");
     window.setTimeout(() => {
-      updateState({ publishedAt: "Sabbath, July 18 at 4:12 PM", publishedSuggestionIds: [...state.approvedSuggestionIds] });
+      updateState({ publishedAt: week.publishedAt, publishedSuggestionIds: [...state.approvedSuggestionIds] });
       setBusyAction(null);
       setStatusMessage("Sample week published. No real schedule was changed.");
     }, 650);
@@ -345,7 +377,7 @@ function PreparationView({ state, updateState, setStatusMessage, busyAction, set
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeading eyebrow="Male Young Adults · Sabbath preparation" title="Prepare the week of July 20–23" description="Collect availability, resolve coverage, review suggested teams, then publish one clear plan." />
+      <PageHeading eyebrow="Male Young Adults · Sabbath preparation" title={`Prepare the week of ${week.range}`} description="Collect availability, resolve coverage, review suggested teams, then publish one clear plan." />
 
       <ol aria-label="Weekly Preparation stages" className="mt-7 grid gap-2 rounded-2xl border border-[#d9d2ca] bg-white p-2 sm:grid-cols-4">
         {stageLabels.map((label, index) => (
@@ -633,6 +665,7 @@ function SuggestionsStage({ state, updateState, preparer, setStatusMessage, onCo
 }
 
 function ReviewStage({ state, preparer, publisher, busy, publishWeek, setStatusMessage, onBack }: { state: PreviewState; preparer: boolean; publisher: boolean; busy: boolean; publishWeek: () => void; setStatusMessage: (message: string) => void; onBack: () => void }) {
+  const week = useSampleWeek();
   const [confirmPublish, setConfirmPublish] = useState(false);
   const visible = suggestions.filter((suggestion) => !suggestion.otherGroup || state.includeOtherGroups);
   const approved = visible.filter((suggestion) => state.approvedSuggestionIds.includes(suggestion.id));
@@ -667,14 +700,14 @@ function ReviewStage({ state, preparer, publisher, busy, publishWeek, setStatusM
             <CheckCircle2 className="size-9 text-[#347154]" aria-hidden="true" />
             <p className="mt-5 text-xs font-bold uppercase tracking-[0.15em] text-[#347154]">Sample receipt</p>
             <h2 id="receipt-title" className="mt-2 text-xl font-bold">Week published</h2>
-            <dl className="mt-5 space-y-3 text-sm"><ReceiptRow label="Week" value="July 20–23" /><ReceiptRow label="Scope" value="Male Young Adults" /><ReceiptRow label="Teams" value={`${publishableSchedule.length} published`} /><ReceiptRow label="Published" value={state.publishedAt} /><ReceiptRow label="Revision" value="Sample R1" /></dl>
+            <dl className="mt-5 space-y-3 text-sm"><ReceiptRow label="Week" value={week.range} /><ReceiptRow label="Scope" value="Male Young Adults" /><ReceiptRow label="Teams" value={`${publishableSchedule.length} published`} /><ReceiptRow label="Published" value={state.publishedAt} /><ReceiptRow label="Revision" value="Sample R1" /></dl>
             <p className="mt-5 border-t border-[#cbded3] pt-4 text-xs leading-5 text-[#53675b]">This receipt exists only in your browser preview. No real members were contacted.</p>
           </section>
         ) : confirmPublish ? (
           <section className="rounded-3xl border border-[#d9b5a5] bg-white p-6 shadow-[0_18px_55px_rgba(44,52,64,0.12)]" aria-labelledby="confirm-publish-title">
             <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#9b472f]">Step 2 of 2 · Confirm publication</p>
             <h2 id="confirm-publish-title" className="mt-3 text-xl font-bold">Publish this sample week?</h2>
-            <p className="mt-2 text-sm leading-6 text-[#68625b]">This will publish {publishableSchedule.length} Male Young Adults teams for July 20–23: {approved.length} newly applied {approved.length === 1 ? "suggestion" : "suggestions"} plus {publishableSchedule.length - approved.length} existing locked {publishableSchedule.length - approved.length === 1 ? "team" : "teams"}. Unapplied or rejected suggestions stay private.</p>
+            <p className="mt-2 text-sm leading-6 text-[#68625b]">This will publish {publishableSchedule.length} Male Young Adults teams for {week.range}: {approved.length} newly applied {approved.length === 1 ? "suggestion" : "suggestions"} plus {publishableSchedule.length - approved.length} existing locked {publishableSchedule.length - approved.length === 1 ? "team" : "teams"}. Unapplied or rejected suggestions stay private.</p>
             <div className="mt-5 rounded-2xl bg-[#f7f3ee] p-4 text-sm">
               <p className="font-bold">No real schedule will change.</p>
               <p className="mt-1 leading-5 text-[#706a62]">The preview creates only a local sample receipt in this browser.</p>

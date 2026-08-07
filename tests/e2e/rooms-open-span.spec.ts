@@ -102,12 +102,18 @@ test("Open Span preview has no serious accessibility violations", async ({ page 
 
 test("public TV stays privacy-filtered and keeps its last schedule offline", async ({ page, context }, testInfo) => {
   await page.route("**/api/rooms/tv?**", async (route) => {
+    // Echo back the day the board actually asked for. This used to answer with
+    // a hard-coded "2026-08-01", which stopped being an upcoming eligible day
+    // the moment that Saturday passed — RoomsTv then correctly rejected the
+    // payload as the wrong day and the test failed for a reason that had
+    // nothing to do with privacy filtering.
+    const requestedDate = new URL(route.request().url()).searchParams.get("date") ?? "";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
       headers: { ETag: '"rooms-e2e"' },
       body: JSON.stringify({
-        date: "2026-08-01",
+        date: requestedDate,
         reservations: [
           { unitId: "room-1", start: "10:00", end: "11:30", name: "Elena M.", purpose: "Contact study" },
           { unitId: "room-2", start: "16:00", end: "17:00", name: "Isaac V.", purpose: "Meeting" },

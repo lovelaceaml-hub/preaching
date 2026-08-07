@@ -9,13 +9,27 @@
   font-family: var(--font-instrument-sans), "Avenir Next", Avenir, "Segoe UI", sans-serif;
 }
 
-/* Reserve the compact shared LV Zion switcher so it never covers the restored header. */
+/*
+  Reserve the shared LV Zion chrome so it never covers the restored header.
+
+  This used to be a flat 3rem, which silently assumed the switcher was exactly
+  one 48px row forever. It is not: the switcher now carries text labels, and the
+  public notice below it wraps to two lines on a narrow phone. AppFrame measures
+  the real chrome and publishes it as --lv-zion-chrome; the literal stays only as
+  the fallback for the first paint before that measurement lands.
+*/
 .publicDemoCanvas {
-  top: 3rem;
+  top: var(--lv-zion-chrome, 3rem);
 }
 
-.publicDemoCanvas .skipLink {
-  top: calc(3rem + 8px);
+/*
+  Push the skip link clear of the chrome only once it is focused. Moving its
+  `top` instead would drag the resting position down with it, and the fixed
+  -160% that hides it off-screen is measured from that resting position — so a
+  taller band left the "hidden" link sitting in plain sight.
+*/
+.publicDemoCanvas .skipLink:focus {
+  transform: translateY(var(--lv-zion-chrome, 3rem));
 }
 
 .fixedCanvas :where(button, a, select, textarea, input):focus-visible {

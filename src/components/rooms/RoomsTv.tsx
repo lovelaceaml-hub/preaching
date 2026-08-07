@@ -116,7 +116,19 @@ function writeCache(entry: CacheEntry): void {
   }
 }
 
-export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
+export function RoomsTv({
+  eligibleDates,
+  endpoint = "/api/rooms/tv",
+}: {
+  eligibleDates: string[];
+  /**
+   * Where the board reads its day from. LV Zion's own reservations come from
+   * `/api/rooms/tv`; while public demo mode is on, the lobby screen reads the
+   * same published Firebase feed the rest of the public Rooms pages use, so the
+   * wall display and the phone page can never disagree.
+   */
+  endpoint?: string;
+}) {
   const [selectedDate, setSelectedDate] = useState(eligibleDates[0]);
   const [snapshot, setSnapshot] = useState<TvSnapshot>({ date: eligibleDates[0], reservations: [] });
   const [etag, setEtag] = useState<string | null>(null);
@@ -129,7 +141,7 @@ export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
 
   const refresh = useCallback(async (date: string, currentEtag: string | null) => {
     try {
-      const response = await fetch(`/api/rooms/tv?date=${encodeURIComponent(date)}`, {
+      const response = await fetch(`${endpoint}?date=${encodeURIComponent(date)}`, {
         cache: "no-store",
         headers: currentEtag ? { "If-None-Match": currentEtag } : undefined,
       });
@@ -167,7 +179,7 @@ export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
         setNotice(error instanceof Error ? error.message : "The live schedule is unavailable.");
       }
     }
-  }, []);
+  }, [endpoint]);
 
   function chooseDate(date: string) {
     selectedDateRef.current = date;
@@ -251,7 +263,7 @@ export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
         {notice ? <div className={styles.notice} role="status">{notice}</div> : null}
         <section className={styles.intro}>
           <div><p>{dateLabel(selectedDate)}</p><h1>Study Rooms at a glance.</h1></div>
-          <span>Names and purposes are abbreviated for the public lobby. Whiteboards, TVs, notes, and management details stay private.</span>
+          <span>Names are abbreviated for the lobby. Purposes, notes, whiteboards, TVs, and management details stay private.</span>
         </section>
 
         <section className={styles.summaryGrid} aria-label="Current and next room use">
@@ -266,7 +278,7 @@ export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
               <article className={styles.summaryCard} key={unitId}>
                 <header><strong>Study Room {index + 1}</strong><span>{current ? "In use" : item ? "Next" : "Open"}</span></header>
                 <p>{item ? item.name : "No reservation"}</p>
-                <small>{item ? `${timeLabel(item.start)}–${timeLabel(item.end)} · ${item.purpose}` : "Available on the board below"}</small>
+                <small>{item ? [`${timeLabel(item.start)}–${timeLabel(item.end)}`, item.purpose].filter(Boolean).join(" · ") : "Available on the board below"}</small>
               </article>
             );
           })}
@@ -284,7 +296,7 @@ export function RoomsTv({ eligibleDates }: { eligibleDates: string[] }) {
                   {visibleReservations.filter((item) => item.unitId === unitId).map((reservation) => {
                     const left = percentage(minutes(reservation.start), timelineStart, timelineEnd);
                     const right = percentage(minutes(reservation.end), timelineStart, timelineEnd);
-                    return <div className={styles.reservation} key={`${unitId}-${reservation.start}-${reservation.end}-${reservation.name}`} style={{ left: `${left}%`, width: `${Math.max(.5, right - left)}%` }} title={`${reservation.name} · ${reservation.purpose} · ${timeLabel(reservation.start)}–${timeLabel(reservation.end)}`}><strong>{reservation.name}</strong><span>{reservation.purpose}</span></div>;
+                    return <div className={styles.reservation} key={`${unitId}-${reservation.start}-${reservation.end}-${reservation.name}`} style={{ left: `${left}%`, width: `${Math.max(.5, right - left)}%` }} title={[reservation.name, reservation.purpose, `${timeLabel(reservation.start)}–${timeLabel(reservation.end)}`].filter(Boolean).join(" · ")}><strong>{reservation.name}</strong>{reservation.purpose ? <span>{reservation.purpose}</span> : null}</div>;
                   })}
                 </div>
               </div>

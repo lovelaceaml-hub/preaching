@@ -175,6 +175,21 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     : mainItems.filter((item) => item.href === "/partner/me");
   const compactUserName = session?.user.displayName ?? "";
 
+  /**
+   * Somebody who is not signed in, on a page reachable without signing in: the
+   * front door, the sign-in screen, or a page they opened from a link in their
+   * own inbox.
+   *
+   * They were being handed the member application's furniture — a header
+   * reading "Preaching Companion · Assignment to follow-up", an Organization
+   * settings control, a sidebar, and a five-tab bottom bar of Today, Schedule,
+   * Contacts, Places, Me. Every one of those tabs needs a session, so the first
+   * page a stranger ever sees offered five links that bounce straight back to
+   * sign-in. Give them the frame that matches what they can actually do:
+   * the church's name, and the page they came for.
+   */
+  const strangerView = publicRoute && !session;
+
   return (
     <div className="partner-app min-h-dvh bg-[var(--pp-canvas)] text-[var(--pp-ink)]">
       <a
@@ -185,16 +200,16 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </a>
       <header className="sticky top-0 z-40 border-b border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-paper)_95%,transparent)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
-          <Link href={companionEnabled ? "/partner" : "/"} className="flex min-h-12 items-center gap-3 rounded-xl">
+          <Link href={strangerView || !companionEnabled ? "/" : "/partner"} className="flex min-h-12 items-center gap-3 rounded-xl">
             <Image src="/app-icon.svg" alt="" width={36} height={36} className="size-9 rounded-xl" priority />
             <span>
-              <span className="block text-sm font-semibold leading-tight">{companionEnabled ? "Preaching Companion" : "LV Zion"}</span>
-              <span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">{companionEnabled ? "Assignment to follow-up" : "Shared account"}</span>
+              <span className="block text-sm font-semibold leading-tight">{strangerView || !companionEnabled ? "LV Zion" : "Preaching Companion"}</span>
+              <span className="block text-[11px] font-medium text-[var(--pp-ink-soft)]">{strangerView ? "Church schedules and ministry tools" : companionEnabled ? "Assignment to follow-up" : "Shared account"}</span>
             </span>
           </Link>
 
           <div className="flex items-center gap-2">
-            {companionEnabled && <span className="hidden min-h-8 items-center rounded-full bg-[var(--pp-accent-tint)] px-3 text-[11px] font-bold text-[var(--pp-accent-deep)] sm:inline-flex">
+            {companionEnabled && !strangerView && <span className="hidden min-h-8 items-center rounded-full bg-[var(--pp-accent-tint)] px-3 text-[11px] font-bold text-[var(--pp-accent-deep)] sm:inline-flex">
               Private pilot
             </span>}
             {session ? (
@@ -205,7 +220,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
                 <span className="max-w-40 truncate">{session.user.memberTitle ? `${TITLE_LABELS[session.user.memberTitle]} ${compactUserName}` : compactUserName}</span>
                 <ChevronDown className="size-4 text-[var(--pp-ink-muted)]" aria-hidden="true" />
               </Link>
-            ) : (
+            ) : pathname === "/partner/access" ? null : (
               <Link href="/partner/access" className="inline-flex min-h-12 items-center rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-4 text-sm font-semibold hover:border-[var(--pp-accent)]">
                 Sign in
               </Link>
@@ -221,6 +236,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="mx-auto flex max-w-[1440px]">
+        {strangerView ? null : (
         <aside aria-label="Primary navigation" className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-56 shrink-0 border-r border-[var(--pp-line)] bg-[var(--pp-paper)] px-4 py-6 lg:block">
           <nav aria-label="Primary" className="space-y-1">
             {displayItems.map((item) => (
@@ -231,10 +247,12 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
             Contact details stay with owners, named partners, or an owner’s shared group.
           </p>
         </aside>
+        )}
 
-        <main id="partner-main-content" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-32 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
+        <main id="partner-main-content" tabIndex={-1} className={`min-w-0 flex-1 px-5 pt-6 sm:px-7 lg:px-8 lg:pb-10 lg:pt-8 ${strangerView ? "pb-16" : "pb-32"}`}>{children}</main>
       </div>
 
+      {strangerView ? null : (
       <nav aria-label="Primary" className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto max-w-xl rounded-[1.4rem] border border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-surface)_96%,transparent)] p-1.5 shadow-[0_12px_32px_rgba(44,52,64,0.14)] backdrop-blur lg:hidden">
         <div className={`grid ${companionEnabled ? "grid-cols-5" : "grid-cols-1"}`}>
           {displayItems.map((item) => {
@@ -249,6 +267,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      )}
       <SupportButton />
     </div>
   );

@@ -177,6 +177,15 @@ function serviceMonth(value: string): string {
   }).format(new Date(`${value}T12:00:00-07:00`));
 }
 
+/** The full weekday. `serviceDateParts().day` is the abbreviation, which reads
+ *  as "Sat is published." in a headline — fine in a date column, wrong in prose. */
+function weekdayName(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    timeZone: "America/Los_Angeles",
+  }).format(new Date(`${value}T12:00:00-07:00`));
+}
+
 function serviceDateParts(value: string): {
   day: string;
   date: string;
@@ -1324,10 +1333,22 @@ function MemberTimeline({
     <div className={`${styles.memberView} ${styles.member_timeline}`}>
       <header className={styles.memberHero}>
         <div>
-          <p>My schedule · {serviceMonth(selectedService.serviceDate)}</p>
+          {/*
+            Nobody is signed in on the public page, so "My schedule" is a claim
+            about a person who is not there, and "Sat is published." is an
+            abbreviation reporting on a workflow the reader has no part in. The
+            public reading says what the page is: the schedule the church
+            published, and who is on it.
+          */}
+          <p>
+            {publicDemo ? "Published schedule" : "My schedule"} ·{" "}
+            {serviceMonth(selectedService.serviceDate)}
+          </p>
           <h2>
             {step === "schedule"
-              ? selectedOwnAssignment
+              ? publicDemo
+                ? `Who is serving on ${weekdayName(selectedService.serviceDate)}.`
+                : selectedOwnAssignment
                 ? preview
                   ? "Your next duty is Saturday."
                   : `Your next duty is ${parts.day}.`
@@ -1339,7 +1360,8 @@ function MemberTimeline({
                   : "Request a change"}
           </h2>
         </div>
-        <span>{initials(displayName)}</span>
+        {/* An avatar with no account behind it is two initials of nobody. */}
+        {publicDemo ? null : <span>{initials(displayName)}</span>}
       </header>
 
       <section className={styles.memberPrimary}>
@@ -1349,13 +1371,27 @@ function MemberTimeline({
           <small>{parts.day.toUpperCase()}</small>
         </div>
         <div className={styles.memberDuty}>
-          <p>{step === "request" ? "Current assignment" : selectedService.name}</p>
+          <p>
+            {publicDemo
+              ? "This service"
+              : step === "request"
+                ? "Current assignment"
+                : selectedService.name}
+          </p>
           <h3>
-            {selectedOwnAssignments.length
-              ? selectedOwnAssignments
-                  .map((assignment) => assignment.roleName)
-                  .join(" · ")
-              : "No duty assigned"}
+            {/*
+              "No duty assigned" is the largest text on the public page today,
+              and it is answering a question nobody asked: a visitor who is not
+              signed in has no duty by definition. The public reading names the
+              service instead, which is what the list underneath belongs to.
+            */}
+            {publicDemo
+              ? selectedService.name
+              : selectedOwnAssignments.length
+                ? selectedOwnAssignments
+                    .map((assignment) => assignment.roleName)
+                    .join(" · ")
+                : "No duty assigned"}
           </h3>
           <span>
             <Clock3 aria-hidden="true" />

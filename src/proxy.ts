@@ -97,6 +97,12 @@ function publicDemoRoute(pathname: string, signedIn: boolean): string | null {
     return signedIn ? null : "/demo/preaching";
   }
   if (pathname === "/worship" || pathname.startsWith("/worship/")) return "/demo/worship";
+  // The lobby display gets the lobby display, not the phone page. Section 10
+  // points the physical screen in the church lobby at /rooms/tv, so that URL has
+  // to lead somewhere a wall screen can be read from. Until now it landed on
+  // /demo/rooms — a phone-width member view with a date picker nobody is
+  // standing there to press.
+  if (pathname === "/rooms/tv") return "/demo/rooms/tv";
   if (pathname === "/rooms" || pathname.startsWith("/rooms/")) return "/demo/rooms";
   return null;
 }

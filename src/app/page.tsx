@@ -33,8 +33,8 @@ export default async function HomePage() {
       >
         Skip to apps
       </a>
-      <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-8 sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between border-b border-[#d7d0c5] pb-5">
+      <div className="mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6 sm:px-8 sm:py-8 lg:px-12">
+        <header className="flex items-center justify-between border-b border-[#d7d0c5] pb-4 sm:pb-5">
           <Link href="/" className="text-lg font-semibold tracking-[-0.02em]">
             LV Zion
           </Link>
@@ -65,17 +65,23 @@ export default async function HomePage() {
           )}
         </header>
 
-        <section className="grid flex-1 items-center gap-10 py-12 lg:grid-cols-[0.8fr_1.2fr]">
+        {/*
+          The hero used to fill an entire phone screen on its own, so the first
+          thing a visitor saw was a headline and the second thing was more
+          headline. The three apps are the page; the words are the caption. On a
+          390-tall phone the first card now begins above the fold.
+        */}
+        <section className="grid flex-1 items-center gap-8 py-7 sm:py-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-10 lg:py-12">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-[0.16em] text-[#8c4a37]">
-              {publicDemo ? "Temporary public access" : "One private account"}
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8c4a37] sm:text-sm">
+              {publicDemo ? "Open to view" : "One private account"}
             </p>
-            <h1 className="mt-4 max-w-xl text-4xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl">
+            <h1 className="mt-3 max-w-xl text-[30px] font-semibold leading-[1.08] tracking-[-0.035em] sm:mt-4 sm:text-5xl sm:tracking-[-0.045em] lg:text-6xl">
               Your service and ministry work, in one place.
             </h1>
-            <p className="mt-5 max-w-lg text-base leading-7 text-[#606861]">
+            <p className="mt-4 max-w-lg text-[15px] leading-6 text-[#606861] sm:mt-5 sm:text-base sm:leading-7">
               {publicDemo
-                ? "Worship Duty and Study Rooms show their current Firebase schedules. Preaching remains a sample-only preview while sign-in stays off."
+                ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching is a preview built from sample information."
                 : temporaryPublicWorshipAccess
                 ? "Worship Duty is open to view while member sign-in is being completed."
                 : preachingEnabled && roomsEnabled
@@ -86,32 +92,38 @@ export default async function HomePage() {
                       ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
                       : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
             </p>
+            {publicDemo ? (
+              <p className="mt-5 max-w-lg rounded-2xl border border-[#ddd6ca] bg-[#faf8f4] px-4 py-3 text-[13px] leading-5 text-[#5f6661] sm:text-sm">
+                Member sign-in isn&rsquo;t open yet. You&rsquo;ll hear from the
+                church when it is &mdash; nothing here needs an account today.
+              </p>
+            ) : null}
           </div>
 
-          <div id="lv-zion-modules" className="grid gap-4" tabIndex={-1}>
+          <div id="lv-zion-modules" className="grid gap-3.5 sm:gap-4" tabIndex={-1}>
             <ModuleCard
               href={publicDemo ? "/demo/worship" : actor || temporaryPublicWorshipAccess ? "/worship" : "/partner/access?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
               eyebrow={publicDemo ? "Live schedule" : "Available now"}
               title="Worship Duty"
-              description={publicDemo ? "See the same current published schedule as the Worship Duty Firebase app." : "See the published schedule, review your duties, and coordinate your department."}
-              action={publicDemo ? "Open live schedule" : actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
+              description={publicDemo ? "The same published schedule the church posts for each service." : "See the published schedule, review your duties, and coordinate your department."}
+              action={publicDemo ? "See the schedule" : actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
             />
             <ModuleCard
               href={publicDemo ? "/demo/preaching" : actor && preachingEnabled ? "/partner" : undefined}
               icon={<MapPinned className="size-6" aria-hidden="true" />}
               eyebrow={
                 publicDemo
-                  ? "Not released yet · Demo view"
+                  ? "Preview"
                   : preachingEnabled
                   ? preachingConfined
-                    ? "Available to approved accounts"
+                    ? "Approved accounts"
                     : "Available now"
                   : "Preparing for release"
               }
               title="Preaching"
-              description="Plan assignments, places, contacts, follow-ups, and Bible studies."
-              action={publicDemo ? "Open demo" : preachingEnabled ? "Open Preaching" : "Not released yet"}
+              description={publicDemo ? "A walkthrough of assignments, places, contacts, and Bible studies, using sample information only." : "Plan assignments, places, contacts, follow-ups, and Bible studies."}
+              action={publicDemo ? "Take a look" : preachingEnabled ? "Open Preaching" : "Not released yet"}
             />
             <ModuleCard
               href={
@@ -126,16 +138,21 @@ export default async function HomePage() {
               icon={<DoorOpen className="size-6" aria-hidden="true" />}
               eyebrow={publicDemo ? "Live schedule" : roomsEnabled ? "Available now" : "Preparing for release"}
               title="Study Rooms"
-              description={publicDemo ? "See the same current room schedule as the public Firebase lobby display." : "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."}
-              action={publicDemo ? "Open live schedule" : roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
+              description={publicDemo ? "The same room schedule shown on the display in the lobby." : "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."}
+              action={publicDemo ? "See the schedule" : roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
               tone="rooms"
             />
           </div>
         </section>
 
-        <footer className="border-t border-[#d7d0c5] pt-5 text-sm text-[#6b716d]">
+        {/*
+          #6b716d on this warm paper measures 4.42:1 — just under the 4.5:1 that
+          WCAG 2.2 AA requires, and axe flags it as serious. #656b67 is the same
+          grey a shade deeper and measures 4.83:1.
+        */}
+        <footer className="border-t border-[#d7d0c5] pt-4 text-[13px] leading-5 text-[#656b67] sm:pt-5 sm:text-sm">
           {publicDemo
-            ? "Worship Duty and Study Rooms use their established public Firebase schedules. Preaching is fictional; sign-in, private records, and reservation notes stay unavailable."
+            ? "Worship Duty and Study Rooms show published schedules only. Preaching uses sample information. Personal records, reservation notes, and sign-in stay closed."
             : temporaryPublicWorshipAccess
             ? "The published Worship schedule is open to everyone during this temporary launch."
             : actor
@@ -184,17 +201,28 @@ function ModuleCard({
     : "focus-visible:outline-[#7f3929]";
   const content = (
     <>
-      <div className="flex items-start justify-between gap-5">
-        <span className={`grid size-12 shrink-0 place-items-center rounded-2xl ${iconClass}`}>
+      {/*
+        Phone puts the icon beside the name so the card leads with what it is;
+        the eyebrow sits under the name where it has a full line and stops
+        wrapping mid-phrase. Desktop keeps the original airy two-corner header.
+      */}
+      <div className="flex items-start gap-3.5 sm:justify-between sm:gap-5">
+        <span className={`grid size-11 shrink-0 place-items-center rounded-2xl sm:size-12 ${iconClass}`}>
           {icon}
         </span>
-        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[#7a746c]">
+        <div className="min-w-0 flex-1 sm:hidden">
+          <h2 className="text-xl font-semibold tracking-[-0.02em]">{title}</h2>
+          <p className="mt-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#7a746c]">
+            {eyebrow}
+          </p>
+        </div>
+        <span className="hidden text-xs font-semibold uppercase tracking-[0.12em] text-[#7a746c] sm:inline">
           {eyebrow}
         </span>
       </div>
-      <h2 className="mt-8 text-2xl font-semibold tracking-[-0.025em]">{title}</h2>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-[#656b66]">{description}</p>
-      <span className={`mt-7 inline-flex min-h-11 items-center gap-2 text-sm font-semibold ${actionClass}`}>
+      <h2 className="mt-8 hidden text-2xl font-semibold tracking-[-0.025em] sm:block">{title}</h2>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-[#656b66] sm:mt-2">{description}</p>
+      <span className={`mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold sm:mt-7 ${actionClass}`}>
         {action}
         {href ? <ArrowRight className="size-4" aria-hidden="true" /> : null}
       </span>
@@ -204,13 +232,13 @@ function ModuleCard({
   return href ? (
     <Link
       href={href}
-      className={`rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-6 shadow-[0_12px_35px_rgba(71,61,48,0.06)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-7 ${focusClass}`}
+      className={`rounded-[24px] border border-[#d7d0c5] bg-[#fffdf9] p-5 shadow-[0_12px_35px_rgba(71,61,48,0.06)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-7 ${focusClass}`}
     >
       {content}
     </Link>
   ) : (
     <section
-      className="rounded-[24px] border border-[#d7d0c5] bg-[#ebe8e2] p-6 text-[#5f6661] sm:p-7"
+      className="rounded-[24px] border border-[#d7d0c5] bg-[#ebe8e2] p-5 text-[#5f6661] sm:p-7"
     >
       {content}
     </section>

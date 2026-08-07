@@ -1,7 +1,13 @@
 .canvas {
   --tv-ink: #173d38;
-  --tv-soft: #687570;
-  --tv-accent: #347e72;
+  /*
+    Both of these measured under 4.5:1 on --tv-canvas at the small label sizes
+    they are used at (4.24 and 4.23), which axe reports as a serious WCAG 2.2
+    AA failure. A shade deeper each: 5.12:1 and 4.79:1. #2f756a is the same
+    green the Rooms action already uses elsewhere in the app.
+  */
+  --tv-soft: #5c6864;
+  --tv-accent: #2f756a;
   --tv-paper: #fbfdf9;
   --tv-canvas: #edf2ee;
   --tv-line: #bdccc6;
@@ -272,4 +278,39 @@
 
 @media (prefers-reduced-motion: reduce) {
   .currentMarker { transition: none; }
+}
+
+/*
+  This board hangs on a wall in the church lobby and is read from across the
+  room, not from a desk. Every label above is sized in fixed pixels for a
+  laptop, so on a 1920-wide screen the room names, occupants, and times render
+  at 9–13px — legible at arm's length and useless at ten feet. Scale the text
+  that people actually walk over to read once the viewport is wall-sized; the
+  phone and laptop renderings above are untouched.
+*/
+@media (min-width: 1400px) {
+  .brand small { font-size: 13px; }
+  .brand strong { font-size: 26px; }
+  .connection strong { font-size: 17px; }
+  .connection span { font-size: 14px; }
+  .intro p { font-size: 14px; }
+  .intro > span { max-width: 520px; font-size: 17px; }
+  .summaryCard header strong { font-size: 18px; }
+  .summaryCard header span { font-size: 13px; }
+  .summaryCard p { font-size: 24px; }
+  .summaryCard small { font-size: 15px; }
+  .boardHeader p { font-size: 13px; }
+  .boardHeader h2 { font-size: 30px; }
+  .boardHeader span { font-size: 15px; }
+  .tick { font-size: 13px; }
+  /* Wider labels need a wider column, or "Study Room 1" breaks across two
+     lines and the room number ends up under the room. */
+  .timeline { --label-width: 168px; }
+  .laneLabel { font-size: 17px; }
+  .serviceBand span { font-size: 11px; }
+  .notice { font-size: 16px; }
+  /* The reservation blocks already clamp against viewport width; raise their
+     ceiling so a wall screen actually uses the room it has. */
+  .reservation strong { font-size: clamp(14px, 1vw, 19px); }
+  .reservation span { font-size: clamp(11px, .75vw, 15px); }
 }

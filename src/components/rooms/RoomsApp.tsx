@@ -207,26 +207,41 @@ function allocationFor(reservation: RoomReservationView, unitId: string): RoomAl
   return reservation.allocations.find((allocation) => allocation.unitId === unitId);
 }
 
+/**
+ * Both lookups match on unit and time, and both must also match on DAY.
+ *
+ * The signed-in app never noticed the omission because its server returns one
+ * day at a time, so `schedule` could only ever hold the selected day. The public
+ * Firebase projection does not work that way — it hands over every booking it
+ * knows about — so the public board was drawing Saturday's reservations onto
+ * Friday's timeline, telling the congregation a room was taken when it was
+ * free. Requiring the date makes the assumption explicit instead of inherited,
+ * and it is a no-op for the signed-in path where every row already matches.
+ */
 function reservationAt(
   schedule: RoomReservationView[],
+  date: string,
   unitId: string,
   slot: string,
 ): RoomReservationView | undefined {
   const slotStart = minutes(slot);
   return schedule.find((reservation) => (
-    allocationFor(reservation, unitId)
+    reservation.date === date
+    && allocationFor(reservation, unitId)
     && overlaps(slotStart, slotStart + 30, minutes(reservation.start), minutes(reservation.end))
   ));
 }
 
 function unitAvailableForRange(
   schedule: RoomReservationView[],
+  date: string,
   unitId: string,
   start: string,
   end: string,
 ): boolean {
   return !schedule.some((reservation) => (
-    allocationFor(reservation, unitId)
+    reservation.date === date
+    && allocationFor(reservation, unitId)
     && overlaps(minutes(start), minutes(end), minutes(reservation.start), minutes(reservation.end))
   ));
 }
@@ -337,7 +352,7 @@ export function RoomsApp({
     const candidates = ALL_TIMES.filter((value) => minutes(value) > minutes(start));
     return candidates.filter((candidate) => (
       bookableRange(snapshot.date, start, candidate)
-      && units.some((unit) => unitAvailableForRange(snapshot.schedule, unit.id, start, candidate))
+      && units.some((unit) => unitAvailableForRange(snapshot.schedule, snapshot.date, unit.id, start, candidate))
     ));
   }, [snapshot.date, snapshot.schedule, start, units]);
 
@@ -446,6 +461,14 @@ export function RoomsApp({
           </div>
         </header>
 
+        {/*
+          On the public board "My reservations" and "Manage" are both hidden, so
+          the bar collapses to a single tab whose only destination is the page
+          already open. That is not navigation — it is a floating panel sitting
+          on top of the timeline it is covering. Drop the bar when nothing in it
+          leads anywhere else.
+        */}
+        {!publicSchedule || snapshot.capabilities.canManage ? (
         <nav className={approved.moduleNav} aria-label="Study Rooms navigation">
           <button type="button" className={screen === "availability" || ["end-time", "details", "success", "empty", "loading", "error"].includes(screen) ? approved.activeNav : ""} onClick={resetJourney}>
             <LayoutGrid aria-hidden="true" /> Availability
@@ -459,6 +482,7 @@ export function RoomsApp({
             </button>
           ) : null}
         </nav>
+        ) : null}
 
         <main id="rooms-main" tabIndex={-1} className={approved.prototypeMain} data-prototype-screen={screen}>
           {!online ? <div className={styles.offlineNotice} role="status">You are offline. The last verified schedule remains visible; changes wait until you reconnect.</div> : null}
@@ -583,6 +607,12 @@ function ResourceControls({
         <div><small>Eligible day</small><strong>{dateLabel(snapshot.date)}</strong></div>
         <button type="button" onClick={() => void changeDate(dateIndex + 1)} disabled={dateIndex >= snapshot.eligibleDates.length - 1} aria-label="Next eligible day"><ChevronRight aria-hidden="true" /></button>
       </div>
+      {/*
+        The public feed carries study rooms only, so this switcher renders one
+        button in a two-button frame — a control that looks half-broken and
+        chooses nothing. Show it only when there is a choice to make.
+      */}
+      {resourceTypes.length > 1 ? (
       <div className={approved.resourceControl} aria-label="Resource type">
         {resourceTypes.map((item) => {
           const count = snapshot.units.filter((unit) => unit.resourceType === item).length;
@@ -594,6 +624,7 @@ function ResourceControls({
           );
         })}
       </div>
+      ) : null}
     </div>
   );
 }
@@ -627,8 +658,14 @@ function AvailabilityView({
   return (
     <div className={approved.lanesLayout}>
       <section className={approved.lanesHero}>
-        <div><p>{dateLabel(snapshot.date)} availability</p><h1 data-testid="rooms-availability-heading">Choose an open span through your day.</h1></div>
-        <span>{publicSchedule ? "View the published availability for this day. Reservations stay unavailable in this public view." : previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
+        {/*
+          The public reader cannot choose anything — booking needs an account —
+          so an instruction to "choose an open span" is a button that is not
+          there. The public heading describes the board; the member heading
+          still asks for the action.
+        */}
+        <div><p>{dateLabel(snapshot.date)} availability</p><h1 data-testid="rooms-availability-heading">{publicSchedule ? "See which rooms are open today." : "Choose an open span through your day."}</h1></div>
+        <span>{publicSchedule ? "This is the same board shown on the display in the lobby. Reserving a room needs a member account." : previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
       </section>
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
       <section className={approved.laneBoard} aria-labelledby="rooms-lane-title">
@@ -647,7 +684,7 @@ function AvailabilityView({
               <div className={approved.roomLane} key={unit.id}>
                 <strong>{unit.label}</strong>
                 {visibleStarts.map((slot) => {
-                  const occupied = reservationAt(snapshot.schedule, unit.id, slot);
+                  const occupied = reservationAt(snapshot.schedule, snapshot.date, unit.id, slot);
                   const blocked = !bookableRange(snapshot.date, slot, minutesTime(minutes(slot) + 30));
                   return occupied || blocked ? (
                     <span key={slot} className={approved.occupiedCell}>{blocked ? "Service" : occupied?.displayName}</span>
@@ -743,7 +780,7 @@ function MobileTimeline({
             );
           }
 
-          const openCount = units.filter((unit) => !reservationAt(snapshot.schedule, unit.id, slot)).length;
+          const openCount = units.filter((unit) => !reservationAt(snapshot.schedule, snapshot.date, unit.id, slot)).length;
 
           return (
             <Fragment key={slot}>
@@ -770,7 +807,7 @@ function MobileTimeline({
                 </time>
               )}
               {units.map((unit, unitIndex) => {
-                const occupied = reservationAt(snapshot.schedule, unit.id, slot);
+                const occupied = reservationAt(snapshot.schedule, snapshot.date, unit.id, slot);
                 if (!occupied) {
                   return (
                     <span
@@ -845,7 +882,7 @@ function BookingJourney({
   reserve: () => void;
   busy: boolean;
 }) {
-  const availableUnits = snapshot.units.filter((unit) => unit.resourceType === resource && unitAvailableForRange(snapshot.schedule, unit.id, start, end));
+  const availableUnits = snapshot.units.filter((unit) => unit.resourceType === resource && unitAvailableForRange(snapshot.schedule, snapshot.date, unit.id, start, end));
   return (
     <div className={`${approved.journeyFrame} ${approved.lanesJourney} ${busy ? styles.busy : ""}`}>
       <section className={`${approved.selectionSummary} ${approved.spanSelection}`}>

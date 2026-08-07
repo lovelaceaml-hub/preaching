@@ -70,7 +70,12 @@ describe("Preaching Companion route kill switch", () => {
     // left open during demo mode — see "the sign-in doors stay open" below.
     expect(proxy(new NextRequest("http://localhost/partner/me")).headers.get("location")).toBe("http://localhost/demo/preaching");
     expect(proxy(new NextRequest("http://localhost/worship")).headers.get("location")).toBe("http://localhost/demo/worship");
-    expect(proxy(new NextRequest("http://localhost/rooms/tv")).headers.get("location")).toBe("http://localhost/demo/rooms");
+    // The lobby display goes to the lobby display, not the phone page. Section
+    // 10 points the physical screen in the church lobby at /rooms/tv, so that
+    // URL has to land on something a wall screen can be read from.
+    expect(proxy(new NextRequest("http://localhost/rooms/tv")).headers.get("location")).toBe("http://localhost/demo/rooms/tv");
+    expect(proxy(new NextRequest("http://localhost/rooms")).headers.get("location")).toBe("http://localhost/demo/rooms");
+    expect(proxy(new NextRequest("http://localhost/rooms/anything-else")).headers.get("location")).toBe("http://localhost/demo/rooms");
     expect(proxy(new NextRequest("http://localhost/prime-time")).headers.get("location")).toBe("http://localhost/");
     expect(proxy(new NextRequest("http://localhost/api/rooms/tv")).status).toBe(404);
     expect(proxy(new NextRequest("http://localhost/api/signups")).status).toBe(404);

@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 
 import { PartnerPreviewApp } from "@/components/partner/preview/PartnerPreviewApp";
 import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
+import { sampleWeek } from "@/lib/partner/preview/sample-week";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Sample Week Command Board | Preaching Companion",
@@ -10,5 +13,5 @@ export const metadata: Metadata = {
 
 export default function PartnerPreviewPage() {
   assertPreviewRouteAvailable();
-  return <PartnerPreviewApp />;
+  return <PartnerPreviewApp week={sampleWeek()} />;
 }

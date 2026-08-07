@@ -1,9 +1,9 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 6, 2026
+Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The nine facts in this box were measured live on
+> reads as if it were still true.** The ten facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -21,7 +21,7 @@ accident.** Member sign-in is off and every real route redirects to a demo:
 | `/worship` | `307 → /demo/worship` | `200` — real published Worship schedule, read-only |
 | `/partner` | `307 → /demo/preaching` | `200` — fictional sample data only |
 | `/rooms` | `307 → /demo/rooms` | `200` — real Firebase lobby schedule, read-only |
-| `/rooms/tv` | `307 → /demo/rooms` | (the lobby TV route is redirected too) |
+| `/rooms/tv` | `307 → /demo/rooms/tv` | `200` — the real wall display, reading the same Firebase lobby feed (Section 5) |
 
 The switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production, read by
 `isPublicDemoMode()` in `src/lib/public-demo.ts`. **It fails OPEN**: the variable must
@@ -206,10 +206,62 @@ Also still true and easy to get wrong:
   AppShell reads that list. A second copy of it is how an emailed link ends up
   redirecting the person it was mailed to — which is exactly what happened before the
   browser walkthrough caught it on August 6.
-- Production schema is **`1026`**; the repo is at **`1027`**. Anywhere below that says
-  `1021` or `1025` is stale.
+- Production schema is **`1028`** as of August 7, 2026 — migration `028`
+  (`partner_access_requests`, the front door) was applied to the live database that
+  morning and verified: RLS on, trigger and four indexes present, zero browser-role
+  grants, and the existing data untouched (6 profiles, 49 roster rows, 35 sessions).
+  Anywhere below that says `1021`, `1025`, `1026`, or `1027` is stale.
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
   see the comment in `src/lib/db/connection.ts`.
+
+**10. The public pages had a full design pass on August 7, 2026 (Section 5), and the
+approved module directions were NOT touched.** Scope was the public *wrapper*: the
+home page, the shared app switcher, the demo framing and copy, the lobby TV, and the
+signed-out shell. Service Timeline, Companion Path, and Open Span are unchanged — the
+Rooms fidelity package still passes 10/10, and the Worship and Companion packages
+produce byte-identical numbers to before the section.
+
+What a visitor sees now, and the traps that come with it:
+
+- **The app switcher has text labels.** It was four unlabelled icon squares; a door
+  glyph does not say "Study Rooms" to somebody opening the link for the first time,
+  and `DESIGN.md` already ruled out unexplained icon-only tabs. It is
+  `LvZionModuleNav`, and `tests/e2e/public-demo.spec.ts` asserts each label is
+  *visible text*, not just an `aria-label`.
+- ⚠️ **The Worship demo canvas is `position: fixed` and must be pushed down by the
+  MEASURED chrome height, never a literal.** `.publicDemoCanvas` used `top: 3rem`,
+  which silently assumed the switcher would be one 48px row forever. It is now
+  `var(--lv-zion-chrome)`, published by `ChromeBand` in `AppFrame` through a
+  `ResizeObserver`. Labels made the band taller and the sign-in notice made it wrap;
+  with the literal still in place the app covered both. **Do not put the number back.**
+- **Every public page says sign-in is not open yet** (`PublicAccessNotice`). Anthony
+  chose "opens soon, no date" so the line never has to be walked back.
+- **No page names Firebase to the congregation any more.** The e2e suite asserts the
+  word appears nowhere on the home page.
+- **The Preaching demo's sample week is derived, not typed.** It read "the week of
+  July 20–23" in August. `sampleWeek()` in `src/lib/partner/preview/sample-week.ts`
+  computes it on the SERVER and passes it in; both pages that render
+  `PartnerPreviewApp` are `force-dynamic` so it cannot freeze at build time.
+- **A signed-out stranger no longer gets the member application's furniture.**
+  `PartnerAppShell` has a `strangerView` branch: on the front door, the sign-in page,
+  and emailed-link landings it drops the sidebar, the five-tab bottom bar, and the
+  Organization control, and the header reads "LV Zion" rather than
+  "Preaching Companion". Those five tabs all needed a session, so the first page a
+  stranger ever saw offered five links that bounced them to sign-in.
+- **The lobby TV is real and reachable.** `/rooms/tv` now redirects to
+  `/demo/rooms/tv`, which renders the existing `RoomsTv` board against the same
+  published Firebase feed as `/demo/rooms`, through `/api/demo/rooms/tv`. That API
+  answers `404` when demo mode is off, so nothing can keep reading Firebase after the
+  Section 11 retirement. Section 10 can point the physical screen at
+  https://lvzion.vercel.app/rooms/tv today.
+
+⚠️ **A real bug this section found and fixed, worth not reintroducing.** The public
+Rooms board matched reservations on unit and time but **never on date**, so Saturday's
+bookings were drawn onto Friday's timeline — the board told the congregation a free
+room was taken. The signed-in app never noticed because its server returns one day at
+a time; the Firebase projection hands over every booking it knows about.
+`reservationAt` and `unitAvailableForRange` in `RoomsApp.tsx` now take the date as a
+required argument. Covered by `src/lib/public-schedule-adapters.test.ts`.
 
 ---
 

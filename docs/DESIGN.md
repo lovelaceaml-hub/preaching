@@ -260,3 +260,44 @@ The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-D
 - **Desktop behavior:** Three-pane workspace with exception rail and inspector; drag may supplement, never replace, button/list pairing.
 - **Empty, loading, error, success states:** Defined per journey in `USER-JOURNEYS.md`; never clear a user's in-progress pair during background refresh.
 - **Accessibility decisions:** WCAG 2.2 AA, 44px preferred phone controls, keyboard pairing, visible focus, live status messages, plain-text states, reduced motion, 200% zoom/reflow, and no information exposed only through hover.
+
+## Public surface — August 7, 2026 (Section 5)
+
+Anthony approved the scope on August 7, 2026, choosing **"fix the public wrapper"**
+over a fresh three-direction exploration. The reason is recorded because it is the
+kind of decision a later chat will want to re-litigate: Service Timeline, Companion
+Path, and Open Span are all approved and frozen with fidelity packages, and inventing
+a fourth art direction for pages that are mostly already-approved components would
+have competed with them and put those packages at risk. Section 5's subject is
+therefore the *wrapper* around the approved modules, not the modules.
+
+**In scope and changed:** the home page `/`, the shared `LvZionModuleNav` switcher,
+the demo framing and copy on all three demo pages, the lobby display `/rooms/tv`, and
+the signed-out `PartnerAppShell`.
+
+**Deliberately unchanged:** the interiors of `/demo/worship`, `/demo/rooms`, and
+`/demo/preaching`. Proof, not assertion — `npm run design:rooms:verify` passes 10/10
+at 0.000–0.513%, and the Worship and Companion packages return numbers identical to
+the pre-section baseline (both have pre-existing failures that this section neither
+caused nor fixed; see the Build log in the plan).
+
+### Decisions
+
+| Decision | Why |
+| --- | --- |
+| The app switcher carries **visible text labels**, not icons alone | A door glyph does not say "Study Rooms" to a first-time visitor. This document already ruled out unexplained icon-only tabs; the switcher was the one place still breaking that rule, on every public page. |
+| Icons appear **only from `sm:` up** | Four labels plus four icons do not fit a 375px phone without truncation. Text is the part that carries meaning, so text is the part that always renders. |
+| **"LV Zion" wordmark** is the way home, replacing a house icon | A wordmark reads as the site's name and costs no extra row. |
+| Every public page states **sign-in is not open yet**, with no date | Anthony's choice. A member who reads a schedule and then hunts for a sign-in button that does not exist concludes the app is broken. No date means the line never has to be walked back. |
+| The public pages **never name Firebase, Vercel, or "demo mode"** to the congregation | Internal plumbing is not user-facing copy. Asserted by the e2e suite. |
+| The Preaching sample week is **derived from the current date** | It was five hard-coded copies of "July 20–23" and had gone stale by August. |
+| A signed-out stranger gets a **stripped shell** | The member sidebar and five-tab bar all require a session; on the front door they were five links that bounced the visitor back to sign-in. |
+| The lobby display gets **its own route and its own type scale** | `/rooms/tv` used to redirect to the 375-wide member page. The board hangs on a wall and is read from across the room, so labels scale up at `min-width: 1400px`. |
+
+### Accessibility
+
+`tests/e2e/public-demo.spec.ts` runs axe over `/`, all three demo pages, and
+`/demo/rooms/tv`, and fails on any critical or serious violation. Two real WCAG 2.2 AA
+contrast failures were found and fixed by this section: the home-page footer
+(`#6b716d` on warm paper, 4.42:1 → `#656b67`, 4.83:1) and the lobby display's two
+muted tokens (`--tv-soft` 4.24:1 → 5.12:1, `--tv-accent` 4.23:1 → 4.79:1).

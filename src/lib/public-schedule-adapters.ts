@@ -14,6 +14,11 @@ function publicId(prefix: string, ...parts: Array<string | number>): string {
     .replace(/[^a-zA-Z0-9_-]+/g, "-");
 }
 
+/** The days the public lobby board offers: today plus the coming Tuesdays and Saturdays. */
+export function publicRoomEligibleDates(now = new Date()): string[] {
+  return publicRoomDates(now);
+}
+
 function publicRoomDates(now = new Date()): string[] {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
@@ -186,5 +191,38 @@ export function roomsScheduleSnapshot(bookings: PublicRoomBooking[]): RoomsSnaps
     })),
     schedule,
     myReservations: [],
+  };
+}
+
+/**
+ * The lobby display's day, taken from the same Firebase feed the public Rooms
+ * page reads.
+ *
+ * The Firebase lobby projection carries no purpose text — it never has, because
+ * the lobby board has only ever shown who and when. `purpose` is therefore an
+ * empty string rather than an invented label; `RoomsTv` omits the separator when
+ * it is blank instead of printing a stray middot.
+ */
+export function publicRoomsTvSnapshot(
+  bookings: PublicRoomBooking[],
+  requestedDate?: string | null,
+): { date: string; reservations: Array<{ unitId: string; start: string; end: string; name: string; purpose: string }> } {
+  const eligible = publicRoomDates();
+  const date = requestedDate && eligible.includes(requestedDate)
+    ? requestedDate
+    : eligible[0] ?? new Date().toISOString().slice(0, 10);
+
+  return {
+    date,
+    reservations: bookings
+      .filter((booking) => booking.date === date)
+      .map((booking) => ({
+        unitId: booking.room,
+        start: booking.start,
+        end: booking.end,
+        name: booking.name,
+        purpose: "",
+      }))
+      .sort((left, right) => left.start.localeCompare(right.start)),
   };
 }
