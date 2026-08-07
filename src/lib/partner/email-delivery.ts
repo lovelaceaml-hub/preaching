@@ -92,10 +92,24 @@ export async function sendTransactionalEmail(message: {
       body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(8_000),
     });
-    return response.ok ? "sent" : "failed";
-  } catch {
-    // The provider's error text can carry the destination address. Nothing from
-    // it is logged or returned; the caller only learns that it did not send.
+    if (!response.ok) {
+      // The status alone, never the body — a provider's error text routinely
+      // quotes the recipient back at you. The status is what distinguishes a
+      // bad key (401) from an unverified sender (400) from an account the
+      // provider has not activated for sending yet (403), which is the
+      // difference between three completely different fixes.
+      console.warn("partner_email_provider_rejected", {
+        provider: target.name,
+        status: response.status,
+      });
+      return "failed";
+    }
+    return "sent";
+  } catch (error) {
+    console.warn("partner_email_provider_unreachable", {
+      provider: target.name,
+      name: error instanceof Error ? error.name : "UnknownError",
+    });
     return "failed";
   }
 }
