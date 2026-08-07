@@ -7,6 +7,23 @@
       "runtimeArgs": ["run", "dev"],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "lv-zion-demo",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "npm_config_cache=/tmp/npm-cache",
+        "LV_ZION_PUBLIC_DEMO=true",
+        "STUDY_ROOMS_ENABLED=true",
+        "npx",
+        "next",
+        "dev",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        "3014"
+      ],
+      "port": 3014
     }
   ]
 }

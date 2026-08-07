@@ -23,6 +23,7 @@ import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type { RoomCapabilities, RoomPurpose, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
+import { useOnline } from "@/lib/use-online";
 
 import approved from "./design/rooms-directions.module.css";
 import styles from "./rooms-app.module.css";
@@ -280,7 +281,7 @@ export function RoomsApp({
   const [suggestedEnd, setSuggestedEnd] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(initialScreen === "loading");
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const online = useOnline();
   const [notice, setNotice] = useState(initialUnavailable && initialScreen !== "error" ? "The latest schedule could not be verified. No reservation was changed." : "");
   const [management, setManagement] = useState<ManagementSnapshot | null>(null);
   const [coordinators, setCoordinators] = useState<CoordinatorAppointment[]>([]);
@@ -310,17 +311,13 @@ export function RoomsApp({
   }, [previewMode, snapshot.date]);
 
   useEffect(() => {
-    const handleOnline = () => {
-      setOnline(true);
-      void refreshSnapshot(snapshot.date, true);
-    };
-    const handleOffline = () => setOnline(false);
+    // `useOnline` reports the connection; this only catches up the schedule
+    // once the connection returns.
+    const handleOnline = () => void refreshSnapshot(snapshot.date, true);
     window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
     const timer = window.setInterval(() => void refreshSnapshot(snapshot.date, true), 30_000);
     return () => {
       window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
       window.clearInterval(timer);
     };
   }, [refreshSnapshot, snapshot.date]);

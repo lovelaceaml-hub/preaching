@@ -3,6 +3,8 @@
 import { DoorOpen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useOnline } from "@/lib/use-online";
+
 import styles from "./rooms-tv.module.css";
 
 type PublicReservation = {
@@ -134,7 +136,7 @@ export function RoomsTv({
   const [etag, setEtag] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [notice, setNotice] = useState("Opening the live Study Rooms display…");
-  const [online, setOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const online = useOnline();
   const [live, setLive] = useState(false);
   const [now, setNow] = useState(losAngelesNow);
   const selectedDateRef = useRef(eligibleDates[0]);
@@ -210,12 +212,12 @@ export function RoomsTv({
   useEffect(() => {
     const scheduleTimer = window.setInterval(() => void refresh(selectedDate, etag), REFRESH_MS);
     const clockTimer = window.setInterval(() => setNow(losAngelesNow()), 60_000);
+    // `useOnline` reports the connection; these only move the board's own
+    // liveness and notice with it.
     const handleOnline = () => {
-      setOnline(true);
       void refresh(selectedDate, etag);
     };
     const handleOffline = () => {
-      setOnline(false);
       setLive(false);
       setNotice("Showing the last verified lobby schedule while the connection returns.");
     };
