@@ -27,6 +27,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent worktrees are whole checkouts of this repo living inside it. Left
+    // in, `npm run lint` lints every one of them — tens of thousands of
+    // findings about code that is not this checkout, plus read races against a
+    // worktree being written while the lint runs.
+    ".claude/worktrees/**",
   ]),
 ]);
 

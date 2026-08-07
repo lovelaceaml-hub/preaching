@@ -77,8 +77,20 @@ Companion, and Study Rooms.
   shut while `LV_ZION_PUBLIC_DEMO` is on, because an approved invitation cannot be
   accepted until `/worship/join` opens. Setting that variable to `"false"` at the
   go-live flip opens the front door, the join pages, and member sign-up together.
-  **Owner step outstanding:** migration `028` has to be applied to production
-  ([docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md)); no new secrets are needed.
+  Migration `028` was applied to production on August 7, 2026 (Section 5); production
+  schema reads `1028`.
+- **Duty reminders are built and deliberately dark (August 7, 2026).** They go out by
+  **email** through Brevo — the same sender as the sign-in mail — with SMS still
+  working underneath for anyone who has verified a phone. Nothing can leave the
+  building today: two switches must BOTH be set exactly (`LV_ZION_PUBLIC_DEMO=false`
+  **and** `PARTNER_REMINDERS_ENABLED=true`), and the gate fails **closed**, unlike demo
+  mode. Underneath that, delivery needs a verified account email or consented phone,
+  and the 49 imported roster entries are names, not accounts — there is no address to
+  reach. Web push already runs for Worship duty notifications; extending it to
+  Companion reminders was assessed and deliberately deferred, with the reasoning in
+  [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). **Owner steps outstanding:** apply
+  migration `029` and create the ten-minute Supabase Cron job — both are copy-paste
+  SQL in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and neither sends anything.
 - **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
   `/partner/recover/*` are always reachable, and any request carrying a session cookie
   gets the real Preaching pages. The public still sees the demos, and Worship and Rooms
@@ -290,7 +302,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `026_study_rooms.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `026`/schema `1026`. The Rooms module is **enabled** (`STUDY_ROOMS_ENABLED=true`, August 1, 2026) and holds 18 imported active future reservations (4 account-linked, 14 unclaimed). Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `029_reminder_email_channel.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `028`/schema `1028`; `029` (the reminder email channel) is written and checked in, awaiting the owner step in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). The Rooms module is **enabled** (`STUDY_ROOMS_ENABLED=true`, August 1, 2026) and holds 18 imported active future reservations (4 account-linked, 14 unclaimed). Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 

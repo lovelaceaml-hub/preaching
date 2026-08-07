@@ -14,6 +14,9 @@ import {
 } from "./contact";
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
+import { sendTransactionalEmail } from "./email-delivery";
+import { decryptAccountEmailOrNull, profileEmailContext } from "./email-identity";
+import { reminderGate } from "./reminder-gate";
 import { PartnerError, type PartnerActor } from "./types";
 import { requireRecentAuthentication } from "./reauth";
 
@@ -34,6 +37,21 @@ const DEFAULT_PREFERENCES: ReminderPreferences = {
 
 function at(): string {
   return new Date().toISOString();
+}
+
+/**
+ * A TIMESTAMPTZ read back out of the driver, in a form Postgres will take back.
+ *
+ * The driver hands `scheduled_for` over as a JS Date, and `String(date)` is
+ * "Wed Aug 05 2026 11:00:00 GMT-0700 (Pacific Daylight Time)" — which Postgres
+ * rejects with `time zone "gmt-0700" not recognized`. The non-retryable failure
+ * branch wrote the value straight back that way, so a job that failed for a
+ * non-retryable reason threw a second error while recording the first, leaving
+ * it stuck in 'processing'. Found by the Section 6 integration test.
+ */
+function asTimestamp(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return String(value);
 }
 
 const DELIVERY_STATUS_RANK: Record<string, number> = {
@@ -93,6 +111,24 @@ function requiredTwilioConfig() {
     verifyServiceSid,
     messagingServiceSid,
   };
+}
+
+/**
+ * Twilio, or nothing, without throwing.
+ *
+ * `requiredTwilioConfig()` throws, and the reminder processor used to call it
+ * on every run before it looked at a single job — so on a deployment with no
+ * Twilio credentials (which is this one: toll-free verification was never
+ * cleared) the daily cron failed outright, taking the invitation-contact purge
+ * down with it. Email reminders must not depend on an SMS sender existing.
+ */
+function twilioConfigOrNull(): ReturnType<typeof requiredTwilioConfig> | null {
+  try {
+    const config = requiredTwilioConfig();
+    return config.messagingServiceSid ? config : null;
+  } catch {
+    return null;
+  }
 }
 
 function normalizePreferences(value: unknown): ReminderPreferences {
@@ -498,6 +534,148 @@ function messageFor(jobType: string): string {
   return "Preaching Companion: Please complete today’s confirmation in the app.";
 }
 
+export function emailSubjectFor(jobType: string): string {
+  if (jobType === "availability") return "Your availability for next week";
+  if (jobType === "publication") return "Your preaching schedule was published";
+  if (jobType === "assignment_change") return "Your preaching assignment changed";
+  return "Please confirm today’s preaching assignment";
+}
+
+/**
+ * The emailed version of the same reminder.
+ *
+ * Deliberately says less than a text does, not more. A text arrives on a locked
+ * screen belonging to the person who verified the number; an email can sit in a
+ * shared family inbox, forward itself, and outlive the account. So the body
+ * names no partner, no address, no time and no place — it says something is
+ * waiting and links to the app, where the reader has to be signed in to learn
+ * anything. This is the same rule the invitation mail follows.
+ */
+export function emailBodyFor(jobType: string, origin: string): string {
+  const link = `${origin.replace(/\/$/, "")}/partner`;
+  return [
+    messageFor(jobType).replace(/^Preaching Companion: /, ""),
+    "",
+    `Open the Preaching Companion: ${link}`,
+    "",
+    "You are receiving this because you serve on a preaching schedule at LV Zion.",
+    "Reminder settings live in the app under Me.",
+  ].join("\n");
+}
+
+/**
+ * One emailed reminder, with the same at-most-once discipline the SMS path has.
+ *
+ * The delivery row is claimed BEFORE the provider is called, so a run that dies
+ * mid-send leaves evidence that the attempt happened. Email has no message id
+ * and no delivery webhook, so an ambiguous attempt can never be resolved
+ * later — it is recorded as failed and NOT retried, because sending a second
+ * copy of a reminder somebody may already be reading is the worse of the two
+ * mistakes here.
+ */
+async function deliverReminderByEmail(
+  db: PartnerSql,
+  job: Row,
+  address: string,
+  baseUrl: string,
+): Promise<"sent" | "failed"> {
+  const attemptNumber = Number(job.attempt_count ?? 0) + 1;
+  const deliveryKey = `${job.id}:brevo:${attemptNumber}`;
+  const claim = await db.run(
+    `INSERT INTO partner_reminder_deliveries
+      (id, reminder_job_id, provider, status, idempotency_key)
+     VALUES (?, ?, 'brevo', 'queued', ?)
+     ON CONFLICT(idempotency_key) DO NOTHING`,
+    [newId("del"), job.id, deliveryKey],
+  );
+  if (claim.changes !== 1) {
+    await db.run(
+      `UPDATE partner_reminder_jobs
+          SET status = 'failed', attempt_count = ?,
+              last_error_code = 'provider_result_unknown', updated_at = ?
+        WHERE id = ?`,
+      [attemptNumber, at(), job.id],
+    );
+    return "failed";
+  }
+  const outcome = await sendTransactionalEmail({
+    to: address,
+    subject: emailSubjectFor(String(job.job_type)),
+    text: emailBodyFor(String(job.job_type), baseUrl),
+  });
+  if (outcome === "sent") {
+    await db.run(
+      `UPDATE partner_reminder_deliveries
+          SET status = 'sent', updated_at = ?
+        WHERE idempotency_key = ?`,
+      [at(), deliveryKey],
+    );
+    await db.run(
+      `UPDATE partner_reminder_jobs
+          SET status = 'sent', attempt_count = ?, last_error_code = NULL, updated_at = ?
+        WHERE id = ?`,
+      [attemptNumber, at(), job.id],
+    );
+    return "sent";
+  }
+  await db.run(
+    `UPDATE partner_reminder_deliveries
+        SET status = 'failed', updated_at = ?
+      WHERE idempotency_key = ?`,
+    [at(), deliveryKey],
+  );
+  // A provider that rejected or could not be reached is worth trying again; a
+  // deployment with no email provider configured is not — that needs a person.
+  const retryable = outcome === "failed";
+  await db.run(
+    `UPDATE partner_reminder_jobs
+        SET status = 'failed', attempt_count = ?, last_error_code = ?,
+            scheduled_for = ?, updated_at = ?
+      WHERE id = ?`,
+    [
+      attemptNumber,
+      retryable ? "retryable:email_delivery_failed" : "email_unconfigured",
+      retryable
+        ? new Date(Date.now() + Math.min(30, attemptNumber * 5) * 60_000).toISOString()
+        : asTimestamp(job.scheduled_for),
+      at(),
+      job.id,
+    ],
+  );
+  return "failed";
+}
+
+export type ReminderChannel =
+  | { kind: "email"; address: string }
+  | { kind: "sms" }
+  | { kind: "none" };
+
+/**
+ * Which way this reminder goes out — decided per job, at send time, from what
+ * the member actually has.
+ *
+ * Email wins when the account carries a VERIFIED address, and that ordering is
+ * the point of Section 6: every onboarded member has one (it is how they sign
+ * in), it costs nothing, and it does not wait on Twilio's toll-free
+ * verification, which has never been cleared. SMS is untouched underneath — a
+ * member who verified a phone and consented still gets a text if they have no
+ * verified email.
+ *
+ * A job with neither is not a failure to retry; it is a person the app has no
+ * way to reach, and the caller cancels it.
+ */
+export function resolveReminderChannel(job: {
+  emailVerifiedAt?: unknown;
+  email?: string | null;
+  hasPhoneIdentity: boolean;
+}): ReminderChannel {
+  if (job.emailVerifiedAt && job.email) {
+    return { kind: "email", address: job.email };
+  }
+  if (job.hasPhoneIdentity) return { kind: "sms" };
+  return { kind: "none" };
+}
+
 function losAngelesClock() {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
@@ -522,16 +700,25 @@ async function queueFridayAvailabilityReminders(db: PartnerSql) {
   const friday = new Date(`${clock.date}T12:00:00Z`);
   friday.setUTCDate(friday.getUTCDate() + 3);
   const weekStart = friday.toISOString().slice(0, 10);
+  // A member qualifies through EITHER channel: a consented phone (as before) or
+  // a verified account email. The joins are outer for exactly that reason —
+  // they used to be inner, which silently made "has a phone" a precondition for
+  // being reminded at all.
   const candidates = await db.all<Row>(
     `SELECT placement.user_id, preference.id AS preference_id
        FROM partner_roster_placements placement
-       JOIN partner_phone_identities identity
+       JOIN partner_profiles profile
+         ON profile.id = placement.user_id
+        AND profile.active = 1
+        AND profile.deleted_at IS NULL
+       LEFT JOIN partner_phone_identities identity
          ON identity.user_id = placement.user_id AND identity.replaced_at IS NULL
-       JOIN partner_contact_preferences preference
+       LEFT JOIN partner_contact_preferences preference
          ON preference.phone_identity_id = identity.id
-      WHERE placement.ended_at IS NULL
         AND preference.reminder_consent_granted_at IS NOT NULL
         AND preference.reminder_consent_withdrawn_at IS NULL
+      WHERE placement.ended_at IS NULL
+        AND (preference.id IS NOT NULL OR profile.email_verified_at IS NOT NULL)
         AND NOT EXISTS (
           SELECT 1
           FROM partner_availability_template_confirmations confirmation
@@ -550,7 +737,7 @@ async function queueFridayAvailabilityReminders(db: PartnerSql) {
       [
         newId("rem"),
         candidate.user_id,
-        candidate.preference_id,
+        candidate.preference_id ?? null,
         at(),
         `availability:${candidate.user_id}:${weekStart}`,
       ],
@@ -561,16 +748,20 @@ async function queueFridayAvailabilityReminders(db: PartnerSql) {
 }
 
 export async function processReminderJobs(baseUrl: string) {
+  // The gate is checked FIRST — before the database is even opened, and before
+  // any queueing. A dark run that kept filling the table would deliver weeks of
+  // backdated reminders in one burst on the day the gate opens. See
+  // reminder-gate.ts.
+  const gate = reminderGate();
+  if (!gate.live) {
+    return { processed: 0, sent: 0, suppressed: gate.reason };
+  }
   const db = getPartnerDb();
   requirePostgres(db);
   await queueFridayAvailabilityReminders(db);
   const clock = losAngelesClock();
   if (clock.hour < 8 || clock.hour >= 20) {
     return { processed: 0, sent: 0, deferredForQuietHours: true };
-  }
-  const config = requiredTwilioConfig();
-  if (!config.messagingServiceSid) {
-    throw new Error("TWILIO_MESSAGING_SERVICE_SID is not configured.");
   }
   await db.run(
     `UPDATE partner_reminder_jobs
@@ -580,13 +771,17 @@ export async function processReminderJobs(baseUrl: string) {
     [at(), at()],
   );
   const jobs = await db.all<Row>(
+    // Every join here is OUTER. They were inner, which meant a job could only
+    // ever be claimed through a live phone identity — an email-only member's
+    // reminder sat in the table forever, claimed by nobody, reported by nothing.
     `WITH candidates AS (
        SELECT job.id
          FROM partner_reminder_jobs job
-         JOIN partner_contact_preferences preference
+         LEFT JOIN partner_contact_preferences preference
            ON preference.id = job.contact_preference_id
-         JOIN partner_phone_identities identity
+         LEFT JOIN partner_phone_identities identity
            ON identity.id = preference.phone_identity_id
+          AND identity.replaced_at IS NULL
         WHERE (
                 job.status = 'queued'
                 OR (
@@ -596,9 +791,13 @@ export async function processReminderJobs(baseUrl: string) {
                 )
               )
           AND job.scheduled_for <= ?
-          AND identity.replaced_at IS NULL
+          AND (job.contact_preference_id IS NULL OR identity.id IS NOT NULL)
         ORDER BY job.scheduled_for
-        FOR UPDATE SKIP LOCKED
+        -- OF job, not a bare FOR UPDATE: PostgreSQL refuses to lock the
+        -- nullable side of an outer join, and these joins became outer above.
+        -- A bare FOR UPDATE here throws on every single run. The job row is
+        -- also the only row that needs locking — it is what gets claimed.
+        FOR UPDATE OF job SKIP LOCKED
         LIMIT 50
      ),
      claimed AS (
@@ -612,21 +811,44 @@ export async function processReminderJobs(baseUrl: string) {
             preference.reminder_consent_granted_at, preference.reminder_consent_withdrawn_at,
             identity.id AS identity_id, identity.encrypted_phone, identity.encryption_iv AS phone_iv,
             identity.encryption_auth_tag AS phone_auth_tag,
-            identity.encryption_key_version AS phone_key_version
+            identity.encryption_key_version AS phone_key_version,
+            profile.email_verified_at, profile.email_ciphertext, profile.email_iv,
+            profile.email_tag, profile.email_key_version,
+            profile.active AS profile_active, profile.deleted_at AS profile_deleted_at
        FROM claimed
-       JOIN partner_contact_preferences preference ON preference.id = claimed.contact_preference_id
-       JOIN partner_phone_identities identity ON identity.id = preference.phone_identity_id
-      WHERE identity.replaced_at IS NULL
+       JOIN partner_profiles profile ON profile.id = claimed.user_id
+       LEFT JOIN partner_contact_preferences preference
+         ON preference.id = claimed.contact_preference_id
+       LEFT JOIN partner_phone_identities identity
+         ON identity.id = preference.phone_identity_id
+        AND identity.replaced_at IS NULL
       ORDER BY claimed.scheduled_for`,
     [at(), at()],
   );
+  const sms = twilioConfigOrNull();
+  const cancel = (id: unknown) =>
+    db.run(
+      "UPDATE partner_reminder_jobs SET status = 'cancelled', updated_at = ? WHERE id = ?",
+      [at(), id],
+    );
   let sent = 0;
+  let sentByEmail = 0;
+  let deferredForMissingSms = 0;
   for (const job of jobs) {
-    if (!job.reminder_consent_granted_at || job.reminder_consent_withdrawn_at) {
-      await db.run(
-        "UPDATE partner_reminder_jobs SET status = 'cancelled', updated_at = ? WHERE id = ?",
-        [at(), job.id],
-      );
+    // A deactivated or deleted account is not a delivery failure to retry.
+    if (Number(job.profile_active) !== 1 || job.profile_deleted_at) {
+      await cancel(job.id);
+      continue;
+    }
+    // Consent is a property of the PHONE, so it only governs SMS jobs. An
+    // email-only job carries no contact preference row and is governed by the
+    // verified address itself, which the member chose to give the app.
+    const hasPreference = Boolean(job.contact_preference_id);
+    if (
+      hasPreference &&
+      (!job.reminder_consent_granted_at || job.reminder_consent_withdrawn_at)
+    ) {
+      await cancel(job.id);
       continue;
     }
     if (job.confirmation_stage && job.assignment_member_id) {
@@ -642,24 +864,55 @@ export async function processReminderJobs(baseUrl: string) {
         Number(currentConfirmation.version) !== Number(job.confirmation_version) ||
         ["confirmed", "plans_changed"].includes(String(currentConfirmation.status))
       ) {
-        await db.run(
-          "UPDATE partner_reminder_jobs SET status = 'cancelled', updated_at = ? WHERE id = ?",
-          [at(), job.id],
-        );
+        await cancel(job.id);
         continue;
       }
     }
-    const preferences = decryptPreferences(job, `identity:${job.identity_id}`);
+    // Per-category opt-outs live encrypted on the phone's preference row. An
+    // email-only member has no such row yet and gets the defaults (all four
+    // categories on) — the same thing a member with a phone gets until they
+    // change something.
+    const preferences = hasPreference
+      ? decryptPreferences(job, `identity:${job.identity_id}`)
+      : DEFAULT_PREFERENCES;
     const preferenceKey = job.job_type === "assignment_change"
       ? "assignmentChange"
       : String(job.job_type) as keyof ReminderPreferences;
     if (!preferences[preferenceKey]) {
-      await db.run(
-        "UPDATE partner_reminder_jobs SET status = 'cancelled', updated_at = ? WHERE id = ?",
-        [at(), job.id],
-      );
+      await cancel(job.id);
       continue;
     }
+    const channel = resolveReminderChannel({
+      emailVerifiedAt: job.email_verified_at,
+      email: job.email_verified_at
+        ? decryptAccountEmailOrNull(job, profileEmailContext(String(job.user_id)))
+        : null,
+      hasPhoneIdentity: Boolean(job.identity_id),
+    });
+    if (channel.kind === "none") {
+      await cancel(job.id);
+      continue;
+    }
+    if (channel.kind === "email") {
+      const outcome = await deliverReminderByEmail(db, job, channel.address, baseUrl);
+      if (outcome === "sent") {
+        sent += 1;
+        sentByEmail += 1;
+      }
+      continue;
+    }
+    if (!sms) {
+      // Nothing is wrong with the job — the deployment has no SMS sender. Put
+      // it back so the next run can send it once Twilio is configured, rather
+      // than burning an attempt or throwing the whole batch away.
+      await db.run(
+        "UPDATE partner_reminder_jobs SET status = 'queued', updated_at = ? WHERE id = ?",
+        [at(), job.id],
+      );
+      deferredForMissingSms += 1;
+      continue;
+    }
+    const config = sms;
     const phone = decryptPhone({
       ciphertext: Buffer.from(job.encrypted_phone as Uint8Array),
       iv: Buffer.from(job.phone_iv as Uint8Array),
@@ -735,7 +988,7 @@ export async function processReminderJobs(baseUrl: string) {
         : recoverAmbiguousDelivery(null);
       const nextAttemptAt = retryable
         ? new Date(Date.now() + Math.min(30, attemptNumber * 5) * 60_000).toISOString()
-        : String(job.scheduled_for);
+        : asTimestamp(job.scheduled_for);
       await db.run(
         `UPDATE partner_reminder_jobs
             SET status = ?, attempt_count = ?, last_error_code = ?,
@@ -752,5 +1005,5 @@ export async function processReminderJobs(baseUrl: string) {
       );
     }
   }
-  return { processed: jobs.length, sent };
+  return { processed: jobs.length, sent, sentByEmail, deferredForMissingSms };
 }

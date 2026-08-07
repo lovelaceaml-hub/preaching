@@ -22,6 +22,11 @@ export default defineConfig({
       "tests/private-pilot-e2e/**",
       "**/node_modules/**",
       ".next/**",
+      // Agent worktrees are whole checkouts of this repo living inside it.
+      // Without this, `vitest run` collects every test twice — once from src
+      // and once from each worktree — and reports failures from code that is
+      // not the code under test.
+      ".claude/worktrees/**",
     ],
   },
 });

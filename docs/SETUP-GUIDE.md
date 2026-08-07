@@ -502,8 +502,97 @@ and Vercel's `CRON_SECRET` have drifted apart; re-create the Vault secret rather
 than changing the app. The daily Vercel cron on the same route is left in place
 as a harmless fallback — the processor is idempotent.
 
-Reminder processing (`/api/partner/reminders/process`) is **still daily on Vercel
-only**. It needs the same treatment before reminders are enabled.
+**Reminder processing is on the same footing as of August 7, 2026 (Section 6).**
+`/api/partner/reminders/process` is meant to run every ten minutes on Supabase
+Cron, with the daily Vercel cron kept as a harmless fallback (the processor is
+idempotent). The job SQL is an owner step — see "Owner steps to finish Section 6"
+below.
+
+### How reminders decide whether to send anything
+
+Two independent switches, and BOTH must be set exactly. The gate is
+`reminderGate()` in `src/lib/partner/reminder-gate.ts` and it **fails closed** —
+the opposite of `isPublicDemoMode()`, deliberately:
+
+| Variable | Value that opens it |
+|---|---|
+| `LV_ZION_PUBLIC_DEMO` | exactly `"false"` (the Section 10 go-live flip) |
+| `PARTNER_REMINDERS_ENABLED` | exactly `"true"` (reminders' own switch) |
+
+`PARTNER_REMINDERS_ENABLED` is **not set anywhere today**, so reminders are dark:
+the cron runs, the invitation-contact purge happens, and nothing is queued and
+nothing is sent. The two switches are separate on purpose — opening the doors to
+visitors must not, on the same afternoon and by accident, also start mailing the
+whole congregation.
+
+Underneath the gate there is a second, stronger guarantee: a reminder can only
+be delivered to a **verified account email** or a **verified, consented phone**.
+A roster entry is a name, not an account — the 49 imported members have neither,
+so there is no address for the processor to reach even if both switches were on.
+`src/lib/partner/reminder-delivery.integration.test.ts` proves both halves
+against the real migrations.
+
+### Channel: Brevo email first, Twilio SMS underneath
+
+Migration `029` lets a delivery record `provider = 'brevo'`. There is no channel
+column on the job: the channel is resolved per job at send time by
+`resolveReminderChannel` — verified account email wins, a consented phone is the
+fallback, and a member with neither has their job cancelled rather than retried.
+
+Email won because every onboarded member has one (it is how they sign in), it
+costs nothing, and it does not wait on Twilio's toll-free verification, which
+has never been cleared. The emailed body deliberately says **less** than a text:
+no partner, address, date or time — an inbox can be shared, forwarded, and
+outlive the account, so the mail says only that something is waiting and links
+to `/partner`, where the reader must be signed in to learn anything.
+
+### Web push: assessed, and deliberately not used for these reminders
+
+Web push is **already built and already live**, for Worship Duty: VAPID keys, an
+encrypted `worship_push_subscriptions` table, the in-app subscribe control
+(`WorshipNotificationControl`), and a queue processor on Supabase Cron every
+five minutes. A member with the PWA installed already gets duty pushes.
+
+It was not extended to Companion reminders in Section 6, for a concrete reason
+rather than a shrug: `worship_notifications` is worship-shaped — its
+`notification_type` is a closed list of worship events and its rows carry
+`service_id` / `assignment_id` foreign keys. Pushing a Companion reminder means
+a second subscription surface, a second consent UI, and a migration widening a
+worship table's meaning — a project, not a wire. Email reaches 100% of onboarded
+members today with no new surface at all. Revisit after go-live, when there are
+real members to ask whether they want it.
+
+### Owner steps to finish Section 6
+
+Both need Supabase access this session did not have. Neither sends anything —
+the gate stays shut until Anthony sets `PARTNER_REMINDERS_ENABLED`.
+
+1. Apply migration `029` in the Supabase SQL editor for project
+   `cvuwdlmlukepwfffpgdu`, the same way `027` and `028` were applied. The file is
+   `/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql`.
+   Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
+   should read `1029`.
+
+2. Create the ten-minute cron job, in the same SQL editor:
+
+```sql
+select cron.schedule(
+  'lv-zion-partner-reminders',
+  '*/10 * * * *',
+  $$select net.http_get(
+      url := 'https://lvzion.vercel.app/api/partner/reminders/process',
+      headers := jsonb_build_object('Authorization', 'Bearer ' ||
+        (select decrypted_secret from vault.decrypted_secrets
+          where name = 'lv_zion_cron_secret')),
+      timeout_milliseconds := 55000)$$);
+```
+
+   Check it the same way as the Worship job: `select * from cron.job_run_details
+   order by start_time desc` for the schedule, and `select status_code, content
+   from net._http_response order by id desc` for what the app answered. While
+   the gate is shut the body reads
+   `{"gate":{"live":false,"reason":"public_demo_mode"},...}` — that is success,
+   not a fault.
 
 The checked-in backup job runs once daily. Confirm that it uploads an encrypted
 envelope from one repeatable-read snapshot, follows every Drive listing page,

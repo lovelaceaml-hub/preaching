@@ -3,7 +3,7 @@
 Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The ten facts in this box were measured live on
+> reads as if it were still true.** The eleven facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -262,6 +262,57 @@ room was taken. The signed-in app never noticed because its server returns one d
 a time; the Firebase projection hands over every booking it knows about.
 `reservationAt` and `unitAvailableForRange` in `RoomsApp.tsx` now take the date as a
 required argument. Covered by `src/lib/public-schedule-adapters.test.ts`.
+
+**11. Reminders are BUILT and deliberately DARK (Section 6, August 7, 2026). Nothing
+the app can do today reaches a member's inbox by itself.** Two switches must BOTH be
+set exactly, and the gate `reminderGate()` in `src/lib/partner/reminder-gate.ts` fails
+**closed** — the deliberate opposite of `isPublicDemoMode()`:
+
+| Variable | Opens on | State today |
+|---|---|---|
+| `LV_ZION_PUBLIC_DEMO` | exactly `"false"` | demo is on → shut |
+| `PARTNER_REMINDERS_ENABLED` | exactly `"true"` | not set anywhere → shut |
+
+They are separate on purpose. The go-live flip opens the doors to people who choose to
+visit; it must not, in the same move, start mailing the congregation. Underneath both
+lies a stronger guarantee: delivery needs a **verified account email** or a
+**verified, consented phone**, and a roster entry is a name, not an account — all 49
+imported members have neither, so there is no address to reach. Proven against the real
+migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
+
+- **Email is the channel** (Brevo, the same sender as sign-in). SMS still works
+  underneath for anyone with a consented phone; `resolveReminderChannel` picks per job
+  at send time and cancels a job for a member with neither. Migration `029` lets a
+  delivery row record `provider = 'brevo'`.
+- **The emailed body says less than a text does** — no partner, address, date or time,
+  because an inbox is shared, forwarded, and outlives the account. It says something is
+  waiting and links to `/partner`.
+- **Web push was assessed and is email-only for Companion, on purpose.** Push is
+  already live for Worship Duty (VAPID, `worship_push_subscriptions`, five-minute
+  Supabase Cron). Extending it to Companion needs a second subscription surface, a
+  second consent UI, and a migration widening `worship_notifications`, whose
+  `notification_type` list and `service_id`/`assignment_id` keys are worship-shaped.
+  Revisit after go-live. The reasoning is in `docs/SETUP-GUIDE.md`.
+- ⚠️ **Two owner steps remain, both in the Supabase SQL editor**, and neither sends
+  anything: apply
+  `/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql`
+  (schema then reads `1029`), and create the ten-minute `lv-zion-partner-reminders`
+  cron job. The exact SQL is in `docs/SETUP-GUIDE.md`.
+
+> **Three real defects fixed here, none of which had ever run.** (1) The processor
+> called `requiredTwilioConfig()` before looking at a single job, and it *throws* — on
+> this deployment, which has no Twilio credentials, the daily cron failed outright and
+> took the invitation-contact purge down with it. (2) The claim query's joins had to
+> become outer joins for email-only members, and a **bare `FOR UPDATE` over an outer
+> join is rejected by PostgreSQL** — the same defect Section 2 found in
+> `invitationFromToken`. It now reads `FOR UPDATE OF job`. **Do not simplify it back.**
+> (3) The non-retryable failure branch wrote `String(job.scheduled_for)` back into a
+> `TIMESTAMPTZ`; the driver returns a JS Date, and Postgres answers `time zone
+> "gmt-0700" not recognized`, so recording a failure threw a second error and left the
+> job stuck in `processing`. Use `asTimestamp()`.
+>
+> The route also stopped running its two jobs in a `Promise.all` — the pool is `max: 1`
+> and that is the exact shape that hung `/worship` for 300 seconds.
 
 ---
 
