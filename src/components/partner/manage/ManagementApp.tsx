@@ -14,6 +14,7 @@ import { partnerManagementClient } from "./client";
 import { buttonPrimary, buttonSecondary, Feedback, fieldClass, LoadingWorkspace, Modal } from "./ui";
 import type { GroupRecord, InviteRecord, ManagementSnapshot, MemberRecord, MemberTitle, NewInvitation, OrganizationRole, PartnerManagementClient, UnitRecord } from "./types";
 import { generatedGroupNames, generatedUnitNames } from "@/lib/partner/organization-names";
+import { useWebShare } from "@/lib/use-web-share";
 
 type Tab = "overview" | "structure" | "people" | "invitations" | "support";
 type AddTarget = { kind: "age-group" | "group" | "unit"; ageGroupId?: string; groupId?: string; contextLabel?: string; startAt?: number };
@@ -254,7 +255,7 @@ function InviteLinkDialog({
   const shareText = invite
     ? `${inviterName} created a private Preaching Companion invitation for ${invite.recipient}. Open this one-use link within 72 hours.`
     : "";
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const canShare = useWebShare();
 
   async function copyLink() {
     try {
