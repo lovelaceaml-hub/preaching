@@ -273,6 +273,33 @@ two new tables, and widened `CHECK` constraints — and applies to a live databa
 without blocking traffic. Apply it before or with the deploy; the code detects schema
 `1027` itself and reports email sign-in unavailable until it lands.
 
+### Migration `028` — the request-access front door
+
+Section 4 adds one table, `partner_access_requests`, and nothing else: no new columns
+on an existing table, no new secret, no environment variable. It reuses
+`PARTNER_MINISTRY_ENCRYPTION_KEY_V1` for the requester's name and note, and the
+`PARTNER_EMAIL_*` keys for the address — all three are already in Vercel Production.
+
+It is fully idempotent (`CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE FUNCTION`,
+`DROP TRIGGER IF EXISTS` before `CREATE TRIGGER`, `INSERT … ON CONFLICT DO NOTHING`
+on the version row) and takes no lock on a hot table. Until it is applied, the front
+door reports itself unavailable (`503`) rather than erroring, exactly as email sign-in
+does for `027`.
+
+Apply it the same way `027` was applied — through the Supabase SQL editor or the
+Management API, with the file at:
+
+```
+/Users/anthony/Projects/preaching/migrations/partner/028_access_requests.sql
+```
+
+Afterwards, `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
+should read `1028`.
+
+**Applying it does not open the front door.** The page and both of its APIs stay shut
+while `LV_ZION_PUBLIC_DEMO` is anything other than the string `"false"`. Opening them
+is the Section 10 go-live flip, and it happens in the same move as member sign-up.
+
 Required for stored invitation contacts and support replies:
 
 | Name | Purpose |

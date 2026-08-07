@@ -3,8 +3,8 @@
 Last updated: August 6, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The eight facts in this box were measured live on
-> August 6, 2026 and outrank any older statement further down this file.
+> reads as if it were still true.** The nine facts in this box were measured live on
+> August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
 
@@ -128,6 +128,55 @@ as did the superseded ones.
 > **Still owed:** `POST /api/partner/members/<id>/recovery-email` has no UI, so the
 > backup administrator still cannot be given a recovery address, and Anthony remains a
 > single point of failure. That screen belongs in `/partner/manage`.
+
+**9. The front door is BUILT and DEPLOYED, and it is deliberately SHUT until the
+go-live flip.** Section 4 (August 7, 2026) added the cold entry point: a public
+`/partner/request-access` page where somebody with no account at all — no passkey, no
+PIN, no invitation link — asks a coordinator to set one up.
+
+How it works, end to end:
+
+1. A visitor gives their name, email, department, and an optional note.
+2. LV Zion answers **one constant sentence**, whoever asked, and mails a confirmation
+   link to that address. If the address already has an account, no queue row is created
+   and that mailbox is told how to sign in instead — a difference visible only inside
+   the mailbox, never in the reply.
+3. Opening the link proves the mailbox. **Nothing can be approved before this**, in the
+   service and in a database CHECK.
+4. The department coordinator sees the request under Worship → **Invites & requests**,
+   picks the roster row it belongs to, and approves.
+5. Approving creates a real worship invitation and **mails the link to that address**.
+   The coordinator never sees the address, only `n••••••@example.com` — approving is
+   what delivers, so nobody needs to copy anything.
+6. When the member accepts, the address they already proved lands on their new account
+   **already verified**, so emailed-link and password sign-in work the first time.
+
+| Fact | State |
+|---|---|
+| Migration `028` (`partner_access_requests`) applied to production | **open — owner step.** Until it is, the front door reports itself unavailable (`503`) rather than erroring. See `docs/SETUP-GUIDE.md`. |
+| New secrets needed | **none.** It reuses `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` (name + note) and the `PARTNER_EMAIL_*` keys (address), all already in Vercel Production. |
+| Open to the public | **no, on purpose.** Both the page and its two APIs are shut while `LV_ZION_PUBLIC_DEMO` is on. Approving mails an invitation, and an invitation cannot be accepted while `/worship/join` is still redirected, so opening the form early would only collect real members into a queue nothing could finish. |
+| When it opens | **the Section 10 flip.** Setting `LV_ZION_PUBLIC_DEMO=false` opens the front door, the join pages, and member sign-up in one move. |
+
+> ⚠️ **`proxy.ts` shuts pages, not APIs.** Its matcher covers `/partner/:path*` but not
+> `/api/partner/:path*`, so a public API route has to refuse for itself — which the two
+> access-request routes do, via `isFrontDoorOpen()` in `src/lib/partner/front-door.ts`.
+> A public route that trusts the proxy is a door the proxy only *believes* it has shut.
+> This was found by the Section 4 security review, not in testing.
+
+> ⚠️ **The confirmed address is attached AFTER the invitation-accept transaction
+> commits, never inside it.** A `try/catch` around a failing statement inside a
+> PostgreSQL transaction contains nothing: the transaction is already aborted and every
+> later statement fails with `25P02`. Inside the accept, a missing table or a lost race
+> on the unique address index would have broken joining itself. **Do not move
+> `attachConfirmedAccessRequestEmail` back inside that transaction.**
+
+> ⚠️ **The temporary Worship admin PIN cannot reach the request queue.**
+> `requireRecentPasskey` returns early for that actor, so the step-up on the review
+> route would not apply to it — and behind it sit real members' names and a button that
+> mints an invitation. `refuseTemporaryAdmin` closes it. (The wider bypass, where a
+> 4–12 digit shared PIN clears every passkey step-up in Worship, is **still open** and
+> belongs to a later section.)
 
 Until then the flows **fail closed, deliberately**: every email-auth endpoint answers
 `503 email_auth_unavailable` rather than half-working — **verified on production

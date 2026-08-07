@@ -57,6 +57,7 @@ export const CRITICAL_TABLES = [
   "partner_preaching_count_events",
   "partner_group_join_links",
   "partner_group_join_applications",
+  "partner_access_requests",
   "partner_suggestion_bridge_groups",
   "partner_suggestion_items",
   "partner_suggestion_item_members",

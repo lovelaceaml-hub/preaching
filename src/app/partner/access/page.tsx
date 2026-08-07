@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, KeyRound, LoaderCircle, ShieldCheck, ScanFace } from "lucide-react";
+import { ArrowRight, KeyRound, LoaderCircle, ShieldCheck, ScanFace, UserRoundPlus } from "lucide-react";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import type {
   PublicKeyCredentialCreationOptionsJSON,
@@ -286,7 +286,17 @@ export default function PartnerAccessPage() {
           <label className="mt-4 block text-sm font-semibold">Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} placeholder="you@example.com" /></label>
           <button type="button" onClick={() => void requestLink("account_recovery")} disabled={submitting || !email} className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f] disabled:opacity-60">{submitting ? "Sending…" : "Email me a recovery link"}</button>
         </details>}
-        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">No email on your account yet? Ask your department coordinator or Preaching leader for a private setup link.</p>
+        {!stepUp && (
+          <div className="mt-7 border-t border-[#e2dcd5] pt-6">
+            <p className="text-sm font-semibold">New to LV Zion?</p>
+            <p className="mt-1 text-sm leading-6 text-[#716b63]">If you serve in a department but have never had an account here, ask for one. Your coordinator decides, and your sign-in link comes by email.</p>
+            <Link href="/partner/request-access" className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] hover:border-[#9b472f]">
+              <UserRoundPlus className="size-4" aria-hidden="true" />
+              Request access
+            </Link>
+          </div>
+        )}
+        <p className="mt-6 border-t border-[#e2dcd5] pt-5 text-xs leading-5 text-[#817a70]">Already asked and waiting? Your coordinator sees the request once you have opened the confirmation email.</p>
       </section>
     </div>
   );

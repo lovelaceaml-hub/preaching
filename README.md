@@ -59,6 +59,21 @@ Companion, and Study Rooms.
   subdomain — Anthony's accepted choice; a domain of his own would put LV Zion's name on
   the From line but is not required. `email-delivery.ts` also supports Resend and picks
   by whichever key is set.
+- **The front door is built and deliberately shut (August 7, 2026).** A member of the
+  congregation with no account at all can now ask for one at
+  `/partner/request-access`: name, email, department, optional note. LV Zion answers
+  the same sentence whoever asked, mails a confirmation link, and only once that link
+  is opened does the request reach the department coordinator, under Worship →
+  **Invites & requests**. Approving creates a real invitation and **emails it** — the
+  coordinator only ever sees a masked address like `n••••••@example.com`. When the
+  member accepts, the address they already proved is on their account **already
+  verified**, so emailed-link and password sign-in work the first time.
+  **It is not open to the public yet, on purpose:** the page and both of its APIs stay
+  shut while `LV_ZION_PUBLIC_DEMO` is on, because an approved invitation cannot be
+  accepted until `/worship/join` opens. Setting that variable to `"false"` at the
+  go-live flip opens the front door, the join pages, and member sign-up together.
+  **Owner step outstanding:** migration `028` has to be applied to production
+  ([docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md)); no new secrets are needed.
 - **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
   `/partner/recover/*` are always reachable, and any request carrying a session cookie
   gets the real Preaching pages. The public still sees the demos, and Worship and Rooms

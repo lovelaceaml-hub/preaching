@@ -29,6 +29,17 @@ type Invitation = {
   createdAt: string;
 };
 
+type AccessRequest = {
+  id: string;
+  name: string;
+  note: string;
+  emailMasked: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  emailConfirmed: boolean;
+  createdAt: string;
+};
+
 type ChangeRequest = {
   id: string;
   assignmentId: string;
@@ -76,6 +87,10 @@ export function WorshipAccessPanel({
   );
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [requests, setRequests] = useState<ChangeRequest[]>([]);
+  const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([]);
+  const [rosterByAccessRequest, setRosterByAccessRequest] = useState<
+    Record<string, string>
+  >({});
   const [replacementByRequest, setReplacementByRequest] = useState<
     Record<string, string>
   >({});
@@ -85,20 +100,34 @@ export function WorshipAccessPanel({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  const departmentId = workspace.department.id;
+
+  const fetchAll = useCallback(async () => {
+    const [invitationResult, requestResult, accessResult] = await Promise.all([
+      partnerFetch<{ invitations: Invitation[] }>(
+        `/api/worship/invitations?departmentId=${encodeURIComponent(departmentId)}`,
+      ),
+      partnerFetch<ChangeRequest[]>(
+        `/api/worship/departments/${encodeURIComponent(departmentId)}/change-requests`,
+      ),
+      // The front door's queue. Caught on its own so a deployment that has not
+      // run migration 028 yet still shows invitations and duty changes rather
+      // than an empty panel with one error across the top.
+      partnerFetch<{ requests: AccessRequest[] }>(
+        `/api/worship/access-requests?departmentId=${encodeURIComponent(departmentId)}`,
+      ).catch(() => ({ requests: [] as AccessRequest[] })),
+    ]);
+    return { invitationResult, requestResult, accessResult };
+  }, [departmentId]);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [invitationResult, requestResult] = await Promise.all([
-        partnerFetch<{ invitations: Invitation[] }>(
-          `/api/worship/invitations?departmentId=${encodeURIComponent(workspace.department.id)}`,
-        ),
-        partnerFetch<ChangeRequest[]>(
-          `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/change-requests`,
-        ),
-      ]);
+      const { invitationResult, requestResult, accessResult } = await fetchAll();
       setInvitations(invitationResult.invitations);
       setRequests(requestResult);
+      setAccessRequests(accessResult.requests);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -108,22 +137,16 @@ export function WorshipAccessPanel({
     } finally {
       setLoading(false);
     }
-  }, [workspace.department.id]);
+  }, [fetchAll]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      partnerFetch<{ invitations: Invitation[] }>(
-        `/api/worship/invitations?departmentId=${encodeURIComponent(workspace.department.id)}`,
-      ),
-      partnerFetch<ChangeRequest[]>(
-        `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/change-requests`,
-      ),
-    ])
-      .then(([invitationResult, requestResult]) => {
+    fetchAll()
+      .then(({ invitationResult, requestResult, accessResult }) => {
         if (active) {
           setInvitations(invitationResult.invitations);
           setRequests(requestResult);
+          setAccessRequests(accessResult.requests);
         }
       })
       .catch((reason) => {
@@ -141,7 +164,53 @@ export function WorshipAccessPanel({
     return () => {
       active = false;
     };
-  }, [workspace.department.id]);
+  }, [fetchAll]);
+
+  /**
+   * Approving mails the invitation straight to the address the person already
+   * proved they can read, so nothing has to be copied, pasted, or handed over.
+   */
+  async function reviewAccessRequest(
+    request: AccessRequest,
+    decision: "approved" | "declined",
+  ) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await partnerFetch(
+        `/api/worship/access-requests/${encodeURIComponent(request.id)}/review`,
+        {
+          method: "POST",
+          body: JSON.stringify(
+            decision === "approved"
+              ? {
+                  decision,
+                  departmentId,
+                  role: "member",
+                  rosterEntryId: rosterByAccessRequest[request.id] || null,
+                }
+              : { decision },
+          ),
+        },
+      );
+      await load();
+      await onWorkspaceChanged();
+      setMessage(
+        decision === "approved"
+          ? `Approved. ${request.name || "They"} will get a sign-in link by email.`
+          : "Request declined. They were told to speak to their coordinator.",
+      );
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "The request could not be reviewed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function createInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -436,6 +505,81 @@ export function WorshipAccessPanel({
               })}
             </div>
           )}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Access requests</p>
+          <h3>
+            {accessRequests.length
+              ? `${accessRequests.length} asking to join`
+              : "Nobody waiting"}
+          </h3>
+          <span className={styles.securityNote}>
+            These came in through the public request page. Link each person to
+            their roster row so their own duties show up when they sign in. You
+            never see the full address — approving emails them directly.
+          </span>
+          <div className={styles.rosterEditorList}>
+            {accessRequests.map((request) => (
+              <article key={request.id}>
+                <span>
+                  <UserRoundPlus aria-hidden="true" />
+                </span>
+                <div>
+                  <strong>
+                    {request.name || "Unnamed request"} · {request.emailMasked}
+                  </strong>
+                  <small>
+                    {request.emailConfirmed
+                      ? "Address confirmed"
+                      : "Waiting for them to confirm their address"}
+                    {" · asked "}
+                    {shortDate(request.createdAt)}
+                    {request.departmentName ? ` · said ${request.departmentName}` : ""}
+                    {request.note ? ` · “${request.note}”` : ""}
+                  </small>
+                  <label>
+                    Roster member
+                    <select
+                      value={rosterByAccessRequest[request.id] ?? ""}
+                      onChange={(event) =>
+                        setRosterByAccessRequest((current) => ({
+                          ...current,
+                          [request.id]: event.target.value,
+                        }))
+                      }
+                    >
+                      <option value="">Not on the roster yet</option>
+                      {eligibleRoster.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy || !request.emailConfirmed}
+                  title={
+                    request.emailConfirmed
+                      ? undefined
+                      : "They have not opened the confirmation email yet."
+                  }
+                  onClick={() => void reviewAccessRequest(request, "approved")}
+                >
+                  Approve + email
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void reviewAccessRequest(request, "declined")}
+                >
+                  Decline
+                </button>
+              </article>
+            ))}
+          </div>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>

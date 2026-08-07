@@ -42,6 +42,8 @@ describe("safe Partner return paths", () => {
       "/partner/join/private",
       "/partner/join-group/private",
       "/partner/join-request/private",
+      "/partner/request-access",
+      "/partner/request-access/confirm",
       "/partner-elsewhere",
       "https://example.org/partner",
     ]) {
@@ -61,6 +63,10 @@ describe("public partner paths", () => {
       "/partner/join/abc123",
       "/partner/join-group/abc123",
       "/partner/join-request/abc123",
+      // The Section 4 front door: the request form itself, and the page the
+      // confirmation email lands on. Both are reached with no session at all.
+      "/partner/request-access",
+      "/partner/request-access/confirm",
     ]) {
       expect(isPartnerPublicPath(path), path).toBe(true);
     }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, DoorOpen, LockKeyhole, MapPinned } from "lucide-react";
+import { ArrowRight, CalendarDays, DoorOpen, LockKeyhole, MapPinned, UserRoundPlus } from "lucide-react";
 import { cookies } from "next/headers";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
@@ -46,13 +46,22 @@ export default async function HomePage() {
               {actor.user.displayName}
             </Link>
           ) : publicDemo || temporaryPublicWorshipAccess ? null : (
-            <Link
-              href="/partner/access?returnTo=/"
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#27343d] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
-            >
-              <LockKeyhole className="size-4" aria-hidden="true" />
-              Sign in
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/partner/request-access"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#bdb4a8] bg-white px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+              >
+                <UserRoundPlus className="size-4" aria-hidden="true" />
+                Request access
+              </Link>
+              <Link
+                href="/partner/access?returnTo=/"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#27343d] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+              >
+                <LockKeyhole className="size-4" aria-hidden="true" />
+                Sign in
+              </Link>
+            </div>
           )}
         </header>
 
@@ -129,7 +138,20 @@ export default async function HomePage() {
             ? "Worship Duty and Study Rooms use their established public Firebase schedules. Preaching is fictional; sign-in, private records, and reservation notes stay unavailable."
             : temporaryPublicWorshipAccess
             ? "The published Worship schedule is open to everyone during this temporary launch."
-            : "Private to signed-in LV Zion members."}
+            : actor
+            ? "Private to signed-in LV Zion members."
+            : (
+              <>
+                Private to signed-in LV Zion members. New here?{" "}
+                <Link
+                  href="/partner/request-access"
+                  className="font-semibold text-[#7f3929] underline underline-offset-4"
+                >
+                  Ask for an account
+                </Link>
+                .
+              </>
+            )}
         </footer>
       </div>
     </main>

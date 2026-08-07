@@ -9,6 +9,8 @@
  */
 export const PARTNER_PUBLIC_PATHS = [
   "/partner/access",
+  "/partner/request-access",
+  "/partner/request-access/",
   "/partner/join/",
   "/partner/join-group/",
   "/partner/join-request/",

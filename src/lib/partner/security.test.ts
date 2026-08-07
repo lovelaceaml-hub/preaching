@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 
+import {
+  ACCESS_REQUEST_ACKNOWLEDGEMENT,
+  ACCESS_REQUEST_RESPONSE_POLICY,
+} from "./access-requests";
 import { setPartnerDbForTests } from "./db";
+import { frontDoorClosedResponse, isFrontDoorOpen } from "./front-door";
 import { recordAuthOutcome } from "./rate-limit";
 
 import {
@@ -22,6 +27,7 @@ import {
 import {
   AUTH_POLICY,
   AUTH_RATE_LIMITS,
+  AUTH_RESPONSE_POLICY,
   PARTNER_SESSION_COOKIE_POLICY,
   sessionLifetimeFor,
 } from "./auth-policy";
@@ -191,6 +197,62 @@ describe("authentication policy", () => {
     expect(admin.absoluteTtlMs).toBeLessThan(coordinator.absoluteTtlMs);
     expect(coordinator.absoluteTtlMs).toBeLessThan(member.absoluteTtlMs);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
+  });
+
+  it("says the same thing to everybody who asks for access, and never names an address", () => {
+    // The front door is open to the internet. If this sentence ever varies with
+    // whether the address belongs to a member, the page becomes a way to test
+    // who is one.
+    expect(ACCESS_REQUEST_RESPONSE_POLICY.acknowledgement).toBe(
+      ACCESS_REQUEST_ACKNOWLEDGEMENT,
+    );
+    for (const sentence of [
+      ACCESS_REQUEST_RESPONSE_POLICY.acknowledgement,
+      ACCESS_REQUEST_RESPONSE_POLICY.confirmError,
+    ]) {
+      expect(sentence).not.toMatch(/@/);
+      expect(sentence).not.toMatch(/\b(exists|already|not found|no account|unknown)\b/i);
+    }
+    expect(ACCESS_REQUEST_RESPONSE_POLICY.cacheControl).toBe(
+      AUTH_RESPONSE_POLICY.cacheControl,
+    );
+  });
+
+  it("keeps the public front door shut until public demo mode ends", () => {
+    // proxy.ts redirects the PAGE. An API route is not covered by that matcher,
+    // so it has to refuse for itself — otherwise curl walks straight past a
+    // door the proxy believes it has shut, and real members start queueing for
+    // accounts that cannot be finished until the go-live flip.
+    const original = process.env.LV_ZION_PUBLIC_DEMO;
+    try {
+      process.env.LV_ZION_PUBLIC_DEMO = "true";
+      expect(isFrontDoorOpen()).toBe(false);
+      expect(frontDoorClosedResponse()?.status).toBe(404);
+      delete process.env.LV_ZION_PUBLIC_DEMO;
+      // Demo mode fails OPEN, so an absent variable means demo is on.
+      expect(isFrontDoorOpen()).toBe(false);
+      process.env.LV_ZION_PUBLIC_DEMO = "false";
+      expect(isFrontDoorOpen()).toBe(true);
+      expect(frontDoorClosedResponse()).toBeNull();
+    } finally {
+      if (original === undefined) delete process.env.LV_ZION_PUBLIC_DEMO;
+      else process.env.LV_ZION_PUBLIC_DEMO = original;
+    }
+  });
+
+  it("does not spend the request-access submission budget on opening a link", () => {
+    // Confirming fires on page load, a mail scanner may fire it first, and a
+    // reload fires it again. On church WiFi the five-an-hour submission ceiling
+    // would have told the fifth person their link "did not work".
+    const submitCeiling = AUTH_RATE_LIMITS.find(
+      (rule) => rule.operation === "join_application" && rule.dimension === "ip",
+    );
+    const confirmCeiling = AUTH_RATE_LIMITS.find(
+      (rule) => rule.operation === "email_link_consume" && rule.dimension === "ip",
+    );
+    expect(submitCeiling?.maxAttempts).toBe(5);
+    expect(confirmCeiling).toBeDefined();
+    expect(confirmCeiling!.maxAttempts).toBeGreaterThan(submitCeiling!.maxAttempts);
   });
 
   it("rate limits public reusable join applications by IP and link token", () => {

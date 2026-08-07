@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { attachConfirmedAccessRequestEmail } from "@/lib/partner/access-request-identity";
 import { AUTH_POLICY } from "@/lib/partner/auth-policy";
 import { hashSecret, newId, newOpaqueToken } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
@@ -415,7 +416,12 @@ export async function acceptWorshipInvitation(
     }
 > {
   const db = getPartnerDb();
-  return db.transaction(async (tx) => {
+  // Set inside the transaction, used after it commits. Attaching the access
+  // request's confirmed address is deliberately NOT part of the accept: see
+  // attachConfirmedAccessRequestEmail for why a try/catch inside a PostgreSQL
+  // transaction would not have contained a failure.
+  let claimedAccessRequest: { invitationId: string; userId: string } | null = null;
+  const result = await db.transaction(async (tx) => {
     const invite = await invitationFromToken(tx, token, true);
     if (actor) {
       const credential = await tx.get<Row>(
@@ -481,6 +487,10 @@ export async function acceptWorshipInvitation(
         409,
       );
     }
+    // If this invitation came out of an approved access request, the address
+    // that request confirmed becomes the new account's sign-in address — but
+    // only once this transaction has safely committed.
+    claimedAccessRequest = { invitationId: String(invite.id), userId };
     const enrollmentToken = newOpaqueToken();
     const expiresAt = new Date(
       Date.now() + AUTH_POLICY.restrictedEnrollmentSessionTtlMs,
@@ -513,6 +523,11 @@ export async function acceptWorshipInvitation(
       requiresPasskey: invite.membership_role === "coordinator",
     };
   });
+  if (claimedAccessRequest) {
+    const claimed: { invitationId: string; userId: string } = claimedAccessRequest;
+    await attachConfirmedAccessRequestEmail(db, claimed.invitationId, claimed.userId);
+  }
+  return result;
 }
 
 export async function worshipEnrollmentForPinSetup(

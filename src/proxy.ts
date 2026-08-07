@@ -46,9 +46,14 @@ export const config = {
  * administrator, or fix anything that needed signing in. Demo mode is meant to
  * hide member data, not to lock the owner out of his own app.
  *
- * Deliberately NOT included: `/partner/join/*` and the group-join pages. Those
- * belong to the request-access front door in Section 4, and nothing can be
- * accepted through them until rosters are linked at go-live.
+ * Deliberately NOT included: `/partner/join/*`, the group-join pages, and — as
+ * of Section 4 — `/partner/request-access`. The front door is built and
+ * deployed, but it stays shut while demo mode is on, because opening it would
+ * start real members queueing for accounts that cannot be finished yet:
+ * approving one mails an invitation, and an invitation cannot be accepted until
+ * the go-live flip. Turning `LV_ZION_PUBLIC_DEMO` off in Section 10 opens the
+ * front door and the join pages in the same move, which is exactly the moment
+ * the plan says member sign-up begins.
  */
 const DEMO_OPEN_PARTNER_PATHS = [
   "/partner/access",
