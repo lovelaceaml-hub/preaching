@@ -5,12 +5,15 @@ import { config, proxy } from "./proxy";
 
 const previousEnabled = process.env.PREACHING_COMPANION_ENABLED;
 const previousPublicDemo = process.env.LV_ZION_PUBLIC_DEMO;
+const previousLegacy = process.env.LEGACY_PRIME_TIME_ENABLED;
 
 afterEach(() => {
   if (previousEnabled === undefined) delete process.env.PREACHING_COMPANION_ENABLED;
   else process.env.PREACHING_COMPANION_ENABLED = previousEnabled;
   if (previousPublicDemo === undefined) delete process.env.LV_ZION_PUBLIC_DEMO;
   else process.env.LV_ZION_PUBLIC_DEMO = previousPublicDemo;
+  if (previousLegacy === undefined) delete process.env.LEGACY_PRIME_TIME_ENABLED;
+  else process.env.LEGACY_PRIME_TIME_ENABLED = previousLegacy;
 });
 
 describe("Preaching Companion route kill switch", () => {
@@ -156,5 +159,85 @@ describe("a signed-in member is not shown the demo", () => {
     const request = new NextRequest("https://lvzion.example/partner/me");
     request.cookies.set("__Host-lv_zion_session", "");
     expect(proxy(request).headers.get("location")).toContain("/demo/preaching");
+  });
+});
+
+/**
+ * Section 10 — what the go-live flip must NOT hand back to the public.
+ *
+ * The legacy Prime Time app was live and owner-approved before August 1, 2026,
+ * and public demo mode then hid it. That hiding was a side effect, not a
+ * decision: turning `LV_ZION_PUBLIC_DEMO` off would have reopened eleven paths
+ * nobody had reviewed for a public launch, including an API with no
+ * authentication at all and one that accepts an anonymous write.
+ */
+describe("the legacy Prime Time app closes on its own switch, not on demo mode", () => {
+  it("stays shut once demo mode is off", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.LEGACY_PRIME_TIME_ENABLED;
+
+    for (const path of [
+      "/prime-time",
+      "/signup",
+      "/board",
+      "/locations",
+      "/me",
+      "/admin",
+      "/dispatch",
+    ]) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${path}`)).headers.get("location"),
+        path,
+      ).toBe("https://lvzion.example/");
+    }
+
+    for (const path of ["/api/directory", "/api/signups", "/api/admin"]) {
+      expect(proxy(new NextRequest(`https://lvzion.example${path}`)).status, path).toBe(404);
+    }
+  });
+
+  it("fails closed on anything other than the exact string true", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    for (const value of ["", "false", "TRUE", "1", "yes"]) {
+      process.env.LEGACY_PRIME_TIME_ENABLED = value;
+      expect(
+        proxy(new NextRequest("https://lvzion.example/api/directory")).status,
+        value,
+      ).toBe(404);
+    }
+  });
+
+  it("comes back in full when Anthony switches it on, so nothing is deleted", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    process.env.LEGACY_PRIME_TIME_ENABLED = "true";
+
+    for (const path of ["/prime-time", "/board", "/locations", "/admin"]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.headers.get("location"), path).toBeNull();
+      expect(response.status, path).toBe(200);
+    }
+    for (const path of ["/api/directory", "/api/signups", "/api/admin"]) {
+      expect(proxy(new NextRequest(`https://lvzion.example${path}`)).status, path).toBe(200);
+    }
+  });
+});
+
+/**
+ * The lobby feed is the one path in the old "public data API" list that has to
+ * OPEN at the flip. A physical screen in the church lobby reads it, and closing
+ * it would blank that screen — which is the opposite of what Section 10 is for.
+ */
+describe("the Study Rooms lobby feed opens with the flip", () => {
+  it("is closed while the demo TV is serving instead", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    expect(proxy(new NextRequest("https://lvzion.example/api/rooms/tv")).status).toBe(404);
+  });
+
+  it("is open once demo mode is off, even with the legacy app shut", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.LEGACY_PRIME_TIME_ENABLED;
+    const response = proxy(new NextRequest("https://lvzion.example/api/rooms/tv"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 });

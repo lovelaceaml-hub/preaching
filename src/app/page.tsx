@@ -83,7 +83,7 @@ export default async function HomePage() {
               {publicDemo
                 ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching is a preview built from sample information."
                 : temporaryPublicWorshipAccess
-                ? "Worship Duty is open to view while member sign-in is being completed."
+                ? "The published Worship schedule is open to everyone. Sign in to see your own duties and book a room."
                 : preachingEnabled && roomsEnabled
                   ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
                   : preachingEnabled
@@ -154,7 +154,7 @@ export default async function HomePage() {
           {publicDemo
             ? "Worship Duty and Study Rooms show published schedules only. Preaching uses sample information. Personal records, reservation notes, and sign-in stay closed."
             : temporaryPublicWorshipAccess
-            ? "The published Worship schedule is open to everyone during this temporary launch."
+            ? "The published Worship schedule is open to everyone, with names shortened. Everything else is private to signed-in LV Zion members."
             : actor
             ? "Private to signed-in LV Zion members."
             : (

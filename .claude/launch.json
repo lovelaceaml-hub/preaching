@@ -9,6 +9,29 @@
       "autoPort": true
     },
     {
+      "name": "lv-zion-golive",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["next", "dev", "--hostname", "127.0.0.1", "--port", "3017"],
+      "port": 3017
+    },
+    {
+      "name": "lv-zion-golive-publicschedule",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "WORSHIP_TEMPORARY_PUBLIC_ACCESS=true",
+        "STUDY_ROOMS_ENABLED=true",
+        "PREACHING_COMPANION_ENABLED=off",
+        "npx",
+        "next",
+        "dev",
+        "--hostname",
+        "127.0.0.1",
+        "--port",
+        "3018"
+      ],
+      "port": 3018
+    },
+    {
       "name": "room-scheduler",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

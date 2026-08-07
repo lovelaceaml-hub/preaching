@@ -21,12 +21,24 @@ import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
 import { isSongPlannerAvailable } from "@/lib/worship/songs";
 import {
   TEMPORARY_WORSHIP_ADMIN_COOKIE,
+  hasTemporaryAdminPin,
   resolveWorshipActorWithTemporaryAccess,
   temporaryWorshipAdminActorFromCookie,
 } from "@/lib/worship/temporary-public-access";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Never index Worship Duty. Signed in, it is a member's own duty timeline;
+ * signed out, while `WORSHIP_TEMPORARY_PUBLIC_ACCESS` is on, it is the church's
+ * published schedule with shortened member names. Neither is something a search
+ * engine should hold a copy of, and until Section 10 nothing said so — the
+ * lobby TV routes both carry `robots: { index: false }` and this one did not.
+ */
+export const metadata = {
+  robots: { index: false, follow: false },
+};
 
 function unavailableSnapshot(userId: string): WorshipAppSnapshot {
   return {
@@ -69,7 +81,13 @@ export default async function WorshipPage() {
       } catch {
         unavailable = true;
       }
-      return <WorshipPublicSchedule services={services} unavailable={unavailable} />;
+      return (
+        <WorshipPublicSchedule
+          services={services}
+          unavailable={unavailable}
+          adminAccessAvailable={hasTemporaryAdminPin()}
+        />
+      );
     }
     redirect("/partner/access?returnTo=/worship");
   }

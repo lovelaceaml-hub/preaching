@@ -1,3 +1,4 @@
+import { publicPersonName } from "@/lib/public-name";
 import {
   ROOM_PURPOSES,
   ROOM_RESOURCE_TYPES,
@@ -142,19 +143,7 @@ export function roomPurpose(value: unknown): RoomPurpose | null {
 }
 
 export function publicRoomName(value: unknown): string {
-  const parts = String(value ?? "")
-    .normalize("NFKC")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((part) => !/^(brother|sister|elder|missionary|deacon|deaconess|pastor)$/i.test(part));
-  if (parts.length > 2 && /^[A-Za-z]$/.test(parts[0])) {
-    return `${parts[0]} ${parts.slice(1, -1).join(" ")} ${parts.at(-1)?.charAt(0).toUpperCase()}.`;
-  }
-  if (parts.length > 1 && /^[BSEMDP]\.$/i.test(parts[0])) parts.shift();
-  if (parts.length === 0) return "Reserved";
-  if (parts.length === 1) return parts[0];
-  return `${parts[0]} ${parts.at(-1)?.charAt(0).toUpperCase()}.`;
+  return publicPersonName(value, "Reserved");
 }
 
 export function publicPurpose(value: RoomPurpose): string {

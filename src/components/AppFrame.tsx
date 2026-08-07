@@ -7,7 +7,15 @@ import { PublicAccessNotice } from "@/components/PublicAccessNotice";
 import { BottomNav, TopBar } from "@/components/Nav";
 import { isPartnerPublicPath } from "@/lib/partner/navigation";
 
-export function AppFrame({ children, publicDemo }: { children: React.ReactNode; publicDemo: boolean }) {
+export function AppFrame({
+  children,
+  publicDemo,
+  preachingEnabled,
+}: {
+  children: React.ReactNode;
+  publicDemo: boolean;
+  preachingEnabled: boolean;
+}) {
   const pathname = usePathname();
   const isIndependentApp =
     pathname === "/" ||
@@ -62,7 +70,9 @@ export function AppFrame({ children, publicDemo }: { children: React.ReactNode; 
       <>
         {hasChrome ? (
           <ChromeBand>
-            {hasModuleNavigation ? <LvZionModuleNav publicDemo={publicDemo} /> : null}
+            {hasModuleNavigation ? (
+              <LvZionModuleNav publicDemo={publicDemo} preachingEnabled={preachingEnabled} />
+            ) : null}
             {showsAccessNotice ? <PublicAccessNotice /> : null}
           </ChromeBand>
         ) : null}

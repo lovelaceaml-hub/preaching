@@ -8,7 +8,7 @@ import {
   groupServicesByMonth,
   initialScheduleMonthKey,
 } from "@/lib/worship/schedule-months";
-import type { WorshipPublishedService } from "@/lib/worship/types";
+import type { WorshipPublicService } from "@/lib/worship/types";
 
 function serviceDate(value: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -33,9 +33,11 @@ function serviceTime(value: string): string {
 export function WorshipPublicSchedule({
   services,
   unavailable = false,
+  adminAccessAvailable = false,
 }: {
-  services: WorshipPublishedService[];
+  services: WorshipPublicService[];
   unavailable?: boolean;
+  adminAccessAvailable?: boolean;
 }) {
   const months = useMemo(() => groupServicesByMonth(services), [services]);
   const [selectedMonthKey, setSelectedMonthKey] = useState(() =>
@@ -76,10 +78,17 @@ export function WorshipPublicSchedule({
             Worship Duty
           </h1>
           <p className="mt-4 max-w-2xl text-base leading-7 text-[#606861]">
-            This schedule is open for everyone to view while LV Zion finishes the
-            member sign-in rollout. Only the temporary Admin access link below
-            can make changes.
+            The church&rsquo;s published duty schedule, open for anyone to read.
+            Names are shortened here. Sign in to see your own duties in full, ask
+            for a change, or book a study room.
           </p>
+          <Link
+            href="/partner/access?returnTo=/worship"
+            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#7f3929] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+          >
+            Sign in to LV Zion
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
         </section>
 
         <section id="published-services" tabIndex={-1} className="space-y-4">
@@ -163,18 +172,27 @@ export function WorshipPublicSchedule({
           )}
         </section>
 
-        <footer className="mt-12 border-t border-[#d7d0c5] pt-6 text-center">
-          <Link
-            href="/worship/admin-access"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#bdb4a8] bg-white px-4 py-2.5 text-sm font-semibold text-[#27343d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
-          >
-            <LockKeyhole className="size-4" aria-hidden="true" />
-            Temporary Admin access
-          </Link>
-          <p className="mt-3 text-xs leading-5 text-[#6b716d]">
-            Temporary launch access. Turn this off after the member sign-in rollout.
-          </p>
-        </footer>
+        {/*
+          The temporary admin PIN link is only drawn when a PIN is actually
+          configured, and the server decides — `adminAccessAvailable` comes from
+          `hasTemporaryAdminPin()`. Section 10 removes that PIN, so this footer
+          disappears with it rather than pointing the congregation at a form that
+          can only fail.
+        */}
+        {adminAccessAvailable ? (
+          <footer className="mt-12 border-t border-[#d7d0c5] pt-6 text-center">
+            <Link
+              href="/worship/admin-access"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#bdb4a8] bg-white px-4 py-2.5 text-sm font-semibold text-[#27343d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+            >
+              <LockKeyhole className="size-4" aria-hidden="true" />
+              Temporary Admin access
+            </Link>
+            <p className="mt-3 text-xs leading-5 text-[#6b716d]">
+              Temporary launch access. Turn this off after the member sign-in rollout.
+            </p>
+          </footer>
+        ) : null}
       </div>
     </main>
   );

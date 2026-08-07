@@ -119,8 +119,38 @@ function isLegacyMemberSurface(pathname: string): boolean {
   ].includes(pathname);
 }
 
-function isPublicDataApi(pathname: string): boolean {
-  return ["/api/directory", "/api/signups", "/api/admin", "/api/rooms/tv"].includes(pathname);
+/**
+ * The legacy Prime Time APIs, which are not the same thing as "APIs demo mode
+ * happens to close".
+ *
+ * `/api/rooms/tv` deliberately is NOT in this list even though it used to be.
+ * It is the Study Rooms lobby feed the physical wall display reads, it redacts
+ * names by design, and closing it once demo mode is off would blank the screen
+ * in the church lobby — the opposite of what Section 10 is for. It was grouped
+ * with these three only because the demo TV read `/api/demo/rooms/tv` instead.
+ */
+function isLegacyPublicDataApi(pathname: string): boolean {
+  return ["/api/directory", "/api/signups", "/api/admin"].includes(pathname);
+}
+
+/**
+ * Whether the legacy Prime Time app may answer at all.
+ *
+ * It fails CLOSED — the deliberate opposite of `isPublicDemoMode()` — and that
+ * is the whole point of it existing. Prime Time was live and owner-approved
+ * before August 1; public demo mode then hid it, and nobody noticed that the
+ * hiding was a side effect rather than a decision. The go-live flip would have
+ * handed it straight back to the open internet: `/api/directory` has no
+ * authentication at all, `/api/signups` accepts an anonymous write with a
+ * caller-supplied name, and `/api/admin` is guarded by the shared
+ * `ADMIN_PASSCODE` at five attempts per IP per fifteen minutes.
+ *
+ * LV Zion replaces Prime Time, so Anthony's answer at the flip (2026-08-07) was
+ * to keep it shut. Nothing is deleted: setting `LEGACY_PRIME_TIME_ENABLED=true`
+ * brings all eleven paths back exactly as they were.
+ */
+function isLegacyPrimeTimeOpen(): boolean {
+  return process.env.LEGACY_PRIME_TIME_ENABLED === "true";
 }
 
 export function proxy(request: NextRequest): NextResponse {
@@ -130,10 +160,21 @@ export function proxy(request: NextRequest): NextResponse {
       hasSessionCookie(request),
     );
     if (route) return NextResponse.redirect(new URL(route, request.url));
+    if (request.nextUrl.pathname === "/api/rooms/tv") {
+      return new NextResponse(null, {
+        status: 404,
+        headers: { "Cache-Control": "private, no-store, max-age=0" },
+      });
+    }
+  }
+
+  // Outside the demo block on purpose: the legacy app closes on its own switch,
+  // not as a by-product of demo mode. See `isLegacyPrimeTimeOpen`.
+  if (!isLegacyPrimeTimeOpen()) {
     if (isLegacyMemberSurface(request.nextUrl.pathname)) {
       return NextResponse.redirect(new URL("/", request.url));
     }
-    if (isPublicDataApi(request.nextUrl.pathname)) {
+    if (isLegacyPublicDataApi(request.nextUrl.pathname)) {
       return new NextResponse(null, {
         status: 404,
         headers: { "Cache-Control": "private, no-store, max-age=0" },

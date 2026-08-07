@@ -20,16 +20,33 @@ const TEMPORARY_WORSHIP_SESSION_ID = "temporary-worship-admin";
 
 type Row = Record<string, unknown>;
 
+function pinValue(): string {
+  return process.env.WORSHIP_TEMPORARY_ADMIN_PIN?.trim() ?? "";
+}
+
+/**
+ * Whether a temporary admin PIN is configured at all.
+ *
+ * Section 10 removes `WORSHIP_TEMPORARY_ADMIN_PIN` from production while leaving
+ * the published schedule open to view, so this is what makes that removal take
+ * effect *immediately* rather than in twelve hours. The cookie is signed with
+ * `PARTNER_PIN_PEPPER`, not with the PIN, so deleting the PIN alone used to stop
+ * new unlocks while every session already handed out kept full administrator
+ * authority inside Worship until it expired on its own.
+ */
+export function hasTemporaryAdminPin(): boolean {
+  return /^\d{4,12}$/.test(pinValue());
+}
+
 function configuredPin(): string {
-  const pin = process.env.WORSHIP_TEMPORARY_ADMIN_PIN?.trim() ?? "";
-  if (!/^\d{4,12}$/.test(pin)) {
+  if (!hasTemporaryAdminPin()) {
     throw new PartnerError(
       "temporary_access_unavailable",
       "Temporary admin access is not configured.",
       503,
     );
   }
-  return pin;
+  return pinValue();
 }
 
 function signingSecret(): string {
@@ -143,7 +160,16 @@ export function issueTemporaryWorshipAdminCookie(input: unknown): {
 export async function temporaryWorshipAdminActorFromCookie(
   value: string | undefined,
 ): Promise<PartnerActor | null> {
-  if (!isTemporaryPublicWorshipAccessEnabled() || !validToken(value)) return null;
+  // The PIN check is here, not only in `issueTemporaryWorshipAdminCookie`,
+  // because removing the PIN has to revoke — not merely stop issuing. See
+  // `hasTemporaryAdminPin`.
+  if (
+    !isTemporaryPublicWorshipAccessEnabled() ||
+    !hasTemporaryAdminPin() ||
+    !validToken(value)
+  ) {
+    return null;
+  }
   return temporaryAdminActor();
 }
 

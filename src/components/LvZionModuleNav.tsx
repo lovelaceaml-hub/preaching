@@ -16,7 +16,22 @@ import { CalendarDays, DoorOpen, MapPinned } from "lucide-react";
  * "LV Zion" is the way home. A wordmark that reads as the site's name is a
  * clearer way back than a house glyph, and it costs no extra row.
  */
-export function LvZionModuleNav({ publicDemo }: { publicDemo: boolean }) {
+export function LvZionModuleNav({
+  publicDemo,
+  preachingEnabled,
+}: {
+  publicDemo: boolean;
+  /**
+   * Whether the real Preaching module answers at all.
+   *
+   * The go-live flip on August 7, 2026 opened Worship Duty and Study Rooms and
+   * deliberately left Preaching Companion closed, so `/partner` returns 404 for
+   * everybody — including signed-in members. A tab pointing at it would be a
+   * dead link in the one piece of chrome on every single page. The demo branch
+   * is unaffected: `/demo/preaching` is its own page and always answers.
+   */
+  preachingEnabled: boolean;
+}) {
   const pathname = usePathname();
   const modules = publicDemo
     ? [
@@ -26,7 +41,9 @@ export function LvZionModuleNav({ publicDemo }: { publicDemo: boolean }) {
     ]
     : [
       { href: "/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/worship" },
-      { href: "/partner", label: "Preaching", full: "Preaching", icon: MapPinned, match: "/partner" },
+      ...(preachingEnabled
+        ? [{ href: "/partner", label: "Preaching", full: "Preaching", icon: MapPinned, match: "/partner" }]
+        : []),
       { href: "/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/rooms" },
     ];
 
