@@ -103,7 +103,24 @@ Three things must happen before any of it works for a real person:
 | Migration `027` applied to production | **open** | applies with the deploy runbook below |
 | `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **open** | Anthony (commands in `SETUP-GUIDE.md`) |
 | A sending provider in Vercel Production — `RESEND_API_KEY` **or** `BREVO_API_KEY`, plus `PARTNER_EMAIL_FROM` | **open** | Anthony. Production has never had any of them, so the older invitation-email path has never worked there either. Resend needs a domain he owns; Brevo needs a postal address on the account. `email-delivery.ts` supports both and picks by which key is set. |
-| Demo mode off, so `/partner/access` is reachable | **open** | Section 10 |
+| Demo mode off, so `/partner/access` is reachable | **closed a different way** | Demo mode now leaves `/partner/access`, `/partner/email`, and `/partner/recover/*` open, and lets a request carrying a session cookie through to the real Preaching pages. The public still sees the demo everywhere. |
+
+**Proven on production, August 6, 2026.** Anthony signed in with his passkey, attached
+`lovelace.aml@gmail.com` at `/partner/me`, received the Brevo message and opened the
+link. The address is stored encrypted and verified; the spent token forgot its address,
+as did the superseded ones.
+
+> ⚠️ **The From line needs a domain before Section 10.** The message arrived from
+> `LV Zion <lovelace.aml@11841606.brevosend.com>` — Brevo rewrites the sender because a
+> Gmail address cannot be authenticated as a sending domain. Sending 49 sign-in links
+> from a machine-generated `@brevosend.com` address invites the spam folder. A domain
+> (~$12/year) fixes it and gives LV Zion a real address. Brevo appends **nothing** to
+> the body — the postal address it requires on the account does not reach members;
+> that was verified by reading a real send, not by reading documentation.
+>
+> **Still owed:** `POST /api/partner/members/<id>/recovery-email` has no UI, so the
+> backup administrator still cannot be given a recovery address, and Anthony remains a
+> single point of failure. That screen belongs in `/partner/manage`.
 
 Until then the flows **fail closed, deliberately**: every email-auth endpoint answers
 `503 email_auth_unavailable` rather than half-working — **verified on production
