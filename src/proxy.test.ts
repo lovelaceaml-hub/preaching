@@ -115,3 +115,41 @@ describe("the sign-in doors stay open during public demo mode", () => {
     ).toContain("/demo/rooms");
   });
 });
+
+describe("a signed-in member is not shown the demo", () => {
+  function signedIn(path: string): NextRequest {
+    const request = new NextRequest(`https://lvzion.example${path}`);
+    request.cookies.set("__Host-lv_zion_session", "opaque-token");
+    return request;
+  }
+
+  it("lets a session through to the real Preaching pages", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    for (const path of ["/partner", "/partner/me", "/partner/manage"]) {
+      const response = proxy(signedIn(path));
+      expect(response.headers.get("location"), path).toBeNull();
+    }
+  });
+
+  it("still shows the public the demo", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    expect(
+      proxy(new NextRequest("https://lvzion.example/partner/me")).headers.get("location"),
+    ).toContain("/demo/preaching");
+  });
+
+  it("keeps Worship and Rooms on the demo even for a signed-in member", () => {
+    // Both render live schedule data server-side and have not been through the
+    // go-live verification, so a session is not enough to open them yet.
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    expect(proxy(signedIn("/worship")).headers.get("location")).toContain("/demo/worship");
+    expect(proxy(signedIn("/rooms")).headers.get("location")).toContain("/demo/rooms");
+  });
+
+  it("treats an empty cookie as signed out", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    const request = new NextRequest("https://lvzion.example/partner/me");
+    request.cookies.set("__Host-lv_zion_session", "");
+    expect(proxy(request).headers.get("location")).toContain("/demo/preaching");
+  });
+});

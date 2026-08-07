@@ -1,4 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  LEGACY_PREACHING_SESSION_COOKIE,
+  LV_ZION_SESSION_COOKIE_POLICY,
+} from "@/lib/partner/auth-policy";
 import { isPublicDemoMode } from "@/lib/public-demo";
 
 /**
@@ -58,9 +62,35 @@ function isDemoOpenPath(pathname: string): boolean {
   );
 }
 
-function publicDemoRoute(pathname: string): string | null {
+/**
+ * Whether the request carries an LV Zion session cookie.
+ *
+ * This is a ROUTING hint and nothing more. It decides whether to show somebody
+ * the demo or let them through to the real page; it grants nothing. Every page
+ * past this point still asks the server who the visitor is and bounces a bad or
+ * expired session back to sign-in, so a forged cookie buys a redirect and a 401,
+ * not a single row of member data. Validating properly here is not possible
+ * anyway — this runs at the edge, with no database.
+ */
+function hasSessionCookie(request: NextRequest): boolean {
+  return Boolean(
+    request.cookies.get(LV_ZION_SESSION_COOKIE_POLICY.name)?.value ||
+    request.cookies.get(LEGACY_PREACHING_SESSION_COOKIE)?.value,
+  );
+}
+
+function publicDemoRoute(pathname: string, signedIn: boolean): string | null {
   if (isDemoOpenPath(pathname)) return null;
-  if (pathname === "/partner" || pathname.startsWith("/partner/")) return "/demo/preaching";
+  if (pathname === "/partner" || pathname.startsWith("/partner/")) {
+    // Demo mode exists to keep member data away from the public, not to lock
+    // members out of their own account pages. Somebody who has signed in has
+    // already proved who they are, so send them to the real thing.
+    //
+    // Worship and Rooms below stay redirected for everyone until the go-live
+    // flip: both render live schedule data server-side, and neither has been
+    // through the release verification that Section 10 covers.
+    return signedIn ? null : "/demo/preaching";
+  }
   if (pathname === "/worship" || pathname.startsWith("/worship/")) return "/demo/worship";
   if (pathname === "/rooms" || pathname.startsWith("/rooms/")) return "/demo/rooms";
   return null;
@@ -84,7 +114,10 @@ function isPublicDataApi(pathname: string): boolean {
 
 export function proxy(request: NextRequest): NextResponse {
   if (isPublicDemoMode()) {
-    const route = publicDemoRoute(request.nextUrl.pathname);
+    const route = publicDemoRoute(
+      request.nextUrl.pathname,
+      hasSessionCookie(request),
+    );
     if (route) return NextResponse.redirect(new URL(route, request.url));
     if (isLegacyMemberSurface(request.nextUrl.pathname)) {
       return NextResponse.redirect(new URL("/", request.url));
