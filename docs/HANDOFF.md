@@ -93,16 +93,16 @@ PIN → adds a passkey → enters his phone number in the profile.
 > names its table: `FOR UPDATE OF invitation`. Nobody had hit it because there were no
 > rosters to invite anyone from. **Do not "simplify" that lock back to a bare `FOR UPDATE`.**
 
-**8. Members can now sign in with an emailed link or a password — in the code, not yet
-on production.** Section 3 of the current plan shipped magic-link sign-in, email +
-password sign-in, password reset by email, and self-service account recovery by email.
-Three things must happen before any of it works for a real person:
+**8. Members can now sign in with an emailed link or a password, and it is LIVE and
+PROVEN on production.** Section 3 shipped magic-link sign-in, email + password sign-in,
+password reset by email, and self-service account recovery by email. Every gate is
+closed:
 
 | Gate | State | Who |
 |---|---|---|
-| Migration `027` applied to production | **open** | applies with the deploy runbook below |
-| `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **open** | Anthony (commands in `SETUP-GUIDE.md`) |
-| A sending provider in Vercel Production — `RESEND_API_KEY` **or** `BREVO_API_KEY`, plus `PARTNER_EMAIL_FROM` | **open** | Anthony. Production has never had any of them, so the older invitation-email path has never worked there either. Resend needs a domain he owns; Brevo needs a postal address on the account. `email-delivery.ts` supports both and picks by which key is set. |
+| Migration `027` applied to production | **closed** | Applied August 6, 2026. Schema is `1027`; both new tables carry row-level security; existing data untouched. |
+| `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **closed** | Both set. Rotating the lookup key orphans every stored address — treat it as permanent. |
+| A sending provider in Vercel Production | **closed — Brevo** | `BREVO_API_KEY` + `PARTNER_EMAIL_FROM`. It must be an **API key** (`xkeysib-…`) from the API Keys tab; an SMTP key is a different thing and every send fails with it. `email-delivery.ts` also supports Resend and picks by which key is set, so switching costs one variable. Resend was rejected because it only sends from a domain Anthony does not own. |
 | Demo mode off, so `/partner/access` is reachable | **closed a different way** | Demo mode now leaves `/partner/access`, `/partner/email`, and `/partner/recover/*` open, and lets a request carrying a session cookie through to the real Preaching pages. The public still sees the demo everywhere. |
 
 **Proven on production, August 6, 2026.** Anthony signed in with his passkey, attached
