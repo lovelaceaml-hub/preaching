@@ -48,18 +48,22 @@ Companion, and Study Rooms.
   credentials at the go-live flip (Section 10), which is his own decision on
   August 6, 2026, taken because demo mode redirects every enrollment page today. Until
   then his single account remains the only working administrator.
-- **Member email sign-in is built (August 6, 2026), and switched off until three
-  things are done.** Members can sign in with a link mailed to a confirmed address or
-  with email + password, reset a password by email, and — the point of the section —
-  rescue an account whose passkey is gone, which is what finally makes the backup
-  administrator lockout-proof. Administrators and coordinators still sign in with a
-  passkey only; an emailed recovery gives them a *setup* session, never a signed-in one.
-  Before any of it works for a real person: migration `027` must be applied to
-  production, `PARTNER_EMAIL_LOOKUP_KEY` and `PARTNER_EMAIL_ENCRYPTION_KEY_V1` must be
-  added to Vercel, **a sending provider must be set up for the first
-  time** — `RESEND_API_KEY` or `BREVO_API_KEY` plus `PARTNER_EMAIL_FROM`, none of which
-  production has ever had — and demo mode must come off at Section 10. Until then every email endpoint answers `503` on purpose. The exact
-  commands are in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md).
+- **Member email sign-in is LIVE and proven on the real site (August 6, 2026).** Members
+  can sign in with a link mailed to a confirmed address or with email + password, reset a
+  password by email, and — the point of the section — rescue an account whose passkey is
+  gone. Administrators and coordinators still sign in with a passkey only; an emailed
+  recovery gives them a *setup* session, never a signed-in one. Migration `027` is
+  applied, all four secrets are in Vercel, and the whole path was walked on production:
+  signed in, address added at `/partner/me`, real message received, link opened.
+  Mail sends through **Brevo** and arrives from Brevo's authenticated `@brevosend.com`
+  subdomain — Anthony's accepted choice; a domain of his own would put LV Zion's name on
+  the From line but is not required. `email-delivery.ts` also supports Resend and picks
+  by whichever key is set.
+- **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
+  `/partner/recover/*` are always reachable, and any request carrying a session cookie
+  gets the real Preaching pages. The public still sees the demos, and Worship and Rooms
+  stay demo-only for everyone until the go-live flip. Before this, demo mode redirected
+  the sign-in page too, which locked the administrator out of his own app.
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
   at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),
   encrypted, to `~/Backups/church-data/` and Google Drive. A real **restore rehearsal

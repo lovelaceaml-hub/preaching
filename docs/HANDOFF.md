@@ -110,13 +110,20 @@ closed:
 link. The address is stored encrypted and verified; the spent token forgot its address,
 as did the superseded ones.
 
-> ⚠️ **The From line needs a domain before Section 10.** The message arrived from
-> `LV Zion <lovelace.aml@11841606.brevosend.com>` — Brevo rewrites the sender because a
-> Gmail address cannot be authenticated as a sending domain. Sending 49 sign-in links
-> from a machine-generated `@brevosend.com` address invites the spam folder. A domain
-> (~$12/year) fixes it and gives LV Zion a real address. Brevo appends **nothing** to
-> the body — the postal address it requires on the account does not reach members;
-> that was verified by reading a real send, not by reading documentation.
+> **The sender reads `@brevosend.com`, and that is Anthony's accepted choice
+> (August 6, 2026).** Mail arrives from `LV Zion <lovelace.aml@11841606.brevosend.com>`:
+> Brevo rewrites the sender because a Gmail address cannot be domain-authenticated, and
+> substitutes the dedicated subdomain it signs with its own SPF and DKIM. The mail is
+> therefore properly authenticated — under Brevo's name rather than LV Zion's. The first
+> real send reached a Gmail **inbox**, not spam.
+>
+> A domain of his own (~$12/year, `noreply@lvzion.org`) would put LV Zion's name on the
+> From line and move reputation off a shared subdomain. It is an upgrade, not a
+> prerequisite. **Do not re-litigate it** — revisit only if the Section 10 walkthrough
+> finds links landing in spam for members other than Anthony.
+>
+> Brevo appends **nothing** to the body — the postal address it requires on the account
+> does not reach members. Verified by reading a real send, not by reading documentation.
 >
 > **Still owed:** `POST /api/partner/members/<id>/recovery-email` has no UI, so the
 > backup administrator still cannot be given a recovery address, and Anthony remains a

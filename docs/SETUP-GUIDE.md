@@ -235,11 +235,13 @@ change. They differ only in what they ask of the account owner:
 | Free allowance | 3,000/month, 100/day | 300/day |
 | Sends from | **a domain you own and verify** — no domain, no sending to members | a domain, **or** a single verified address such as a Gmail |
 | Wants a postal address | no | yes, on the account |
-| Deliverability | DKIM/SPF aligned to your own domain | aligned only if you verify a domain; a bare Gmail sender is likelier to be filtered |
+| Deliverability | DKIM/SPF aligned to your own domain | Brevo signs its own `<id>.brevosend.com` subdomain and rewrites the From line to it when the sender is an address it cannot authenticate, such as a Gmail. Authenticated, but under Brevo's name and on shared reputation. |
 
-For a congregation being asked to open a sign-in link, a verified domain earns the
-roughly $12 a year on its own: it is what keeps the mail out of spam, and it gives LV
-Zion a real address instead of `lvzion.vercel.app`.
+LV Zion runs on Brevo with a Gmail sender, so members see `@brevosend.com` on the From
+line. Anthony accepted that on August 6, 2026 after reading a real send, which reached a
+Gmail inbox. A domain of his own remains the upgrade — LV Zion's name on the From line
+and reputation that is nobody else's — and it would also replace `lvzion.vercel.app`
+with a real address. Treat it as a Section 5 or Section 10 decision, not a blocker.
 
 Generate and store both keys without them ever appearing in chat, a file, or a
 screenshot — the value is piped straight from `openssl` into Vercel:
