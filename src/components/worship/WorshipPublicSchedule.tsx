@@ -8,6 +8,7 @@ import {
   groupServicesByMonth,
   initialScheduleMonthKey,
 } from "@/lib/worship/schedule-months";
+import { worshipSlotLabel } from "@/lib/worship/types";
 import type { WorshipPublicService } from "@/lib/worship/types";
 
 function serviceDate(value: string): string {
@@ -145,7 +146,7 @@ export function WorshipPublicSchedule({
                       </h3>
                     </div>
                     <span className="rounded-full bg-[#ece6dd] px-3 py-1 text-xs font-semibold text-[#5f5a53]">
-                      {service.slot}
+                      {worshipSlotLabel(service.slot)}
                     </span>
                   </div>
                   {service.assignments.length ? (

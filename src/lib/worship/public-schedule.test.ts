@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { toPublicWorshipServices } from "./db";
+import { WORSHIP_SERVICE_SLOTS, worshipSlotLabel } from "./types";
 import type { WorshipPublishedService } from "./types";
 
 /**
@@ -95,5 +96,22 @@ describe("the public Worship schedule projection", () => {
     const service = publishedService();
     service.assignments = [];
     expect(toPublicWorshipServices([service])[0].assignments).toEqual([]);
+  });
+});
+
+describe("service slot labels", () => {
+  it("never shows a raw database value to the congregation", () => {
+    expect(worshipSlotLabel("saturday_morning")).toBe("Morning");
+    expect(worshipSlotLabel("saturday_afternoon")).toBe("Afternoon");
+    expect(worshipSlotLabel("saturday_evening")).toBe("Evening");
+    expect(worshipSlotLabel("tuesday")).toBe("Third Day");
+    expect(worshipSlotLabel("special")).toBe("Special service");
+    for (const slot of WORSHIP_SERVICE_SLOTS) {
+      expect(worshipSlotLabel(slot), slot).not.toContain("_");
+    }
+  });
+
+  it("shows an unknown slot as-is rather than blanking the chip", () => {
+    expect(worshipSlotLabel("sunday_midnight")).toBe("sunday_midnight");
   });
 });

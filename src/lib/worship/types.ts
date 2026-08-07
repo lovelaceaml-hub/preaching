@@ -14,6 +14,27 @@ export const WORSHIP_SERVICE_SLOTS = [
 ] as const;
 export type WorshipServiceSlot = (typeof WORSHIP_SERVICE_SLOTS)[number];
 
+/**
+ * What a service slot is called in front of the congregation.
+ *
+ * The public schedule printed the raw column value — `saturday_morning` — on
+ * the one page anybody in the church can open. Nobody had seen it because
+ * public demo mode redirected that page from August 1 until the go-live flip.
+ * The card already carries the full date and time above this, so the label only
+ * has to say which of the Sabbath services it is.
+ */
+export const WORSHIP_SERVICE_SLOT_LABELS: Record<WorshipServiceSlot, string> = {
+  tuesday: "Third Day",
+  saturday_morning: "Morning",
+  saturday_afternoon: "Afternoon",
+  saturday_evening: "Evening",
+  special: "Special service",
+};
+
+export function worshipSlotLabel(slot: string): string {
+  return WORSHIP_SERVICE_SLOT_LABELS[slot as WorshipServiceSlot] ?? slot;
+}
+
 export const WORSHIP_SERVICE_STATES = [
   "draft",
   "published",
