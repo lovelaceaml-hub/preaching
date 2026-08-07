@@ -57,13 +57,56 @@ against `1025`. Do not point a branch preview at production Supabase.
 | `PREACHING_COMPANION_ENABLED` | Master Companion switch. Anything other than exactly `true` hides every Companion screen without deleting data. |
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing, so a typo cannot accidentally open the module. |
 | `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
-| `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Temporary launch switch. Exactly `true` lets anyone view the published Worship schedule at `/worship`; omitted or any other value preserves normal sign-in. It does not expose private Companion/contact APIs. |
-| `WORSHIP_TEMPORARY_ADMIN_PIN` | Vercel-encrypted temporary PIN for the bottom-of-schedule Admin access link. Never commit, paste into documentation, or reuse as a member PIN. Removing this value and the public-access switch returns the normal sign-in boundary. |
-| `LV_ZION_PUBLIC_DEMO` | Temporary master public-release switch. It defaults to enabled so a missing configuration cannot expose LV Zion private data. Set it to exactly `false` and redeploy only when the private sign-in release is ready. While enabled, Worship Duty and Study Rooms render schedule-only Firebase feeds on the LV Zion server, Preaching routes display isolated sample data, authenticated APIs retain their normal authorization, and legacy LV Zion public-data APIs are disabled. |
+| `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Exactly `true` lets anyone view the published Worship schedule at `/worship`; omitted or any other value sends a signed-out visitor to `/partner/access`. **Still `true` after the flip, by Anthony's decision** — the congregation can glance at the duty schedule without an account. Names on that page are shortened by `publicPersonName` and the page is `noindex`; see fact 15 of `docs/HANDOFF.md`. It does not expose private Companion/contact APIs. |
+| `WORSHIP_TEMPORARY_ADMIN_PIN` | **REMOVED from Vercel Production on August 7, 2026 at the go-live flip. Do not put it back without reading fact 15 of `docs/HANDOFF.md`.** It signed a stranger in as the first active `app_admin`, and that actor clears every passkey step-up in Worship. With it absent, `/worship/admin-access` returns `404` and every temporary session already issued is refused immediately — the check is in `temporaryWorshipAdminActorFromCookie`, not only at issue time, because the cookie is signed with `PARTNER_PIN_PEPPER` rather than with the PIN. |
+| `LV_ZION_PUBLIC_DEMO` | Master public-release switch. **Set to `false` in Vercel Production on August 7, 2026 — the go-live flip.** It fails OPEN, so it must be exactly `false`; anything else, including absent, puts the demo back. Setting it to `true` (or removing it) and redeploying is the whole-launch rollback: it closes the member surfaces, the request-access front door and the worship join pages in one move. |
+| `LEGACY_PRIME_TIME_ENABLED` | Fails CLOSED. The legacy Prime Time app — `/prime-time`, `/signup`, `/board`, `/locations`, `/me`, `/admin`, `/dispatch`, `/api/directory`, `/api/signups`, `/api/admin` — answers only when this is exactly `true`. It is set nowhere, by Anthony's decision at the flip, because LV Zion replaces it. Demo mode used to hide those paths as a side effect; this makes it a decision. Nothing is deleted. |
 
 Opening Companion to all age groups is therefore an environment change, not a
 deployment of new code: delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and
 redeploy. Re-adding it re-confines the module immediately.
+
+## Section 10 — the go-live flip (done, August 7, 2026)
+
+What was actually changed in Vercel Production, in this order:
+
+1. Deployed the pre-flip hardening first, so nothing opened onto old code.
+2. `vercel env add LV_ZION_PUBLIC_DEMO production` → `false`.
+3. `vercel env rm WORSHIP_TEMPORARY_ADMIN_PIN production`.
+4. Redeployed, because Vercel snapshots the environment at build time and a
+   variable that is not present at build time does not load.
+
+Nothing else was touched. `PARTNER_REMINDERS_ENABLED`,
+`WORSHIP_SONG_PLANNER_ENABLED` and `LEGACY_PRIME_TIME_ENABLED` are all still
+absent and all three fail closed, so the flip opened the doors without mailing
+the congregation, without switching on a planner with an empty song book, and
+without handing the legacy app back to the internet.
+
+**Never chain `vercel env rm … && vercel env add …` on one line** — the second
+command is silently lost. That cost an hour in Section 3.
+
+### Rolling the launch back
+
+```bash
+npx vercel env rm LV_ZION_PUBLIC_DEMO production
+```
+
+Then redeploy. With the variable absent, `isPublicDemoMode()` fails open and every
+member surface, the front door and the join pages close again in one move. The
+alternative, keeping the app open but taking one module down, is
+`WORSHIP_ENABLED=false` or `STUDY_ROOMS_ENABLED=false`.
+
+### Opening Preaching Companion
+
+The flip deliberately left it closed. To open it:
+
+```bash
+cd /Users/anthony/Projects/preaching && npx vercel env rm PREACHING_COMPANION_ENABLED production
+```
+
+then add it again as exactly `true` (a separate command — see the chaining warning
+above) and redeploy. The home page card and the module switcher both follow that one
+variable, so nothing else needs changing.
 
 ### Temporary public LV Zion demo mode
 

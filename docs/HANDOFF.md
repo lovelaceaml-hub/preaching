@@ -3,36 +3,58 @@
 Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The fourteen facts in this box were measured live on
+> reads as if it were still true.** The facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
-## Where the launch stands right now (verified August 6, 2026)
+## Where the launch stands right now (verified August 7, 2026)
+
+**0. LV ZION IS LIVE TO THE CONGREGATION. Public demo mode ended on August 7,
+2026 (Section 10).** `LV_ZION_PUBLIC_DEMO` is set to `false` in Vercel Production
+and the deployment was redeployed so it loads. Anything below that describes the
+demo as the current state is history — read fact 2.
+
+**It opened TWO modules, not three, and that was Anthony's decision at the flip.**
+Worship Duty and Study Rooms are open. **Preaching Companion is closed**:
+`PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
+`"true"`, so `/partner` returns `404` for everyone, including signed-in members.
+This was found by the pre-flip review — public demo mode had been masking it since
+August 1, and the plan had assumed all three would open. The home page card reads
+"Preparing for release", and the module switcher does not draw a Preaching tab.
+Opening it is one variable and a redeploy.
 
 **1. There are THREE live modules, not two.** Worship Duty (`/worship`), Preaching
 Companion (`/partner`), and Study Rooms (`/rooms`). The home page at
 https://lvzion.vercel.app lists all three. Anywhere below that says "both modules"
 or "two-module home", read "three".
 
-**2. The site is in public-demo mode ON PURPOSE. It is not broken and it is not an
-accident.** Member sign-in is off and every real route redirects to a demo:
+**2. Public demo mode is OVER. This is what each route does now, measured live on
+August 7, 2026 after the flip:**
 
-| Real route | Redirects to | Demo page |
+| Route | Now | Note |
 |---|---|---|
-| `/worship` | `307 → /demo/worship` | `200` — real published Worship schedule, read-only |
-| `/partner` | `307 → /demo/preaching` | `200` — fictional sample data only |
-| `/rooms` | `307 → /demo/rooms` | `200` — real Firebase lobby schedule, read-only |
-| `/rooms/tv` | `307 → /demo/rooms/tv` | `200` — the real wall display, reading the same Firebase lobby feed (Section 5) |
+| `/` | `200` | Two cards "Available now", Preaching "Preparing for release" |
+| `/worship` | `200` | Signed out: the published schedule, **names shortened**. Signed in: the member app |
+| `/rooms` | `307 → /partner/access` | Sign-in required, as designed |
+| `/rooms/tv` | `200` | The lobby wall display, now reading **LV Zion's own** reservations |
+| `/partner` | `404` | Companion closed — see fact 0 |
+| `/partner/access` | `200` | Sign in: passkey, emailed link, or password |
+| `/partner/request-access` | `200` | **The front door is OPEN.** `POST /api/partner/access-requests` answers `400 invalid_name` to an empty body — live and validating, not refusing |
+| `/worship/join/<token>` | moves the token to the fragment | Invitations can finally be accepted |
+| `/demo/*` | `307` → the real module | The demo pages hand over rather than compete |
+| `/worship/admin-access` | `404` | The shared PIN is gone — see fact 15 |
+| `/prime-time`, `/board`, `/locations`, `/admin`, `/dispatch`, `/signup`, `/me` | `307 → /` | Legacy app deliberately kept shut — fact 16 |
+| `/api/directory`, `/api/signups`, `/api/admin` | `404` | Same |
+| `/api/worship/snapshot`, `/api/partner/contacts`, `/api/rooms/snapshot`, `/api/internal/song-ingest` | `401` | Private APIs refuse as they always did |
 
 The switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production, read by
 `isPublicDemoMode()` in `src/lib/public-demo.ts`. **It fails OPEN**: the variable must
 be exactly the string `"false"` to open the real app. Anything else — unset, blank,
-`"0"`, `"FALSE"` — keeps the demo on.
+`"0"`, `"FALSE"` — puts the demo back. It was **absent** until August 7, which is why
+the demo had been on: the demo was never switched on, it was simply never switched off.
 
-**The demo ends when easier sign-up ships, and not before.** That is a locked owner
-decision, not a pending task. The turn-off is Section 10 of the current plan
-(`/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`), after a
-public request-access front door and email magic-link + password sign-in exist. Do not
-flip this variable as a side effect of any other work.
+**To roll the whole launch back**, set `LV_ZION_PUBLIC_DEMO=true` (or remove it) and
+redeploy. That closes the member surfaces, the front door and the join pages in one
+move, exactly as before.
 
 **3. The production database HAS an off-site backup. Every claim below that it does
 not is stale.** `~/Projects/church-data-backup` runs nightly at 3:30 AM, reads the
@@ -153,10 +175,10 @@ How it works, end to end:
 
 | Fact | State |
 |---|---|
-| Migration `028` (`partner_access_requests`) applied to production | **open — owner step.** Until it is, the front door reports itself unavailable (`503`) rather than erroring. See `docs/SETUP-GUIDE.md`. |
+| Migration `028` (`partner_access_requests`) applied to production | **closed.** Applied August 7, 2026 in Section 5. Production schema is now `1030` — see fact 12. |
 | New secrets needed | **none.** It reuses `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` (name + note) and the `PARTNER_EMAIL_*` keys (address), all already in Vercel Production. |
-| Open to the public | **no, on purpose.** Both the page and its two APIs are shut while `LV_ZION_PUBLIC_DEMO` is on. Approving mails an invitation, and an invitation cannot be accepted while `/worship/join` is still redirected, so opening the form early would only collect real members into a queue nothing could finish. |
-| When it opens | **the Section 10 flip.** Setting `LV_ZION_PUBLIC_DEMO=false` opens the front door, the join pages, and member sign-up in one move. |
+| Open to the public | **YES, since the August 7, 2026 flip.** It was shut until then because approving mails an invitation, and an invitation could not be accepted while `/worship/join` was redirected — so opening the form early would only have collected real members into a queue nothing could finish. Both are open now. |
+| Verified live after the flip | `GET /partner/request-access` → `200`; `POST /api/partner/access-requests` with an empty body → `400 invalid_name`, i.e. validating rather than refusing. No queue row was created and no mail was sent to prove it. |
 
 > ⚠️ **`proxy.ts` shuts pages, not APIs.** Its matcher covers `/partner/:path*` but not
 > `/api/partner/:path*`, so a public API route has to refuse for itself — which the two
@@ -206,11 +228,13 @@ Also still true and easy to get wrong:
   AppShell reads that list. A second copy of it is how an emailed link ends up
   redirecting the person it was mailed to — which is exactly what happened before the
   browser walkthrough caught it on August 6.
-- Production schema is **`1028`** as of August 7, 2026 — migration `028`
-  (`partner_access_requests`, the front door) was applied to the live database that
-  morning and verified: RLS on, trigger and four indexes present, zero browser-role
-  grants, and the existing data untouched (6 profiles, 49 roster rows, 35 sessions).
-  Anywhere below that says `1021`, `1025`, `1026`, or `1027` is stale.
+- Production schema is **`1030`** as of August 7, 2026. Migration `028`
+  (`partner_access_requests`, the front door) was applied on August 7 and verified —
+  RLS on, trigger and four indexes present, zero browser-role grants, existing data
+  untouched (6 profiles, 49 roster rows, 35 sessions) — and `029` and `030` followed
+  the same day; see fact 12 for their verification. **Anywhere in this file that says
+  `1021`, `1025`, `1026`, `1027`, `1028` or `1029` is the state at the time that
+  paragraph was written, not now.**
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
   see the comment in `src/lib/db/connection.ts`.
 
@@ -293,11 +317,12 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
   second consent UI, and a migration widening `worship_notifications`, whose
   `notification_type` list and `service_id`/`assignment_id` keys are worship-shaped.
   Revisit after go-live. The reasoning is in `docs/SETUP-GUIDE.md`.
-- ⚠️ **Two owner steps remain, both in the Supabase SQL editor**, and neither sends
-  anything: apply
-  `/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql`
-  (schema then reads `1029`), and create the ten-minute `lv-zion-partner-reminders`
-  cron job. The exact SQL is in `docs/SETUP-GUIDE.md`.
+- ✅ Migration `029` is **applied** (August 7, 2026, in Section 8, alongside `030`).
+- ⚠️ **One owner step remains**, in the Supabase SQL editor, and it sends nothing:
+  create the ten-minute `lv-zion-partner-reminders` cron job. The exact SQL is in
+  `docs/SETUP-GUIDE.md`. **The go-live flip did NOT turn reminders on** —
+  `PARTNER_REMINDERS_ENABLED` is still absent from Vercel Production, confirmed after
+  the flip, so `reminderGate()` is still shut on its second condition.
 
 > **Three real defects fixed here, none of which had ever run.** (1) The processor
 > called `requiredTwilioConfig()` before looking at a single job, and it *throws* — on
@@ -455,6 +480,77 @@ running every five minutes; it is the **sole** process reading the
 - **Still open, and it is the one owner step:** the song import has not been run against
   production, so `worship_song_setlists` holds only what the robot has filed since the
   repoint. The order is import first, `WORSHIP_SONG_PLANNER_ENABLED` second.
+
+**15. The published Worship schedule is still open to everyone WITHOUT sign-in, and
+the names on it are SHORTENED.** `WORSHIP_TEMPORARY_PUBLIC_ACCESS` stays `true` —
+Anthony's decision at the flip, so the congregation can still glance at the duty
+schedule without an account. Three things had to change first, and none of them is
+optional:
+
+- **Names.** The page rendered `roster.display_name` verbatim — the full names of all
+  49 imported members, on a URL with no `noindex`. It now goes through
+  `publicPersonName` (`src/lib/public-name.ts`), the **same single definition** the
+  Study Rooms lobby display has used since August 1: "Anthony L.", never "Brother
+  Anthony Lovelace". Do not start a second copy of that rule.
+- **The rest of the row.** `WorshipPublicSchedule` is a **client** component, so
+  whatever the server hands it is serialized into the page and shipped to the browser.
+  It was receiving the coordinator's view — account id, roster entry id, publish batch
+  id, change-request state. `getPublicWorshipSchedule` now projects to
+  `WorshipPublicService`, built field by field so a future migration cannot widen it
+  silently. `/worship` is also `noindex, nofollow` now; both TV routes already were.
+- **The shared admin PIN is GONE.** `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from
+  Vercel Production at the flip. That PIN signed a stranger in as the first active
+  `app_admin`, and `reauth.ts` returns early for that actor — so it cleared **every**
+  passkey step-up in Worship, reaching 49 members' names, their accommodation records,
+  roster import, and a button that mints invitations. Brute force was IP-limited only
+  (5 / 15 min, no subject dimension) against a 4–12 digit secret.
+
+> ⚠️ **Removing the PIN has to REVOKE, not merely stop issuing.** The cookie is signed
+> with `PARTNER_PIN_PEPPER`, not with the PIN, so deleting the PIN alone left every
+> twelve-hour session already handed out holding full administrator authority until it
+> aged out. `temporaryWorshipAdminActorFromCookie` now checks `hasTemporaryAdminPin()`
+> as well. `/worship/admin-access` is likewise a server page that `404`s unless the
+> feature is on **and** a PIN exists — it used to be a bare client component with no
+> gate of its own, which was invisible only because the demo redirected it.
+>
+> **The wider bypass is still open and is NOT fixed here:** a temporary Worship admin
+> actor clears every `requireRecentPasskey` gate (`src/lib/partner/reauth.ts`, the
+> early return). With no PIN configured nobody can become that actor, so the door has
+> no key today — but the door is still there. Section 4 flagged it; it still deserves
+> its own section.
+
+**16. The legacy Prime Time app is deliberately SHUT, on its own switch.** It was
+live and owner-approved before August 1, and public demo mode then hid it — a side
+effect, not a decision. The flip would have handed eleven paths back to the open
+internet, including `/api/directory` (no authentication at all) and `/api/signups`
+(anonymous write with a caller-supplied name). `isLegacyPrimeTimeOpen()` in
+`src/proxy.ts` now fails **closed**; Anthony's answer at the flip was to keep it that
+way, because LV Zion replaces it. **Nothing is deleted** — setting
+`LEGACY_PRIME_TIME_ENABLED=true` in Vercel Production and redeploying brings all
+eleven back exactly as they were.
+
+> `/api/rooms/tv` used to sit in that same list and is deliberately **not** in it now.
+> It is the lobby feed the physical wall display reads, it redacts names by design, and
+> closing it would blank the screen in the church lobby.
+
+**17. ⚠️ THE LOBBY TV NOW SHOWS LV ZION'S CALENDAR, WHICH IS NOT THE ONE MEMBERS HAVE
+BEEN BOOKING IN.** Before the flip `/rooms/tv` rendered the **Firebase** lobby feed
+through `/demo/rooms/tv`. It now renders LV Zion's own reservations. Measured
+immediately after the flip: `/api/rooms/tv` returns **zero** reservations for both
+bookable days (Saturday August 8 and Tuesday August 11), while https://lvrooms.web.app
+holds real bookings for Saturday August 8. **Rooms has been dual-live with no sync
+since August 1** (fact 4), and this is what that finally looks like on a wall.
+
+- A notice now sits on top of every tab of https://lvrooms.web.app saying Study Rooms
+  has moved and that a room reserved there will not appear in LV Zion. Source:
+  `study-room-scheduler/index.html` + `styles.css`, commit `9544536`. **It is committed
+  but NOT yet deployed** — deploying to that Firebase project is an owner step.
+- The gap closes either by re-running the Rooms importer against the newer Firebase
+  bookings, or by Section 11's retirement. Until one of those happens, the wall display
+  and the Firebase scheduler disagree.
+- `/demo/rooms/tv` now redirects to `/rooms/tv`, so a screen still pointed at the old
+  URL keeps working. Without that it rendered an empty board, because
+  `/api/demo/rooms/tv` returns `404` once demo mode is off, by design.
 
 ---
 

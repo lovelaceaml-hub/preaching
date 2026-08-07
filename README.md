@@ -5,35 +5,47 @@ Companion, and Study Rooms.
 
 ## Quick links and release status
 
-- **Live app today:** https://lvzion.vercel.app — **in deliberate public-demo mode.**
-  Member sign-in is off and all three real routes redirect to demo pages:
-  [`/worship` → `/demo/worship`](https://lvzion.vercel.app/demo/worship) (the real
-  published Worship schedule, read-only),
-  [`/partner` → `/demo/preaching`](https://lvzion.vercel.app/demo/preaching) (fictional
-  sample data only), and
-  [`/rooms` → `/demo/rooms`](https://lvzion.vercel.app/demo/rooms) (the real Firebase
-  lobby schedule, read-only). No member sign-in, private records, or reservation notes
-  are exposed.
+- **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
+  with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
+  - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
+  - [Worship Duty](https://lvzion.vercel.app/worship) — the published schedule is open
+    to everyone **with names shortened** ("Anthony L."); sign in to see your own duties
+  - [Study Rooms](https://lvzion.vercel.app/rooms) — sign-in required
+  - [Ask for an account](https://lvzion.vercel.app/partner/request-access) — **the front
+    door is open.** Name, email, department; a coordinator approves and the invitation
+    is mailed for them
+  - [Sign in](https://lvzion.vercel.app/partner/access) — passkey, emailed link, or
+    email + password
+- **⚠️ It opened TWO modules, not three. Preaching Companion is deliberately closed.**
+  `PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
+  `"true"`, so `/partner` answers `404` for everyone. The pre-flip review found this —
+  demo mode had been masking it since August 1. The home page says "Preparing for
+  release" and the module switcher does not draw a Preaching tab. Opening it is one
+  variable and a redeploy; the command is in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md).
 - **Lobby wall display:** [https://lvzion.vercel.app/rooms/tv](https://lvzion.vercel.app/rooms/tv)
-  — a large-type, no-buttons, auto-refreshing four-room board reading the same
-  published lobby schedule. This is the URL to put on the physical screen in the
-  church lobby. It used to redirect to the phone page; Section 5 gave it a real board
-  on August 7, 2026.
-- **Why the demo is on, and when it ends:** it is an owner decision, not a fault. The
-  switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production — it **fails open**, so it must
-  be exactly `"false"` to open the real app. It gets set to `"false"` once easier
-  sign-up ships: a public request-access front door plus email magic-link and
-  email+password sign-in. Until then the congregation sees the demo on purpose.
+  — a large-type, no-buttons, auto-refreshing four-room board. **This is the URL for the
+  physical screen in the church lobby.** ⚠️ Since the flip it reads **LV Zion's own**
+  reservations rather than the Firebase ones, and the two calendars do not sync — a room
+  booked at https://lvrooms.web.app does **not** appear on the wall. That ends with the
+  Section 11 retirement. `/demo/rooms/tv` now redirects here, so an old bookmark still works.
+- **Rolling the launch back** is one variable: remove `LV_ZION_PUBLIC_DEMO` from Vercel
+  Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
+  front door and the join pages all close again in one move.
 - **What is being built next:** the current program is the eleven-section plan at
   `/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md` — easier
   sign-up, the six department rosters, a second administrator, duty reminders, the song
   planner ported in from the Firebase app, a design pass on the public pages, the
   go-live flip, and finally retiring the two overlapping Firebase apps. **Read its Build
   log first.** The previous plan (`pick-up-this-plan-ancient-blossom.md`) is closed.
-- **Temporary Worship admin link:** the bottom-of-schedule **Temporary Admin
-  access** link is deliberately short-lived and Vercel-controlled; it exists
-  only while Anthony completes the member sign-in rollout. It never opens
-  Preaching Companion or private contact data.
+- **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
+  `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
+  `/worship/admin-access` answers `404` and every session it had already issued is
+  refused immediately. That PIN signed a stranger in as the first active administrator
+  and cleared every passkey step-up in Worship. **Do not put it back** without reading
+  fact 15 of [docs/HANDOFF.md](docs/HANDOFF.md).
+- **The legacy Prime Time app is deliberately shut,** on its own fail-closed switch
+  `LEGACY_PRIME_TIME_ENABLED`. Demo mode used to hide it as a side effect; the flip made
+  it a decision. Nothing is deleted — one variable brings all eleven paths back.
 - **Launch completed July 30 – August 1, 2026:** merge, launch code changes, docs and
   gates, service account and environment, production migrations, production deploy,
   domain move, Supabase Cron for Worship pushes, Companion opened to **every** age
