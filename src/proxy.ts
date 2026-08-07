@@ -17,6 +17,7 @@ export const config = {
     "/partner/:path*",
     "/worship/:path*",
     "/rooms/:path*",
+    "/demo/:path*",
     "/prime-time",
     "/signup",
     "/board",
@@ -107,6 +108,28 @@ function publicDemoRoute(pathname: string, signedIn: boolean): string | null {
   return null;
 }
 
+/**
+ * Where a demo page sends you once the real app is open.
+ *
+ * The demo pages never checked the flag themselves, so after the go-live flip
+ * they kept answering — three of them still reading the Firebase feeds, quietly
+ * competing with the live app they were built to stand in for. `/demo/rooms/tv`
+ * was worse than stale: `/api/demo/rooms/tv` returns 404 once demo mode is off
+ * by design, so the page rendered an empty board. A physical screen in the
+ * church lobby was pointed at a demo URL for a week, and a bookmark is not a
+ * thing you can go and correct.
+ *
+ * Preaching Companion goes home rather than to `/partner`, because the flip
+ * deliberately left Companion closed and `/partner` answers 404.
+ */
+function openedAppRoute(pathname: string, preachingEnabled: boolean): string | null {
+  if (pathname === "/demo/worship") return "/worship";
+  if (pathname === "/demo/rooms/tv") return "/rooms/tv";
+  if (pathname === "/demo/rooms") return "/rooms";
+  if (pathname === "/demo/preaching") return preachingEnabled ? "/partner" : "/";
+  return null;
+}
+
 function isLegacyMemberSurface(pathname: string): boolean {
   return [
     "/prime-time",
@@ -166,6 +189,12 @@ export function proxy(request: NextRequest): NextResponse {
         headers: { "Cache-Control": "private, no-store, max-age=0" },
       });
     }
+  } else {
+    const opened = openedAppRoute(
+      request.nextUrl.pathname,
+      process.env.PREACHING_COMPANION_ENABLED === "true",
+    );
+    if (opened) return NextResponse.redirect(new URL(opened, request.url));
   }
 
   // Outside the demo block on purpose: the legacy app closes on its own switch,

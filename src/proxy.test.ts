@@ -241,3 +241,52 @@ describe("the Study Rooms lobby feed opens with the flip", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
   });
 });
+
+/**
+ * A demo page is a stand-in. Once the real thing is open, it has to hand over —
+ * not keep answering with a week-old Firebase feed beside the live app.
+ */
+describe("the demo pages hand over once the app is open", () => {
+  it("sends each demo page to the real module after the flip", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    process.env.PREACHING_COMPANION_ENABLED = "true";
+    const cases: Array<[string, string]> = [
+      ["/demo/worship", "/worship"],
+      ["/demo/rooms", "/rooms"],
+      ["/demo/rooms/tv", "/rooms/tv"],
+      ["/demo/preaching", "/partner"],
+    ];
+    for (const [from, to] of cases) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${from}`)).headers.get("location"),
+        from,
+      ).toBe(`https://lvzion.example${to}`);
+    }
+  });
+
+  it("sends the Preaching demo home while Companion is closed, never to a 404", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    process.env.PREACHING_COMPANION_ENABLED = "off";
+    expect(
+      proxy(new NextRequest("https://lvzion.example/demo/preaching")).headers.get("location"),
+    ).toBe("https://lvzion.example/");
+  });
+
+  it("rescues the lobby screen, which was pointed at a demo URL for a week", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    // /api/demo/rooms/tv answers 404 once demo mode is off, so without this the
+    // wall display renders an empty board rather than the church's schedule.
+    expect(
+      proxy(new NextRequest("https://lvzion.example/demo/rooms/tv")).headers.get("location"),
+    ).toBe("https://lvzion.example/rooms/tv");
+  });
+
+  it("leaves the demo pages alone while demo mode is on", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "true";
+    for (const path of ["/demo/worship", "/demo/rooms", "/demo/rooms/tv", "/demo/preaching"]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.headers.get("location"), path).toBeNull();
+      expect(response.status, path).toBe(200);
+    }
+  });
+});
