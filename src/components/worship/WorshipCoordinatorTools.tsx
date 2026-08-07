@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
-  CheckCircle2,
   FileUp,
   Link2,
   LoaderCircle,
@@ -16,6 +14,7 @@ import {
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { WorshipAccessPanel } from "@/components/worship/WorshipAccessPanel";
+import { Feedback, ToolHeader } from "@/components/worship/WorshipToolChrome";
 import type { WorshipDepartmentWorkspace } from "@/components/worship/WorshipTimelineApp";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { lasVegasLocalDateTimeToInstant } from "@/lib/worship/service-calendar";
@@ -103,54 +102,6 @@ type SongPlan = {
     subjectId: string;
   }>;
 };
-
-function ToolHeader({
-  icon: Icon,
-  eyebrow,
-  title,
-  body,
-  onClose,
-}: {
-  icon: typeof UsersRound;
-  eyebrow: string;
-  title: string;
-  body: string;
-  onClose: () => void;
-}) {
-  return (
-    <header className={styles.toolHeader}>
-      <button type="button" onClick={onClose}>
-        <ArrowLeft aria-hidden="true" />
-        Services
-      </button>
-      <div>
-        <p>{eyebrow}</p>
-        <h2>{title}</h2>
-        <span>{body}</span>
-      </div>
-      <Icon aria-hidden="true" />
-    </header>
-  );
-}
-
-function Feedback({
-  message,
-  error,
-}: {
-  message: string;
-  error: string;
-}) {
-  if (!message && !error) return null;
-  return (
-    <p
-      role={error ? "alert" : "status"}
-      className={error ? styles.toolError : styles.toolSuccess}
-    >
-      {error ? null : <CheckCircle2 aria-hidden="true" />}
-      {error || message}
-    </p>
-  );
-}
 
 function RosterPanel({
   workspace,

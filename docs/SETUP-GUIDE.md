@@ -564,16 +564,13 @@ real members to ask whether they want it.
 
 ### Owner steps to finish Section 6
 
-Both need Supabase access this session did not have. Neither sends anything —
-the gate stays shut until Anthony sets `PARTNER_REMINDERS_ENABLED`.
+Nothing here sends anything — the gate stays shut until Anthony sets
+`PARTNER_REMINDERS_ENABLED`.
 
-1. Apply migration `029` in the Supabase SQL editor for project
-   `cvuwdlmlukepwfffpgdu`, the same way `027` and `028` were applied. The file is
-   `/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql`.
-   Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
-   should read `1029`.
+1. ✅ **Done August 7, 2026.** Migration `029` is applied to production.
 
-2. Create the ten-minute cron job, in the same SQL editor:
+2. Create the ten-minute cron job, in the Supabase SQL editor for project
+   `cvuwdlmlukepwfffpgdu`:
 
 ```sql
 select cron.schedule(
@@ -610,22 +607,14 @@ secret would be a step backwards.
 
 ### Owner steps to finish Section 7
 
-Neither step sends anything, and neither changes anything a visitor can see.
-Do them in order — `029` first, because migrations are applied in sequence.
+1. ✅ **Done August 7, 2026.** Migrations `029` and `030` are applied to
+   production, in that order. Schema reads `1030`. The applied result was
+   compared object-by-object against a clean replay of all 31 migration files —
+   152 columns, constraints, indexes and function bodies, identical fingerprint
+   `4abd45563c1008a0b8b65dfa5dd54385` on both sides — and the existing data was
+   re-counted afterwards and is unchanged.
 
-1. Apply migration `029`, if it is still outstanding, then migration `030`, in
-   the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, the same way
-   `027` and `028` were applied. The files are:
-
-```
-/Users/anthony/Projects/preaching/migrations/partner/029_reminder_email_channel.sql
-/Users/anthony/Projects/preaching/migrations/partner/030_song_module.sql
-```
-
-   Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version
-   DESC LIMIT 1` should read `1030`.
-
-2. Import the songs. The export is read-only and the import defaults to a dry
+2. **This is the one still outstanding.** Import the songs. The export is read-only and the import defaults to a dry
    run, so the first two commands change nothing:
 
 ```bash
@@ -648,6 +637,62 @@ cd /Users/anthony/Projects/preaching && npm run songs:import -- --input data/son
 The export file contains real member names — presiders, whoever marked a
 service sung, and Signal sender names. It is written under `data/`, which is
 gitignored. Do not move it anywhere else.
+
+## Section 8 — the song planner
+
+The presider's picker lives inside Worship Duty. It is built and **switched
+off**. Three conditions must all hold before the tab is even drawn, and the
+server decides all three:
+
+1. `WORSHIP_SONG_PLANNER_ENABLED` is exactly `"true"` in Vercel Production. It
+   is set nowhere today, and it **fails closed** — the deliberate opposite of
+   `LV_ZION_PUBLIC_DEMO`.
+2. Migration `030` is applied. It is.
+3. `worship_song_catalog` has at least one active row — that is, the Section 7
+   import above has run. Until then the planner reports itself unavailable in
+   plain words rather than opening onto an empty song book.
+
+So the order is: run the import, then set the switch.
+
+```bash
+vercel env add WORSHIP_SONG_PLANNER_ENABLED production
+```
+
+Enter `true` when prompted, then redeploy so the value loads. Remove it again
+with `vercel env rm WORSHIP_SONG_PLANNER_ENABLED production` — never chain the
+two commands with `&&` on one line, which silently loses the second (see the
+Brevo note above).
+
+Nothing about the planner is visible to the congregation either way: it lives
+behind member sign-in, which is itself behind demo mode until Section 10.
+
+### Walking through it locally before the switch is flipped
+
+The planner needs Postgres — it refuses on SQLite by design — so the ordinary
+`.env.local` dev server cannot show it. The reproducible recipe is a throwaway
+Postgres in Docker plus the `lv-zion-songs` entry in
+`/Users/anthony/Projects/.claude/launch.json`, which points at
+`postgres://postgres:postgres@127.0.0.1:5434/postgres` and sets
+`WORSHIP_SONG_PLANNER_ENABLED=true`:
+
+```bash
+docker run -d --name lvzion-songs-pg -e POSTGRES_PASSWORD=postgres -p 5434:5432 postgres:17-alpine
+```
+
+Then apply every file in
+`/Users/anthony/Projects/preaching/migrations/partner/` to it, seed a profile,
+a Worship department, a Presider duty role, a roster entry, a published service
+with a verified publish batch, and a `partner_sessions` row whose `token_hash`
+is the SHA-256 of a token you set as the `__Host-lv_zion_session` cookie. Two
+details cost time and are worth writing down: the session's `auth_generation`
+must equal the profile's (inserting a passkey credential bumps the profile's),
+and an admin or coordinator also needs
+`authentication_method = 'passkey'` with a recent `last_authenticated_at`, or
+every write answers `passkey_step_up_required`.
+
+**PGlite's socket server is not a substitute.** It was tried first and the
+app's `postgres` driver failed against it with `bind message supplies 1
+parameters, but prepared statement "" requires 0`. Use a real Postgres.
 
 ### An open decision, not a defect: names and the six-month rule
 

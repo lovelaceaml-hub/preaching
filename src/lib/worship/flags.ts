@@ -15,6 +15,23 @@ export function isWorshipDisabled(): boolean {
 }
 
 /**
+ * The New Song planner (Section 8 of the launch-completion plan).
+ *
+ * This one fails CLOSED, unlike `isWorshipDisabled` above, and the difference is
+ * deliberate. Worship is live and its kill switch exists to take it down; the
+ * song planner is new, and its data does not arrive in Postgres until the
+ * Section 9 repoint. A planner opened against an empty catalog is not a smaller
+ * feature, it is a broken screen with the church's name on it — so it stays off
+ * until somebody sets this, and the service layer independently refuses when
+ * migration 030 is missing or the catalog is empty.
+ *
+ * Server-only: not a NEXT_PUBLIC variable.
+ */
+export function isSongPlannerEnabled(): boolean {
+  return process.env.WORSHIP_SONG_PLANNER_ENABLED === "true";
+}
+
+/**
  * Temporary launch mode: anyone may open the published Worship schedule.
  *
  * It is intentionally opt-in and defaults to off. Removing this one

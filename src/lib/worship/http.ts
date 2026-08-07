@@ -8,7 +8,7 @@ import {
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import type { PartnerActor } from "@/lib/partner/types";
 
-import { isWorshipDisabled } from "./flags";
+import { isSongPlannerEnabled, isWorshipDisabled } from "./flags";
 import { WorshipDataError } from "./types";
 
 export type WorshipHandler = (
@@ -74,4 +74,24 @@ export function worshipRoute(
     temporaryWorshipAccess: true,
   });
   return withWorshipEnabled(route);
+}
+
+/**
+ * The New Song planner's routes.
+ *
+ * The feature switch is checked HERE, in the API, not only where the tab is
+ * drawn. Section 4's review found the reverse of this: `proxy.ts` matches
+ * `/partner/:path*`, so a closed page still had a wide-open API behind it and
+ * `curl` walked straight past the door. A route that serves a feature has to
+ * refuse for itself.
+ */
+export function songPlannerRoute(
+  handler: WorshipHandler,
+  options: { write?: boolean } = {},
+) {
+  const route = worshipRoute(handler, options);
+  return async (request: NextRequest): Promise<NextResponse> => {
+    if (!isSongPlannerEnabled()) return worshipDisabledResponse();
+    return route(request);
+  };
 }

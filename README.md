@@ -89,8 +89,9 @@ Companion, and Study Rooms.
   reach. Web push already runs for Worship duty notifications; extending it to
   Companion reminders was assessed and deliberately deferred, with the reasoning in
   [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). **Owner steps outstanding:** apply
-  migration `029` and create the ten-minute Supabase Cron job — both are copy-paste
-  SQL in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and neither sends anything.
+  the ten-minute Supabase Cron job — copy-paste SQL in
+  [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and it sends nothing while the gate is
+  shut. (Migration `029` is applied.)
 - **The song module has a home in LV Zion, and the move is rehearsed but not made
   (August 7, 2026).** Migration `030` creates the tables the New Song system needs —
   the 509-song catalog, setlists with their songs in order, append-only sung history, a
@@ -100,13 +101,25 @@ Companion, and Study Rooms.
   from every migration and the **real** 110 setlists, 351 songs with history and 1,016
   sung entries: it matched exactly and re-running it changed nothing. Run it yourself
   any time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
-  live. **Owner steps outstanding:** apply migration `030` (after `029`), then run the
-  import; both are copy-paste in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and
-  neither changes anything a visitor can see. **One decision is Anthony's:** the
+  live. **Migrations `029` and `030` are applied to production** (August 7, 2026;
+  schema `1030`, verified object-by-object against a clean replay of all 31 migration
+  files). **The one owner step left is the import itself** — `npm run songs:import`,
+  copy-paste in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md) — which changes nothing a
+  visitor can see. **One decision is Anthony's:** the
   imported history carries member names going back to January 2026, which is older than
   the app's own six-month retention rule — the function that would age those names out
   exists and is deliberately switched off, with both options written out in the setup
   guide.
+- **The presider's song planner is built and switched off (August 7, 2026).** The New
+  Song picker from the Firebase app now lives inside Worship Duty: a presider opens
+  their own service, searches the 509-song book by title or number, sorts it by least
+  sung or longest since sung, sees how many days ago each song was last used, orders
+  the list, sets the Glory and Thanks songs, and marks the service sung — which is what
+  updates every count. Coordinators can plan for anyone and record a song sung with no
+  plan behind it. A Presider duty row carries a "Plan the songs for this service" link
+  straight into it. It stays dark until `WORSHIP_SONG_PLANNER_ENABLED=true` is set in
+  Vercel **and** the songs have been imported; with an empty catalog it says so instead
+  of opening onto a blank screen.
 - **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
   `/partner/recover/*` are always reachable, and any request carrying a session cookie
   gets the real Preaching pages. The public still sees the demos, and Worship and Rooms

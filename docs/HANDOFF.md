@@ -3,7 +3,7 @@
 Last updated: August 7, 2026
 
 > **Read this box first. Everything below it is history, and some of that history
-> reads as if it were still true.** The twelve facts in this box were measured live on
+> reads as if it were still true.** The thirteen facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
 
 ## Where the launch stands right now (verified August 6, 2026)
@@ -314,10 +314,10 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 > The route also stopped running its two jobs in a `Promise.all` — the pool is `max: 1`
 > and that is the exact shape that hung `/worship` for 300 seconds.
 
-**12. The song module has a schema and a proven importer, and production has neither
-yet (Section 7, August 7, 2026).** Migration `030` is checked in and **not applied**;
-the church's songs still live only in Firestore, where they remain canonical until
-Section 9's dual-write. What exists now is the destination and the road to it, both
+**12. The song module has a schema and a proven importer. Migrations `029` and `030`
+ARE NOW APPLIED to production — the songs themselves are not imported yet (Section 7,
+schema applied August 7, 2026).** Production schema is **`1030`**. The church's songs
+still live only in Firestore, where they remain canonical until Section 9's dual-write. What exists now is the destination and the road to it, both
 rehearsed end to end against the real 110 setlists, 351 song-stat documents and 1,016
 sung-history entries.
 
@@ -347,9 +347,20 @@ sung-history entries.
   importer refuses, because that was a frozen one-shot cutover; this one gets re-run).
   It **never deletes** without `--prune`, and never touches a row LV Zion created
   itself. It **reports source anomalies and repairs none of them** — see below.
-- ⚠️ **Two owner steps**, neither of which sends anything or changes what a visitor
-  sees: apply `029` then `030` in the Supabase SQL editor, then run the import.
-  Commands are in `docs/SETUP-GUIDE.md`.
+- ✅ **`029` and `030` are applied to production** (August 7, 2026), in that order.
+  Verified after: schema `1030`, all eight `worship_song_*` tables present with
+  row-level security ON, **zero** grants to `anon` or `authenticated`, the stats
+  trigger and all three functions installed, and the existing data untouched — 6
+  profiles, 49 roster rows, 6 departments, 35 sessions, all unchanged from the
+  pre-migration snapshot. The applied schema was then compared object-by-object
+  against a clean replay of all 31 migration files on PGlite: **152 columns,
+  constraints, indexes and function bodies, identical fingerprint on both sides**
+  (`4abd45563c1008a0b8b65dfa5dd54385`). Nothing on the live site changed: `/`,
+  `/demo/worship`, `/demo/preaching`, `/demo/rooms`, `/demo/rooms/tv` all still `200`.
+- ⚠️ **The remaining owner step is the import itself** — `npm run songs:import` — which
+  copies the Firestore setlists and history in. Until it runs, the song tables are
+  empty and the planner in fact 13 reports itself unavailable rather than opening onto
+  a blank catalog. The command is in `docs/SETUP-GUIDE.md`.
 - ⚠️ **One decision is open and is Anthony's**: the imported history carries member
   names and reaches back to January 2026, which is older than the six-month retention
   rule migration 023 states. `worship_redact_song_identity()` exists to express that
@@ -367,6 +378,46 @@ sung-history entries.
 > each list one song twice; (5) eight setlists have no songs at all. Every Firestore
 > counter agreed with its own history — zero drift — which is worth knowing before
 > Section 9 makes two systems write the same numbers.
+
+**13. The presider's song planner is built and switched OFF (Section 8, August 7,
+2026).** It is the New Song picker from the Firebase app, rebuilt inside Worship Duty
+on migration 030's tables. Nothing about the live site changed.
+
+- **Three independent conditions must all hold before the tab is even drawn**, and the
+  server decides, not the browser: `WORSHIP_SONG_PLANNER_ENABLED` must be exactly
+  `"true"` (it is set nowhere, so the planner is off), migration `030` must be applied
+  (it is), and the song catalog must be non-empty (it is not, until the import runs).
+  The flag **fails closed**, the deliberate opposite of `isPublicDemoMode()` — a
+  planner opened onto an empty catalog is a broken screen with the church's name on it,
+  not a smaller feature.
+- **The API refuses for itself.** `songPlannerRoute` in `src/lib/worship/http.ts`
+  checks the switch inside every route. Section 4's review found the opposite shape:
+  `proxy.ts` matches `/partner/:path*`, so a closed page still had a wide-open API
+  behind it. A route that serves a feature has to shut its own door.
+- **Who may edit what.** A presider may change the plan for a service they preside —
+  matched by the LV Zion assignment first, then by name through
+  `worship_song_presiders` / `worship_song_name_aliases`, because all 110 imported
+  setlists carry a typed name and `presider_user_id` is NULL on every one. A worship
+  coordinator or app admin may edit any plan, and only they may backfill history.
+  Everyone else in the department reads. **The shared temporary Worship admin PIN gets
+  a `404` from the whole module**, enforced in the service layer, because that PIN
+  still clears every passkey step-up in Worship (Section 4's open finding).
+- **Every count comes from `song-lib.ts`.** Mark-sung, undo, backfill and the
+  counted-songs total are decided by the ported functions and written out; the
+  counters themselves are the database trigger's. Do not re-implement any of it in a
+  component or in the service layer.
+- **A setlist already marked sung refuses song edits** — undo first. The Firestore app
+  allows them, and its `applyUndo` then only clears history for songs *still* on the
+  list, which strands a row and inflates that song's count forever. Notes and the
+  service type can still be corrected.
+- **`suggestedServiceLabel` is a default the presider confirms, never a derivation.**
+  Of eighteen live Third Day (Tuesday) setlists, thirteen are Evening, two Afternoon,
+  two Morning and one Early Morning. Guessing silently would mint a setlist id nobody
+  else uses and split one service's history in two. For the same reason, the deep link
+  from a Presider duty row is **read-only**: it opens an existing plan, and offers a
+  button when there is none. Arriving from a link must not create a database row.
+- **The deep link** sits on the member's own Presider duty and reads "Plan the songs
+  for this service".
 
 ---
 

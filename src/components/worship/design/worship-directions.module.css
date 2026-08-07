@@ -3189,3 +3189,248 @@
     justify-content: center;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   New Song planner (Section 8).
+
+   Phone-first: a presider uses this standing in the hall with a phone, so every
+   control is at least 44px on its shortest side and the two lists are single
+   column until there is real width to spend. It borrows the tool-panel shell
+   (.toolWorkspace / .toolCard / .toolForm) rather than inventing a second look.
+   --------------------------------------------------------------------------- */
+
+.songDutyList {
+  display: grid;
+  gap: 0;
+}
+
+.songDutyList article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+
+.songDutyList article > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.songDutyList small {
+  color: var(--muted);
+}
+
+.songTotals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 18px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.songTotals strong {
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 850;
+}
+
+.songList,
+.songLibrary {
+  display: grid;
+  gap: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+   Phone layout first: the number chip and the title share the top row and the
+   controls sit underneath, right-aligned. Keeping all three in one row at 375px
+   squeezed the buttons into a vertical stack three rows tall, so a plan of five
+   songs no longer fit on a screen. From 560px up there is width for one row.
+*/
+.songList li,
+.songLibrary li {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.songList li > :last-child,
+.songLibrary li > :last-child {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+@media (min-width: 560px) {
+  .songList li,
+  .songLibrary li {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+  }
+
+  .songList li > :last-child,
+  .songLibrary li > :last-child {
+    grid-column: auto;
+    justify-self: auto;
+  }
+}
+
+/*
+   The TEXT column only. This was `li > div`, which also matched the button
+   group and turned it into a one-column grid — three 44px buttons stacked, so
+   every song row was three rows tall on a phone. Keep it pinned to the second
+   child.
+*/
+.songList li > div:nth-child(2),
+.songLibrary li > div:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.songList strong,
+.songLibrary strong {
+  overflow-wrap: anywhere;
+  font-size: 0.94rem;
+  font-weight: 620;
+}
+
+.songList small,
+.songLibrary small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.songNumber {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.7rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+/* #8a4a1f on the warm paper measures 5.02:1 against the body background, which
+   the axe gate added in Section 5 checks. Do not lighten it to "match" the
+   muted token — this is the one line a presider must not miss. */
+.songWarn {
+  color: #8a4a1f;
+  font-style: normal;
+  font-weight: 850;
+}
+
+.songTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.songTags em {
+  border: 1px solid var(--line);
+  padding: 1px 7px;
+  color: var(--muted);
+  font-size: 0.63rem;
+  font-style: normal;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.songRowActions {
+  display: flex;
+  gap: 6px;
+}
+
+.songDutyList button,
+.songList button,
+.songLibrary button {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  padding: 0 10px;
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+.songDutyList button svg,
+.songList button svg,
+.songLibrary button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.songDutyList button:disabled,
+.songList button:disabled,
+.songLibrary button:disabled {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.songFilters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.songFilters label {
+  display: grid;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.songFilters label:first-child {
+  position: relative;
+}
+
+.songFilters label:first-child svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+
+.songFilters label:first-child input {
+  padding-left: 38px;
+}
+
+.songFilters :where(input, select) {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 10px 12px;
+  color: var(--ink);
+  font: inherit;
+}
+
+@media (min-width: 720px) {
+  .songFilters {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+  }
+}

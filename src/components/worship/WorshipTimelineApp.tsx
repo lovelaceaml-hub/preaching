@@ -9,6 +9,7 @@ import {
   Clock3,
   LoaderCircle,
   Menu,
+  Music3,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -22,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
 import { WorshipAdminPanel } from "@/components/worship/WorshipAdminPanel";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
+import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
 import { WorshipNotificationControl } from "@/components/worship/WorshipNotificationControl";
 import {
   type WorshipToolPanel,
@@ -41,6 +43,17 @@ import type {
 import styles from "@/components/worship/design/worship-directions.module.css";
 
 export type WorshipTimelineRole = "coordinator" | "member";
+/**
+ * Every panel that can sit in front of the timeline. `newsong` is Section 8's
+ * New Song planner and is deliberately NOT a `WorshipToolPanel`: that union is
+ * what `WorshipCoordinatorTools` switches on, and the planner is its own
+ * component serving presiders and coordinators alike.
+ */
+export type WorshipPanel =
+  | WorshipToolPanel
+  | "admin"
+  | "availability"
+  | "newsong";
 export type WorshipTimelineScreen =
   | "schedule"
   | "assign"
@@ -368,6 +381,7 @@ function TimelineNavigation({
   menuOpen,
   activePanel,
   memberCanUseSongPlans,
+  songPlannerAvailable,
   departments,
   selectedDepartmentId,
   onChange,
@@ -381,13 +395,14 @@ function TimelineNavigation({
   preview: boolean;
   publicDemo: boolean;
   menuOpen: boolean;
-  activePanel: WorshipToolPanel | "admin" | "availability" | null;
+  activePanel: WorshipPanel | null;
   memberCanUseSongPlans: boolean;
+  songPlannerAvailable: boolean;
   departments: Array<{ id: string; name: string }>;
   selectedDepartmentId: string;
   onChange: (screen: WorshipTimelineScreen) => void;
   onAssign: () => void;
-  onPanel: (panel: WorshipToolPanel | "admin" | "availability") => void;
+  onPanel: (panel: WorshipPanel) => void;
   onDepartmentChange: (departmentId: string) => void;
 }) {
   const steps = role === "coordinator" ? coordinatorSteps : memberSteps;
@@ -471,6 +486,15 @@ function TimelineNavigation({
           >
             Song plans
           </button>
+          {songPlannerAvailable ? (
+            <button
+              type="button"
+              aria-current={activePanel === "newsong" ? "page" : undefined}
+              onClick={() => onPanel("newsong")}
+            >
+              New Song
+            </button>
+          ) : null}
           <button
             type="button"
             aria-current={activePanel === "settings" ? "page" : undefined}
@@ -505,6 +529,15 @@ function TimelineNavigation({
               onClick={() => onPanel("songs")}
             >
               Song plans
+            </button>
+          ) : null}
+          {songPlannerAvailable ? (
+            <button
+              type="button"
+              aria-current={activePanel === "newsong" ? "page" : undefined}
+              onClick={() => onPanel("newsong")}
+            >
+              New Song
             </button>
           ) : null}
         </div>
@@ -1260,6 +1293,7 @@ function MemberTimeline({
   publicDemo,
   displayName,
   onSelectScreen,
+  onPlanSongs,
 }: {
   snapshot: WorshipAppSnapshot;
   screen: WorshipTimelineScreen;
@@ -1267,6 +1301,7 @@ function MemberTimeline({
   publicDemo: boolean;
   displayName: string;
   onSelectScreen: (screen: WorshipTimelineScreen) => void;
+  onPlanSongs?: (serviceId: string) => void;
 }) {
   const ownDutyServices = snapshot.services.filter((service) =>
     service.assignments.some((assignment) => assignment.isOwnDuty),
@@ -1397,6 +1432,25 @@ function MemberTimeline({
             <Clock3 aria-hidden="true" />
             {displayTime(selectedService.localStartTime)}
           </span>
+          {/*
+            The deep link Section 8 asks for. It only appears on a duty that is
+            actually a Presider duty — the planner is where that person decides
+            what the congregation sings, and making them find it under a menu
+            after reading "you are presiding" is the kind of gap that ends with
+            the songs being chosen in the car park.
+          */}
+          {!publicDemo &&
+          onPlanSongs &&
+          selectedOwnAssignments.some((assignment) => assignment.isPresider) ? (
+            <button
+              type="button"
+              className={styles.textButton}
+              onClick={() => onPlanSongs(selectedService.id)}
+            >
+              <Music3 aria-hidden="true" />
+              Plan the songs for this service
+            </button>
+          ) : null}
           {step === "duty" ? (
             <div className={styles.dutyDetails}>
               <span>{selectedOwnAssignment?.departmentName ?? "Published schedule"}</span>
@@ -1615,6 +1669,7 @@ export function WorshipTimelineApp({
   initialScreen = "schedule",
   initialWorkspace = null,
   temporaryAdmin = false,
+  songPlannerAvailable = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1626,6 +1681,12 @@ export function WorshipTimelineApp({
   initialScreen?: WorshipTimelineScreen;
   initialWorkspace?: WorshipDepartmentWorkspace | null;
   temporaryAdmin?: boolean;
+  /**
+   * Decided on the server (feature switch + migration 030 + a non-empty
+   * catalog), never in the browser: the tab must not appear for a site whose
+   * song data has not been imported yet.
+   */
+  songPlannerAvailable?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -1652,9 +1713,14 @@ export function WorshipTimelineApp({
   const [lockingTemporaryAdmin, setLockingTemporaryAdmin] = useState(false);
   const [showRosterGate, setShowRosterGate] = useState(false);
   const [publishPreview, setPublishPreview] = useState<PublishPreview | null>(null);
-  const [activePanel, setActivePanel] = useState<
-    WorshipToolPanel | "admin" | "availability" | null
-  >(null);
+  const [activePanel, setActivePanel] = useState<WorshipPanel | null>(null);
+  /**
+   * Set by the deep link on a Presider duty row, so opening the planner lands on
+   * that service's plan instead of a chooser.
+   */
+  const [songPlannerServiceId, setSongPlannerServiceId] = useState<string | null>(
+    null,
+  );
 
   const initialDepartmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -2039,12 +2105,14 @@ export function WorshipTimelineApp({
           menuOpen={menuOpen}
           activePanel={activePanel}
           memberCanUseSongPlans={Boolean(presiderWorkspace)}
+          songPlannerAvailable={songPlannerAvailable && !preview && !publicDemo}
           departments={coordinatedDepartments}
           selectedDepartmentId={selectedDepartmentId}
           onChange={selectScreen}
           onAssign={requireRoster}
           onPanel={(panel) => {
             setActivePanel(panel);
+            if (panel !== "newsong") setSongPlannerServiceId(null);
             setMenuOpen(false);
             setError("");
           }}
@@ -2057,7 +2125,15 @@ export function WorshipTimelineApp({
           data-worship-role={role}
           data-worship-screen={screen}
         >
-          {role === "coordinator" && activePanel === "admin" ? (
+          {activePanel === "newsong" ? (
+            <WorshipNewSongPanel
+              initialServiceId={songPlannerServiceId}
+              onClose={() => {
+                setActivePanel(null);
+                setSongPlannerServiceId(null);
+              }}
+            />
+          ) : role === "coordinator" && activePanel === "admin" ? (
             <WorshipAdminPanel
               departments={snapshot.departments}
               dutyRoles={snapshot.dutyRoles}
@@ -2129,6 +2205,16 @@ export function WorshipTimelineApp({
               publicDemo={publicDemo}
               displayName={displayName}
               onSelectScreen={selectScreen}
+              onPlanSongs={
+                songPlannerAvailable && !preview && !publicDemo
+                  ? (serviceId) => {
+                      setSongPlannerServiceId(serviceId);
+                      setActivePanel("newsong");
+                      setMenuOpen(false);
+                      setError("");
+                    }
+                  : undefined
+              }
             />
           )}
         </main>

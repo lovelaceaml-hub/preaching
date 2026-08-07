@@ -13,10 +13,12 @@ import {
 import { actorFromSessionToken } from "@/lib/partner/service";
 import { getPublicWorshipSchedule, getWorshipSnapshot } from "@/lib/worship/db";
 import {
+  isSongPlannerEnabled,
   isTemporaryPublicWorshipAccessEnabled,
   isWorshipDisabled,
 } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
+import { isSongPlannerAvailable } from "@/lib/worship/songs";
 import {
   TEMPORARY_WORSHIP_ADMIN_COOKIE,
   resolveWorshipActorWithTemporaryAccess,
@@ -99,6 +101,12 @@ export default async function WorshipPage() {
     }
   }
 
+  // Sequential, never Promise.all: the Postgres pool is max: 1 and the whole
+  // page is already one request's worth of round trips.
+  const songPlannerAvailable = isSongPlannerEnabled()
+    ? await isSongPlannerAvailable()
+    : false;
+
   return (
     <WorshipTimelineApp
       snapshot={snapshot}
@@ -107,6 +115,9 @@ export default async function WorshipPage() {
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}
       temporaryAdmin={actor.temporaryWorshipAdmin === true}
+      songPlannerAvailable={
+        songPlannerAvailable && actor.temporaryWorshipAdmin !== true
+      }
     />
   );
 }
