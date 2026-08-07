@@ -117,17 +117,28 @@ export function WorshipAccessPanel({
         `/api/worship/access-requests?departmentId=${encodeURIComponent(departmentId)}`,
       ).catch(() => ({ requests: [] as AccessRequest[] })),
     ]);
-    return { invitationResult, requestResult, accessResult };
+    // A 200 with an unexpected body is treated the same as an empty list. The
+    // render calls .length and .map straight away, so anything that is not an
+    // array here would white-screen the whole panel.
+    return {
+      invitations: Array.isArray(invitationResult?.invitations)
+        ? invitationResult.invitations
+        : [],
+      changeRequests: Array.isArray(requestResult) ? requestResult : [],
+      accessRequests: Array.isArray(accessResult?.requests)
+        ? accessResult.requests
+        : [],
+    };
   }, [departmentId]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const { invitationResult, requestResult, accessResult } = await fetchAll();
-      setInvitations(invitationResult.invitations);
-      setRequests(requestResult);
-      setAccessRequests(accessResult.requests);
+      const { invitations, changeRequests, accessRequests } = await fetchAll();
+      setInvitations(invitations);
+      setRequests(changeRequests);
+      setAccessRequests(accessRequests);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -142,11 +153,11 @@ export function WorshipAccessPanel({
   useEffect(() => {
     let active = true;
     fetchAll()
-      .then(({ invitationResult, requestResult, accessResult }) => {
+      .then(({ invitations, changeRequests, accessRequests }) => {
         if (active) {
-          setInvitations(invitationResult.invitations);
-          setRequests(requestResult);
-          setAccessRequests(accessResult.requests);
+          setInvitations(invitations);
+          setRequests(changeRequests);
+          setAccessRequests(accessRequests);
         }
       })
       .catch((reason) => {
