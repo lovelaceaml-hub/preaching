@@ -1,0 +1,869 @@
+# LV Zion Simple Sign-in — the remaining work, in 14 small steps
+
+**Status: OPEN. This is the current plan. Start here.**
+Written 2026-08-08 for a Codex handoff. Supersedes Sections 2–5 of
+`/Users/anthony/.claude/plans/don-t-start-section-11-robust-mochi.md`, whose
+Section 1 is shipped and whose Build log stays as history.
+
+---
+
+## Read this before touching anything
+
+**LV Zion is LIVE.** Real congregation members use
+https://lvzion.vercel.app right now. There is no staging environment.
+
+**Sign-in changed completely on the evening of 2026-08-07 (Section 1, shipped).**
+One form: username OR email, plus a password — administrators included. Passkeys,
+PINs, magic-link sign-in and every step-up / re-authentication ceremony were
+removed from the UI and the routes. The database tables are KEPT and simply
+unreachable. Sign-up is open at `/signup`; a new account holds no permissions.
+
+**Any document that says otherwise is history.** In particular
+`/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` still describes
+PIN + passkey sign-in and names a closed plan. Do not work from it. The
+session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md` —
+**read fact −1 at the very top of it first.**
+
+### Who does what
+
+| Model | Role |
+|---|---|
+| **Sol** | Orchestrator. Reads this file, dispatches one step at a time, checks the result against that step's Verify block, appends to the Build log at the bottom. **Does group D itself** — that is the schema change on live member data. |
+| **Luna** | Does groups A, B, C and E1. **One step per run.** Every step below is sized to fit one run. |
+| **Terra** | Reviewer, read-only. Runs after **B2**, after **C1**, and after **D3**. Its rubric is written into those steps. |
+
+### The one rule that must not drift
+
+> **COMMIT, NEVER PUSH.**
+>
+> Pushing to `main` auto-deploys straight to production via the Vercel GitHub
+> integration, where the congregation is. Every step ends with a local
+> `git commit` and a **stop**. Anthony pushes when he is ready. If a step's work
+> is finished and green, say so and stop — do not run `git push`.
+
+### Standing constraints — these have bitten before
+
+- **The Postgres pool is `max: 1`.** Never put concurrent database reads in a
+  `Promise.all` on the server. That exact shape once hung `/worship` for 300
+  seconds against empty tables. The reasoning is in
+  `/Users/anthony/Projects/preaching/src/lib/db/connection.ts:55-75`.
+  **Scope this to server-side DB reads only** —
+  `/Users/anthony/Projects/preaching/src/components/partner/manage/client.ts`
+  has three `Promise.all` calls that fan out *browser* HTTP requests. Those are
+  fine. Do not "fix" them.
+- **Never delete data.** Nothing is ever dropped from the database. Retired
+  tables stay and go unreachable.
+- **Do not touch:** the Preaching Companion module's internals (it is parked),
+  `PARTNER_REMINDERS_ENABLED`, `WORSHIP_SONG_PLANNER_ENABLED`,
+  `LEGACY_PRIME_TIME_ENABLED`, `PREACHING_COMPANION_ENABLED`,
+  `/api/rooms/tv` (the lobby wall display's feed), or
+  `/api/internal/song-ingest` (the Signal robot's endpoint, bearer token).
+- **`publicPersonName`** (`/Users/anthony/Projects/preaching/src/lib/public-name.ts`)
+  is the single name-shortening rule and survives everything.
+- **Never edit an applied migration.** The runner stores a checksum and will
+  refuse. Add a new numbered file instead.
+
+### The baseline every step must leave intact
+
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
+```
+
+**470 Vitest tests · ESLint clean · TypeScript clean · production build clean ·
+32 migrations validated.** `npm audit --omit=dev` reports 3 findings that are
+pre-existing and are not yours.
+
+### Corrections to the old plan
+
+The old plan is wrong on seven points. They are already corrected inside the
+steps below, but if you go back and read it, know this:
+
+1. `join/[token]/page.tsx` does **not** redirect into `/partner`. It already goes
+   to `/`. The only such redirect is `AppShell.tsx:105`.
+2. `hasTemporaryAdminPin` is **not** in `flags.ts`. It is
+   `temporary-public-access.ts:37`.
+3. **`getPublicWorshipSchedule` is two different functions.** Deleting the
+   Firebase one breaks `/demo/worship`.
+4. There is **no build-id mechanism** for the service worker. One has to be
+   introduced.
+5. Making `layout.tsx` read `cookies()` would turn **27** prerendered routes
+   dynamic, not 3.
+6. The temporary-admin consumer list **omits `WorshipTimelineApp.tsx`** — 8 edit
+   sites.
+7. Migration 026's RLS block is a `DO $$` loop that matches only `rooms\_%`.
+   Copied for a `partner_*` table it matches nothing and **silently leaves the
+   new table with no RLS**.
+
+---
+
+# Group A — Never strand the user
+
+*Was Section 2. Luna. Three steps, independent of each other — any order.*
+
+---
+
+## Step A1 — Make a deploy reach an installed phone app
+
+**Goal:** shipping new code must replace the old service worker on a phone that
+has LV Zion installed, without anyone clearing site data.
+
+**Files**
+- `/Users/anthony/Projects/preaching/public/sw.js` (132 lines)
+- `/Users/anthony/Projects/preaching/src/components/PwaRegistration.tsx` (23 lines)
+
+**What is already right — do not redo it**
+- `activate` (`sw.js:45-64`) already sweeps every cache whose name starts with a
+  known prefix but is not the current one. Bumping the version suffix
+  self-cleans. Do not rewrite this.
+- `self.skipWaiting()` (`sw.js:41`) is already unconditional on install.
+- Both registration sites already pass `updateViaCache: "none"`. Keep them
+  identical.
+
+**What to do**
+1. In `sw.js`, introduce a single version constant near the top and use it for
+   **both** cache names. Today they are hardcoded `v1`:
+   - `sw.js:3` → `lv-zion-offline-v1`
+   - `sw.js:7` → `preaching-companion-public-static-v1`
+   There is no build-id injection anywhere in this repo — `next.config.ts` has no
+   `generateBuildId` and nothing writes into `sw.js`. **Introduce a plain
+   hand-bumped constant** (e.g. `const VERSION = "2026-08-08a";`) and say in a
+   comment that it must be bumped whenever cached assets change. Do not invent a
+   build pipeline for this.
+2. Bump that constant off `v1` in this same step, so the first deploy carrying
+   this change is itself the one that evicts the old caches.
+3. Replace `Response.error()` at **`sw.js:71`** with an inline HTML `Response`
+   (a `new Response(html, { headers: { "Content-Type": "text/html" } })`) saying
+   the person is offline and to reconnect. Today, if `/offline` is missing from
+   the cache, the browser shows its own "can't be reached" chrome — a blank
+   dead-end. Keep the existing `caches.match(OFFLINE_URL)` attempt first.
+4. In `PwaRegistration.tsx`, add a **loop-guarded one-shot reload**: listen for
+   `navigator.serviceWorker.addEventListener("controllerchange", …)` and reload
+   once. Guard with a module-level boolean so a worker that keeps claiming cannot
+   put the page in a reload loop. Do not add this to
+   `WorshipNotificationControl.tsx`.
+
+**Do not touch**
+- The `push` and `notificationclick` handlers (`sw.js:94-131`) — worship
+  notifications depend on them.
+- The cache-first behaviour for `/_next/static/` (`sw.js:77-92`). Hashed assets
+  are meant to be cached forever; the fix is eviction, not strategy.
+- `/Users/anthony/Projects/preaching/src/app/offline/page.tsx` — it is fine.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm run build && npm run lint && npx tsc --noEmit --incremental false && node -e "new (require('vm').Script)(require('fs').readFileSync('public/sw.js','utf8')); console.log('sw.js parses')"
+```
+Then confirm by reading: no literal `v1` remains in `sw.js`, and `Response.error()`
+appears nowhere in it.
+
+**Anthony's proof, which you cannot run for him.** Write this into the build log
+as an owner step: *install the current production site on your phone (Safari →
+Share → Add to Home Screen), then after the deploy, open it and confirm it shows
+the new version without you clearing site data.*
+
+**Build log:** what the version constant is called, and that the offline fallback
+no longer returns a network error.
+
+**Then commit. Do not push.**
+
+---
+
+## Step A2 — Nothing lands on a blank page
+
+**Goal:** close the three ways a member currently reaches an unstyled 404 or a
+dead redirect.
+
+**Files**
+- NEW `/Users/anthony/Projects/preaching/src/app/not-found.tsx`
+- `/Users/anthony/Projects/preaching/src/components/partner/AppShell.tsx`
+- `/Users/anthony/Projects/preaching/src/proxy.ts`
+
+**What to do**
+1. **Add a root `not-found.tsx`.** There is none today, so every 404 — including
+   the ones `proxy.ts` returns for closed Companion routes — falls through to
+   Next's built-in page, unstyled and outside the app frame. Model it on
+   `/Users/anthony/Projects/preaching/src/app/loading.tsx` (21 lines) for tone and
+   colours. It needs a heading, one plain sentence, and a link to `/`.
+2. **`AppShell.tsx:105`** currently does `router.replace("/partner")` when a
+   signed-in member opens a Companion route while Companion is closed. `/partner`
+   answers 404, so that is a redirect into a dead end. Change it to `/`.
+   (The condition is `companionRouteBlocked`, defined at `AppShell.tsx:69-72`.)
+3. **Fix the off-by-slash in `proxy.ts:217-222`.** `isCompanionRoute` uses
+   `startsWith` with a **trailing slash**, so the bare forms slip the kill switch
+   and render the real Companion page even though Companion is closed:
+   `/partner/schedule`, `/partner/contacts`, `/partner/places`,
+   `/partner/availability`. All four are linked from the app's own nav
+   (`AppShell.tsx:40-42`). The correct pattern already exists 128 lines up at
+   **`proxy.ts:89`**: `pathname === X || pathname.startsWith(`${X}/`)`. Apply that
+   shape to each of the five entries.
+
+**Do not touch**
+- `/Users/anthony/Projects/preaching/src/app/partner/join/[token]/page.tsx`. The
+  old plan claims it redirects to `/partner`. **It does not** — it already goes to
+  `/`. Leave it alone.
+- The paths deliberately NOT in `isCompanionRoute` — `/partner/me`,
+  `/partner/manage`, `/partner/access`, `/partner/email`, `/partner/join/*`,
+  `/partner/recover/*`, `/partner/request-access*`. Those are shared-account
+  surfaces and must stay reachable.
+- The `config.matcher` at `proxy.ts:15-33`.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npx vitest run src/proxy.test.ts && npm run lint && npx tsc --noEmit --incremental false
+```
+Add a case to `/Users/anthony/Projects/preaching/src/proxy.test.ts` proving the
+bare `/partner/schedule` now 404s when `PREACHING_COMPANION_ENABLED` is unset.
+
+**Build log:** the four paths that were slipping the kill switch.
+
+**Then commit. Do not push.**
+
+---
+
+## Step A3 — No 24-hour browser lockout
+
+**Goal:** a failed auth request must never brick a device for a day.
+
+**File**
+- `/Users/anthony/Projects/preaching/src/lib/partner/client-http.ts` (215 lines)
+
+**The problem, precisely.** `partnerFetch` derives an idempotency key from
+`method + path + the whole request body`, SHA-256s it, and stores it in
+`localStorage` under `preaching-partner-mutation:<hash>` for **24 hours**
+(`client-http.ts:4`, `:31-33`, `:53`). If a response ever carries
+`X-Idempotency-Status: completion-unconfirmed`, the record is marked and **every
+later request with that same signature is refused client-side before any network
+call** (`client-http.ts:139-146`), with no way to clear it. For
+`/api/partner/auth/logout` and `DELETE /api/partner/auth/email` the body is
+empty, so the signature is fixed per browser — one bad record and the person
+cannot sign out for 24 hours.
+
+**What to do**
+1. Widen the early return in `idempotencyKeyFor` at **`client-http.ts:41-44`** so
+   it also returns the all-null shape for paths starting `/api/partner/auth/`.
+   That is sufficient on its own: every downstream branch is already null-guarded,
+   no `Idempotency-Key` header is sent, and the server only engages idempotency
+   when the header arrives (`src/lib/partner/http.ts:162`). **No server change is
+   needed.**
+2. Add a **one-time sweep** that removes any existing `preaching-partner-mutation:`
+   keys for auth paths from `localStorage` on load, so devices already stranded
+   unstick themselves. Without this, step 1 only stops new records.
+3. Leave the `mutation_in_progress` / `mutation_status_unknown` retention at
+   `client-http.ts:162-178` alone for non-auth routes — that behaviour is correct.
+
+**Do not touch.** Five `partnerFetch` calls still hit auth routes, and
+`/Users/anthony/Projects/preaching/src/components/partner/AccountEmailSettings.tsx:77`
+puts a **plaintext password inside the hashed signature**. The exemption fixes
+that as a side effect. The auth *forms* already bypass `partnerFetch` entirely via
+`/Users/anthony/Projects/preaching/src/components/auth/auth-fetch.ts` — do not
+route them back through `partnerFetch`.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false
+```
+Add a unit test asserting that a POST to `/api/partner/auth/logout` produces no
+`Idempotency-Key` header and writes nothing to `localStorage`.
+
+**Build log:** that auth routes no longer take an idempotency key, and that the
+sweep clears already-stranded devices.
+
+**Then commit. Do not push.**
+
+---
+
+# Group B — Worship walls up
+
+*Was the first half of Section 3. Luna. **B1 before B2.***
+
+---
+
+## Step B1 — Delete the temporary public access module
+
+**Goal:** remove the shared-PIN back door into Worship. It is already keyless in
+production (`WORSHIP_TEMPORARY_ADMIN_PIN` was deleted from Vercel at the go-live
+flip), but the door is still in the code — and the check that used to fence that
+actor off (`privilegedPasskeySatisfied`) was deleted in Section 1.
+
+**This step is pure deletion. Make no behaviour choices.**
+
+**Delete these files outright**
+```
+/Users/anthony/Projects/preaching/src/lib/worship/temporary-public-access.ts
+/Users/anthony/Projects/preaching/src/lib/worship/temporary-public-access.test.ts
+/Users/anthony/Projects/preaching/src/app/worship/admin-access/page.tsx          (and the empty dir)
+/Users/anthony/Projects/preaching/src/components/worship/TemporaryWorshipAdminAccessForm.tsx
+/Users/anthony/Projects/preaching/src/app/api/worship/temporary-admin-access/route.ts
+/Users/anthony/Projects/preaching/src/app/api/worship/temporary-admin-access/route.test.ts   (and the empty dir)
+```
+
+**Then fix every consumer**
+
+| File | What |
+|---|---|
+| `src/lib/worship/flags.ts` | Delete lines **34-43** (`isTemporaryPublicWorshipAccessEnabled` + its doc). Keep `isWorshipDisabled` and `isSongPlannerEnabled`. |
+| `src/lib/partner/http.ts` | Delete the import at **15-18**, the `temporaryWorshipAccess?: boolean;` option at **120**, and collapse the actor ternary at **149-157** to `options.loadActor === false ? null : await ordinaryActor();` |
+| `src/lib/worship/http.ts` | Delete the single line **74** (`temporaryWorshipAccess: true,`) |
+| `src/lib/partner/types.ts` | Delete **33-34** (the JSDoc and `temporaryWorshipAdmin?: boolean;`) |
+| `src/lib/partner/access-requests.ts` | Delete `refuseTemporaryAdmin` (**154-168**) and its two call sites at **526** and **638**. `PartnerError` is still used at 172 — keep the import. |
+| `src/lib/worship/songs.ts` | Delete `refuseTemporaryWorshipAdmin` (~**327-339**) and its call site at **345** |
+| `src/app/worship/page.tsx` | Delete the `temporary-public-access` import block (**22-27**), `isTemporaryPublicWorshipAccessEnabled` from the flags import (**17**), and the two props at **134** and **135-137** (`songPlannerAvailable` becomes plain). The signed-out branch is B2's job — leave it for now. |
+| `src/components/worship/WorshipTimelineApp.tsx` | **The old plan misses this file.** 8 sites: **294-295**, **306-307**, **344-348** (the "Lock admin" button), **1671**, **1683**, **1713**, **2050-2069** (`lockTemporaryAdmin`), **2095-2096** |
+
+**Tests that must be updated, not skipped**
+```
+src/lib/worship/kill-switch.test.ts                    (lines 5, 11, 16-17, 46-51)
+src/lib/partner/http.test.ts                           (the vi.doMock at 67-70 and doUnmock at 76)
+src/lib/partner/access-requests.integration.test.ts    (the whole it() block at 563-580)
+src/lib/worship/songs.integration.test.ts              (the whole it() block at 393-400)
+```
+
+**Do not touch**
+- `WORSHIP_TEMPORARY_PUBLIC_ACCESS` in Vercel. **Code deploys first, the
+  environment variable second** — that order is deliberate. Removing the variable
+  is an owner step; note it in the build log for Anthony.
+- `isTemporaryWorshipAdmin` (`temporary-public-access.ts:201`) needs no consumer
+  hunt — it already has none. It dies with the file.
+- The `.claude/launch.json` entry `lv-zion-golive-publicschedule` becomes
+  meaningless. Leave it; it is a local dev convenience, not shipped code.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && grep -rn "temporaryWorshipAdmin\|temporary-public-access\|TemporaryWorship\|temporary-admin-access\|WORSHIP_TEMPORARY_PUBLIC_ACCESS" src/ tests/ ; echo "--- above must be EMPTY ---" ; npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
+```
+
+**Build log:** the file count deleted, and that removing the Vercel variable is
+still owed.
+
+**Then commit. Do not push.**
+
+---
+
+## Step B2 — Worship asks people to sign in, and says why plainly
+
+**Goal:** signed-out visitors go to sign-in; a signed-in member without Worship
+gets an honest sentence instead of a fake "unavailable" screen.
+
+**Files**
+- `/Users/anthony/Projects/preaching/src/app/worship/page.tsx` (141 lines)
+- Delete `/Users/anthony/Projects/preaching/src/components/worship/WorshipPublicSchedule.tsx` (201 lines)
+- Delete `/Users/anthony/Projects/preaching/src/lib/worship/public-schedule.test.ts`
+- `/Users/anthony/Projects/preaching/src/lib/worship/db.ts`
+- `/Users/anthony/Projects/preaching/src/lib/worship/types.ts`
+
+**What to do**
+1. In `worship/page.tsx`, collapse the actor resolution at **68-73** to
+   `const actor = await actorFromSessionToken(token).catch(() => null);` and
+   replace the whole signed-out branch at **74-92** with
+   `if (!actor) redirect("/signin?returnTo=/worship");`
+2. Replace the fake-unavailable path. Today an authorization denial is hidden
+   inside a generic "unavailable" screen (`unavailable` is set in the `catch` at
+   **98-102**). A member whose account simply does not include Worship Duty should
+   see a plain, calm sentence — *"Worship Duty isn't on your account yet. Ask your
+   coordinator to add you."* — not a fault screen. Keep the genuine
+   database-failure path as "unavailable"; only the authorization case changes.
+   Model the panel on the one already in
+   `/Users/anthony/Projects/preaching/src/app/rooms/page.tsx:51-66`.
+3. Delete the now-dead public schedule: the component file, the **Postgres**
+   `getPublicWorshipSchedule` (`worship/db.ts:499-536`), `toPublicWorshipServices`
+   (`worship/db.ts:545-559`), and the types `WorshipPublicAssignment` /
+   `WorshipPublicService` (`worship/types.ts:190-214`).
+4. Clean the imports that go unused as a result — `worship/db.ts:13`
+   (`publicPersonName`) and `worship/db.ts:23` (`WorshipPublicService`). ESLint
+   will fail otherwise.
+
+**Do not touch — this one will break the site**
+- `/Users/anthony/Projects/preaching/src/lib/firebase-public-schedules.ts`. It
+  exports a **different function with the same name**, `getPublicWorshipSchedule`
+  at line 93, used by `/demo/worship`. Deleting it breaks that page.
+- `/Users/anthony/Projects/preaching/src/lib/public-name.ts`. `publicPersonName`
+  must survive — the lobby TV uses it via
+  `rooms/service.ts` → `publicRoomName` → `publicPersonName`.
+- `groupServicesByMonth` / `initialScheduleMonthKey` in
+  `src/lib/worship/schedule-months.ts` — `WorshipTimelineApp` still uses them.
+- `worship/page.tsx`'s existing `robots: { index: false, follow: false }`
+  (line 39-41). Keep it.
+
+**Terra reviews after this step.** Rubric: is any Worship surface still reachable
+signed out; did any `temporaryWorshipAdmin`, passkey or PIN remnant survive in a
+reachable path; does the new denial sentence leak anything about other members.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build && grep -rn "WorshipPublicSchedule\|toPublicWorshipServices\|WorshipPublicService" src/ ; echo "--- above must be EMPTY ---"
+```
+Also confirm `/demo/worship` still builds and
+`grep -n "getPublicWorshipSchedule" src/lib/firebase-public-schedules.ts` still
+returns line 93.
+
+**Build log:** that the Firebase namesake was deliberately left alone.
+
+**Then commit. Do not push.**
+
+---
+
+# Group C — Rooms opens, Preaching sleeps
+
+*Was the second half of Section 3. Luna. Independent of each other.*
+
+---
+
+## Step C1 — A public Study Rooms day board
+
+**Goal:** anyone can see which study rooms are taken, at the same level of detail
+the lobby TV already shows in public. Booking still needs an account.
+
+**Files**
+- `/Users/anthony/Projects/preaching/src/app/rooms/page.tsx` (85 lines)
+- `/Users/anthony/Projects/preaching/src/lib/public-schedule-adapters.ts`
+- `/Users/anthony/Projects/preaching/src/components/rooms/RoomsApp.tsx` (1151 lines)
+
+**What to do**
+1. **`rooms/page.tsx:49`** currently does
+   `if (!actor) redirect("/signin?returnTo=/rooms")`. Replace that with a public
+   render: call `getPublicRoomTvSnapshot` from
+   `/Users/anthony/Projects/preaching/src/lib/rooms/service.ts:962` **directly**
+   (a server function call, not an HTTP request), adapt it, and pass
+   `publicSchedule` to `RoomsApp`. One sequential call — the pool is `max: 1`.
+2. **Write a new adapter** in `public-schedule-adapters.ts`, a sibling of
+   `roomsScheduleSnapshot` (**150-193**). Copy that function's shape: it builds a
+   full `RoomsSnapshotView`, hardcodes `purpose: "other"` at line **160**, sets
+   `capabilities` to the anonymous shape at **178-183**, and lists **rooms only**
+   at **184-189**. `getPublicRoomTvSnapshot` returns a flatter shape
+   (`{unitId, start, end, name, purpose}`) so a straight reuse will not typecheck.
+3. **Fix the polling guard — this is the real bug in this step.**
+   `RoomsApp.tsx:296` reads `if (previewMode) return;`. A public board passing
+   only `publicSchedule` would poll `/api/rooms/snapshot` every 30 seconds
+   (`RoomsApp.tsx:320`) — and that endpoint requires a session. Change line 296 to
+   `if (previewMode || publicSchedule) return;` and add `publicSchedule` to the
+   dependency array at line **310**.
+   Then audit the other `previewMode`-only guards for the same problem:
+   **332** (`changeDate`), **364**, **407**, **969**, **1044**, **1078**.
+4. Add `robots: { index: false, follow: false }` to the `metadata` at
+   `rooms/page.tsx:17-20`. It has none today, unlike `/worship`.
+5. Slots a signed-out visitor cannot book read **"Sign in to book"** and link to
+   `/signin?returnTo=/rooms`.
+
+**Do not touch**
+- `/api/rooms/tv` or its route — the physical lobby screen reads it.
+- The `publicSchedule` prop itself. It **already exists** on `RoomsApp`
+  (default at line 254, type at 264) and ~20 render sites already honour it
+  correctly. You are adding a caller and fixing one guard, not building a feature.
+- `getPublicRoomTvSnapshot`'s redaction: `publicRoomName` and `publicPurpose`
+  are what keep names short and purposes coarse. Do not widen what it returns.
+- Whiteboards and TVs. **Study rooms only** on the public board.
+
+**Terra reviews after this step.** Rubric: can a stranger learn more from the
+public `/rooms` board than the lobby TV already shows on the wall; does the page
+make any authenticated request; is it excluded from search engines.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
+```
+Then, with a dev server running and **no** session cookie, load `/rooms` and
+confirm: it renders a board, it does **not** redirect, and the network tab shows
+**no** request to `/api/rooms/snapshot` even after 60 seconds.
+
+**Build log:** the polling guard fix, and that whiteboards/TVs stay private.
+
+**Then commit. Do not push.**
+
+---
+
+## Step C2 — Preaching goes to sleep
+
+**Goal:** the home page says "Coming soon" and the module switcher stops offering
+a tab that 404s. Zero changes inside the Preaching module itself.
+
+**Files**
+- `/Users/anthony/Projects/preaching/src/app/page.tsx` (246 lines)
+- `/Users/anthony/Projects/preaching/src/components/LvZionModuleNav.tsx` (89 lines)
+- `/Users/anthony/Projects/preaching/src/components/AppFrame.tsx`
+- `/Users/anthony/Projects/preaching/src/app/layout.tsx`
+
+**What to do**
+1. **The home card** is `page.tsx:112-127`. Make it permanently muted: no `href`
+   (the `ModuleCard` component at `page.tsx:178` already renders a non-clickable
+   `<section>` when `href` is undefined), eyebrow **"Coming soon"**, action text
+   that does not invite a click. Anthony's decision: it is greyed and not
+   clickable, and he will return to it later.
+2. **The nav tab.** `LvZionModuleNav.tsx:44-46` conditionally inserts the
+   `/partner` tab. Remove that spread and the demo entry at line **39**, then
+   remove the now-unused `preachingEnabled` prop: its destructure (**21**), doc
+   (**24-32**) and type (**33**).
+3. **Unwind the prop chain**, or leave it — your choice, but be consistent:
+   `AppFrame.tsx:13, 17, 87` and `layout.tsx:63-67, 72`. If you remove it from
+   the nav you must at minimum stop passing it there.
+
+**Watch for this — it will fail lint**
+Removing the card and tab orphans imports:
+- `page.tsx:2` — `MapPinned`
+- `page.tsx:9` — `isCompanionConfinedToPilot` (its only use is `preachingConfined`
+  at line 24, which only the card uses)
+- `LvZionModuleNav.tsx:5` — `MapPinned`
+
+Also check the hero copy at `page.tsx:83-93`, which branches on
+`preachingEnabled` at lines **87** and **89** and will read oddly once the card
+is permanently muted.
+
+**Do not touch**
+- Anything under `/Users/anthony/Projects/preaching/src/app/partner/` or
+  `src/lib/partner/` beyond what is listed. The module is parked, not deleted.
+- `PREACHING_COMPANION_ENABLED`. The routes stay closed by that existing switch;
+  this step only stops advertising them.
+- `proxy.ts:124-128` — that `preachingEnabled` is a **different local variable**
+  fed by the proxy's own logic. Leave it.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build && npx vitest run tests/e2e/public-demo.spec.ts 2>/dev/null || true
+```
+Then load `/` and confirm the Preaching card is visibly muted and not a link, and
+the switcher shows two tabs.
+
+**Build log:** that the module's own code was untouched.
+
+**Then commit. Do not push.**
+
+---
+
+# Group D — Per-app permissions
+
+*Was Section 4. **Sol does this group itself** — it is a schema change on live
+member data and the hardest work remaining. Five steps, strictly in order.*
+
+---
+
+## Step D1 — Migration 032: the grants table
+
+**Goal:** a table that records "this person may use Worship / Rooms", who granted
+it, and when it ended.
+
+**File:** NEW `/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql`
+
+**The runner's rules — it will refuse otherwise**
+(`/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs`)
+- Filename must match `/^\d{3}_[a-z0-9_]+\.sql$/` — three digits, underscore,
+  lowercase only. No hyphens, no capitals.
+- Numbering must be gapless. `031` exists, so this is `032`.
+- The file must be exactly: optional `--` comments, then `BEGIN;`, the body, and
+  `COMMIT;` with nothing after.
+- The last statement before `COMMIT;` inserts the ledger row. Version is
+  `1000 + file number`, so **`1032`**.
+- Applied migrations are checksummed and immutable. Never edit one.
+
+**House style:** read `/Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql`
+(42 lines) first — a long comment block explaining *why*, then the change.
+
+**Shape.** Mirror `rooms_coordinator_appointments`
+(`migrations/partner/026_study_rooms.sql:40-67`): TEXT primary key; `user_id`,
+`granted_by_user_id`, `ended_by_user_id` all `REFERENCES partner_profiles(id)`;
+`started_at`/`ended_at` as an open interval rather than a boolean; reason columns
+with `char_length(trim(...)) BETWEEN 1 AND 500` checks; `CHECK (ended_at IS NULL
+OR ended_at >= started_at)`. Add `module TEXT NOT NULL CHECK (module IN
+('worship','rooms'))`.
+
+**The partial unique index differs from the one you are copying.**
+`rooms_coordinator_appointments` uses `(user_id) WHERE ended_at IS NULL`. This
+table is per module, so it must be:
+```sql
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_partner_active_module_grant
+  ON partner_module_grants(user_id, module) WHERE ended_at IS NULL;
+```
+
+**⚠️ Do NOT copy migration 026's RLS block.** It is a `DO $$` loop over
+`pg_tables WHERE tablename LIKE 'rooms\_%'`. Copied verbatim it matches nothing,
+succeeds silently, and leaves this table **with no row-level security at all**.
+Write the statements explicitly:
+```sql
+ALTER TABLE partner_module_grants ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE partner_module_grants FROM PUBLIC;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON TABLE partner_module_grants FROM anon;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON TABLE partner_module_grants FROM authenticated;
+  END IF;
+END;
+$$;
+```
+The `IF EXISTS` guards are required — a local dev Postgres has no Supabase roles
+and the migration must still run there.
+
+**Do not touch**
+- Any existing file in `/Users/anthony/Projects/preaching/migrations/partner/`.
+  They are checksummed and immutable; the runner refuses a changed one.
+- The production database. Applying this is Anthony's step, not yours.
+- `migrations/partner/026_study_rooms.sql` — read it, copy the table shape, but
+  change nothing in it.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm run migrate:partner:check && npm run migrate:partner:rehearse
+```
+The rehearsal replays every migration into a throwaway in-memory database. It
+must report **33** Partner migrations.
+
+**Applying it to production is an owner step.** Do not run it. Write the exact
+procedure into the build log and into `docs/SETUP-GUIDE.md`, following how
+migrations 027–031 were documented.
+
+**Then commit. Do not push.**
+
+---
+
+## Step D2 — Work out what each account may open
+
+**Goal:** one pure function, one extra indexed read, `actor.modules`.
+
+**Files**
+- NEW `/Users/anthony/Projects/preaching/src/lib/module-access.ts`
+- `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`
+- `/Users/anthony/Projects/preaching/src/lib/partner/types.ts`
+
+**The rule**
+- `worship` = an active grant **OR** an active worship department membership **OR**
+  app admin
+- `rooms` = an active grant **OR** app admin
+
+**Where the read goes.** `buildActor` is `service.ts:282-330`. It already does
+three sequential reads: memberships (**288-290**), `canonicalAuthorizationSnapshot`
+(**291-293**), `activeWorshipDepartmentRoles` (**295-298**). Insert **one** more
+`await` immediately after line 298, before the `return` at 303. Add `modules` to
+the returned object and to `PartnerActor` in `types.ts:29-53`.
+
+**No `Promise.all` in this path.** There is none there today — deliberately. Keep
+it that way. (Browser-side `Promise.all` in `manage/client.ts` is unrelated and
+must not be touched.)
+
+**Tolerate an un-migrated database.** Production may run this code before
+migration 032 is applied. Copy the `to_regclass` existence probe from
+`activeWorshipDepartmentRoles` (`service.ts:337-339`) and return no grants when
+the table is absent. Without this the site goes down between deploy and
+migration.
+
+**Also do:** `actorDto` (`service.ts:123-169`) is what reaches the browser. It does
+**not** currently expose `communityStanding`. Add `modules` to its `scopes` object
+(around line 153-167) so the client can render from it.
+
+**Do not touch**
+- `canonicalAuthorizationSnapshot` (`service.ts:218-280`) or
+  `activeWorshipDepartmentRoles` (`service.ts:332-354`). Read them as the pattern
+  to copy; change neither.
+- The three `Promise.all` calls in
+  `/Users/anthony/Projects/preaching/src/components/partner/manage/client.ts`.
+  They fan out browser HTTP requests, not pool queries. They are correct.
+- `communityStanding`. It retires in D3, not here — removing it now breaks the
+  Rooms and phone-verification checks that currently depend on it.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false
+```
+Add integration coverage in the style of the existing PGlite suites (they run the
+real migrations): an app admin gets both modules; a worship member gets worship
+and not rooms; a fresh sign-up gets neither; an ended grant does not count.
+
+**Then commit. Do not push.**
+
+---
+
+## Step D3 — Make the grants actually decide things
+
+**Goal:** pages and APIs enforce `actor.modules`, and the interim check retires.
+
+**What to do**
+1. The Worship denial built in **B2** now checks `actor.modules.worship`.
+2. Rooms booking APIs and `rooms/page.tsx` check `actor.modules.rooms`.
+3. Retire `communityStanding`. It was added in Section 1 as an explicit stopgap —
+   `types.ts:38-48` says so — and it is checked in
+   `/Users/anthony/Projects/preaching/src/lib/rooms/service.ts`
+   (`requireCommunityStanding`) and
+   `/Users/anthony/Projects/preaching/src/lib/partner/texting.ts`
+   (`startPhoneVerification`). Replace both with the right module check, and
+   remove the field from `types.ts`, `buildActor`, `private-pilot.ts:334`, and the
+   test fixtures that set it.
+
+**Do not touch**
+- `/api/rooms/tv` and `/api/internal/song-ingest`. Neither takes an actor.
+- The public Rooms board from C1 — it has no actor at all and must keep working.
+
+**Terra reviews after this step.** Rubric: can an account with no grants reach any
+Worship or Rooms data through any page or API; is any check enforced only in the
+UI; did retiring `communityStanding` leave a route with no check at all.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && grep -rn "communityStanding" src/ ; echo "--- above must be EMPTY ---" ; npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
+```
+
+**Then commit. Do not push.**
+
+---
+
+## Step D4 — The "Members & access" screen
+
+**Goal:** Anthony turns Worship and Rooms on or off per person, and can finally
+set the backup administrator's email.
+
+**File:** `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx` (597 lines) + a new panel file + a new API route
+
+**There is no panel registry — four exact edits add a tab:**
+1. **line 19** — the `Tab` union type
+2. **lines 29-35** — the `TABS` array (`{ id, label, icon }`)
+3. **lines 99-103** — the role visibility filter. Restrict this panel to
+   `app_admin`, the same way `support` is.
+4. **lines 132-148** — the render chain (`{tab === "..." && <Panel />}`)
+
+**Follow `SupportPanel`** (`src/components/partner/manage/SupportPanel.tsx`, 114
+lines) — it is the existing admin-only panel that takes no props and fetches its
+own data. Follow `PeoplePanel.tsx:98-101` for how a panel calls an API directly
+with `partnerFetch`.
+
+**The backup administrator's email** already has a working endpoint:
+`/Users/anthony/Projects/preaching/src/app/api/partner/members/[id]/recovery-email/route.ts`
+→ `setRecoveryEmailForAccount` (`src/lib/partner/email-auth.ts:1251`). It has
+never had a UI, and that is why LV Zion still has one usable administrator. Give
+it a field on this screen. **Note:** that route's doc comment at lines 13-19 is
+stale — it still talks about a passkey step-up, which no longer exists. Fix the
+comment while you are there.
+
+**Every grant change must be audited** — follow the audit pattern already used by
+the appointment code.
+
+**Do not touch** the three `Promise.all` calls in
+`src/components/partner/manage/client.ts` (**15**, **55**, **74**). They fan out
+browser HTTP requests, not pool queries. They are correct.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
+```
+Then open `/partner/manage` as an admin, toggle a grant, and confirm an audit row
+was written.
+
+**Then commit. Do not push.**
+
+---
+
+## Step D5 — The home page follows the grants
+
+**Goal:** cards and tabs show what the person can actually open. A grant-less
+account sees "no apps yet — ask your coordinator".
+
+**Files:** `/Users/anthony/Projects/preaching/src/app/page.tsx`,
+`/Users/anthony/Projects/preaching/src/components/AppFrame.tsx`,
+`/Users/anthony/Projects/preaching/src/components/LvZionModuleNav.tsx`
+
+**⚠️ Do NOT make `RootLayout` read `cookies()`.**
+`/Users/anthony/Projects/preaching/src/app/layout.tsx` is a static server
+component today. Making it read `cookies()` turns **27 statically prerendered
+routes dynamic** — verified against `.next/prerender-manifest.json`, and it
+includes `/privacy`, `/terms`, `/offline`, `/manifest.webmanifest`,
+`/partner/manage`, `/partner/me` and `/partner/schedule`. The service worker
+installs from `/offline`.
+
+**Instead:** read the session in a small `async` server component rendered inside
+`AppFrame`'s chrome slot, so only that subtree opts into dynamic rendering. The
+prop channel layout → `AppFrame` → `LvZionModuleNav` already exists
+(`layout.tsx:72` → `AppFrame.tsx:13,17` → `AppFrame.tsx:87` →
+`LvZionModuleNav.tsx:19-34`) — you are adding a value, not a pattern.
+
+`/Users/anthony/Projects/preaching/src/app/page.tsx` is already `force-dynamic`
+(line 13) and already loads the actor (line 22), so the home cards need no new
+plumbing at all.
+
+**Never re-derive access in the browser.** The server decides; the client renders.
+
+**Do not touch**
+- `/Users/anthony/Projects/preaching/src/app/layout.tsx`'s static nature — see the
+  warning above. This is the one change in this step that could take pages down.
+- `/Users/anthony/Projects/preaching/src/app/offline/page.tsx`. The service worker
+  installs from it, so it must stay statically prerendered.
+- The Preaching card. It is permanently muted by decision (step C2), regardless of
+  any grant.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && npm run build 2>&1 | grep -E "○|ƒ" | head -40
+```
+Compare that list against `git stash`-ed output — `/privacy`, `/terms` and
+`/offline` must still be `○ (Static)`. Then `npm test && npm run lint && npx tsc --noEmit --incremental false`.
+
+**Then commit. Do not push.**
+
+---
+
+# Group E — Finish
+
+---
+
+## Step E1 — Make the documentation true
+
+*Luna. Prose only — no code changes.*
+
+**Goal:** no document tells a member or an operator to use a PIN, a passkey, or a
+step-up.
+
+**Counted, not guessed:**
+
+| File | Lines | Passages | Shape of the work |
+|---|---|---|---|
+| `/Users/anthony/Projects/preaching/docs/USER-MANUAL.md` | 467 | **16** | Two near-total rewrites: **253-289** ("Join and sign in" → "If you cannot sign in at all") and **73-94** (temporary launch access). Plus single-sentence swaps at 58, 121, 203-204, 232. Line **279** says coordinators and administrators *cannot* use passwords — the exact opposite of the truth now. |
+| `/Users/anthony/Projects/preaching/docs/SETUP-GUIDE.md` | 992 | **25** | Already carries a ⚠️ banner at 5-11 — keep it, it is correct. Groups at 32-59, 99, 172, 202, 245-249, 296-308, 482, 685-694, 769-772, 954-970. |
+| `/Users/anthony/Projects/preaching/docs/TROUBLESHOOTING.md` | 225 | **20** | Densest. **Four whole sections stop making sense** — 17-20, 66-72, 131-133 get deleted; **93-101** ("PIN sign-in fails") gets replaced with a password equivalent. Add **"I can't sign in"**. |
+
+**Also:**
+- `/Users/anthony/Projects/preaching/docs/HANDOFF.md` — fact −1 at the top is
+  current and correct. Sweep the body for contradictions below it.
+- `/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` — repoint its
+  superseded box at this file.
+- `/Users/anthony/Projects/preaching/README.md` and
+  `/Users/anthony/Projects/README.md` — already updated for Section 1; check they
+  still match after Groups B–D.
+
+**Do not touch — keep these.** Operator env-var checks that are still real —
+`PARTNER_PIN_PEPPER` still signs things (`TROUBLESHOOTING.md:101`),
+and the email delivery checks at `TROUBLESHOOTING.md:112` still matter for reset
+links. Verify against the code before deleting an operator instruction.
+
+**Verify**
+```bash
+cd /Users/anthony/Projects/preaching && grep -rniE "six-digit PIN|passkey|Face ID|fingerprint|magic link|step.up" docs/USER-MANUAL.md docs/TROUBLESHOOTING.md | grep -viE "removed|history|no longer|was |used to" ; echo "--- above should be empty or clearly historical ---"
+```
+
+**Then commit. Do not push.**
+
+---
+
+## Step E2 — Anthony's walkthrough
+
+*Not an AI step. Sol writes this out as a tap-by-tap checklist and stops.*
+
+On a real phone, in this order:
+
+1. **Sign up fresh** at https://lvzion.vercel.app/signup → land on home → see
+   "no apps yet".
+2. **Grant yourself Worship and Rooms** from Members & access in `/partner/manage`
+   → reload → both cards open.
+3. **See a duty** in Worship Duty. **Book a room** in Study Rooms.
+4. **Forgot password** round trip: sign out, reset by email, sign back in.
+5. **A stranger's view:** in a private window, `/rooms` shows the public board and
+   `/worship` asks for sign-in.
+6. **The PWA proof from A1:** with the app installed, a new deploy must reach it
+   without clearing site data.
+7. The two checks deferred since the old plan: the coordinator Sheet-write, and
+   iPhone push (VAPID-based, independent of the removed passkey *sign-in* — it
+   should still work, but it has never been checked since).
+
+---
+
+# Build log
+
+*Sol appends one entry per step: date, what shipped, any deviation, what the next
+step must know, and whether the step's sizing was right.*
+
+<!-- Section 1 (2026-08-07) is recorded in the old plan file and is not repeated here. -->
