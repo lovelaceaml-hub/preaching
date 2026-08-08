@@ -11,11 +11,16 @@ Companion, and Study Rooms.
   - [Worship Duty](https://lvzion.vercel.app/worship) — the published schedule is open
     to everyone **with names shortened** ("Anthony L."); sign in to see your own duties
   - [Study Rooms](https://lvzion.vercel.app/rooms) — sign-in required
-  - [Ask for an account](https://lvzion.vercel.app/partner/request-access) — **the front
-    door is open.** Name, email, department; a coordinator approves and the invitation
-    is mailed for them
-  - [Sign in](https://lvzion.vercel.app/partner/access) — passkey, emailed link, or
-    email + password
+  - [Sign in](https://lvzion.vercel.app/signin) — **one form: your username or your
+    email, plus your password.** Administrators too. Passkeys, PINs, magic links and
+    every re-ask were removed on the evening of August 7, 2026
+  - [Create an account](https://lvzion.vercel.app/signup) — **sign-up is open.** Anyone
+    can make an account; it starts with no apps on it until a coordinator adds them
+  - [Ask for an account](https://lvzion.vercel.app/partner/request-access) — the older
+    front door, still open: a coordinator approves and mails the invitation
+  - ⚠️ **Existing members have no password yet.** They held PINs. Each one uses
+    "Forgot password" on the sign-in page, which needs an address they have already
+    confirmed — Anthony tells each person
 - **⚠️ It opened TWO modules, not three. Preaching Companion is deliberately closed.**
   `PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
   `"true"`, so `/partner` answers `404` for everyone. The pre-flip review found this —
