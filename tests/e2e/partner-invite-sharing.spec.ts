@@ -166,7 +166,7 @@ test("retries PIN setup without consuming the invitation twice", async ({ page }
       acceptCalls += 1;
       return json(route, { enrollmentRequired: true }, 201);
     }
-    if (path === "/api/partner/auth/pin/setup") {
+    if (path === "/api/partner/auth/enroll") {
       pinCalls += 1;
       return pinCalls === 1
         ? json(route, { error: { code: "weak_pin", message: "Choose a PIN that is harder to guess." } }, 400)

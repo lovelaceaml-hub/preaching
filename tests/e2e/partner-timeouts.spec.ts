@@ -29,43 +29,37 @@ test.describe("bounded busy states", () => {
     await expect(page.getByRole("button", { name: "Go back" })).toBeVisible();
   });
 
-  test("PIN sign-in exits a stalled verification request", async ({ page }) => {
-    test.setTimeout(35_000);
-    await page.route("**/api/partner/me", (route) =>
-      route.fulfill({
-        status: 401,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { code: "unauthenticated", message: "Sign in to continue." } }),
-      }));
-    await page.route("**/api/partner/auth/pin/verify", (route) => delayedJson(route, {}));
+  test("sign-in exits a stalled request instead of stranding the member", async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.route("**/api/partner/auth/signin", (route) => delayedJson(route, {}));
 
-    await page.goto("/partner/access");
-    await page.getByRole("textbox", { name: "Username", exact: true }).fill("pilot.member");
-    await page.getByLabel("Personal PIN").fill("640275");
+    await page.goto("/signin");
+    await page.getByLabel("Username or email").fill("pilot.member");
+    await page.getByLabel("Password", { exact: true }).fill("sabbath morning lamp");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("button", { name: "Signing in…" })).toBeVisible();
-    await expect(page.locator("p[role='alert']")).toContainText("taking longer than expected", {
-      timeout: 15_000,
+    // The button must come back. A form that stays disabled forever is the
+    // launch-day complaint this whole section exists to fix.
+    await expect(page.locator("p[role='alert']")).toContainText("connection", {
+      timeout: 25_000,
     });
     await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   });
 
-  test("passkey sign-in exits a stalled options request", async ({ page }) => {
-    test.setTimeout(35_000);
-    await page.route("**/api/partner/me", (route) =>
-      route.fulfill({
-        status: 401,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { code: "unauthenticated", message: "Sign in to continue." } }),
-      }));
-    await page.route("**/api/partner/auth/passkeys/options", (route) => delayedJson(route, {}));
+  test("sign-up exits a stalled request instead of stranding the visitor", async ({ page }) => {
+    test.setTimeout(45_000);
+    await page.route("**/api/partner/auth/signup", (route) => delayedJson(route, {}));
 
-    await page.goto("/partner/access");
-    await page.getByRole("button", { name: "Use Face ID or fingerprint" }).click();
-    await expect(page.getByRole("button", { name: "Checking…" })).toBeVisible();
-    await expect(page.locator("p[role='alert']")).toContainText("taking longer than expected", {
-      timeout: 15_000,
+    await page.goto("/signup");
+    await page.getByLabel("Email address").fill("stalled@example.com");
+    await page.getByLabel("Choose a username").fill("stalled.visitor");
+    await page.getByLabel("Choose a password", { exact: true }).fill("sabbath morning lamp");
+    await page.getByLabel("Confirm password").fill("sabbath morning lamp");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("button", { name: "Creating account…" })).toBeVisible();
+    await expect(page.locator("p[role='alert']")).toContainText("connection", {
+      timeout: 25_000,
     });
-    await expect(page.getByRole("button", { name: "Use Face ID or fingerprint" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
   });
 });

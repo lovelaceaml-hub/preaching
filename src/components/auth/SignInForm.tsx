@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { authFetch, AuthRequestError } from "./auth-fetch";
 import { safePartnerReturnTo } from "@/lib/partner/navigation";
+import { USERNAME_INPUT_PATTERN } from "@/lib/partner/usernames";
 
 const inputClass =
   "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
@@ -25,6 +26,13 @@ export function SignInForm() {
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotBusy, setForgotBusy] = useState(false);
   const [forgotNotice, setForgotNotice] = useState("");
+  const [setupName, setSetupName] = useState("");
+  const [setupUsername, setSetupUsername] = useState("");
+  const [setupPasscode, setSetupPasscode] = useState("");
+  const [setupPassword, setSetupPassword] = useState("");
+  const [setupConfirm, setSetupConfirm] = useState("");
+  const [setupBusy, setSetupBusy] = useState(false);
+  const [setupError, setSetupError] = useState("");
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -71,6 +79,46 @@ export function SignInForm() {
       );
     } finally {
       setForgotBusy(false);
+    }
+  }
+
+  /**
+   * The very first administrator on a brand-new deployment, and nothing else.
+   *
+   * It is a real, if brief, security window — while that account holds NO
+   * credential at all, whoever knows ADMIN_PASSCODE can take it — so
+   * bootstrapAdmin refuses the moment a PIN *or* a password exists. On this
+   * production database it has been closed since July 2026; the form stays
+   * because a fresh install has no other way in.
+   */
+  async function bootstrapAdministrator(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSetupError("");
+    setSetupBusy(true);
+    try {
+      await authFetch(
+        "/api/partner/auth/bootstrap",
+        { displayName: setupName, passcode: setupPasscode },
+        "Administrator setup could not start.",
+      );
+      await authFetch(
+        "/api/partner/auth/enroll",
+        {
+          username: setupUsername,
+          password: setupPassword,
+          confirmPassword: setupConfirm,
+        },
+        "The administrator password could not be saved.",
+      );
+      router.replace("/");
+      router.refresh();
+    } catch (reason) {
+      setSetupError(
+        reason instanceof AuthRequestError
+          ? reason.message
+          : "Administrator setup could not finish.",
+      );
+      setSetupBusy(false);
     }
   }
 
@@ -196,6 +244,93 @@ export function SignInForm() {
           </Link>
           .
         </p>
+
+        <details className="mt-6 border-t border-[#e2dcd5] pt-5">
+          <summary className="cursor-pointer text-sm font-semibold text-[#716b63]">
+            First-time administrator setup
+          </summary>
+          <p className="mt-3 text-sm leading-6 text-[#716b63]">
+            Only for a brand-new site with no administrator yet. It stops
+            working the moment that account has a password.
+          </p>
+          <form onSubmit={bootstrapAdministrator} className="mt-4 space-y-4">
+            <label className="block text-sm font-semibold">
+              Your full name
+              <input
+                required
+                autoComplete="name"
+                value={setupName}
+                onChange={(event) => setSetupName(event.target.value)}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Choose username
+              <input
+                required
+                minLength={3}
+                maxLength={30}
+                pattern={USERNAME_INPUT_PATTERN}
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={setupUsername}
+                onChange={(event) => setSetupUsername(event.target.value)}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              One-time administrator passcode
+              <input
+                required
+                type="password"
+                autoComplete="off"
+                value={setupPasscode}
+                onChange={(event) => setSetupPasscode(event.target.value)}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Choose password
+              <input
+                required
+                type="password"
+                minLength={10}
+                autoComplete="new-password"
+                value={setupPassword}
+                onChange={(event) => setSetupPassword(event.target.value)}
+                className={inputClass}
+              />
+            </label>
+            <label className="block text-sm font-semibold">
+              Confirm password
+              <input
+                required
+                type="password"
+                minLength={10}
+                autoComplete="new-password"
+                value={setupConfirm}
+                onChange={(event) => setSetupConfirm(event.target.value)}
+                className={inputClass}
+              />
+            </label>
+            {setupError ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]"
+              >
+                {setupError}
+              </p>
+            ) : null}
+            <button
+              disabled={setupBusy}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] disabled:opacity-60"
+            >
+              {setupBusy ? "Setting up…" : "Set up administrator"}
+            </button>
+          </form>
+        </details>
       </section>
     </div>
   );
