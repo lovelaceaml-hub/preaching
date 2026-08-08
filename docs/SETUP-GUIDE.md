@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: August 7, 2026 (evening — simple sign-in)
+Last updated: August 8, 2026 (Step D1 — module grants)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
@@ -27,6 +27,116 @@ its audit row is lost. Apply it the same way `027`–`030` were applied, from:
 
 Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
 should read `1031`.
+
+## Migration `032` — per-app module grants
+
+Step D1 of the Simple Sign-in plan adds the server-only
+`partner_module_grants` table. It records which account may use Worship or
+Rooms, who granted that access, when it started, and when it ended. It creates
+no rows and opens no module by itself. The file is:
+
+```
+/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql
+```
+
+This migration is additive and must remain immutable after application. It has
+one active grant per person and module, preserves ended grants, checks the
+grant and ending reasons, and explicitly enables row-level security while
+revoking the table from `PUBLIC`, `anon`, and `authenticated`. Do not copy the
+rooms-only RLS loop from migration `026`: it does not match a `partner_*` table.
+
+### Anthony's production procedure
+
+Do not apply this migration from the implementation chat. Anthony owns the
+production database change. Apply it only after confirming a current,
+restorable encrypted backup and recording the current migration ledger, table
+counts, representative legacy-record checksums, and restore access.
+
+1. In the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, first check:
+
+   ```sql
+   SELECT version
+     FROM partner_schema_migrations
+    ORDER BY version DESC
+    LIMIT 1;
+   ```
+
+   Production is expected to be at `1030` before the pending `031`/`032` pair.
+   Do not skip a version: if it is `1030`, apply
+   `/Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql`
+   first and then
+   `/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql`.
+   If it is already `1031`, apply only `032`. If it is anything else, stop and
+   reconcile the ledger before continuing.
+
+2. Before choosing the runner, inspect the ordered checksum ledger as well:
+
+   ```sql
+   SELECT filename, checksum_sha256
+     FROM partner_ordered_migrations
+    ORDER BY filename;
+   ```
+
+   It must be a contiguous prefix of the checked-in files, with every returned
+   checksum matching the corresponding file on disk: `000` through `030` when
+   production is at `1030`, or `000` through `031` when it is at `1031`. If the
+   ordered ledger is missing, has a gap, or has a checksum mismatch, stop and
+   reconcile it with the established Management API procedure below. The
+   `partner_schema_migrations` version alone is not enough to choose a pending
+   file.
+
+3. The preferred path is the repository runner with `DATABASE_URL` set out of
+   band to the Supabase **session pooler on port `5432`** — never the app's
+   transaction pooler on `6543`:
+
+   ```bash
+   cd /Users/anthony/Projects/preaching && npm run migrate:partner
+   ```
+
+   The runner reads the checked-in files, verifies every existing checksum,
+   takes the ordered-migration advisory lock, applies pending files in order,
+   and records each filename/checksum in `partner_ordered_migrations`. Do not
+   print or paste `DATABASE_URL` into chat, documentation, or a repository.
+
+4. If the production password is unavailable, use the established Supabase
+   Management API procedure recorded in `docs/HANDOFF.md` instead of changing
+   the app connection or resetting its password. Read each complete migration
+   file byte-for-byte from the two absolute paths above, extract only its
+   existing outer transaction body exactly as
+   `/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs` does, and
+   send the body plus its matching `partner_ordered_migrations` filename and
+   SHA-256 row as one transaction under the same
+   `hashtext('partner_ordered_migrations')` advisory lock. Apply only the
+   pending files in order — `031`, then `032` from schema `1030`, or `032` alone
+   from schema `1031`. Do not retype or edit either file. The SQL editor is
+   acceptable only for the same byte-exact, ordered procedure with both ledgers
+   kept in sync.
+
+5. After the run, verify all of the following in the SQL editor:
+
+   ```sql
+   SELECT version
+     FROM partner_schema_migrations
+    ORDER BY version DESC
+    LIMIT 1;
+
+   SELECT to_regclass('public.partner_module_grants');
+
+   SELECT relrowsecurity
+     FROM pg_class
+    WHERE oid = 'public.partner_module_grants'::regclass;
+
+   SELECT has_table_privilege('anon', 'public.partner_module_grants', 'SELECT'),
+          has_table_privilege('authenticated', 'public.partner_module_grants', 'SELECT');
+
+   SELECT count(*) FROM public.partner_module_grants;
+   ```
+
+   The latest version should be `1032`, the table should exist, RLS should be
+   `true`, and both browser-role privilege checks should be `false`. The
+   ordered ledger should contain 33 Partner migration rows. The final count
+   query must return `0`; D1 grants no one access. Keep the verified backup and
+   the migration files unchanged for the D2 rollout.
 
 **Count who cannot sign in yet, before telling anyone to try.** Existing
 accounts hold PINs, not passwords, and their only self-service route back is

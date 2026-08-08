@@ -989,3 +989,49 @@ step must know, and whether the step's sizing was right.*
   established fallback. **Next:** Group D — per-app permissions, beginning
   with Step D1 — Migration 032: the grants table. Sizing was right: one small
   home/navigation retirement fit this step.
+
+- **2026-08-08 — Step D1 complete.** Added
+  `/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql`
+  with the per-person/per-module open grant interval, grant and ending reasons,
+  foreign keys to `partner_profiles`, the active-grant uniqueness rule, and
+  explicit guarded RLS plus browser-role revokes. The migration is additive and
+  creates no grants; no production database was touched. Verification passed:
+  `npm_config_cache=/tmp/npm-cache npm run migrate:partner:check` validated 33
+  ordered Partner migrations, and
+  `npm_config_cache=/tmp/npm-cache npm run migrate:partner:rehearse` replayed 1
+  legacy and 33 Partner migrations from empty plus the documented production
+  boundary through 021.
+
+  **Production owner procedure — do not run from this implementation chat.**
+  After confirming a current restorable encrypted backup, record the current
+  ledger, table counts, representative legacy checksums, and restore access.
+  In the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, query the
+  latest `partner_schema_migrations` version. Production is expected at 1030:
+  apply the complete, byte-exact
+  `/Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql`
+  first, then the complete, byte-exact
+  `/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql`.
+  If the ledger is already 1031, apply only 032; any other version requires
+  reconciliation before proceeding. The preferred application path is
+  preceded by a `partner_ordered_migrations` preflight: it must be a contiguous
+  prefix of the checked-in files (`000` through `030` at schema 1030, or `000`
+  through `031` at schema 1031) and every returned checksum must match its
+  corresponding file. A schema-ledger version alone is not enough; stop on a
+  missing row, gap, or mismatch. Then use
+  `cd /Users/anthony/Projects/preaching && npm run migrate:partner` with
+  `DATABASE_URL` held out of band and pointed at the Supabase session pooler on
+  port 5432, never the app's transaction pooler on 6543. If the password is
+  unavailable, use the established Management API process in
+  `/Users/anthony/Projects/preaching/docs/HANDOFF.md`: read the files from
+  those absolute paths without retyping, extract their existing outer
+  transaction bodies using the runner's expression, and send each body with
+  its matching `partner_ordered_migrations` checksum row under the same
+  `hashtext('partner_ordered_migrations')` advisory lock, in order. Afterward,
+  verify latest schema version 1032, 33 ordered Partner rows,
+  `to_regclass('public.partner_module_grants')`, RLS `true`, false SELECT
+  privileges for `anon` and `authenticated`, and
+  `SELECT count(*) FROM public.partner_module_grants;` returning `0`. Keep the
+  backup and migration files unchanged.
+
+  **Next:** Step D2 — Work out what each account may open. Sizing was right: one
+  new additive table plus its owner procedure fit this step.
