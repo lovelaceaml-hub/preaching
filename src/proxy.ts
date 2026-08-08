@@ -214,11 +214,17 @@ export function proxy(request: NextRequest): NextResponse {
   }
 
   const pathname = request.nextUrl.pathname;
-  const isCompanionRoute = pathname === "/partner" ||
+  const isCompanionRoute =
+    pathname === "/partner" ||
+    pathname === "/partner/assignments" ||
     pathname.startsWith("/partner/assignments/") ||
+    pathname === "/partner/availability" ||
     pathname.startsWith("/partner/availability/") ||
+    pathname === "/partner/contacts" ||
     pathname.startsWith("/partner/contacts/") ||
+    pathname === "/partner/places" ||
     pathname.startsWith("/partner/places/") ||
+    pathname === "/partner/schedule" ||
     pathname.startsWith("/partner/schedule/");
 
   if (isCompanionRoute && process.env.PREACHING_COMPANION_ENABLED !== "true") {

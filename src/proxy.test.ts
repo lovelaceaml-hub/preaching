@@ -71,6 +71,15 @@ describe("Preaching Companion route kill switch", () => {
     expect(enabledResponse.headers.get("x-middleware-next")).toBe("1");
   });
 
+  it("returns 404 for the bare schedule route when Companion is not enabled", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+
+    expect(
+      proxy(new NextRequest("http://localhost/partner/schedule")).status,
+    ).toBe(404);
+  });
+
   it("redirects browser module routes to separate public demos while leaving APIs out of scope", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "true";
 

@@ -886,3 +886,16 @@ step must know, and whether the step's sizing was right.*
   open it and confirm the new version arrives without clearing site data.
   **Next:** Step A2 — Nothing lands on a blank page. Sizing was right: one
   focused client/PWA change fit this step.
+
+- **2026-08-08 — Step A2 complete.** The root app now has a styled not-found
+  page with a clear route home, and `PartnerAppShell` sends a signed-in member
+  home instead of redirecting a blocked Companion screen into `/partner`'s
+  404. The Companion kill switch now covers the bare `/partner/schedule`,
+  `/partner/contacts`, `/partner/places`, and `/partner/availability` paths as
+  well as their child routes; the same exact-or-child pattern also covers
+  assignments. Verification: the new bare-schedule regression test first
+  reproduced the defect as `200`, then the focused proxy suite passed all 20
+  tests, ESLint passed, and TypeScript passed with incremental compilation off.
+  The shared-account surfaces, join page, and proxy matcher were left unchanged.
+  **Next:** Step A3 — No 24-hour browser lockout. Sizing was right: one focused
+  routing and fallback-page change fit this step.
