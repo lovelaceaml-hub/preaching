@@ -950,3 +950,22 @@ step must know, and whether the step's sizing was right.*
   reachable-path, and scope checks. **Next:** Step C1 — A public Study Rooms
   day board. Sizing was right: one focused access-message and public-schedule
   deletion fit this step.
+
+- **2026-08-08 — Step C1 complete.** `/rooms` now renders the redacted public
+  Study Rooms day board directly from `getPublicRoomTvSnapshot`, adapted into
+  the existing read-only `RoomsApp` path. The public snapshot exposes only the
+  four study rooms; whiteboards and TVs remain private. Public polling,
+  online-recovery, date, booking, management, and reservation mutation paths
+  all stop before calling private APIs, and open slots link to “Sign in to
+  book” at `/signin?returnTo=/rooms`. The route is marked `noindex, nofollow`.
+  Verification: 455 Vitest tests across 55 files passed; ESLint, TypeScript,
+  and `next build --webpack` passed. The default Turbopack build was stopped
+  after a bounded silent wait, matching the earlier steps' behavior. An
+  anonymous 60-second Playwright check against local `/rooms` returned 200,
+  stayed on `/rooms`, and recorded zero requests to `/api/rooms/snapshot`.
+  The local database was unavailable, so that browser check exercised the
+  public unavailable fallback rather than populated reservation cells. Terra's
+  independent C1 review passed the public redaction, private-request guards,
+  robots, and sign-in-link checks. **Next:** Step C2 — Preaching goes to sleep.
+  Sizing was right: one public caller, adapter, and read-only guard change fit
+  this step.

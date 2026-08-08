@@ -193,6 +193,58 @@ export function roomsScheduleSnapshot(bookings: PublicRoomBooking[]): RoomsSnaps
 }
 
 /**
+ * Adapts the server-side public Rooms projection to the existing read-only
+ * availability board. The projection already contains only shortened names,
+ * coarse purposes, confirmed reservations, and study rooms.
+ */
+export function publicRoomScheduleSnapshot(snapshot: {
+  date: string;
+  reservations: Array<{ unitId: string; start: string; end: string; name: string; purpose: string }>;
+}): RoomsSnapshotView {
+  const generatedAt = nowIso();
+  const schedule: RoomReservationView[] = snapshot.reservations.map((reservation, index) => ({
+    id: publicId("public_room_reservation", index, snapshot.date, reservation.unitId, reservation.start, reservation.end),
+    date: snapshot.date,
+    start: reservation.start,
+    end: reservation.end,
+    originalEnd: reservation.end,
+    displayName: reservation.name,
+    purpose: "other",
+    purposeDetails: undefined,
+    status: "confirmed",
+    isMine: false,
+    allocations: [{
+      resourceType: "room",
+      unitId: reservation.unitId,
+      label: `Study Room ${reservation.unitId.replace("room-", "")}`,
+    }],
+    endedEarlyAt: null,
+    cancelledAt: null,
+    createdAt: generatedAt,
+    version: 1,
+  }));
+
+  return {
+    date: snapshot.date,
+    eligibleDates: [snapshot.date],
+    capabilities: {
+      userId: "public-schedule",
+      accountRole: "member",
+      canManage: false,
+      canAppointCoordinators: false,
+    },
+    units: [1, 2, 3, 4].map((unitNumber) => ({
+      id: `room-${unitNumber}`,
+      resourceType: "room" as const,
+      unitNumber,
+      label: `Study Room ${unitNumber}`,
+    })),
+    schedule,
+    myReservations: [],
+  };
+}
+
+/**
  * The lobby display's day, taken from the same Firebase feed the public Rooms
  * page reads.
  *
