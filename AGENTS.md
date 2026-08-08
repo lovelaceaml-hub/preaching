@@ -3,3 +3,24 @@
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
+
+# Start here
+
+**This app is LIVE.** Real congregation members use https://lvzion.vercel.app.
+There is no staging environment. **Never `git push` unless Anthony asks** —
+pushing to `main` auto-deploys to production.
+
+Read these two, in this order, before any work:
+
+1. `docs/HANDOFF.md` — the briefing. **Read fact −1 at the very top first.**
+   Sign-in changed completely on 2026-08-07: one form, username or email plus a
+   password, administrators included. Passkeys, PINs, magic-link sign-in and
+   every step-up were removed. Much of that file below fact −1 is history.
+2. `docs/PLAN-SIMPLE-SIGNIN-STEPS.md` — **the current plan.** The remaining work
+   in 14 small steps, each with its own file list and verification.
+
+`docs/CODEX-HANDOFF.md` is **superseded** — it still describes PIN and passkey
+sign-in. Do not work from it.
+
+The Postgres pool is `max: 1`: never put concurrent database reads in a
+`Promise.all` on the server. See `src/lib/db/connection.ts`.

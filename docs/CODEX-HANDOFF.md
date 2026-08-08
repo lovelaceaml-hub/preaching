@@ -3,19 +3,24 @@ Date: July 31, 2026 · Prepared by Claude · Status: **SUPERSEDED — closed Aug
 
 > ## ⛔ This handoff is finished. Do not work from it.
 >
-> It was written to run **Section 9 of the old plan**
-> (`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`). That plan is
-> **closed**. Section 9 was completed on August 6, 2026: every row that does not depend
-> on rosters passed with evidence, and the roster-dependent rows moved to Section 2 of
-> the new plan.
->
-> **The current plan is
-> `/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`.** Read its
-> Build log, not this file's "Remaining work".
+> **The current plan is `/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`**
+> — the remaining work in 14 small steps, written August 8, 2026 for a Codex
+> handoff (Sol orchestrating, Luna working, Terra reviewing).
 >
 > **The session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md`** —
-> read the box at the top of it first. This file is kept for its handoff review log
-> (the 45 questions and their answers), which is still useful history.
+> read fact −1 at the very top of it first.
+>
+> ⚠️ **The single most misleading thing in this file:** it says members sign in
+> with a username and a six-digit PIN and that coordinators and administrators use
+> passkeys. **That has been false since the evening of August 7, 2026.** Sign-in is
+> now one form — username *or* email, plus a password — for everyone,
+> administrators included. Passkeys, PINs, magic-link sign-in and every step-up
+> ceremony were removed from the UI and the routes.
+>
+> This file was written to run **Section 9 of a plan that is now two plans ago**
+> (`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`, closed).
+> It is kept only for its handoff review log — the 45 questions and their answers —
+> which is still useful history.
 >
 > Five things this file states that are **no longer true**:
 >
