@@ -7,8 +7,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 # Start here
 
 **This app is LIVE.** Real congregation members use https://lvzion.vercel.app.
-There is no staging environment. **Never `git push` unless Anthony asks** —
-pushing to `main` auto-deploys to production.
+There is no staging environment. Pushing to `main` auto-deploys to production;
+follow the current step's publication workflow.
 
 Read these two, in this order, before any work:
 

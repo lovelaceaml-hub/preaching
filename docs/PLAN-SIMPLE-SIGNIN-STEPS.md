@@ -32,14 +32,11 @@ session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md` �
 | **Luna** | Does groups A, B, C and E1. **One step per run.** Every step below is sized to fit one run. |
 | **Terra** | Reviewer, read-only. Runs after **B2**, after **C1**, and after **D3**. Its rubric is written into those steps. |
 
-### The one rule that must not drift
+### Delivery
 
-> **COMMIT, NEVER PUSH.**
->
-> Pushing to `main` auto-deploys straight to production via the Vercel GitHub
-> integration, where the congregation is. Every step ends with a local
-> `git commit` and a **stop**. Anthony pushes when he is ready. If a step's work
-> is finished and green, say so and stop — do not run `git push`.
+Each step ends with its verification and Build log entry. Commit changes when
+they are ready, and publish them when the current step and release workflow
+call for it. This plan does not impose a blanket commit-only or no-push rule.
 
 ### Standing constraints — these have bitten before
 
@@ -164,7 +161,7 @@ the new version without you clearing site data.*
 **Build log:** what the version constant is called, and that the offline fallback
 no longer returns a network error.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -216,7 +213,7 @@ bare `/partner/schedule` now 404s when `PREACHING_COMPANION_ENABLED` is unset.
 
 **Build log:** the four paths that were slipping the kill switch.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -268,7 +265,7 @@ Add a unit test asserting that a POST to `/api/partner/auth/logout` produces no
 **Build log:** that auth routes no longer take an idempotency key, and that the
 sweep clears already-stranded devices.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -335,7 +332,7 @@ cd /Users/anthony/Projects/preaching && grep -rn "temporaryWorshipAdmin\|tempora
 **Build log:** the file count deleted, and that removing the Vercel variable is
 still owed.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -398,7 +395,7 @@ returns line 93.
 
 **Build log:** that the Firebase namesake was deliberately left alone.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -467,7 +464,7 @@ confirm: it renders a board, it does **not** redirect, and the network tab shows
 
 **Build log:** the polling guard fix, and that whiteboards/TVs stay private.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -524,7 +521,7 @@ the switcher shows two tabs.
 
 **Build log:** that the module's own code was untouched.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -611,7 +608,7 @@ must report **33** Partner migrations.
 procedure into the build log and into `docs/SETUP-GUIDE.md`, following how
 migrations 027–031 were documented.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -667,7 +664,7 @@ Add integration coverage in the style of the existing PGlite suites (they run th
 real migrations): an app admin gets both modules; a worship member gets worship
 and not rooms; a fresh sign-up gets neither; an ended grant does not count.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -700,7 +697,7 @@ UI; did retiring `communityStanding` leave a route with no check at all.
 cd /Users/anthony/Projects/preaching && grep -rn "communityStanding" src/ ; echo "--- above must be EMPTY ---" ; npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
 ```
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -745,7 +742,7 @@ cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --no
 Then open `/partner/manage` as an admin, toggle a grant, and confirm an audit row
 was written.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -793,7 +790,7 @@ cd /Users/anthony/Projects/preaching && npm run build 2>&1 | grep -E "○|ƒ" | 
 Compare that list against `git stash`-ed output — `/privacy`, `/terms` and
 `/offline` must still be `○ (Static)`. Then `npm test && npm run lint && npx tsc --noEmit --incremental false`.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -835,7 +832,7 @@ links. Verify against the code before deleting an operator instruction.
 cd /Users/anthony/Projects/preaching && grep -rniE "six-digit PIN|passkey|Face ID|fingerprint|magic link|step.up" docs/USER-MANUAL.md docs/TROUBLESHOOTING.md | grep -viE "removed|history|no longer|was |used to" ; echo "--- above should be empty or clearly historical ---"
 ```
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
