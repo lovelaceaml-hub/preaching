@@ -52,7 +52,7 @@ export interface EncryptedAccountEmailRow {
 function unavailable(): PartnerError {
   return new PartnerError(
     "email_auth_unavailable",
-    "Email sign-in is not available yet. Use your PIN or passkey, or ask a coordinator for help.",
+    "Email sign-in is not available yet. Sign in with your username and password, or ask a coordinator for help.",
     503,
   );
 }
@@ -131,6 +131,61 @@ export function accountEmailRateLimitSubject(value: unknown): string {
   if (!email) return "";
   try {
     return accountEmailLookupHash(email).toString("hex");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The bucket sign-up counts against: the MAILBOX, not the address as typed.
+ *
+ * `victim+1@gmail.com` … `victim+30@gmail.com` are thirty different addresses
+ * and thirty different lookup hashes, but one inbox. Bucketing on the address
+ * would let each variant buy its own allowance and turn the open sign-up form
+ * into a mail-bomb pointed at one member, sent from the church's own verified
+ * sender. Sub-addressing is stripped, and so are dots in the local part for the
+ * providers that ignore them, so all thirty land in one bucket.
+ *
+ * This canonical form is used ONLY for rate limiting. `normalizeAccountEmail`
+ * is deliberately left alone: it decides the stored lookup hash, and changing
+ * how that is derived would orphan every address already on an account.
+ */
+export function signupRateLimitSubject(value: unknown): string {
+  const email = accountEmailOrNull(value);
+  if (!email) return "";
+  const atIndex = email.lastIndexOf("@");
+  const domain = email.slice(atIndex + 1);
+  let local = email.slice(0, atIndex);
+  const plus = local.indexOf("+");
+  if (plus > 0) local = local.slice(0, plus);
+  // Gmail and its hosted domains ignore dots entirely; treating them as
+  // distinct would reopen the same hole one character narrower.
+  if (["gmail.com", "googlemail.com"].includes(domain)) {
+    local = local.replaceAll(".", "");
+  }
+  if (!local) return "";
+  try {
+    return accountEmailLookupHash(`${local}@${domain}`).toString("hex");
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The per-account bucket for the one sign-in form, where the identifier may be
+ * a username or an email address. Either way the value that leaves this module
+ * is a keyed hash — pin_verify used to pass the plaintext username through the
+ * rate-limit layer, and that shape is exactly what this replaces. A separate
+ * HMAC domain keeps username subjects from ever colliding with address ones.
+ */
+export function signInIdentifierRateLimitSubject(value: unknown): string {
+  const identifier = typeof value === "string" ? value.trim() : "";
+  if (!identifier) return "";
+  if (identifier.includes("@")) return accountEmailRateLimitSubject(identifier);
+  try {
+    return createHmac("sha256", lookupKey())
+      .update(`lv-zion-username-subject:v1:${identifier.toLowerCase()}`, "utf8")
+      .digest("hex");
   } catch {
     return "";
   }

@@ -9,13 +9,9 @@ import {
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { partnerFetch } from "@/lib/partner/client-http";
+import { authFetch, AuthRequestError } from "@/components/auth/auth-fetch";
 
-type LinkPurpose =
-  | "sign_in"
-  | "password_reset"
-  | "account_recovery"
-  | "email_verification";
+type LinkPurpose = "password_reset" | "email_verification";
 
 type Inspected = {
   purpose: LinkPurpose;
@@ -29,33 +25,24 @@ const primaryButtonClass =
   "mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60";
 
 const HEADINGS: Record<LinkPurpose, { title: string; body: string; action: string }> = {
-  sign_in: {
-    title: "Sign in to LV Zion",
-    body: "This link came to your email address. Opening it signs you in on this device.",
-    action: "Sign in",
-  },
   password_reset: {
     title: "Choose a new password",
     body: "Saving a new password signs out every other device that is using this account.",
     action: "Save new password",
   },
-  account_recovery: {
-    title: "Recover your account",
-    body: "You will set a new PIN, then add Face ID, fingerprint, or a device passkey. Everything signed in elsewhere is signed out.",
-    action: "Continue secure recovery",
-  },
   email_verification: {
     title: "Confirm your email address",
-    body: "Confirming lets you sign in with an emailed link or with a password.",
+    body: "Confirming lets you sign in with this address as well as your username, and makes “Forgot password” work.",
     action: "Confirm this address",
   },
 };
 
 /**
- * The single landing page for every link LV Zion emails.
+ * The single landing page for every link LV Zion emails: password resets and
+ * address confirmations.
  *
  * Nothing happens on load. The token is read first — which does not spend it —
- * so a mail scanner that follows the link cannot burn a member's sign-in, and
+ * so a mail scanner that follows the link cannot burn a member's reset, and
  * so the member sees what they are agreeing to before it happens.
  */
 export default function EmailLinkPage() {
@@ -70,19 +57,17 @@ export default function EmailLinkPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmedEmail, setConfirmedEmail] = useState<string | null>(null);
-  const [recoveryReady, setRecoveryReady] = useState(false);
-  const [pin, setPin] = useState("");
-  const [confirmPin, setConfirmPin] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
     // An empty or malformed fragment is not special-cased here — the server
     // answers it with the same generic message as an expired link, which keeps
     // this screen from becoming a way to tell the two apart.
     token.current = decodeURIComponent(window.location.hash.replace(/^#/, ""));
-    partnerFetch<Inspected>(
+    authFetch<Inspected>(
       "/api/partner/auth/email/inspect",
-      { method: "POST", body: JSON.stringify({ token: token.current }) },
-      { fallbackMessage: "This link is no longer usable.", redirectForStepUp: false },
+      { token: token.current },
+      "This link is no longer usable.",
     )
       .then(setLink)
       .catch((reason) =>
@@ -98,55 +83,29 @@ export default function EmailLinkPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await partnerFetch<{
+      const result = await authFetch<{
         purpose: LinkPurpose;
         emailMasked: string | null;
       }>(
         "/api/partner/auth/email/consume",
-        {
-          method: "POST",
-          body: JSON.stringify(
-            link?.requiresPassword
-              ? { token: token.current, password, confirmPassword }
-              : { token: token.current },
-          ),
-        },
-        { fallbackMessage: "This link is no longer usable.", redirectForStepUp: false },
+        link?.requiresPassword
+          ? { token: token.current, password, confirmPassword }
+          : { token: token.current },
+        "This link is no longer usable.",
       );
-      if (result.purpose === "account_recovery") {
-        setRecoveryReady(true);
-        return;
-      }
       if (result.purpose === "email_verification") {
         setConfirmedEmail(result.emailMasked ?? "your address");
         return;
       }
-      router.replace("/worship");
+      // A finished reset comes with a fresh session: land on home, signed in.
+      setSignedIn(true);
+      router.replace("/");
       router.refresh();
     } catch (reason) {
       setError(
-        reason instanceof Error ? reason.message : "This link is no longer usable.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function finishRecovery(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      await partnerFetch(
-        "/api/partner/auth/pin/setup",
-        { method: "POST", body: JSON.stringify({ pin, confirmPin }) },
-        { fallbackMessage: "Your new PIN could not be saved.", redirectForStepUp: false },
-      );
-      router.replace("/partner/me");
-      router.refresh();
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Recovery did not finish.",
+        reason instanceof AuthRequestError
+          ? reason.message
+          : "This link is no longer usable.",
       );
     } finally {
       setBusy(false);
@@ -185,7 +144,7 @@ export default function EmailLinkPage() {
               {error}
             </p>
             <Link
-              href="/partner/access"
+              href="/signin"
               className="mt-6 flex min-h-12 w-full items-center justify-center rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46]"
             >
               Back to sign in
@@ -198,17 +157,17 @@ export default function EmailLinkPage() {
             <h1 className="mt-5 text-3xl font-semibold tracking-[-0.02em]">
               Address confirmed
             </h1>
-            <p className="mt-3 text-sm leading-6 text-[#716b63]">
-              {confirmedEmail} is now on your account. You can sign in with an
-              emailed link, and you can set a password from your profile.
+            <p role="status" className="mt-3 text-sm leading-6 text-[#716b63]">
+              {confirmedEmail} is now on your account. You can sign in with it,
+              and “Forgot password” can reach you there.
             </p>
-            <Link href="/partner/me" className={primaryButtonClass}>
-              Go to your profile
+            <Link href="/" className={primaryButtonClass}>
+              Continue to LV Zion
             </Link>
           </>
         ) : null}
 
-        {link && !error && !confirmedEmail && !recoveryReady && heading ? (
+        {link && !error && !confirmedEmail && heading ? (
           <>
             <p className="mt-5 text-sm font-semibold text-[#9b472f]">
               {link.displayName}
@@ -217,6 +176,15 @@ export default function EmailLinkPage() {
               {heading.title}
             </h1>
             <p className="mt-3 text-sm leading-6 text-[#716b63]">{heading.body}</p>
+            {signedIn ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="mt-5 rounded-xl border border-[#bcd6c8] bg-[#eef6f1] px-4 py-3 text-sm font-semibold text-[#2c5d47]"
+              >
+                Signed in — opening…
+              </p>
+            ) : null}
             {link.requiresPassword ? (
               <form onSubmit={consume} className="mt-6 space-y-4">
                 <label className="block text-sm font-semibold">
@@ -271,63 +239,6 @@ export default function EmailLinkPage() {
                 {busy ? "Working…" : heading.action}
               </button>
             )}
-          </>
-        ) : null}
-
-        {recoveryReady ? (
-          <>
-            <h1 className="mt-5 text-3xl font-semibold tracking-[-0.02em]">
-              Set a new PIN
-            </h1>
-            <p className="mt-3 text-sm leading-6 text-[#716b63]">
-              Then add Face ID, fingerprint, or a device passkey from your profile.
-              Administrators and coordinators need one before they can approve
-              sensitive changes.
-            </p>
-            <form onSubmit={finishRecovery} className="mt-6 space-y-4">
-              <label className="block text-sm font-semibold">
-                New six-digit PIN
-                <input
-                  required
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={pin}
-                  onChange={(event) =>
-                    setPin(event.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                  className={`${inputClass} tracking-[0.35em]`}
-                />
-              </label>
-              <label className="block text-sm font-semibold">
-                Confirm new PIN
-                <input
-                  required
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  value={confirmPin}
-                  onChange={(event) =>
-                    setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))
-                  }
-                  className={`${inputClass} tracking-[0.35em]`}
-                />
-              </label>
-              {error ? (
-                <p
-                  role="alert"
-                  className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm font-medium text-[#862f22]"
-                >
-                  {error}
-                </p>
-              ) : null}
-              <button
-                disabled={busy || pin.length !== 6 || confirmPin.length !== 6}
-                className={primaryButtonClass}
-              >
-                {busy ? "Saving new PIN…" : "Save new PIN"}
-              </button>
-            </form>
           </>
         ) : null}
       </section>

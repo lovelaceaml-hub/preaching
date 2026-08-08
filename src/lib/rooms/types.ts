@@ -17,7 +17,6 @@ export interface RoomCapabilities {
   accountRole: "admin" | "coordinator" | "member";
   canManage: boolean;
   canAppointCoordinators: boolean;
-  privilegedPasskeySatisfied: boolean;
 }
 
 export interface RoomUnit {

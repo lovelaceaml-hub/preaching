@@ -129,7 +129,7 @@ export function AccountEmailSettings() {
       <p className="mt-2 text-sm leading-6 text-[#716b63]">
         {status.emailVerified
           ? `Signed-in links and password sign-in use ${status.emailMasked}. It is also how you get back in if you lose your phone.`
-          : "Add an email address to sign in with a one-tap link instead of a PIN — and so you can recover the account yourself."}
+          : "Add an email address so you can sign in with it and recover your own account with “Forgot password”."}
       </p>
 
       {error ? (

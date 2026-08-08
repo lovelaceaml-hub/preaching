@@ -5,7 +5,6 @@ import {
   clearPartnerEnrollmentCookie,
   json,
   partnerRoute,
-  setPartnerEnrollmentCookie,
   setPartnerSessionCookie,
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
@@ -13,6 +12,7 @@ import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
+/** Spends an emailed link: a password reset or an address verification. */
 export const POST = partnerRoute(async (request: NextRequest) => {
   const input = await bodyObject(request);
   await enforceAuthRateLimit(request, "email_link_consume");
@@ -27,7 +27,6 @@ export const POST = partnerRoute(async (request: NextRequest) => {
     const response = json({
       purpose: result.purpose,
       authenticated: Boolean(result.session),
-      enrollmentRequired: Boolean(result.enrollment),
       emailMasked: result.emailMasked ?? null,
     });
     if (result.session) {
@@ -37,13 +36,6 @@ export const POST = partnerRoute(async (request: NextRequest) => {
         result.session.expiresAt,
       );
       clearPartnerEnrollmentCookie(response);
-    }
-    if (result.enrollment) {
-      setPartnerEnrollmentCookie(
-        response,
-        result.enrollment.token,
-        result.enrollment.expiresAt,
-      );
     }
     return response;
   } catch (error) {

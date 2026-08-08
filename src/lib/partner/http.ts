@@ -226,7 +226,24 @@ export function partnerRoute(
           if (completionConfirmed) response.headers.set("X-Idempotency-Status", "confirmed");
         }
       }
-      if (actor && token) {
+      // If the handler already issued a session cookie of its own (sign-in,
+      // sign-up, enrollment), the wrapper must keep its hands off it. This
+      // block used to re-set the cookie with the REQUEST's token whenever the
+      // old session was due for renewal — so signing in on a phone that
+      // already held a session could silently clobber the brand-new session
+      // with the old one. Every sign-in route also passes loadActor: false,
+      // which skips this block outright; the guard protects any route that
+      // forgets.
+      const handlerSetSessionCookie =
+        response.cookies.get(PARTNER_SESSION_COOKIE) !== undefined;
+      // A fresh sign-in on a browser still carrying the pre-LV-Zion cookie has
+      // to shed it here, because the renewal block below — which is where the
+      // legacy cookie is normally retired — is deliberately skipped for it.
+      // Left behind, it is a stale credential that outlives the sign-in.
+      if (handlerSetSessionCookie && legacyToken) {
+        clearLegacyPartnerSessionCookie(response);
+      }
+      if (actor && token && !handlerSetSessionCookie) {
         stage = "session_renewal";
         try {
           const renewedUntil = await renewSessionIfNeeded(actor, token);

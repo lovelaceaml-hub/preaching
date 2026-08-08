@@ -108,6 +108,7 @@ function actorFor(userId: string): PartnerActor {
     user: { id: userId } as PartnerActor["user"],
     memberships: [],
     isAppAdmin: userId === ADMIN_ID,
+    communityStanding: true,
     ageGroupIds: [],
     managedGroupIds: [],
     managedUnitIds: [],

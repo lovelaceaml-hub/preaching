@@ -49,7 +49,6 @@ function unavailableSnapshot(userId: string): WorshipAppSnapshot {
       coordinatedDepartmentIds: [],
       canViewPublishedSchedule: true,
       canManageOrganization: false,
-      privilegedPasskeySatisfied: false,
     },
     departments: [],
     dutyRoles: [],
@@ -89,7 +88,7 @@ export default async function WorshipPage() {
         />
       );
     }
-    redirect("/partner/access?returnTo=/worship");
+    redirect("/signin?returnTo=/worship");
   }
 
   let unavailable = false;

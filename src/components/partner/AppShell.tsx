@@ -18,8 +18,7 @@ import { useEffect, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import {
   isPartnerPublicPath,
-  partnerAccessPathFor,
-  safePartnerReturnTo,
+  signInPathFor,
 } from "@/lib/partner/navigation";
 import { SupportButton } from "./SupportButton";
 
@@ -82,11 +81,6 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (!isSessionSummary(data)) throw new Error("The sign-in response was incomplete.");
         setSession(data);
-        if (pathname === "/partner/access" && data.scopes.privatePilotAutoAdmin) {
-          const requestedReturnTo = new URLSearchParams(window.location.search).get("returnTo");
-          router.replace(safePartnerReturnTo(requestedReturnTo));
-          return;
-        }
         if (!data.user.username && !publicRoute && pathname !== "/partner/me") {
           router.replace("/partner/me?setupUsername=1");
         }
@@ -96,7 +90,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
         if (reason instanceof PartnerHttpError && reason.status === 401) {
           setSession(null);
           if (!publicRoute) {
-            router.replace(partnerAccessPathFor(`${pathname}${window.location.search}`));
+            router.replace(signInPathFor(`${pathname}${window.location.search}`));
           }
           return;
         }
@@ -111,24 +105,13 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     if (companionRouteBlocked) router.replace("/partner");
   }, [companionRouteBlocked, router]);
 
-  const checkingPrivatePilot = pathname === "/partner/access" && session === undefined;
-  const enteringPrivatePilot = pathname === "/partner/access" &&
-    session?.scopes.privatePilotAutoAdmin === true;
-
-  if (
-    (
-      (!publicRoute && session === undefined) ||
-      checkingPrivatePilot ||
-      enteringPrivatePilot
-    ) &&
-    !sessionError
-  ) {
+  if (!publicRoute && session === undefined && !sessionError) {
     return (
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
         <div className="text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
           <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">
-            {enteringPrivatePilot ? "Opening your private pilot…" : "Checking your secure sign-in…"}
+            Checking your secure sign-in…
           </p>
           <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
         </div>
@@ -145,7 +128,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
           <p role="alert" className="mt-3 text-sm leading-6 text-[var(--pp-ink-muted)]">{sessionError}</p>
           <div className="mt-6 grid gap-2 sm:grid-cols-2">
             <button type="button" onClick={() => { setSessionError(""); setSessionAttempt((value) => value + 1); }} className="min-h-12 rounded-xl bg-[var(--pp-accent-strong)] px-4 text-sm font-semibold text-white">Try again</button>
-            <Link href="/partner/access" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[var(--pp-line)] bg-white px-4 text-sm font-semibold">Go to sign in</Link>
+            <Link href="/signin" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[var(--pp-line)] bg-white px-4 text-sm font-semibold">Go to sign in</Link>
           </div>
           <button type="button" onClick={() => router.back()} className="mt-2 min-h-12 w-full rounded-xl px-4 text-sm font-semibold text-[var(--pp-ink-soft)] underline underline-offset-4">Go back</button>
         </section>
@@ -220,8 +203,8 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
                 <span className="max-w-40 truncate">{session.user.memberTitle ? `${TITLE_LABELS[session.user.memberTitle]} ${compactUserName}` : compactUserName}</span>
                 <ChevronDown className="size-4 text-[var(--pp-ink-muted)]" aria-hidden="true" />
               </Link>
-            ) : pathname === "/partner/access" ? null : (
-              <Link href="/partner/access" className="inline-flex min-h-12 items-center rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-4 text-sm font-semibold hover:border-[var(--pp-accent)]">
+            ) : (
+              <Link href="/signin" className="inline-flex min-h-12 items-center rounded-2xl border border-[var(--pp-line)] bg-[var(--pp-surface)] px-4 text-sm font-semibold hover:border-[var(--pp-accent)]">
                 Sign in
               </Link>
             )}

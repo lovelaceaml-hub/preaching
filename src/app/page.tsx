@@ -45,17 +45,17 @@ export default async function HomePage() {
             >
               {actor.user.displayName}
             </Link>
-          ) : publicDemo || temporaryPublicWorshipAccess ? null : (
+          ) : publicDemo ? null : (
             <div className="flex items-center gap-2">
               <Link
-                href="/partner/request-access"
+                href="/signup"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#bdb4a8] bg-white px-4 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
               >
                 <UserRoundPlus className="size-4" aria-hidden="true" />
-                Request access
+                Sign up
               </Link>
               <Link
-                href="/partner/access?returnTo=/"
+                href="/signin"
                 className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#27343d] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
               >
                 <LockKeyhole className="size-4" aria-hidden="true" />
@@ -102,7 +102,7 @@ export default async function HomePage() {
 
           <div id="lv-zion-modules" className="grid gap-3.5 sm:gap-4" tabIndex={-1}>
             <ModuleCard
-              href={publicDemo ? "/demo/worship" : actor || temporaryPublicWorshipAccess ? "/worship" : "/partner/access?returnTo=/worship"}
+              href={publicDemo ? "/demo/worship" : actor || temporaryPublicWorshipAccess ? "/worship" : "/signin?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
               eyebrow={publicDemo ? "Live schedule" : "Available now"}
               title="Worship Duty"
@@ -132,7 +132,7 @@ export default async function HomePage() {
                   : roomsEnabled
                   ? actor
                     ? "/rooms"
-                    : "/partner/access?returnTo=/rooms"
+                    : "/signin?returnTo=/rooms"
                   : undefined
               }
               icon={<DoorOpen className="size-6" aria-hidden="true" />}

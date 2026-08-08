@@ -17,8 +17,21 @@ export function AppFrame({
   preachingEnabled: boolean;
 }) {
   const pathname = usePathname();
+  /**
+   * Pages that carry their own composition and must NOT be wrapped in the
+   * legacy Prime Time bars.
+   *
+   * `/signin` and `/signup` belong here for a concrete reason: `/signup` used
+   * to BE the legacy Prime Time sign-up wizard, so without this the church's
+   * new account form renders under an "LV Preaching" header offering Board,
+   * Locations and My Sign-ups — every one of which the proxy bounces home,
+   * because Prime Time is shut. The first page a stranger ever sees would be a
+   * row of dead links.
+   */
   const isIndependentApp =
     pathname === "/" ||
+    pathname === "/signin" ||
+    pathname === "/signup" ||
     pathname.startsWith("/demo/") ||
     pathname === "/offline" ||
     pathname.startsWith("/partner") ||

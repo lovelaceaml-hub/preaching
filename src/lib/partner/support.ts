@@ -4,7 +4,6 @@ import { newId } from "./crypto";
 import { getPartnerDb } from "./db";
 import { compactMemberNames } from "./display-names";
 import { maskEmail, normalizeInvitationContacts } from "./invitation-delivery";
-import { requireRecentPasskey } from "./reauth";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -139,7 +138,6 @@ async function notifyAdmins(): Promise<void> {
 
 export async function setSupportNotificationEmail(actor: PartnerActor, input: Row) {
   if (!actor.isAppAdmin) throw new PartnerError("not_found", "Resource not found.", 404);
-  await requireRecentPasskey(actor, "changing support notification email");
   const email = normalizeInvitationContacts({ email: input.email }).email;
   const db = getPartnerDb();
   if (!email) {

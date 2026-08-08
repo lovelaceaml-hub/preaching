@@ -186,12 +186,7 @@ export async function getWorshipAuthorizationSnapshot(
                  AND global_role.role = 'app_admin'
                  AND global_role.started_at <= CURRENT_TIMESTAMP
                  AND global_role.ended_at IS NULL
-            ) AS is_app_admin,
-            EXISTS (
-              SELECT 1 FROM partner_webauthn_credentials credential
-               WHERE credential.user_id = profile.id
-                 AND credential.revoked_at IS NULL
-            ) AS has_active_passkey
+            ) AS is_app_admin
        FROM partner_profiles profile
       WHERE profile.id = ?`,
     [userId],
@@ -211,7 +206,6 @@ export async function getWorshipAuthorizationSnapshot(
     userId,
     active: truthy(profile.active),
     isAppAdmin: truthy(profile.is_app_admin),
-    hasActivePasskey: truthy(profile.has_active_passkey),
     lastAuthenticatedAt: null,
     memberships: memberships.map(mapMembership),
   };

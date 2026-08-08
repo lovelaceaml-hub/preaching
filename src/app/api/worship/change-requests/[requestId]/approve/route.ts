@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { worshipRoute } from "@/lib/worship/http";
 import { approveWorshipChangeRequest } from "@/lib/worship/service";
 
@@ -13,7 +12,6 @@ export async function POST(
 ) {
   const { requestId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "approving this worship duty change");
     return json(
       await approveWorshipChangeRequest(
         actor,

@@ -1,5 +1,4 @@
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import {
   listWorshipAccommodations,
   saveWorshipAccommodation,
@@ -72,7 +71,6 @@ export const POST = worshipRoute(async (request, actor) => {
   const isOwnGlobal =
     departmentId === null && subjectUserId === actor.user.id;
   if (!isOwnGlobal) {
-    await requireRecentPasskey(actor, "saving this accommodation");
   }
   return json(
     await saveWorshipAccommodation({

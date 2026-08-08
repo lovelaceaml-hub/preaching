@@ -86,7 +86,6 @@ export interface WorshipAuthorizationSnapshot {
   userId: string;
   active: boolean;
   isAppAdmin: boolean;
-  hasActivePasskey: boolean;
   lastAuthenticatedAt: string | null;
   memberships: readonly WorshipDepartmentMembershipGrant[];
 }
@@ -98,7 +97,6 @@ export interface WorshipCapabilities {
   coordinatedDepartmentIds: readonly string[];
   canViewPublishedSchedule: boolean;
   canManageOrganization: boolean;
-  privilegedPasskeySatisfied: boolean;
 }
 
 export interface WorshipDepartment {

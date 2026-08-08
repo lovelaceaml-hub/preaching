@@ -18,7 +18,6 @@ function snapshot(
     userId: "usr_member",
     active: true,
     isAppAdmin: false,
-    hasActivePasskey: false,
     lastAuthenticatedAt: null,
     memberships: [{
       id: "wmem_1",
@@ -50,33 +49,28 @@ describe("Worship Duty authorization", () => {
     )).toBe(false);
   });
 
-  it("requires a passkey before a coordinator receives write authority", () => {
-    const withoutPasskey = deriveWorshipCapabilities(snapshot({
+  it("gives a coordinator write authority on their own department, and nowhere else", () => {
+    // Until 2026-08-07 this also demanded a registered passkey. Under simple
+    // sign-in the department appointment IS the authority — no second factor
+    // and no passkey enrollment stands between a coordinator and their own
+    // department (Anthony's explicit, risk-stated decision).
+    const coordinator = deriveWorshipCapabilities(snapshot({
       memberships: [{
         ...snapshot().memberships[0],
         role: "coordinator",
       }],
     }), at);
-    expect(canCoordinateDepartment(withoutPasskey, "wdep_worship")).toBe(true);
+    expect(canCoordinateDepartment(coordinator, "wdep_worship")).toBe(true);
     expect(() =>
-      requireDepartmentCoordinator(withoutPasskey, "wdep_worship"),
-    ).toThrowError(/passkey/i);
-
-    const withPasskey = deriveWorshipCapabilities(snapshot({
-      hasActivePasskey: true,
-      memberships: [{
-        ...snapshot().memberships[0],
-        role: "coordinator",
-      }],
-    }), at);
-    expect(() =>
-      requireDepartmentCoordinator(withPasskey, "wdep_worship"),
+      requireDepartmentCoordinator(coordinator, "wdep_worship"),
     ).not.toThrow();
+    expect(() =>
+      requireDepartmentCoordinator(coordinator, "wdep_media"),
+    ).toThrowError(/do not coordinate/i);
   });
 
   it("supports several department memberships without crossing coordinator scope", () => {
     const capabilities = deriveWorshipCapabilities(snapshot({
-      hasActivePasskey: true,
       memberships: [
         {
           ...snapshot().memberships[0],
@@ -100,22 +94,18 @@ describe("Worship Duty authorization", () => {
     expect(canCoordinateDepartment(capabilities, "wdep_media")).toBe(false);
   });
 
-  it("gives shared app administrators organization scope but still requires a passkey", () => {
-    const withoutPasskey = deriveWorshipCapabilities(snapshot({
+  it("gives shared app administrators organization scope across every department", () => {
+    const admin = deriveWorshipCapabilities(snapshot({
       isAppAdmin: true,
       memberships: [],
     }), at);
-    expect(withoutPasskey.accountRole).toBe("admin");
-    expect(withoutPasskey.canManageOrganization).toBe(true);
-    expect(withoutPasskey.privilegedPasskeySatisfied).toBe(false);
-
-    const withPasskey = deriveWorshipCapabilities(snapshot({
-      isAppAdmin: true,
-      hasActivePasskey: true,
-      memberships: [],
-    }), at);
-    expect(canCoordinateDepartment(withPasskey, "any_department")).toBe(true);
-    expect(withPasskey.canViewPublishedSchedule).toBe(true);
+    expect(admin.accountRole).toBe("admin");
+    expect(admin.canManageOrganization).toBe(true);
+    expect(canCoordinateDepartment(admin, "any_department")).toBe(true);
+    expect(admin.canViewPublishedSchedule).toBe(true);
+    expect(() =>
+      requireDepartmentCoordinator(admin, "any_department"),
+    ).not.toThrow();
   });
 
   it("fails closed for inactive and ended membership records", () => {

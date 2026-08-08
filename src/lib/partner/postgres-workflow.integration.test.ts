@@ -38,6 +38,7 @@ import {
   reviewSuggestion,
   setMembershipActive,
   setOrganizationArchived,
+  setUsername,
 } from "./service";
 import {
   calendarExportForActor,
@@ -58,9 +59,9 @@ import {
 } from "./support";
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
-import { persistVerifiedCredential, registrationOptions } from "./passkeys";
 import { requireRecoveryAuthority } from "./recovery-authority";
-import { setPersonalPin, verifyPersonalPin } from "./pin-auth";
+import { completeEnrollmentWithPassword } from "./enrollment";
+import { openSignup, setAccountPassword, signInWithPassword } from "./email-auth";
 import { hashSecret } from "./crypto";
 import {
   completeAssignmentReport,
@@ -224,45 +225,6 @@ describe.sequential("Postgres pilot workflow", () => {
     await database.close();
   });
 
-  it("stores passkey flags with the native Postgres boolean types", async () => {
-    const credentialId = "cred_99999999999999999999999999999999";
-    await persistVerifiedCredential(sql, {
-      id: credentialId,
-      userId: ids.leader,
-      credentialId: Buffer.from("postgres-credential"),
-      publicKey: Buffer.from("postgres-public-key"),
-      publicKeyAlgorithm: -7,
-      signCount: 0,
-      transports: ["internal"],
-      discoverable: true,
-      backupEligible: true,
-      backupState: false,
-      authenticatorAttachment: "platform",
-      createdAt: "2026-07-25T19:00:00.000Z",
-    });
-    expect(sql.lastRun?.query).toContain("?::text[]");
-    expect(sql.lastRun?.params[6]).toBe('{"internal"}');
-
-    const stored = await sql.get<{
-      discoverable: boolean;
-      backup_eligible: boolean;
-      backup_state: boolean;
-      transports: string[];
-    }>(
-      `SELECT discoverable, backup_eligible, backup_state, transports
-         FROM partner_webauthn_credentials
-        WHERE id = ?`,
-      [credentialId],
-    );
-    expect(stored).toEqual({
-      discoverable: true,
-      backup_eligible: true,
-      backup_state: false,
-      transports: ["internal"],
-    });
-    await sql.run("DELETE FROM partner_webauthn_credentials WHERE id = ?", [credentialId]);
-  });
-
   it("runs invitation through both confirmation stages with scoped privacy and optimistic location changes", async () => {
     const leaderSession = await createSession(sql, ids.leader);
     const leader = await actorFromSessionToken(leaderSession.token);
@@ -339,10 +301,6 @@ describe.sequential("Postgres pilot workflow", () => {
       displayName: "Pilot Member",
       intendedRecipient: "unverified-input@example.org",
     });
-    await expect(registrationOptions(accepted.enrollment.token, {
-      origin: "https://pilot.example.org",
-      rpId: "pilot.example.org",
-    })).resolves.toMatchObject({ challenge: expect.any(String) });
     const acceptedMembership = await sql.get<{ user_id: string }>(
       "SELECT user_id FROM partner_memberships WHERE id = ?",
       [accepted.membership.id],
@@ -679,12 +637,17 @@ describe.sequential("Postgres pilot workflow", () => {
       role: "overseer",
       reason: "Pilot-wide schedule reviewer",
     } as const;
-    await expect(appointGlobalRole(leader, globalRoleInput)).rejects.toMatchObject({
-      code: "passkey_step_up_required",
+    // Appointing global authority used to demand a fresh passkey. Under simple
+    // sign-in (2026-08-07) it is a plain role check: an administrator session
+    // is the authority, with no second ceremony. Anthony's flagged, accepted
+    // trade-off — a stolen admin session now reaches this.
+    await expect(appointGlobalRole(member, globalRoleInput)).rejects.toMatchObject({
+      code: "not_found",
+      status: 404,
     });
-    const steppedUpLeaderSession = await createSession(sql, leader.user.id, "passkey");
+    const steppedUpLeaderSession = await createSession(sql, leader.user.id, "password");
     const steppedUpLeader = await actorFromSessionToken(steppedUpLeaderSession.token);
-    if (!steppedUpLeader) throw new Error("Stepped-up leader session was not created.");
+    if (!steppedUpLeader) throw new Error("Administrator session was not created.");
     const overseerRole = await appointGlobalRole(steppedUpLeader, globalRoleInput);
     await expect(setMembershipActive(
       steppedUpLeader,
@@ -1015,7 +978,11 @@ describe.sequential("Postgres pilot workflow", () => {
     ).rejects.toMatchObject({ code: "stale_membership" });
   });
 
-  it("signs in duplicate display names by matching the correct PIN", async () => {
+  it("keeps two accounts with the same display name apart at sign-in", async () => {
+    // Before simple sign-in this matched a PIN against a normalized display
+    // name, which is why duplicate names were a real hazard. The identifier is
+    // now the username, which is unique by index — but the two accounts must
+    // still resolve separately, and a wrong password must still be refused.
     const session = await createSession(sql, ids.leader);
     const firstActor = await actorFromSessionToken(session.token);
     if (!firstActor) throw new Error("First account session was not created.");
@@ -1030,27 +997,86 @@ describe.sequential("Postgres pilot workflow", () => {
        VALUES (?, 'Same Name', 'same name', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
       [secondUserId],
     );
-    await setPersonalPin(
-      { pin: "482951", confirmPin: "482951" },
-      firstActor,
-    );
-    await setPersonalPin(
-      { pin: "739284", confirmPin: "739284" },
+    await setUsername(firstActor, "same.name.first");
+    await setUsername(
       { ...firstActor, user: { ...firstActor.user, id: secondUserId } },
+      "same.name.second",
+    );
+    await setAccountPassword(
+      { ...firstActor, user: { ...firstActor.user, id: secondUserId, username: "same.name.second" } },
+      { password: "second account phrase", confirmPassword: "second account phrase" },
     );
 
-    const secondLogin = await verifyPersonalPin({
-      displayName: "  SAME   NAME ",
-      pin: "739284",
+    const secondLogin = await signInWithPassword({
+      identifier: "  SAME.NAME.SECOND ",
+      password: "second account phrase",
     });
     expect(await sql.get<Row>(
       "SELECT user_id FROM partner_sessions WHERE token_hash = ?",
       [hashSecret(secondLogin.session.token)],
     )).toMatchObject({ user_id: secondUserId });
-    await expect(verifyPersonalPin({
-      displayName: "Same Name",
-      pin: "902834",
+
+    // The first account has no password yet, so the same passphrase must not
+    // open it — a missing credential can never be a match.
+    await expect(signInWithPassword({
+      identifier: "same.name.first",
+      password: "second account phrase",
     })).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
+    await expect(signInWithPassword({
+      identifier: "same.name.second",
+      password: "the wrong passphrase",
+    })).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
+  }, 30_000);
+
+  it("creates a bare account that buildActor still resolves", async () => {
+    const first = await openSignup({
+      email: "newcomer@example.test",
+      username: "newcomer",
+      password: "sabbath evening walk",
+      confirmPassword: "sabbath evening walk",
+    });
+    expect(first.session.token).toEqual(expect.any(String));
+    // The new account holds no membership, no role, and no worship row — and
+    // still resolves to an actor, which is what buildActor had to learn. What
+    // it may DO is decided by communityStanding, which is false.
+    const bare = await actorFromSessionToken(first.session.token);
+    expect(bare).toMatchObject({
+      isAppAdmin: false,
+      communityStanding: false,
+      memberships: [],
+    });
+
+    // A taken username refuses plainly; a taken ADDRESS never refuses at all,
+    // because refusing would answer "is this person a member?" to the internet.
+    await expect(openSignup({
+      email: "different@example.test",
+      username: "NEWCOMER",
+      password: "another long phrase",
+      confirmPassword: "another long phrase",
+    })).rejects.toMatchObject({ code: "username_taken", status: 409 });
+    const collided = await openSignup({
+      email: "newcomer@example.test",
+      username: "different.name",
+      password: "another long phrase",
+      confirmPassword: "another long phrase",
+    });
+    expect(collided.session.token).toEqual(expect.any(String));
+    expect(collided.verification).toBeNull();
+
+    // The address is only a claim until its link is clicked, so the profile
+    // itself carries no verified address yet and the username is what signs in.
+    expect(await sql.get<Row>(
+      "SELECT email_verified_at, username_normalized FROM partner_profiles WHERE id = ?",
+      [first.userId],
+    )).toMatchObject({ email_verified_at: null, username_normalized: "newcomer" });
+    await expect(signInWithPassword({
+      identifier: "newcomer@example.test",
+      password: "sabbath evening walk",
+    })).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
+    await expect(signInWithPassword({
+      identifier: "newcomer",
+      password: "sabbath evening walk",
+    })).resolves.toMatchObject({ session: { token: expect.any(String) } });
   }, 30_000);
 
   it("creates organizations atomically, preserves retry results, delivers admin invitations safely, and tracks support", async () => {
@@ -1147,21 +1173,11 @@ describe.sequential("Postgres pilot workflow", () => {
       requiresTypedName: true,
       name: "Unit A",
     });
+    // An hours-old session used to be refused here and sent to a passkey
+    // prompt. Simple sign-in keeps only the typed-name confirmation below.
     await sql.run(
       "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
       ["2026-01-01T00:00:00.000Z", admin.sessionId],
-    );
-    await expect(deleteOrganization(admin, {
-      type: "unit",
-      id: emptyUnit.id,
-      confirmName: "Unit A",
-    })).rejects.toMatchObject({
-      code: "passkey_step_up_required",
-      status: 403,
-    });
-    await sql.run(
-      "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
-      [new Date().toISOString(), admin.sessionId],
     );
     await expect(deleteOrganization(admin, {
       type: "unit",
@@ -1198,9 +1214,12 @@ describe.sequential("Postgres pilot workflow", () => {
     const claim = await acceptInvitation(invitation.token, {
       displayName: "Backup Administrator",
     });
-    const setup = await setPersonalPin(
-      { username: "backup.admin", pin: "851972", confirmPin: "851972" },
-      null,
+    const setup = await completeEnrollmentWithPassword(
+      {
+        username: "backup.admin",
+        password: "backup admin passphrase",
+        confirmPassword: "backup admin passphrase",
+      },
       claim.enrollment.token,
     );
     const invitedAdmin = await actorFromSessionToken(setup.session.token);
@@ -1238,9 +1257,12 @@ describe.sequential("Postgres pilot workflow", () => {
     const overlappingClaim = await acceptInvitation(overlappingInvitation.token, {
       displayName: "Overlapping Leader",
     });
-    const overlappingSetup = await setPersonalPin(
-      { username: "overlapping.leader", pin: "570246", confirmPin: "570246" },
-      null,
+    const overlappingSetup = await completeEnrollmentWithPassword(
+      {
+        username: "overlapping.leader",
+        password: "overlapping leader phrase",
+        confirmPassword: "overlapping leader phrase",
+      },
       overlappingClaim.enrollment.token,
     );
     const overlappingActor = await actorFromSessionToken(overlappingSetup.session.token);
@@ -1347,9 +1369,12 @@ describe.sequential("Postgres pilot workflow", () => {
     const disposableClaim = await acceptInvitation(disposableInvitation.token, {
       displayName: "Disposable Member",
     });
-    await setPersonalPin(
-      { username: "disposable.member", pin: "638205", confirmPin: "638205" },
-      null,
+    await completeEnrollmentWithPassword(
+      {
+        username: "disposable.member",
+        password: "disposable member phrase",
+        confirmPassword: "disposable member phrase",
+      },
       disposableClaim.enrollment.token,
     );
     const disposableMembership = await sql.get<{ user_id: string }>(
@@ -1380,22 +1405,27 @@ describe.sequential("Postgres pilot workflow", () => {
       canDelete: false,
       impact: { audits: 1 },
     });
+    // The WebAuthn tables survive the simple sign-in change unreachable rather
+    // than dropped, so a historical credential row must still be cleaned up
+    // when the member is deleted. Written directly now that the module that
+    // used to write it is gone.
     const disposableCredentialId = "wac_99999999999999999999999999999999";
-    await persistVerifiedCredential(sql, {
-      id: disposableCredentialId,
-      userId: disposableUserId,
-      credentialId: Buffer.from("disposable-passkey-credential"),
-      publicKey: Buffer.from("disposable-passkey-public-key"),
-      publicKeyAlgorithm: -7,
-      signCount: 0,
-      transports: ["internal"],
-      discoverable: true,
-      backupEligible: true,
-      backupState: false,
-      authenticatorAttachment: "platform",
-      createdAt: new Date().toISOString(),
-    });
-    await createSession(sql, disposableUserId, "passkey", disposableCredentialId);
+    await sql.run(
+      `INSERT INTO partner_webauthn_credentials
+        (id, user_id, credential_id, public_key, public_key_algorithm, sign_count,
+         transports, discoverable, backup_eligible, backup_state,
+         authenticator_attachment, created_at)
+       VALUES (?, ?, ?, ?, -7, 0, ?::text[], TRUE, TRUE, FALSE, 'platform', ?)`,
+      [
+        disposableCredentialId,
+        disposableUserId,
+        Buffer.from("disposable-passkey-credential"),
+        Buffer.from("disposable-passkey-public-key"),
+        '{"internal"}',
+        new Date().toISOString(),
+      ],
+    );
+    await createSession(sql, disposableUserId, "password", disposableCredentialId);
     await expect(previewMemberDelete(admin, {
       membershipId: disposableClaim.membership.id,
     })).resolves.toMatchObject({

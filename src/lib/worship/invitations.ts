@@ -285,7 +285,6 @@ export async function previewWorshipInvitation(token: string): Promise<{
     rosterDisplayName: string | null;
     inviterName: string;
     role: "coordinator" | "member";
-    requiresPasskey: boolean;
   };
 }> {
   const invite = await invitationFromToken(getPartnerDb(), token);
@@ -299,7 +298,6 @@ export async function previewWorshipInvitation(token: string): Promise<{
         .trim()
         .split(/\s+/)[0]!,
       role: invite.membership_role as "coordinator" | "member",
-      requiresPasskey: invite.membership_role === "coordinator",
     },
   };
 }
@@ -408,11 +406,10 @@ export async function acceptWorshipInvitation(
   actor: PartnerActor | null,
   input: Record<string, unknown>,
 ): Promise<
-  | { authenticated: true; requiresPasskey: boolean }
+  | { authenticated: true }
   | {
       authenticated: false;
       enrollment: { token: string; expiresAt: string };
-      requiresPasskey: boolean;
     }
 > {
   const db = getPartnerDb();
@@ -424,12 +421,6 @@ export async function acceptWorshipInvitation(
   const result = await db.transaction(async (tx) => {
     const invite = await invitationFromToken(tx, token, true);
     if (actor) {
-      const credential = await tx.get<Row>(
-        `SELECT id FROM partner_webauthn_credentials
-          WHERE user_id = ? AND revoked_at IS NULL
-          LIMIT 1`,
-        [actor.user.id],
-      );
       const claimed = await tx.run(
         `UPDATE worship_invitations
             SET accepted_by_user_id = ?
@@ -446,11 +437,7 @@ export async function acceptWorshipInvitation(
       }
       invite.accepted_by_user_id = actor.user.id;
       await attachWorshipMembership(tx, invite, actor.user.id);
-      return {
-        authenticated: true as const,
-        requiresPasskey:
-          invite.membership_role === "coordinator" && !credential,
-      };
+      return { authenticated: true as const };
     }
 
     const displayName = cleanDisplayName(
@@ -515,12 +502,11 @@ export async function acceptWorshipInvitation(
       String(invite.department_id),
       "worship.invitation.claimed",
       String(invite.id),
-      { pendingPin: true, role: invite.membership_role },
+      { pendingSetup: true, role: invite.membership_role },
     );
     return {
       authenticated: false as const,
       enrollment: { token: enrollmentToken, expiresAt },
-      requiresPasskey: invite.membership_role === "coordinator",
     };
   });
   if (claimedAccessRequest) {
@@ -530,7 +516,7 @@ export async function acceptWorshipInvitation(
   return result;
 }
 
-export async function worshipEnrollmentForPinSetup(
+export async function worshipEnrollmentForSetup(
   db: PartnerSql,
   token: string,
 ): Promise<Row | undefined> {

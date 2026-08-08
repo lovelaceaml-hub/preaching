@@ -5473,13 +5473,6 @@ export async function suggestWorshipSongs(
       403,
     );
   }
-  if (!capabilities.privilegedPasskeySatisfied) {
-    throw new WorshipDataError(
-      "passkey_required",
-      "Set up a passkey before managing worship song plans.",
-      403,
-    );
-  }
   const usage = await db.all<Row>(
     `SELECT song_key, SUM(use_count)::INTEGER AS use_count,
             MAX(service_date) AS last_used
@@ -5571,13 +5564,6 @@ async function songAuthority(
     assignment?.user_id &&
     String(assignment.user_id) === actor.user.id
   ) {
-    if (!capabilities.privilegedPasskeySatisfied) {
-      throw new WorshipDataError(
-        "passkey_required",
-        "Set up a passkey before managing worship duties.",
-        403,
-      );
-    }
     return {
       assisted: false,
       departmentId: String(assignment.department_id),

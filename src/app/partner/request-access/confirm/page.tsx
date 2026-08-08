@@ -109,7 +109,7 @@ export default function ConfirmAccessRequestPage() {
               Ask again
             </Link>
             <Link
-              href="/partner/access"
+              href="/signin"
               className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46]"
             >
               I already have an account

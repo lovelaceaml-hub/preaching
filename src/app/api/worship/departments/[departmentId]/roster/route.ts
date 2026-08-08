@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { worshipRoute } from "@/lib/worship/http";
 import {
   createWorshipRosterEntry,
@@ -31,7 +30,6 @@ export async function POST(
 ) {
   const { departmentId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "adding this worship roster member");
     return json(
       await createWorshipRosterEntry(actor, {
         ...(await bodyObject(innerRequest)),

@@ -5,7 +5,6 @@ import {
   listWorshipInvitations,
 } from "@/lib/worship/invitations";
 
-import { requireWorshipPrivilegedStepUp } from "../_route-security";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +14,6 @@ export const GET = worshipRoute(async (request, actor) => {
 });
 
 export const POST = worshipRoute(async (request, actor) => {
-  await requireWorshipPrivilegedStepUp(actor, "inviting this Worship account");
   const body = await bodyObject(request);
   return json(await createWorshipInvitation(actor, body), 201);
 }, { write: true });

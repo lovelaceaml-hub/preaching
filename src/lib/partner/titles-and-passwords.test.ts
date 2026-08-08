@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { validatePersonalPin } from "./pin-auth";
+import { validateAccountPassword } from "./email-auth";
 import {
   cleanMemberTitle,
   compareMemberNames,
@@ -82,12 +82,21 @@ describe("member titles", () => {
   });
 });
 
-describe("personal PIN policy", () => {
-  it("requires a non-trivial six-digit PIN", () => {
-    expect(validatePersonalPin("482951")).toBe("482951");
-    expect(() => validatePersonalPin("123456")).toThrowError("harder to guess");
-    expect(() => validatePersonalPin("12345")).toThrowError("six-digit PIN");
-    expect(() => validatePersonalPin("abcdef")).toThrowError("six-digit PIN");
+describe("account password policy", () => {
+  it("asks for length rather than character classes, and refuses the obvious", () => {
+    expect(validateAccountPassword("morning watch 5am")).toBe("morning watch 5am");
+    expect(() => validateAccountPassword("short")).toThrowError("at least 10");
+    expect(() => validateAccountPassword("password123")).toThrowError("harder to guess");
+    expect(() => validateAccountPassword("lvzionchurch")).toThrowError("harder to guess");
+  });
+
+  it("refuses a password built out of the member's own address", () => {
+    expect(() =>
+      validateAccountPassword("anthony.lovelace!", "anthony.lovelace@example.com"),
+    ).toThrowError("part of your email");
+    // A short local part is not distinctive enough to ban on its own.
+    expect(validateAccountPassword("abc-and-more-words", "abc@example.com"))
+      .toBe("abc-and-more-words");
   });
 });
 

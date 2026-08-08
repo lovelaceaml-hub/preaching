@@ -68,7 +68,6 @@ export function worshipTimelineSnapshot(services: PublicWorshipService[]): Worsh
       coordinatedDepartmentIds: [],
       canViewPublishedSchedule: true,
       canManageOrganization: false,
-      privilegedPasskeySatisfied: false,
     },
     departments: [{
       id: "public-worship-duty",
@@ -181,7 +180,6 @@ export function roomsScheduleSnapshot(bookings: PublicRoomBooking[]): RoomsSnaps
       accountRole: "member",
       canManage: false,
       canAppointCoordinators: false,
-      privilegedPasskeySatisfied: false,
     },
     units: [1, 2, 3, 4].map((unitNumber) => ({
       id: `room-${unitNumber}`,

@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/", headers: privateHeaders },
+      { source: "/signin", headers: privateHeaders },
       { source: "/signup", headers: privateHeaders },
       { source: "/board", headers: privateHeaders },
       { source: "/me", headers: privateHeaders },

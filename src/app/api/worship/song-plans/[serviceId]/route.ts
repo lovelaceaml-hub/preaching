@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
 
-import { requireWorshipPrivilegedStepUp } from "@/app/api/worship/_route-security";
 import { bodyObject, json } from "@/lib/partner/http";
 import { worshipRoute } from "@/lib/worship/http";
 import {
@@ -26,7 +25,6 @@ export async function PUT(
 ) {
   const { serviceId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireWorshipPrivilegedStepUp(actor, "saving this worship song plan");
     return json(
       await saveWorshipSongPlan(
         actor,

@@ -99,11 +99,16 @@ export interface RateLimitRule {
     | "worship_write"
     | "rooms_write"
     | "legacy_admin"
-    | "legacy_signup";
+    | "legacy_signup"
+    | "signup";
   dimension: RateLimitDimension;
   maxAttempts: number;
   windowMs: number;
 }
+
+// "signup" needs migration 031's CHECK on partner_auth_attempts before its
+// attempts are recorded; the rate buckets themselves carry no operation CHECK,
+// so the limit enforces from the moment this code runs.
 
 export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "passkey_options", dimension: "ip", maxAttempts: 20, windowMs: 10 * MINUTE },
@@ -115,10 +120,21 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "pin_verify", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
   // Asking for an emailed link is cheap for the requester and expensive for the
   // person whose inbox it lands in, so the subject ceiling is the tight one.
-  { operation: "email_link_request", dimension: "ip", maxAttempts: 10, windowMs: HOUR },
+  //
+  // The IP ceiling was 10/hour, which was survivable while a member could also
+  // sign in with a PIN or a passkey. Since 2026-08-07 a reset link is the ONLY
+  // self-service way back into an account, and the whole congregation shares
+  // one address on the church Wi-Fi — ten an hour for everybody was an outage
+  // waiting for the first Sabbath somebody forgot their password.
+  { operation: "email_link_request", dimension: "ip", maxAttempts: 60, windowMs: HOUR },
   { operation: "email_link_request", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
   { operation: "email_link_consume", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
-  { operation: "password_verify", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
+  // Same reasoning, and worse: this counts ATTEMPTS, not failures, and every
+  // sign-in in the app now funnels through it. At 20 per 15 minutes the
+  // twenty-first person to sign in on church Wi-Fi was locked out of a working
+  // password. Brute force is held off by the per-account ceiling below, which
+  // is the dimension that actually binds an attacker.
+  { operation: "password_verify", dimension: "ip", maxAttempts: 240, windowMs: 15 * MINUTE },
   { operation: "password_verify", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "password_setup", dimension: "ip", maxAttempts: 10, windowMs: 15 * MINUTE },
   { operation: "password_setup", dimension: "subject", maxAttempts: 5, windowMs: 15 * MINUTE },
@@ -146,6 +162,11 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },
+  // Open sign-up. The IP ceiling is set for the real worst case — a Sabbath
+  // afternoon where much of the congregation signs up from the church Wi-Fi
+  // behind one NAT address — while the per-address ceiling stays tight.
+  { operation: "signup", dimension: "ip", maxAttempts: 30, windowMs: HOUR },
+  { operation: "signup", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
 ]);
 
 export const RECOVERY_ISSUER_POLICY = Object.freeze({
@@ -179,7 +200,8 @@ export const REQUIRED_REAUTHENTICATION_ACTIONS = Object.freeze([
 ] as const);
 
 export const AUTH_RESPONSE_POLICY = Object.freeze({
-  genericCredentialError: "We could not verify that sign-in. Try again or ask your leader for recovery.",
+  genericCredentialError:
+    "We could not sign you in with that username or email and password. Try again, or use “Forgot password”.",
   genericInvitationError: "This invitation is unavailable. Ask the leader who shared it for a new link.",
   genericRecoveryError: "This recovery link is unavailable. Ask an authorized leader for a new link.",
   genericEmailLinkError: "This link is no longer usable. Ask for a new one from the sign-in screen.",
@@ -187,6 +209,12 @@ export const AUTH_RESPONSE_POLICY = Object.freeze({
   // become a way to find out who has an LV Zion account.
   emailLinkAcknowledgement:
     "If that address belongs to a member account, a link is on its way. Check your email.",
+  // Sign-up refuses ONLY on a username collision, and says so plainly: a
+  // username is a handle the person has to choose and re-choose, so hiding the
+  // reason would just be a form that fails for no stated reason. A taken
+  // ADDRESS never reaches this message — see openSignup for why that path must
+  // not refuse at all.
+  usernameTaken: "That username is already taken. Choose another.",
   passkeyOnlyAccount:
     "Administrators and Worship coordinators sign in with Face ID, fingerprint, or a device passkey. If you have lost yours, choose “I can’t sign in” to get a recovery link by email.",
   cacheControl: "private, no-store, max-age=0",

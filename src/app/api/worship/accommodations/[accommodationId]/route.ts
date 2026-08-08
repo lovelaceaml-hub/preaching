@@ -1,6 +1,5 @@
 import { json } from "@/lib/partner/http";
 import type { NextRequest } from "next/server";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { archiveWorshipAccommodation } from "@/lib/worship/db";
 import { worshipRoute } from "@/lib/worship/http";
 import { WorshipDataError } from "@/lib/worship/types";
@@ -23,7 +22,6 @@ export async function DELETE(
 ) {
   const { accommodationId: rawId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "archiving this accommodation");
     const authorizationDepartmentId =
       innerRequest.nextUrl.searchParams.get("authorizationDepartmentId");
     if (

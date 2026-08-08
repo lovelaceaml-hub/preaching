@@ -170,7 +170,6 @@ export const worshipPreviewSnapshot: WorshipAppSnapshot = {
     coordinatedDepartmentIds: ["wdep_preview"],
     canViewPublishedSchedule: true,
     canManageOrganization: false,
-    privilegedPasskeySatisfied: true,
   },
   departments: [
     {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   isPartnerPublicPath,
-  partnerAccessPathFor,
   safePartnerReturnTo,
+  signInPathFor,
 } from "./navigation";
 
 describe("safe Partner return paths", () => {
@@ -12,9 +12,9 @@ describe("safe Partner return paths", () => {
   });
 
   it("carries a protected Companion destination through sign-in", () => {
-    const accessPath = partnerAccessPathFor("/partner/contacts?view=follow_up");
+    const accessPath = signInPathFor("/partner/contacts?view=follow_up");
     expect(accessPath).toBe(
-      "/partner/access?returnTo=%2Fpartner%2Fcontacts%3Fview%3Dfollow_up",
+      "/signin?returnTo=%2Fpartner%2Fcontacts%3Fview%3Dfollow_up",
     );
     const requestedReturnTo = new URL(accessPath, "https://lvzion.vercel.app")
       .searchParams.get("returnTo");
@@ -27,17 +27,30 @@ describe("safe Partner return paths", () => {
       .toBe("/partner/contacts?view=follow_up");
   });
 
-  it("returns members to the shared LV Zion hub or Worship Duty", () => {
+  it("returns members to the shared LV Zion hub, Worship Duty, or Study Rooms", () => {
     expect(safePartnerReturnTo("/")).toBe("/");
     expect(safePartnerReturnTo("/worship")).toBe("/worship");
     expect(safePartnerReturnTo("/worship?from=2026-08-01"))
       .toBe("/worship?from=2026-08-01");
+    // "Sign in to book" on the public Rooms board hands back to the board.
+    expect(safePartnerReturnTo("/rooms")).toBe("/rooms");
+    expect(safePartnerReturnTo("/rooms?date=2026-08-11"))
+      .toBe("/rooms?date=2026-08-11");
+  });
+
+  it("never lands a fresh sign-in on bare /partner, which answers 404", () => {
+    // Preaching Companion is closed (PREACHING_COMPANION_ENABLED unset), so
+    // /partner is a dead end. Deeper account pages under it stay allowed.
+    expect(safePartnerReturnTo("/partner")).toBe("/");
+    expect(safePartnerReturnTo("/partner/me")).toBe("/partner/me");
   });
 
   it("rejects sign-in, recovery, join, external, and lookalike destinations", () => {
     for (const value of [
       "/partner/access",
       "/partner/access?returnTo=/partner/access",
+      "/signin",
+      "/signup",
       "/partner/recover/private",
       "/partner/join/private",
       "/partner/join-group/private",

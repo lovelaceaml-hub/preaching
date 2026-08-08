@@ -28,7 +28,6 @@ export const POST = withWorshipEnabled(partnerRoute(async (
   const response = json({
     accepted: true,
     authenticated: result.authenticated,
-    requiresPasskey: result.requiresPasskey,
   });
   if (!result.authenticated) {
     setPartnerEnrollmentCookie(

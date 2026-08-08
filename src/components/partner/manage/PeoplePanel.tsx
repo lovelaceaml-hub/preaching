@@ -87,10 +87,10 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }
         </form>}
       </Modal>
 
-      <Modal open={Boolean(recoveryTarget)} title="Create recovery link" description={recoveryTarget ? `Help ${recoveryTarget.name} reset their personal PIN. The one-use link expires after 15 minutes.` : undefined} onClose={() => setRecoveryTarget(null)}>
+      <Modal open={Boolean(recoveryTarget)} title="Create recovery link" description={recoveryTarget ? `Help ${recoveryTarget.name} set a new password. The one-use link expires after 15 minutes.` : undefined} onClose={() => setRecoveryTarget(null)}>
         {recoveryTarget && <div>
           {recoveryError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800">{recoveryError}</p>}
-          {recoveryPath ? <><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{`${window.location.origin}${recoveryPath}`}</div><p className="mt-3 text-xs leading-5 text-[#6d747e]">Share this only with {recoveryTarget.name}. Saving the new PIN revokes old sessions and removes old Face ID/fingerprint sign-ins.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${recoveryPath}`)} className={buttonPrimary}>Copy recovery link</button></div></> : <form onSubmit={async (event) => {
+          {recoveryPath ? <><div className="rounded-2xl border border-[#ddd6ce] bg-[#f6f3ef] p-4 text-sm break-all">{`${window.location.origin}${recoveryPath}`}</div><p className="mt-3 text-xs leading-5 text-[#6d747e]">Share this only with {recoveryTarget.name}. Saving the new password signs out every old session.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Done</button><button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}${recoveryPath}`)} className={buttonPrimary}>Copy recovery link</button></div></> : <form onSubmit={async (event) => {
             event.preventDefault();
             setRecoveryBusy(true);
             setRecoveryError("");
@@ -105,7 +105,7 @@ export function PeoplePanel({ members, ageGroups, viewerRole, onInvite, onEdit }
             } finally {
               setRecoveryBusy(false);
             }
-          }}><label className="text-sm font-bold">Reason<textarea required minLength={2} maxLength={500} value={recoveryReason} onChange={(event) => setRecoveryReason(event.target.value)} placeholder="Example: New phone; old passkey unavailable" className={`${fieldClass} mt-2 min-h-24 py-3`} /></label><p className="mt-3 text-xs leading-5 text-[#6d747e]">Group leaders can recover ordinary members and unit leaders in their own group. App admins recover group leaders and global roles.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Cancel</button><button type="submit" disabled={recoveryBusy || recoveryReason.trim().length < 2} className={buttonPrimary}>{recoveryBusy ? "Creating…" : "Create 15-minute link"}</button></div></form>}
+          }}><label className="text-sm font-bold">Reason<textarea required minLength={2} maxLength={500} value={recoveryReason} onChange={(event) => setRecoveryReason(event.target.value)} placeholder="Example: New phone; forgot their password" className={`${fieldClass} mt-2 min-h-24 py-3`} /></label><p className="mt-3 text-xs leading-5 text-[#6d747e]">Group leaders can recover ordinary members and unit leaders in their own group. App admins recover group leaders and global roles.</p><div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setRecoveryTarget(null)} className={buttonSecondary}>Cancel</button><button type="submit" disabled={recoveryBusy || recoveryReason.trim().length < 2} className={buttonPrimary}>{recoveryBusy ? "Creating…" : "Create 15-minute link"}</button></div></form>}
         </div>}
       </Modal>
     </div>

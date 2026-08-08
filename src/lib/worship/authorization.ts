@@ -34,7 +34,6 @@ export function deriveWorshipCapabilities(
     : coordinatedDepartmentIds.length > 0
       ? "coordinator"
       : "member";
-  const isPrivileged = accountRole === "admin" || accountRole === "coordinator";
 
   return {
     userId: snapshot.userId,
@@ -43,7 +42,6 @@ export function deriveWorshipCapabilities(
     coordinatedDepartmentIds,
     canViewPublishedSchedule: snapshot.active && (snapshot.isAppAdmin || departmentIds.length > 0),
     canManageOrganization: snapshot.active && snapshot.isAppAdmin,
-    privilegedPasskeySatisfied: !isPrivileged || snapshot.hasActivePasskey,
   };
 }
 
@@ -91,13 +89,6 @@ export function requireDepartmentCoordinator(
       403,
     );
   }
-  if (!capabilities.privilegedPasskeySatisfied) {
-    throw new WorshipDataError(
-      "passkey_required",
-      "Set up a passkey before managing worship duties.",
-      403,
-    );
-  }
 }
 
 export function requireWorshipAdmin(
@@ -107,13 +98,6 @@ export function requireWorshipAdmin(
     throw new WorshipDataError(
       "forbidden",
       "Administrator access is required.",
-      403,
-    );
-  }
-  if (!capabilities.privilegedPasskeySatisfied) {
-    throw new WorshipDataError(
-      "passkey_required",
-      "Set up a passkey before managing worship settings.",
       403,
     );
   }

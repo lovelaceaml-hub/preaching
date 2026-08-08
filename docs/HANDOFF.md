@@ -1,10 +1,47 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 7, 2026
+Last updated: August 7, 2026 (evening — simple sign-in)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
 > August 6–7, 2026 and outrank any older statement further down this file.
+
+## −1. HOW PEOPLE SIGN IN CHANGED COMPLETELY ON THE EVENING OF AUGUST 7, 2026
+
+**One form: username OR email, plus a password. That is the whole of it.**
+Passkeys/WebAuthn sign-in, personal PINs, magic-link sign-in, and every
+step-up/re-authentication ceremony were removed from the UI and the routes.
+**Administrators and Worship coordinators now sign in with a password like
+everyone else** — Anthony's explicit decision with the risks stated and
+accepted, so do not re-litigate it or "restore" a passkey requirement.
+
+Anywhere further down this file that says a member signs in with a PIN, that
+administrators are passkey-only, that `requiresPasskeySignIn` governs anything,
+or that an action needs a recent passkey, **is history as of this date.**
+
+| Now | Where |
+|---|---|
+| `/signin` | The one sign-in page. `/partner/access` 307s to it, so old links and bookmarks keep working |
+| `/signup` | **Open sign-up.** Anyone may create an account. It used to be the legacy Prime Time sign-up wizard; that page is gone for good and `/signup` left `isLegacyMemberSurface` in `proxy.ts` |
+| Forgot password | An emailed reset link — the only self-service way back in, and it needs a **verified** address |
+| A brand-new account | Holds **no** permissions. `buildActor` now returns an actor for it (it used to return `null`), and `actor.communityStanding` is what says whether anyone with authority ever placed that person |
+
+**Database tables are KEPT, not dropped.** `partner_pin_credentials`,
+`partner_webauthn_credentials` and their challenge tables still exist and still
+hold rows; nothing reaches them. Migration `031` only widens a CHECK.
+
+⚠️ **The ~6 existing accounts have no password row.** They sign in via
+"Forgot password", which requires `email_verified_at IS NOT NULL`. **Count them
+before telling anyone to sign in:**
+`SELECT count(*) FROM partner_profiles WHERE active = 1 AND email_verified_at IS NULL;`
+Anyone in that count needs a leader-issued recovery link instead, and Anthony
+has to tell each person either way.
+
+⚠️ **`WORSHIP_TEMPORARY_ADMIN_PIN` must stay absent from Vercel Production.**
+It was removed at the go-live flip (fact 15). It mattered less before because
+`privilegedPasskeySatisfied` also fenced that actor off; **that check is now
+deleted**, so the PIN is the only thing standing between a shared secret and
+Worship coordinator authority. Section 3 deletes the module outright.
 
 ## Where the launch stands right now (verified August 7, 2026)
 
@@ -34,15 +71,17 @@ August 7, 2026 after the flip:**
 |---|---|---|
 | `/` | `200` | Two cards "Available now", Preaching "Preparing for release" |
 | `/worship` | `200` | Signed out: the published schedule, **names shortened**. Signed in: the member app |
-| `/rooms` | `307 → /partner/access` | Sign-in required, as designed |
+| `/rooms` | `307 → /signin` | Sign-in required, as designed. A signed-in account with no placement is refused in words rather than shown a booking grid |
 | `/rooms/tv` | `200` | The lobby wall display, now reading **LV Zion's own** reservations |
 | `/partner` | `404` | Companion closed — see fact 0 |
-| `/partner/access` | `200` | Sign in: passkey, emailed link, or password |
+| `/signin` | `200` | The one sign-in form — username or email, plus password (fact −1) |
+| `/signup` | `200` | Open sign-up (fact −1) |
+| `/partner/access` | `307 → /signin` | Kept so old links and bookmarks work |
 | `/partner/request-access` | `200` | **The front door is OPEN.** `POST /api/partner/access-requests` answers `400 invalid_name` to an empty body — live and validating, not refusing |
 | `/worship/join/<token>` | moves the token to the fragment | Invitations can finally be accepted |
 | `/demo/*` | `307` → the real module | The demo pages hand over rather than compete |
 | `/worship/admin-access` | `404` | The shared PIN is gone — see fact 15 |
-| `/prime-time`, `/board`, `/locations`, `/admin`, `/dispatch`, `/signup`, `/me` | `307 → /` | Legacy app deliberately kept shut — fact 16 |
+| `/prime-time`, `/board`, `/locations`, `/admin`, `/dispatch`, `/me` | `307 → /` | Legacy app deliberately kept shut — fact 16. **`/signup` is no longer in this list**: it is LV Zion's own account form now |
 | `/api/directory`, `/api/signups`, `/api/admin` | `404` | Same |
 | `/api/worship/snapshot`, `/api/partner/contacts`, `/api/rooms/snapshot`, `/api/internal/song-ingest` | `401` | Private APIs refuse as they always did |
 

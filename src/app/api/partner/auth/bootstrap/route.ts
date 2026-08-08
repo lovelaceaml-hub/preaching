@@ -23,4 +23,4 @@ export const POST = partnerRoute(async (req: NextRequest) => {
     result.enrollment.expiresAt,
   );
   return response;
-}, { write: true });
+}, { write: true, loadActor: false });

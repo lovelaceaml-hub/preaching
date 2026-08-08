@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { confirmWorshipRoster } from "@/lib/worship/db";
 import { worshipRoute } from "@/lib/worship/http";
 import { WorshipDataError } from "@/lib/worship/types";
@@ -22,7 +21,6 @@ export async function POST(
         "Review the current roster before confirming it.",
       );
     }
-    await requireRecentPasskey(actor, "confirming this department roster");
     return json(
       await confirmWorshipRoster(
         actor.user.id,

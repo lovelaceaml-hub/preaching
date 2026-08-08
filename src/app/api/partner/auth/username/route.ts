@@ -4,7 +4,7 @@ import {
   partnerRoute,
   requireRouteActor,
 } from "@/lib/partner/http";
-import { setUsername } from "@/lib/partner/pin-auth";
+import { setUsername } from "@/lib/partner/service";
 
 export const dynamic = "force-dynamic";
 

@@ -220,7 +220,7 @@ export function RequestAccessForm({
             <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#347e72]" aria-hidden="true" />
             Already have an LV Zion account?{" "}
             <Link
-              href="/partner/access"
+              href="/signin"
               className="font-semibold text-[#7f3929] underline underline-offset-4"
             >
               Sign in instead

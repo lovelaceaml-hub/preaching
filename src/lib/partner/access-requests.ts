@@ -155,11 +155,11 @@ function cleanDepartmentId(value: unknown): string | null {
  * The temporary Worship admin — the launch-window PIN in
  * `WORSHIP_TEMPORARY_ADMIN_PIN` — is not allowed anywhere near this queue.
  *
- * That actor is resolved from a short numeric PIN rather than a passkey, and
- * `requireRecentPasskey` returns early for it (reauth.ts), so the step-up on
- * the review route would not in fact apply to it. What sits behind that step-up
- * here is real people's names and free-text notes, plus a button that mints an
- * invitation credential. A short shared PIN is not the right key for either.
+ * That actor is resolved from a short shared PIN rather than a personal
+ * credential. What sits behind this queue is real people's names and free-text
+ * notes, plus a button that mints an invitation credential. A short shared PIN
+ * is not the right key for either. (The module dies with the temporary-access
+ * removal in Section 3; until then this refusal stands.)
  */
 function refuseTemporaryAdmin(actor: PartnerActor): void {
   if (actor.temporaryWorshipAdmin === true) {
@@ -243,7 +243,7 @@ function alreadyMemberMessage(): { subject: string; text: string } {
     text: [
       "Somebody asked for LV Zion access using this address, and it already has an account.",
       "",
-      `Sign in here: ${publicOrigin()}/partner/access`,
+      `Sign in here: ${publicOrigin()}/signin`,
       "",
       "If you cannot get in — new phone, lost passkey, forgotten password — choose",
       "“I can’t sign in” on that screen and we will email you a way back.",

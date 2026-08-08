@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { worshipRoute } from "@/lib/worship/http";
 import {
   archiveWorshipDutyRole,
@@ -17,7 +16,6 @@ export async function PATCH(
 ) {
   const { roleId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "updating this worship duty role");
     return json(
       await updateWorshipDutyRole(
         actor,
@@ -34,7 +32,6 @@ export async function DELETE(
 ) {
   const { roleId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "removing this worship duty role");
     const permanent =
       innerRequest.nextUrl.searchParams.get("permanent") === "1";
     return json(

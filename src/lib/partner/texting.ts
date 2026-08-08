@@ -18,7 +18,6 @@ import { sendTransactionalEmail } from "./email-delivery";
 import { decryptAccountEmailOrNull, profileEmailContext } from "./email-identity";
 import { reminderGate } from "./reminder-gate";
 import { PartnerError, type PartnerActor } from "./types";
-import { requireRecentAuthentication } from "./reauth";
 
 type Row = Record<string, unknown>;
 type ReminderPreferences = {
@@ -187,16 +186,21 @@ export async function startPhoneVerification(
   actor: PartnerActor,
   phoneValue: unknown,
 ) {
+  // Open sign-up (2026-08-07) removed an implicit floor this route was leaning
+  // on: before it, holding a session meant a leader had placed you, so "is
+  // there an actor?" was also "are you one of us?". Now anyone can hold a
+  // session in thirty seconds — and this route asks Twilio to text a
+  // caller-supplied number, at the church's expense. Standing is the floor now.
+  if (!actor.communityStanding && !actor.isAppAdmin) {
+    throw new PartnerError(
+      "account_not_included",
+      "Text messages aren’t on your account yet. Ask your coordinator to add you.",
+      403,
+    );
+  }
   const phone = normalizeNorthAmericanPhone(String(phoneValue ?? ""));
   const db = getPartnerDb();
   requirePostgres(db);
-  const currentIdentity = await db.get<Row>(
-    "SELECT id FROM partner_phone_identities WHERE user_id = ? AND replaced_at IS NULL",
-    [actor.user.id],
-  );
-  if (currentIdentity) {
-    await requireRecentAuthentication(actor, "replacing your phone number");
-  }
   const config = requiredTwilioConfig();
   if (!config.verifyServiceSid) throw new Error("TWILIO_VERIFY_SERVICE_SID is not configured.");
   const verification = await config.client.verify.v2

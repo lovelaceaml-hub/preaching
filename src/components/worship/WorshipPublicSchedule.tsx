@@ -84,7 +84,7 @@ export function WorshipPublicSchedule({
             for a change, or book a study room.
           </p>
           <Link
-            href="/partner/access?returnTo=/worship"
+            href="/signin?returnTo=/worship"
             className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#7f3929] px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
           >
             Sign in to LV Zion

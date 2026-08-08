@@ -206,6 +206,15 @@ const SCHEMA_STATEMENTS = [
     updated_at TEXT NOT NULL,
     last_used_at TEXT
   )`,
+  `CREATE TABLE IF NOT EXISTS partner_password_credentials (
+    user_id TEXT PRIMARY KEY REFERENCES partner_profiles(id) ON DELETE CASCADE,
+    password_salt BLOB NOT NULL CHECK (length(password_salt) = 16),
+    password_hash BLOB NOT NULL CHECK (length(password_hash) = 64),
+    algorithm TEXT NOT NULL DEFAULT 'scrypt-v1' CHECK (algorithm = 'scrypt-v1'),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_used_at TEXT
+  )`,
   `CREATE TABLE IF NOT EXISTS partner_availability (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES partner_profiles(id),

@@ -1,6 +1,5 @@
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import { newId } from "@/lib/partner/crypto";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import type { PartnerActor } from "@/lib/partner/types";
 
 import { getRoomCapabilities, requireRoomAdmin, requireRoomManager } from "./authorization";
@@ -50,6 +49,23 @@ function text(value: unknown, label: string, maximum: number, required = true): 
 
 function validDate(value: unknown): string {
   return text(value, "Date", 10);
+}
+
+/**
+ * Open sign-up (2026-08-07) means a session no longer implies membership.
+ * Study Rooms stays where it has always effectively been — behind a placement
+ * someone with authority made — until Section 4's per-app grants replace this
+ * check. Before open sign-up an unplaced account could not sign in at all, so
+ * this preserves exactly the set of people who could already reach Rooms.
+ */
+function requireCommunityStanding(actor: PartnerActor): void {
+  if (!actor.communityStanding && !actor.isAppAdmin) {
+    throw new RoomsDataError(
+      "account_not_included",
+      "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",
+      403,
+    );
+  }
 }
 
 async function ensureRoomsSchema(db: PartnerSql): Promise<void> {
@@ -293,6 +309,7 @@ export async function createRoomReservation(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
+  requireCommunityStanding(actor);
   const input = parseBookingInput(rawInput);
   return db.transaction(async (tx) => {
     await advisoryLock(tx, `rooms-member:${actor.user.id}:${input.date}`);
@@ -432,6 +449,7 @@ export async function getRoomsSnapshot(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
+  requireCommunityStanding(actor);
   const date = validDate(dateValue);
   if (!upcomingRoomDates().includes(date)) {
     throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
@@ -501,7 +519,6 @@ export async function cancelRoomReservation(
   await ensureRoomsSchema(db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   if (options.manager) {
-    await requireRecentPasskey(actor, "cancelling this room reservation");
     await requireRoomManager(actor, db);
   }
   return db.transaction(async (tx) => {
@@ -544,7 +561,6 @@ export async function endRoomReservationEarly(
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   const requestedEnd = text(requestedEndValue, "Ending time", 5);
   if (options.manager) {
-    await requireRecentPasskey(actor, "ending this room reservation early");
     await requireRoomManager(actor, db);
   }
   return db.transaction(async (tx) => {
@@ -588,7 +604,6 @@ export async function createManagedRoomReservation(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "adding this room reservation");
   await requireRoomManager(actor, db);
   const input = parseBookingInput(rawInput, { multiple: true, privateNote: true });
   const ownerUserId = text(rawInput.ownerUserId, "Member account", 80, false) || null;
@@ -655,7 +670,6 @@ export async function approveLegacyRoomReservation(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "approving this legacy room request");
   await requireRoomManager(actor, db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   return db.transaction(async (tx) => {
@@ -759,7 +773,6 @@ export async function getRoomsManagementSnapshot(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "viewing Room Coordinator details");
   await requireRoomManager(actor, db);
   const date = validDate(dateValue);
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled", "declined"]);
@@ -770,11 +783,26 @@ export async function getRoomsManagementSnapshot(
       WHERE reservation.booking_date = ?::DATE`,
     [date],
   );
+  // Only people someone with authority actually placed in the congregation.
+  // Open sign-up (2026-08-07) means anyone can create an active profile with a
+  // display name of their choosing, and this list is what a Room Coordinator
+  // picks a reservation owner from — without the filter, a stranger could put
+  // "Pastor Kim" in it from the sign-up form.
   const members = await db.all<Row>(
-    `SELECT id, display_name
-       FROM partner_profiles
-      WHERE active = 1 AND deleted_at IS NULL
-      ORDER BY display_name, id`,
+    `SELECT profile.id, profile.display_name
+       FROM partner_profiles profile
+      WHERE profile.active = 1 AND profile.deleted_at IS NULL
+      AND (
+          EXISTS (SELECT 1 FROM partner_memberships m
+                   WHERE m.user_id = profile.id AND m.active = 1)
+          OR EXISTS (SELECT 1 FROM partner_global_role_appointments g
+                      WHERE g.user_id = profile.id AND g.ended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM partner_scoped_role_appointments sr
+                      WHERE sr.user_id = profile.id AND sr.ended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM worship_department_memberships w
+                      WHERE w.user_id = profile.id AND w.ended_at IS NULL)
+        )
+      ORDER BY profile.display_name, profile.id`,
   );
   const notes = new Map(noteRows.map((row) => [
     String(row.reservation_id),
@@ -803,7 +831,6 @@ export async function listRoomCoordinators(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "viewing Room Coordinator appointments");
   await requireRoomAdmin(actor, db);
   const rows = await db.all<Row>(
     `SELECT appointment.id, appointment.user_id, profile.display_name,
@@ -823,6 +850,16 @@ export async function listRoomCoordinators(
             ) AS is_active_coordinator
        FROM partner_profiles profile
       WHERE profile.active = 1 AND profile.deleted_at IS NULL
+      AND (
+          EXISTS (SELECT 1 FROM partner_memberships m
+                   WHERE m.user_id = profile.id AND m.active = 1)
+          OR EXISTS (SELECT 1 FROM partner_global_role_appointments g
+                      WHERE g.user_id = profile.id AND g.ended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM partner_scoped_role_appointments sr
+                      WHERE sr.user_id = profile.id AND sr.ended_at IS NULL)
+          OR EXISTS (SELECT 1 FROM worship_department_memberships w
+                      WHERE w.user_id = profile.id AND w.ended_at IS NULL)
+        )
       ORDER BY CASE profile.member_title
                  WHEN 'pastor' THEN 1 WHEN 'elder' THEN 2
                  WHEN 'missionary' THEN 3 WHEN 'deacon' THEN 4 ELSE 5
@@ -853,7 +890,6 @@ export async function appointRoomCoordinator(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "appointing this Room Coordinator");
   await requireRoomAdmin(actor, db);
   const userId = text(input.userId, "Member account", 80);
   const reason = text(input.reason, "Appointment reason", 500, false) || null;
@@ -894,7 +930,6 @@ export async function endRoomCoordinatorAppointment(
   db: PartnerSql = getPartnerDb(),
 ) {
   await ensureRoomsSchema(db);
-  await requireRecentPasskey(actor, "ending this Room Coordinator appointment");
   await requireRoomAdmin(actor, db);
   const appointmentId = text(appointmentIdValue, "Coordinator appointment", 80);
   const reason = text(input.reason, "Ending reason", 500, false) || null;

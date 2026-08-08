@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { bodyObject, json } from "@/lib/partner/http";
-import { requireRecentPasskey } from "@/lib/partner/reauth";
 import { worshipRoute } from "@/lib/worship/http";
 import {
   archiveWorshipRosterEntry,
@@ -18,7 +17,6 @@ export async function PATCH(
 ) {
   const { rosterEntryId } = await context.params;
   return worshipRoute(async (innerRequest, actor) => {
-    await requireRecentPasskey(actor, "updating this worship roster member");
     return json(
       await updateWorshipRosterEntry(
         actor,
@@ -37,7 +35,6 @@ export async function DELETE(
 ) {
   const { rosterEntryId } = await context.params;
   return worshipRoute(async (_innerRequest, actor) => {
-    await requireRecentPasskey(actor, "archiving this worship roster member");
     return json(await archiveWorshipRosterEntry(actor, rosterEntryId));
   }, { write: true })(request);
 }

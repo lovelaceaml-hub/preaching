@@ -19,7 +19,6 @@ export const config = {
     "/rooms/:path*",
     "/demo/:path*",
     "/prime-time",
-    "/signup",
     "/board",
     "/locations",
     "/me",
@@ -130,10 +129,13 @@ function openedAppRoute(pathname: string, preachingEnabled: boolean): string | n
   return null;
 }
 
+// `/signup` left this list on 2026-08-07: the simple sign-in change replaced
+// the legacy Prime Time sign-up wizard at that path with LV Zion's own open
+// account form, so re-enabling Prime Time now brings back ten paths, not
+// eleven — its sign-up page is gone for good.
 function isLegacyMemberSurface(pathname: string): boolean {
   return [
     "/prime-time",
-    "/signup",
     "/board",
     "/locations",
     "/me",

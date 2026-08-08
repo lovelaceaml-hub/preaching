@@ -3,14 +3,14 @@
 import { KeyRound, LoaderCircle, ShieldCheck } from "lucide-react";
 import { FormEvent, use, useState } from "react";
 import { useRouter } from "next/navigation";
-import { partnerFetch } from "@/lib/partner/client-http";
+import { authFetch, AuthRequestError } from "@/components/auth/auth-fetch";
 
 export default function RecoverPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
   const [ready, setReady] = useState(false);
-  const [pin, setPin] = useState("");
-  const [confirmPin, setConfirmPin] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -18,15 +18,15 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
     setBusy(true);
     setError("");
     try {
-      await partnerFetch(
+      await authFetch(
         `/api/partner/recovery/${encodeURIComponent(token)}/accept`,
-        { method: "POST" },
-        { fallbackMessage: "This recovery link is unavailable.", redirectForStepUp: false },
+        {},
+        "This recovery link is unavailable.",
       );
       setReady(true);
     } catch (reason) {
       setError(
-        reason instanceof Error
+        reason instanceof AuthRequestError
           ? reason.message
           : "This recovery link is unavailable.",
       );
@@ -40,14 +40,15 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
     setBusy(true);
     setError("");
     try {
-      await partnerFetch("/api/partner/auth/pin/setup", {
-        method: "POST",
-        body: JSON.stringify({ pin, confirmPin }),
-      }, { fallbackMessage: "Your new PIN could not be saved.", redirectForStepUp: false });
+      await authFetch(
+        "/api/partner/auth/enroll",
+        { password, confirmPassword },
+        "Your new password could not be saved.",
+      );
       router.replace("/partner/me");
       router.refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Recovery did not finish.");
+      setError(reason instanceof AuthRequestError ? reason.message : "Recovery did not finish.");
     } finally {
       setBusy(false);
     }
@@ -62,10 +63,10 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
         <p className="mt-5 text-sm font-semibold text-[#9b472f]">
           15-minute secure recovery
         </p>
-        <h1 className="mt-1 text-3xl font-semibold">Reset your personal PIN</h1>
+        <h1 className="mt-1 text-3xl font-semibold">Set a new password</h1>
         <p className="mt-3 text-sm leading-6 text-[#716b63]">
-          Saving the new PIN signs out old sessions and removes old Face ID/fingerprint
-          sign-ins. You can add a fresh one afterward.
+          Saving the new password signs out every old session. From then on you
+          sign in with your username or email and this password.
         </p>
 
         {error && (
@@ -96,39 +97,35 @@ export default function RecoverPage({ params }: { params: Promise<{ token: strin
         {ready && (
           <form onSubmit={recover} className="mt-6 space-y-4">
             <label className="block text-sm font-semibold">
-              New six-digit PIN
+              New password
               <input
                 required
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                value={pin}
-                onChange={(event) =>
-                  setPin(event.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base tracking-[0.25em]"
+                type="password"
+                minLength={10}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base"
               />
             </label>
             <label className="block text-sm font-semibold">
-              Confirm new PIN
+              Confirm new password
               <input
                 required
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                value={confirmPin}
-                onChange={(event) =>
-                  setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base tracking-[0.25em]"
+                type="password"
+                minLength={10}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base"
               />
             </label>
             <button
-              disabled={busy || pin.length !== 6 || confirmPin.length !== 6}
+              disabled={busy || password.length < 10 || confirmPassword.length < 10}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60"
             >
               <ShieldCheck className="size-4" />
-              {busy ? "Saving new PIN…" : "Save new PIN"}
+              {busy ? "Saving new password…" : "Save new password"}
             </button>
           </form>
         )}

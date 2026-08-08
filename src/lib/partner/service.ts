@@ -13,8 +13,8 @@ import {
   type AuthorizationSnapshot,
 } from "./capabilities";
 import { PARTNER_SOLVER_VERSION, solvePartnerSchedule } from "./solver";
-import { requireRecentPasskey } from "./reauth";
 import { cleanMemberTitle, normalizeLoginName } from "./titles";
+import { validateUsername } from "./usernames";
 import { compactMemberNames } from "./display-names";
 import {
   isCompanionPilotAgeGroup,
@@ -296,13 +296,17 @@ async function buildActor(
     db.dialect === "postgres"
       ? (await activeWorshipDepartmentRoles(db, userId)).length > 0
       : false;
-  if (
-    memberships.length === 0 &&
-    capabilities.activeGlobalRoles.length === 0 &&
-    !hasWorshipMembership
-  ) return null;
+  // Open sign-up (2026-08-07): an account with no membership, no role, and no
+  // worship row is still a signed-in account — returning null here used to
+  // sign brand-new accounts straight back out. What the bare account may DO is
+  // decided by communityStanding below and, later, per-app grants.
   return {
     sessionId,
+    communityStanding:
+      memberships.length > 0 ||
+      capabilities.activeGlobalRoles.length > 0 ||
+      capabilities.activeScopedRoles.length > 0 ||
+      hasWorshipMembership,
     sessionExpiresAt: profile.absolute_expires_at
       ? String(profile.absolute_expires_at)
       : profile.expires_at
@@ -752,14 +756,20 @@ export async function bootstrapAdmin(displayNameValue: unknown): Promise<{
       admin = await tx.get<Row>("SELECT * FROM partner_profiles WHERE id = ?", [userId]);
     }
     if (!admin) throw new PartnerError("bootstrap_failed", "Could not create the administrator.", 500);
+    // The bootstrap door is open only while the first administrator holds NO
+    // credential at all. Legacy PIN rows count: the existing administrator has
+    // one and no password yet, and the door must not swing open for the whole
+    // stretch until they set a password via "Forgot password".
     const credential = await tx.get<Row>(
-      "SELECT user_id FROM partner_pin_credentials WHERE user_id = ?",
-      [admin.id],
+      `SELECT user_id FROM partner_pin_credentials WHERE user_id = ?
+       UNION ALL
+       SELECT user_id FROM partner_password_credentials WHERE user_id = ?`,
+      [admin.id, admin.id],
     );
     if (credential) {
       throw new PartnerError(
-        "pin_required",
-        "This administrator is already set up. Sign in with your name and PIN.",
+        "already_bootstrapped",
+        "This administrator is already set up. Sign in with your username and password.",
         409,
       );
     }
@@ -785,6 +795,29 @@ export async function revokeSessionToken(token: string | undefined): Promise<voi
     "UPDATE partner_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
     [now(), hashSecret(token)],
   );
+}
+
+/** A signed-in member without a username picks one; lived in pin-auth before it. */
+export async function setUsername(actor: PartnerActor, value: unknown) {
+  const username = validateUsername(value);
+  const db = getPartnerDb();
+  try {
+    const changed = await db.run(
+      `UPDATE partner_profiles
+          SET username = ?, username_normalized = ?, username_set_at = ?, updated_at = ?
+        WHERE id = ? AND active = 1`,
+      [username.username, username.normalized, now(), now(), actor.user.id],
+    );
+    if (changed.changes !== 1) throw new PartnerError("not_found", "Account not found.", 404);
+    return { username: username.username };
+  } catch (error) {
+    if (error instanceof PartnerError) throw error;
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (message.includes("unique") || message.includes("duplicate")) {
+      throw new PartnerError("username_taken", "That username is already in use. Choose another.", 409);
+    }
+    throw error;
+  }
 }
 
 function canSeeAgeGroup(actor: PartnerActor, ageGroupId: string): boolean {
@@ -1571,7 +1604,6 @@ async function anonymizeMember(
 }
 
 export async function deleteOrganization(actor: PartnerActor, input: Row) {
-  await requireRecentPasskey(actor, "permanently deleting this organization");
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
     const preview = await organizationDeleteImpact(tx, actor, input);
@@ -1734,7 +1766,9 @@ async function memberDeleteImpact(db: PartnerSql, actor: PartnerActor, input: Ro
           OR resource_id IN (${auditResourceIds.map(() => "?").join(",")})
           OR ${auditJsonConditions.join(" OR ")}
         )
-          AND action NOT IN ('invitation.claim', 'invitation.activate', 'pin.set')`,
+          AND action NOT IN (
+            'invitation.claim', 'invitation.activate', 'pin.set', 'password.enroll'
+          )`,
       [member.user_id, ...auditResourceIds, ...auditJsonParams],
     ),
     db.dialect === "postgres"
@@ -1787,7 +1821,6 @@ export async function previewMemberDelete(actor: PartnerActor, input: Row) {
 }
 
 export async function deleteMember(actor: PartnerActor, input: Row) {
-  await requireRecentPasskey(actor, "permanently deleting this member");
   const db = getPartnerDb();
   return db.transaction(async (tx) => {
     const preview = await memberDeleteImpact(tx, actor, input);
@@ -2467,9 +2500,6 @@ export async function createInvitation(actor: PartnerActor, input: Row) {
     )
   ) {
     throw new PartnerError("not_found", "Resource not found.", 404);
-  }
-  if (grants.appAdmin) {
-    await requireRecentPasskey(actor, "inviting another administrator");
   }
   if (grants.unitLeader && !placement.unitId) {
     throw new PartnerError("invalid_placement", "A unit leader invitation needs a unit.");
@@ -3299,7 +3329,6 @@ export async function listGlobalRoles(actor: PartnerActor) {
 
 export async function appointGlobalRole(actor: PartnerActor, input: Row) {
   requireAdmin(actor);
-  await requireRecentPasskey(actor, "changing global authority");
   const userId = requiredId(input.userId, "person");
   const role = String(input.role ?? "");
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
@@ -3362,7 +3391,6 @@ export async function endGlobalRole(
   input: Row,
 ) {
   requireAdmin(actor);
-  await requireRecentPasskey(actor, "ending global authority");
   const appointmentId = requiredId(appointmentIdValue, "global appointment");
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
   if (reason.length < 2) throw new PartnerError("reason_required", "Record why the appointment is ending.");

@@ -117,6 +117,11 @@ export async function partnerFetch<T>(
   options: {
     timeoutMs?: number;
     fallbackMessage?: string;
+    /**
+     * No-op since the 2026-08-07 simple sign-in change removed every step-up
+     * ceremony; kept so existing call sites keep compiling until they are
+     * cleaned up module by module.
+     */
     redirectForStepUp?: boolean;
   } = {},
 ): Promise<T> {
@@ -157,19 +162,6 @@ export async function partnerFetch<T>(
     if (!response.ok) {
       const payload = data as ApiErrorPayload | null;
       const code = payload?.error?.code ?? "request_failed";
-      if (
-        (code === "step_up_required" ||
-          code === "passkey_step_up_required") &&
-        options.redirectForStepUp !== false &&
-        typeof window !== "undefined"
-      ) {
-        const returnTo = `${window.location.pathname}${window.location.search}`;
-        window.location.assign(
-          `/partner/access?stepUp=${
-            code === "passkey_step_up_required" ? "passkey" : "1"
-          }&returnTo=${encodeURIComponent(returnTo)}`,
-        );
-      }
       if (
         signature &&
         code !== "mutation_in_progress" &&

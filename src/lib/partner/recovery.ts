@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { AUTH_POLICY } from "./auth-policy";
 import { newId, newOpaqueToken } from "./crypto";
 import { getPartnerDb } from "./db";
-import { createEnrollmentSession } from "./passkeys";
+import { createEnrollmentSession } from "./enrollment";
 import { requireRecoveryAuthority } from "./recovery-authority";
-import { requireRecentPasskey } from "./reauth";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -51,9 +50,6 @@ export async function issueRecoveryLink(actor: PartnerActor, input: Row) {
   const scopedAuthority = actor.capabilities.activeScopedRoles.find(
     (role) => role.role === "group_leader" && role.groupId === target.group_id,
   );
-  if (globalAuthority) {
-    await requireRecentPasskey(actor, "recovering an account");
-  }
   if (
     (!globalAuthority && !scopedAuthority) ||
     (Boolean(target.protected) && !globalAuthority) ||

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
-import { verifyAccountPassword } from "@/lib/partner/email-auth";
-import { accountEmailRateLimitSubject } from "@/lib/partner/email-identity";
+import { signInWithPassword } from "@/lib/partner/email-auth";
+import { signInIdentifierRateLimitSubject } from "@/lib/partner/email-identity";
 import {
   bodyObject,
   json,
@@ -12,13 +12,19 @@ import { PartnerError } from "@/lib/partner/types";
 
 export const dynamic = "force-dynamic";
 
-/** Email + password sign-in. */
+/**
+ * The one sign-in: username or email, plus password.
+ *
+ * `loadActor: false` matters twice over here. A stale cookie must have no
+ * bearing on the attempt — and it keeps the wrapper's session-renewal step out
+ * of a response whose whole point is the NEW session cookie the handler sets.
+ */
 export const POST = partnerRoute(async (request: NextRequest) => {
   const input = await bodyObject(request);
-  const subject = accountEmailRateLimitSubject(input.email);
+  const subject = signInIdentifierRateLimitSubject(input.identifier);
   await enforceAuthRateLimit(request, "password_verify", { subject });
   try {
-    const result = await verifyAccountPassword(input);
+    const result = await signInWithPassword(input);
     await recordAuthOutcome(request, "password_verify", "password_verify_succeeded", {
       succeeded: true,
       subject,

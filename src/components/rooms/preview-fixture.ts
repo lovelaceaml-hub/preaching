@@ -66,7 +66,6 @@ export function roomsPreviewSnapshot(options: { coordinator?: boolean; empty?: b
       accountRole: options.coordinator ? "admin" : "member",
       canManage: options.coordinator ?? false,
       canAppointCoordinators: options.coordinator ?? false,
-      privilegedPasskeySatisfied: true,
     },
     units,
     schedule,

@@ -1,6 +1,7 @@
 /**
- * Partner pages a signed-OUT visitor is supposed to reach: the sign-in screen
- * and every page somebody arrives on from a link in their hand.
+ * Partner pages a signed-OUT visitor is supposed to reach: every page somebody
+ * arrives on from a link in their hand. (The sign-in screen itself moved to the
+ * neutral top-level /signin; /partner/access remains only as a redirect to it.)
  *
  * This is the single list. AppShell reads it to decide whether to bounce a
  * visitor to sign-in, and safePartnerReturnTo reads it to refuse them as
@@ -24,10 +25,21 @@ export function isPartnerPublicPath(pathname: string): boolean {
   );
 }
 
-export function partnerAccessPathFor(returnTo: string): string {
-  return `/partner/access?returnTo=${encodeURIComponent(returnTo)}`;
+export function signInPathFor(returnTo: string): string {
+  return `/signin?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
+/**
+ * Where sign-in may send somebody afterwards. Home is the default and the
+ * fallback for anything unrecognised.
+ *
+ * Bare `/partner` is deliberately NOT allowed: the Preaching Companion module
+ * is closed (`PREACHING_COMPANION_ENABLED` unset), so `/partner` answers 404 —
+ * landing a fresh sign-in there is a dead end. Deeper `/partner/…` pages stay
+ * allowed because account pages such as `/partner/me` live there. `/rooms` is
+ * allowed so "Sign in to book" can hand back to the schedule the person was
+ * looking at.
+ */
 export function safePartnerReturnTo(value: string | null | undefined): string {
   if (!value) return "/";
   try {
@@ -36,10 +48,11 @@ export function safePartnerReturnTo(value: string | null | undefined): string {
       parsed.origin === "http://partner.local" &&
       (
         parsed.pathname === "/" ||
-        parsed.pathname === "/partner" ||
         parsed.pathname.startsWith("/partner/") ||
         parsed.pathname === "/worship" ||
-        parsed.pathname.startsWith("/worship/")
+        parsed.pathname.startsWith("/worship/") ||
+        parsed.pathname === "/rooms" ||
+        parsed.pathname.startsWith("/rooms/")
       );
     const isPublicEntry = isPartnerPublicPath(parsed.pathname);
     return isPrivateAppPath && !isPublicEntry

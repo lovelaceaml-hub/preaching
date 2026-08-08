@@ -17,6 +17,7 @@ import {
 import {
   accountEmailLookupHash,
   accountEmailLookupHashesEqual,
+  accountEmailOrNull,
   decryptAccountEmail,
   decryptAccountEmailOrNull,
   encryptAccountEmail,
@@ -25,23 +26,25 @@ import {
   pendingEmailContext,
   profileEmailContext,
 } from "./email-identity";
-import { createEnrollmentSession } from "./passkeys";
-import { requiresPasskeySignIn } from "./privileged-accounts";
-import { requireRecentAuthentication, requireRecentPasskey } from "./reauth";
 import { createSession } from "./service";
 import { administratorNotificationAddress } from "./support";
+import { normalizeLoginName } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
+import { normalizeUsername, validateUsername } from "./usernames";
 
 type Row = Record<string, unknown>;
 
-export type EmailLinkPurpose = "sign_in" | "password_reset" | "account_recovery";
+/**
+ * Since the 2026-08-07 simple sign-in decision, the only link a stranger can
+ * ask this screen to mail is a password reset. Sign-in links and email-based
+ * account recovery are retired: passwords are the one credential, and a reset
+ * IS the recovery. Verification links still exist but are only ever issued to
+ * an account's own flows (sign-up, address change), never on request.
+ */
+export type EmailLinkPurpose = "password_reset";
 type TokenPurpose = EmailLinkPurpose | "email_verification";
 
-const LINK_PURPOSES: readonly EmailLinkPurpose[] = [
-  "sign_in",
-  "password_reset",
-  "account_recovery",
-];
+const LINK_PURPOSES: readonly EmailLinkPurpose[] = ["password_reset"];
 
 /**
  * Passwords chosen by hand, in a congregation, on a phone. The floor is length
@@ -302,19 +305,6 @@ const LINK_MINUTES = Math.round(AUTH_POLICY.emailLinkTtlMs / 60_000);
 const VERIFICATION_HOURS = Math.round(AUTH_POLICY.emailVerificationTtlMs / 3_600_000);
 
 const MESSAGES: Record<TokenPurpose, (url: string) => { subject: string; text: string }> = {
-  sign_in: (url) => ({
-    subject: "Your LV Zion sign-in link",
-    text: [
-      "Open this link to sign in to LV Zion:",
-      url,
-      "",
-      `The link works once and expires in ${LINK_MINUTES} minutes.`,
-      "If you did not ask to sign in, you can ignore this message — nothing has changed.",
-      "",
-      "Administrators and Worship coordinators sign in with Face ID or a passkey instead.",
-      "If you have lost yours, choose “I can’t sign in” on the sign-in screen.",
-    ].join("\n"),
-  }),
   password_reset: (url) => ({
     subject: "Set a new LV Zion password",
     text: [
@@ -325,26 +315,14 @@ const MESSAGES: Record<TokenPurpose, (url: string) => { subject: string; text: s
       "If you did not ask for this, you can ignore this message — your password has not changed.",
     ].join("\n"),
   }),
-  account_recovery: (url) => ({
-    subject: "Recover your LV Zion account",
-    text: [
-      "Open this link to get back into your LV Zion account:",
-      url,
-      "",
-      "You will set a new PIN and add Face ID, fingerprint, or a device passkey.",
-      "Everything signed in elsewhere is signed out.",
-      "",
-      `The link works once and expires in ${LINK_MINUTES} minutes.`,
-      "If you did not ask for this, tell a coordinator — someone has your address.",
-    ].join("\n"),
-  }),
   email_verification: (url) => ({
     subject: "Confirm your email address for LV Zion",
     text: [
       "Open this link to confirm this address for your LV Zion account:",
       url,
       "",
-      "Once confirmed you can sign in with an emailed link or with a password.",
+      "Once confirmed you can sign in with this address as well as your username,",
+      "and “Forgot password” can reach you here.",
       `The link works once and expires in ${VERIFICATION_HOURS} hours.`,
       "If you did not ask for this, you can ignore this message.",
     ].join("\n"),
@@ -504,7 +482,7 @@ export async function requestEmailAuthLink(input: Row): Promise<{
  */
 async function deliverAfterResponding(
   db: PartnerSql,
-  purpose: EmailLinkPurpose,
+  purpose: TokenPurpose,
   email: string,
   issued: { token: string; id: string },
   userId: string,
@@ -542,7 +520,6 @@ async function deliverAfterResponding(
 export interface ConsumedEmailToken {
   purpose: TokenPurpose;
   session?: { token: string; expiresAt: string };
-  enrollment?: { token: string; expiresAt: string };
   emailMasked?: string | null;
   requiresPassword?: boolean;
 }
@@ -637,24 +614,13 @@ export async function consumeEmailAuthToken(input: Row): Promise<ConsumedEmailTo
     if (purpose === "email_verification") {
       return confirmPendingEmail(tx, row, userId);
     }
-    if (purpose === "account_recovery") {
-      return recoverAccountByEmail(tx, userId);
-    }
-    if (await requiresPasskeySignIn(tx, userId)) {
-      throw new PartnerError(
-        "passkey_required",
-        AUTH_RESPONSE_POLICY.passkeyOnlyAccount,
-        403,
-      );
-    }
     if (purpose === "password_reset") {
       return resetPasswordFromLink(tx, row, userId, input);
     }
-    const session = await createSession(tx, userId, "email_link");
-    await auditAccountEvent(tx, userId, "email.sign_in", userId, {
-      outcome: "success",
-    });
-    return { purpose, session };
+    // Tokens minted before the 2026-08-07 simple sign-in change ('sign_in',
+    // 'account_recovery') are no longer honoured. They expire on their own;
+    // until then they get the same generic answer as any other dead link.
+    throw emailLinkError();
   });
 }
 
@@ -767,47 +733,6 @@ async function resetPasswordFromLink(
   return { purpose: "password_reset", session };
 }
 
-/**
- * The lockout-proof path, and the reason Section 3 exists: an account whose
- * address is verified can always get back to a *setup* session by proving it
- * still holds that mailbox. It is deliberately not a signed-in session — it is
- * the same restricted enrollment the leader-issued recovery link produces, so
- * the member still has to set a PIN and add a passkey before the account works.
- *
- * It is recorded as its own enrollment purpose, 'email_recovery', rather than
- * borrowing 'recovery'. The authority behind a leader-issued link is the
- * leader's appointment, which requireRecoveryAuthority() re-checks at every
- * step; the authority behind this one is control of the verified address, which
- * the click proved. The schema keeps them apart so neither rule has to bend.
- */
-async function recoverAccountByEmail(
-  tx: PartnerSql,
-  userId: string,
-): Promise<ConsumedEmailToken> {
-  const changedAt = at();
-  await tx.run(
-    "UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-    [changedAt, userId],
-  );
-  await tx.run(
-    `UPDATE partner_profiles
-        SET auth_generation = auth_generation + 1, updated_at = ?
-      WHERE id = ?`,
-    [changedAt, userId],
-  );
-  await invalidateOpenTokens(tx, userId);
-  const enrollment = await createEnrollmentSession(tx, userId, "email_recovery");
-  await auditAccountEvent(tx, userId, "account.recovered_by_email", userId, {
-    outcome: "enrollment_issued",
-  });
-  await noticeOtherAdministrators(
-    tx,
-    userId,
-    "The account was recovered by email, and a new PIN and passkey are being set",
-  );
-  return { purpose: "account_recovery", enrollment };
-}
-
 async function profileEmailRow(db: PartnerSql, userId: string): Promise<Row> {
   return (
     (await db.get<Row>(
@@ -819,7 +744,8 @@ async function profileEmailRow(db: PartnerSql, userId: string): Promise<Row> {
   );
 }
 
-async function writePasswordCredential(
+/** Shared with the enrollment flows (invitation, recovery, bootstrap). */
+export async function writePasswordCredential(
   db: PartnerSql,
   userId: string,
   password: string,
@@ -841,15 +767,43 @@ async function writePasswordCredential(
   );
 }
 
-/** Signed-in members set or change their own password here. */
+/**
+ * Signed-in members set or change their own password here.
+ *
+ * CHANGING one requires the current password. The step-up ceremonies are gone
+ * by decision, and that decision was about privileged *actions* — it was never
+ * about handing the account itself over. Without this, anyone who reaches an
+ * unlocked phone sets a new password and, because the change signs out every
+ * other device, locks the real member out of their own account. Setting a
+ * FIRST password does not ask, because there is nothing yet to prove.
+ */
 export async function setAccountPassword(actor: PartnerActor, input: Row) {
   const db = await requirePostgres();
-  await requireRecentAuthentication(actor, "changing your password");
+  const existing = await db.get<Row>(
+    "SELECT password_salt, password_hash FROM partner_password_credentials WHERE user_id = ?",
+    [actor.user.id],
+  );
+  if (existing) {
+    const supplied =
+      typeof input.currentPassword === "string" ? input.currentPassword : "";
+    const expected = bytes(existing.password_hash);
+    const actual = await derivePassword(supplied, bytes(existing.password_salt));
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      throw new PartnerError(
+        "current_password_required",
+        "Enter your current password to change it.",
+        403,
+      );
+    }
+  }
   const profile = await profileEmailRow(db, actor.user.id);
-  if (!profile.email_verified_at) {
+  // A password needs a name to go with it. Every account created since the
+  // simple sign-in change has a username; the guard only protects the odd
+  // legacy account that still has neither identifier.
+  if (!actor.user.username && !profile.email_verified_at) {
     throw new PartnerError(
-      "email_required",
-      "Add and confirm your email address first — it is the name you sign in with.",
+      "identifier_required",
+      "Add and confirm an email address first — a password needs a name to sign in with.",
       409,
     );
   }
@@ -879,25 +833,42 @@ export async function setAccountPassword(actor: PartnerActor, input: Row) {
   });
 }
 
-/** Email + password sign-in. */
-export async function verifyAccountPassword(input: Row) {
+/**
+ * The one sign-in: username OR email, plus password. An identifier with an "@"
+ * resolves through the email lookup hash and must be a *verified* address —
+ * an address someone merely typed at sign-up proves nothing until its link is
+ * clicked. Anything else resolves as a username. Everyone answers to this,
+ * administrators included (Anthony's explicit 2026-08-07 decision).
+ */
+export async function signInWithPassword(input: Row) {
   const db = await requirePostgres();
   const supplied = typeof input.password === "string" ? input.password : "";
-  const email = (() => {
-    try {
-      return normalizeAccountEmail(input.email);
-    } catch {
-      return null;
-    }
-  })();
-  const candidate = email ? await profileForVerifiedEmail(db, email) : undefined;
+  const identifier =
+    typeof input.identifier === "string" ? input.identifier.trim() : "";
+  let candidate: Row | undefined;
+  if (identifier.includes("@")) {
+    const email = accountEmailOrNull(identifier);
+    candidate = email ? await profileForVerifiedEmail(db, email) : undefined;
+  } else {
+    const normalized = normalizeUsername(identifier);
+    candidate = normalized
+      ? await db.get<Row>(
+        `SELECT id FROM partner_profiles
+          WHERE username_normalized = ?
+            AND active = 1
+            AND deleted_at IS NULL
+            AND auth_locked_at IS NULL`,
+        [normalized],
+      )
+      : undefined;
+  }
   const credential = candidate
     ? await db.get<Row>(
       "SELECT user_id, password_salt, password_hash FROM partner_password_credentials WHERE user_id = ?",
       [candidate.id],
     )
     : undefined;
-  // Always spend the same scrypt work, so "no such address" and "wrong
+  // Always spend the same scrypt work, so "no such account" and "wrong
   // password" cannot be told apart by how long the answer took.
   const salt = credential ? bytes(credential.password_salt) : Buffer.alloc(16, 7);
   const expected = credential ? bytes(credential.password_hash) : Buffer.alloc(64);
@@ -914,13 +885,6 @@ export async function verifyAccountPassword(input: Row) {
     );
   }
   const userId = String(candidate.id);
-  if (await requiresPasskeySignIn(db, userId)) {
-    throw new PartnerError(
-      "passkey_required",
-      AUTH_RESPONSE_POLICY.passkeyOnlyAccount,
-      403,
-    );
-  }
   return db.transaction(async (tx) => {
     await tx.run(
       "UPDATE partner_password_credentials SET last_used_at = ? WHERE user_id = ?",
@@ -932,19 +896,201 @@ export async function verifyAccountPassword(input: Row) {
 }
 
 /**
+ * Open sign-up: email + username + password become an account and a signed-in
+ * session in one transaction. The account holds NO app permissions — a brand
+ * new profile has no membership, no role, and no worship row, and every module
+ * denies it until someone with authority grants access.
+ *
+ * The address is deliberately NOT written to the profile here. A profile's
+ * email columns have always meant "a verified address"; sign-up only records
+ * the claim on the verification token (pendingEmail), and the click is what
+ * moves it onto the profile — so nobody can squat another person's address by
+ * typing it into this form, and every existing email query keeps its meaning.
+ *
+ * A TAKEN ADDRESS DOES NOT REFUSE, and that is the important rule here.
+ * Refusing would answer "does this address belong to an LV Zion member?" to
+ * anyone on the internet, one address at a time — the exact membership lookup
+ * that requestEmailAuthLink's constant sentence exists to prevent, arriving
+ * through a different door. So the account is created exactly as it would be
+ * otherwise, no verification link is issued for an address that is already
+ * somebody's, and the person who actually owns it is told that it happened.
+ * That is the same shape requestAccountEmailChange has always used for a
+ * collision. The impostor's account ends up with no address and therefore no
+ * reset path; the real member's account is untouched.
+ *
+ * A taken USERNAME does refuse, plainly. A username is a handle the person has
+ * to pick and re-pick, and a form that fails without saying why is a form
+ * nobody can finish. Usernames are not congregation membership: an address is.
+ *
+ * Every send happens after the response (never on the response path), so the
+ * timing of the reply says nothing either way.
+ */
+export async function openSignup(input: Row): Promise<{
+  session: { token: string; expiresAt: string };
+  verification: { email: string; issued: { token: string; id: string } } | null;
+  /** Set when the address was already somebody's: warn them, tell nobody else. */
+  collidedEmail: string | null;
+  userId: string;
+}> {
+  const db = await requirePostgres();
+  const email = normalizeAccountEmail(input.email);
+  const username = validateUsername(input.username);
+  const password = validateAccountPassword(input.password, email);
+  if (input.confirmPassword !== password) {
+    throw new PartnerError("password_mismatch", "The passwords do not match.");
+  }
+  const usernameRefused = () =>
+    new PartnerError("username_taken", AUTH_RESPONSE_POLICY.usernameTaken, 409);
+  // The address check looks in TWO places, because sign-up leaves the address
+  // on the verification token rather than on the profile: an account that has
+  // already verified it (the unique index on the profile), and an unspent
+  // verification link still in flight. Without the second, two people could
+  // sign up on one address and the church would mail a confirmation to
+  // somebody who never asked for it. A drive-by claim expires with its token —
+  // 24 hours — so nobody can quietly squat a real member's address either.
+  //
+  // The ANSWER to a hit is not a refusal. See the note above the function.
+  const lookupHash = accountEmailLookupHash(email);
+  const emailOnProfile = await db.get<Row>(
+    "SELECT 1 AS taken FROM partner_profiles WHERE email_lookup_hash = ?",
+    [lookupHash],
+  );
+  const emailClaimed = emailOnProfile ?? await db.get<Row>(
+    `SELECT 1 AS taken
+       FROM partner_email_auth_tokens
+      WHERE email_lookup_hash = ?
+        AND purpose = 'email_verification'
+        AND consumed_at IS NULL
+        AND invalidated_at IS NULL
+        AND expires_at > ?::TIMESTAMPTZ`,
+    [lookupHash, at()],
+  );
+  const usernameTaken = await db.get<Row>(
+    "SELECT 1 AS taken FROM partner_profiles WHERE username_normalized = ?",
+    [username.normalized],
+  );
+  if (usernameTaken) throw usernameRefused();
+  return db.transaction(async (tx) => {
+    const userId = newId("usr");
+    const createdAt = at();
+    try {
+      await tx.run(
+        `INSERT INTO partner_profiles
+          (id, display_name, login_name_normalized, username,
+           username_normalized, username_set_at, language, active,
+           created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'en', 1, ?, ?)`,
+        [
+          userId,
+          username.username,
+          normalizeLoginName(username.username),
+          username.username,
+          username.normalized,
+          createdAt,
+          createdAt,
+          createdAt,
+        ],
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      // Lost the race with a concurrent sign-up on the same username.
+      if (message.includes("unique") || message.includes("duplicate")) {
+        throw usernameRefused();
+      }
+      throw error;
+    }
+    await writePasswordCredential(tx, userId, password);
+    // No link is minted for an address that is already somebody's — the person
+    // who typed it gets an account with a username and no address, which is a
+    // real account with no way to reach anyone else's mailbox.
+    const issued = emailClaimed
+      ? null
+      : await issueToken(tx, {
+        userId,
+        purpose: "email_verification",
+        authGeneration: 1,
+        emailLookupHash: lookupHash,
+        pendingEmail: email,
+        ttlMs: AUTH_POLICY.emailVerificationTtlMs,
+      });
+    const session = await createSession(tx, userId, "password");
+    await auditAccountEvent(tx, userId, "account.signed_up", userId, {
+      emailMasked: maskAccountEmail(email),
+      addressAlreadyInUse: Boolean(emailClaimed),
+    });
+    return {
+      session,
+      verification: issued ? { email, issued } : null,
+      collidedEmail: emailClaimed ? email : null,
+      userId,
+    };
+  });
+}
+
+/**
+ * Sends whatever sign-up owes an inbox, once the browser has already been
+ * answered — the same after-the-response rule every open endpoint here follows,
+ * and the reason the reply's timing cannot be read either.
+ *
+ * Exactly one of the two happens, and both are one message, so a stopwatch on
+ * the response says nothing about which.
+ */
+export async function deliverSignupMail(
+  result: {
+    verification: { email: string; issued: { token: string; id: string } } | null;
+    collidedEmail: string | null;
+    userId: string;
+  },
+): Promise<void> {
+  if (result.verification) {
+    const db = await requirePostgres();
+    await deliverAfterResponding(
+      db,
+      "email_verification",
+      result.verification.email,
+      result.verification.issued,
+      result.userId,
+    );
+    return;
+  }
+  if (!result.collidedEmail) return;
+  // Somebody typed this address into the sign-up form and it is already on an
+  // account. The person who owns it hears about it; the person who typed it
+  // hears exactly what everyone else hears, which is nothing.
+  const address = result.collidedEmail;
+  const pending = (async () => {
+    try {
+      await sendTransactionalEmail({
+        to: address,
+        subject: "Someone tried to sign up with your address on LV Zion",
+        text: [
+          "Somebody created an LV Zion account and gave this email address.",
+          "Nothing changed on your account, and that address was not attached to theirs.",
+          "",
+          "If this was you, sign in to the account that already uses this address —",
+          "or choose “Forgot password” on the sign-in screen.",
+          "If it was not, you can ignore this message.",
+        ].join("\n"),
+      });
+      console.info("partner_signup_address_collision", { outcome: "notified_owner" });
+    } catch {
+      console.warn("partner_signup_collision_notice_failed");
+    }
+  })();
+  try {
+    after(pending);
+  } catch {
+    await pending;
+  }
+}
+
+/**
  * Starts a change of the member's own address. Nothing is written to the
  * profile here — the address only becomes real when the link in it is clicked.
  */
 export async function requestAccountEmailChange(actor: PartnerActor, input: Row) {
   const db = await requirePostgres();
   const email = normalizeAccountEmail(input.email);
-  // For an account that signs in with a passkey, the verified address is a way
-  // back in. Changing it is therefore a sensitive change, not a preference.
-  if (await requiresPasskeySignIn(db, actor.user.id)) {
-    await requireRecentPasskey(actor, "changing the account email address");
-  } else {
-    await requireRecentAuthentication(actor, "changing your email address");
-  }
   if (!transactionalEmailConfigured()) {
     throw new PartnerError(
       "email_delivery_unavailable",
@@ -963,22 +1109,34 @@ export async function requestAccountEmailChange(actor: PartnerActor, input: Row)
     [lookupHash],
   );
   await invalidateOpenTokens(db, actor.user.id, "email_verification");
+  const answer = { pending: true as const, emailMasked: maskAccountEmail(email) };
   if (owner && String(owner.id) !== actor.user.id) {
     // Taken by somebody else. The requester is told exactly what they would be
     // told if it were free; the real owner is told that it happened.
-    await sendTransactionalEmail({
-      to: email,
-      subject: "Someone tried to add your address to LV Zion",
-      text: [
-        "Somebody asked to attach this address to a different LV Zion account.",
-        "Nothing changed, and no link was sent to them.",
-        "",
-        "If this was you, sign in to the account that already uses this address.",
-        "If it was not, you can ignore this message.",
-      ].join("\n"),
-    });
-    console.info("partner_email_change_collision", { outcome: "notified_owner" });
-    return { pending: true as const, emailMasked: maskAccountEmail(email) };
+    const pending = (async () => {
+      try {
+        await sendTransactionalEmail({
+          to: email,
+          subject: "Someone tried to add your address to LV Zion",
+          text: [
+            "Somebody asked to attach this address to a different LV Zion account.",
+            "Nothing changed, and no link was sent to them.",
+            "",
+            "If this was you, sign in to the account that already uses this address.",
+            "If it was not, you can ignore this message.",
+          ].join("\n"),
+        });
+        console.info("partner_email_change_collision", { outcome: "notified_owner" });
+      } catch {
+        console.warn("partner_email_change_collision_notice_failed");
+      }
+    })();
+    try {
+      after(pending);
+    } catch {
+      await pending;
+    }
+    return answer;
   }
   const issued = await issueToken(db, {
     userId: actor.user.id,
@@ -988,18 +1146,11 @@ export async function requestAccountEmailChange(actor: PartnerActor, input: Row)
     pendingEmail: email,
     ttlMs: AUTH_POLICY.emailVerificationTtlMs,
   });
-  const outcome = await deliverLink("email_verification", email, issued.token);
-  if (outcome !== "sent") {
-    await db.run(
-      "UPDATE partner_email_auth_tokens SET invalidated_at = ? WHERE id = ?",
-      [at(), issued.id],
-    );
-    throw new PartnerError(
-      "email_delivery_failed",
-      "The confirmation email could not be sent. Try again in a moment.",
-      502,
-    );
-  }
+  // Delivery moved off the response path on 2026-08-07. Open sign-up means
+  // anyone can hold a session and reach this, and the free branch used to be
+  // able to answer 502 where the taken branch structurally never could — which
+  // made the difference between the two readable, address by address.
+  await deliverAfterResponding(db, "email_verification", email, issued, actor.user.id);
   await auditAccountEvent(
     db,
     actor.user.id,
@@ -1007,15 +1158,23 @@ export async function requestAccountEmailChange(actor: PartnerActor, input: Row)
     actor.user.id,
     { emailMasked: maskAccountEmail(email) },
   );
-  return { pending: true as const, emailMasked: maskAccountEmail(email) };
+  return answer;
 }
 
-/** Detaches the address, and with it password sign-in, which has no other name. */
+/** Detaches the address. The password stays — the username still names it. */
 export async function removeAccountEmail(actor: PartnerActor) {
   const db = await requirePostgres();
-  await requireRecentAuthentication(actor, "removing your email address");
-  // Captured before the columns are cleared: removing the address destroys the
-  // account's own way back in, so the address that is losing it is told.
+  // Without a username, the address is the account's only sign-in name and its
+  // only recovery path; removing it would orphan the account outright.
+  if (!actor.user.username) {
+    throw new PartnerError(
+      "identifier_required",
+      "This address is how you sign in, so it can’t be removed from this account.",
+      409,
+    );
+  }
+  // Captured before the columns are cleared: removing the address removes the
+  // account's own recovery path, so the address that is losing it is told.
   const previous = decryptAccountEmailOrNull(
     await profileEmailRow(db, actor.user.id),
     profileEmailContext(actor.user.id),
@@ -1033,14 +1192,11 @@ export async function removeAccountEmail(actor: PartnerActor) {
     if (updated.changes !== 1) {
       throw new PartnerError("not_found", "Account not found.", 404);
     }
-    await tx.run("DELETE FROM partner_password_credentials WHERE user_id = ?", [
-      actor.user.id,
-    ]);
     await invalidateOpenTokens(tx, actor.user.id);
     await auditAccountEvent(tx, actor.user.id, "email.removed", actor.user.id, {
       outcome: "success",
     });
-    return { emailMasked: null, hasPassword: false };
+    return { emailMasked: null };
   });
   await noticeReplacedAddress(previous, "owner");
   await noticeOtherAdministrators(
@@ -1089,13 +1245,12 @@ export async function accountEmailStatus(actor: PartnerActor) {
  * a PIN, without a passkey, and with no way to sign in and confirm anything.
  *
  * The address is written as verified because no round trip is possible. That is
- * a real grant of power, so it costs a passkey step-up, it is audited by name,
+ * a real grant of power, so it is administrator-only, it is audited by name,
  * and the previous address (if any) is told it lost the account.
  */
 export async function setRecoveryEmailForAccount(actor: PartnerActor, input: Row) {
   const db = await requirePostgres();
   if (!actor.isAppAdmin) throw new PartnerError("not_found", "Resource not found.", 404);
-  await requireRecentPasskey(actor, "setting an account recovery email");
   const targetUserId = typeof input.userId === "string" ? input.userId : "";
   if (!/^[a-z]+_[a-f0-9]{32}$/.test(targetUserId)) {
     throw new PartnerError("invalid_request", "Choose an account.");

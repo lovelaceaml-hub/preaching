@@ -81,6 +81,7 @@ function actor(userId: string, displayName: string, sessionId: string, admin = f
     },
     memberships: [],
     isAppAdmin: admin,
+    communityStanding: true,
     ageGroupIds: [],
     managedGroupIds: [],
     managedUnitIds: [],
@@ -136,6 +137,25 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         authentication_method TEXT,
         revoked_at TIMESTAMPTZ
       );
+      -- The tables that say a person was actually placed in the congregation.
+      -- Since open sign-up, the coordinator pickers filter on these, so a
+      -- stranger who signs up cannot appear in a list a coordinator picks from.
+      CREATE TABLE partner_memberships (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        active INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE partner_scoped_role_appointments (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        role TEXT NOT NULL,
+        ended_at TIMESTAMPTZ
+      );
+      CREATE TABLE worship_department_memberships (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        ended_at TIMESTAMPTZ
+      );
       INSERT INTO partner_profiles(id, display_name, member_title, created_at, updated_at)
       VALUES
         ('${ids.admin}', 'Pastor Admin Person', 'pastor', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
@@ -145,6 +165,12 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         ('${ids.requester}', 'Requesting Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
       INSERT INTO partner_global_role_appointments(id, user_id, role, started_at)
       VALUES ('gra_rooms_admin', '${ids.admin}', 'app_admin', '2026-01-01T00:00:00Z');
+      INSERT INTO partner_memberships(id, user_id)
+      VALUES
+        ('mem_rooms_member', '${ids.member}'),
+        ('mem_rooms_other', '${ids.other}'),
+        ('mem_rooms_limited', '${ids.limited}'),
+        ('mem_rooms_requester', '${ids.requester}');
       INSERT INTO partner_webauthn_credentials(id, user_id)
       VALUES ('cred_rooms_admin', '${ids.admin}');
       INSERT INTO partner_sessions(id, user_id, last_authenticated_at, authentication_method)
@@ -220,13 +246,13 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     expect(allocation?.active).toBe(true);
   });
 
-  it("requires a recent passkey for management and exposes only safe coordinator candidates", async () => {
-    await expect(listRoomCoordinators(admin, sql))
-      .rejects.toMatchObject({ code: "passkey_step_up_required" });
-    await sql.run(
-      "UPDATE partner_sessions SET authentication_method = 'passkey' WHERE id = ?",
-      [ids.sessionAdmin],
-    );
+  it("exposes only safe coordinator candidates to an administrator", async () => {
+    // The passkey step-up this used to demand is gone (2026-08-07): an
+    // administrator session is the authority. What must NOT change is the
+    // shape of what comes back — the candidate list is a name and an id, never
+    // a username or anything else that identifies a member more precisely.
+    await expect(listRoomCoordinators(other, sql))
+      .rejects.toMatchObject({ code: "forbidden" });
     const appointment = await appointRoomCoordinator(admin, {
       userId: ids.other,
       reason: "Help manage Study Rooms",
@@ -239,6 +265,19 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       isActiveCoordinator: true,
     });
     expect(result.candidates[0]).not.toHaveProperty("username");
+
+    // Open sign-up (2026-08-07) lets anyone create an active profile with a
+    // display name they chose. This picker is where a Room Coordinator attaches
+    // a reservation owner or appoints a coordinator, so an unplaced account
+    // must not appear in it — otherwise "Pastor Kim" is a sign-up form away.
+    await sql.run(
+      `INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+       VALUES (?, ?, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      ["usr_rooms_stranger", "Pastor Impostor"],
+    );
+    const afterSignup = await listRoomCoordinators(admin, sql);
+    expect(afterSignup.candidates.map((item) => item.id))
+      .not.toContain("usr_rooms_stranger");
   });
 
   it("approves a pending Firebase request that retains a source unit assignment", async () => {

@@ -326,12 +326,11 @@ async function resolvePresiderName(
 /**
  * The temporary Worship admin PIN gets nothing here.
  *
- * Section 4's security review found that `requireRecentPasskey` returns early
- * for that actor, so it clears every passkey step-up in Worship — a 4–12 digit
- * shared secret with coordinator reach. That wider bypass is still open and is
- * not this section's to fix, but the song module carries presider names and the
- * name of whoever marked each service sung, so it refuses the PIN outright,
- * in the service layer rather than only at the route.
+ * That synthetic actor is a shared secret with coordinator reach (its module
+ * is removed outright in Section 3 of the simple sign-in plan). The song module
+ * carries presider names and the name of whoever marked each service sung, so
+ * it refuses the PIN outright, in the service layer rather than only at the
+ * route.
  */
 function refuseTemporaryWorshipAdmin(actor: PartnerActor): void {
   if (actor.temporaryWorshipAdmin === true) {

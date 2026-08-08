@@ -34,7 +34,6 @@ describe("Preaching Companion route kill switch", () => {
       "/rooms",
       "/rooms/tv",
       "/prime-time",
-      "/signup",
       "/board",
       "/locations",
       "/me",
@@ -50,6 +49,12 @@ describe("Preaching Companion route kill switch", () => {
 
     for (const url of [
       "/api/partner/me",
+      // The neutral auth pages are server pages that decide for themselves:
+      // /signin bounces the already-signed-in, /signup likewise. Neither is
+      // matched, and /signup in particular MUST NOT be — it used to be the
+      // legacy Prime Time sign-up wizard, which this middleware redirects home.
+      "/signin",
+      "/signup",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(false);
     }
@@ -176,9 +181,11 @@ describe("the legacy Prime Time app closes on its own switch, not on demo mode",
     process.env.LV_ZION_PUBLIC_DEMO = "false";
     delete process.env.LEGACY_PRIME_TIME_ENABLED;
 
+    // "/signup" left this list on 2026-08-07: it is now LV Zion's own open
+    // account form, so re-enabling Prime Time brings back ten paths, not
+    // eleven. Its sign-up wizard is gone for good.
     for (const path of [
       "/prime-time",
-      "/signup",
       "/board",
       "/locations",
       "/me",

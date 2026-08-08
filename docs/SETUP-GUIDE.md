@@ -1,6 +1,44 @@
 # LV Zion — Setup Guide
 
-Last updated: July 31, 2026
+Last updated: August 7, 2026 (evening — simple sign-in)
+
+> ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
+> username OR email, plus a password — for administrators too. Passkeys, PINs,
+> magic-link sign-in and every step-up ceremony are gone from the UI and the
+> routes (the database tables are kept, unreachable). Sign-up is open at
+> `/signup`. Anywhere below that describes a PIN, a passkey, or a step-up as
+> the way in is history; read fact −1 at the top of `docs/HANDOFF.md`. The full
+> rewrite of this guide is Section 5 of the current plan.
+
+## Migration `031` — open sign-up's rate-limit operation
+
+Section 1 of the simple sign-in plan adds one migration, and it is the smallest
+kind: it widens the `CHECK` on `partner_auth_attempts.operation` to accept
+`'signup'`. No new table, no new column, no new secret, no environment variable.
+
+It is safe to deploy the code before applying it. `recordAuthOutcome`
+deliberately swallows a CHECK violation — a `23514` must never replace a
+member's real answer — so without the migration sign-up still works and only
+its audit row is lost. Apply it the same way `027`–`030` were applied, from:
+
+```
+/Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql
+```
+
+Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
+should read `1031`.
+
+**Count who cannot sign in yet, before telling anyone to try.** Existing
+accounts hold PINs, not passwords, and their only self-service route back is
+"Forgot password", which needs a verified address:
+
+```sql
+SELECT count(*) FROM partner_profiles
+ WHERE active = 1 AND deleted_at IS NULL AND email_verified_at IS NULL;
+```
+
+Anyone in that count needs a leader-issued recovery link from
+`/partner/manage` instead.
 
 This guide is for Anthony or a trusted technical operator. Members do not need
 to install software; they use a private invitation link and create a personal

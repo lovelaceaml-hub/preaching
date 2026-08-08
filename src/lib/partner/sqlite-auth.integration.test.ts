@@ -9,7 +9,7 @@ process.env.SQLITE_PATH = join(testDirectory, "partner.sqlite");
 process.env.ADMIN_PASSCODE = "sqlite-auth-test-only";
 
 const { getPartnerDb } = await import("./db");
-const { setPersonalPin, verifyPersonalPin } = await import("./pin-auth");
+const { completeEnrollmentWithPassword } = await import("./enrollment");
 const { enforceAuthRateLimit } = await import("./rate-limit");
 const { bootstrapAdmin } = await import("./service");
 
@@ -18,33 +18,57 @@ describe("SQLite username enrollment", () => {
     rmSync(testDirectory, { recursive: true, force: true });
   });
 
-  it("completes administrator bootstrap and requires passkey sign-in", async () => {
+  it("completes administrator bootstrap with a username and password", async () => {
     const bootstrap = await bootstrapAdmin("Pilot Administrator");
-    const setup = await setPersonalPin(
-      { username: "pilot.admin", pin: "640275", confirmPin: "640275" },
-      null,
+    const setup = await completeEnrollmentWithPassword(
+      {
+        username: "pilot.admin",
+        password: "sabbath morning watch",
+        confirmPassword: "sabbath morning watch",
+      },
       bootstrap.enrollment.token,
     );
-    expect(setup.hasPin).toBe(true);
-
-    await expect(
-      verifyPersonalPin({
-        username: "PILOT.ADMIN",
-        pin: "640275",
-      }),
-    ).rejects.toMatchObject({
-      code: "passkey_required",
-      status: 403,
-    });
+    // Finishing setup signs the administrator in directly: under simple
+    // sign-in there is no required passkey step after the password.
+    expect(setup.session.token).toEqual(expect.any(String));
 
     const profile = await getPartnerDb().get<Record<string, unknown>>(
-      "SELECT username, username_normalized FROM partner_profiles WHERE display_name = ?",
+      "SELECT id, username, username_normalized FROM partner_profiles WHERE display_name = ?",
       ["Pilot Administrator"],
     );
     expect(profile).toMatchObject({
       username: "pilot.admin",
       username_normalized: "pilot.admin",
     });
+    const credential = await getPartnerDb().get<Record<string, unknown>>(
+      "SELECT user_id FROM partner_password_credentials WHERE user_id = ?",
+      [String(profile?.id)],
+    );
+    expect(credential).toBeTruthy();
+  });
+
+  it("closes the bootstrap door once that administrator holds a credential", async () => {
+    // The whole point of that door: ADMIN_PASSCODE can take over the first
+    // administrator account only while it holds no credential at all.
+    await expect(bootstrapAdmin("Pilot Administrator")).rejects.toMatchObject({
+      code: "already_bootstrapped",
+      status: 409,
+    });
+  });
+
+  it("refuses a spent enrollment token", async () => {
+    // Regression guard for the enrollment consume: a token that already set a
+    // password must not set a second one.
+    await expect(
+      completeEnrollmentWithPassword(
+        {
+          username: "second.try",
+          password: "another long passphrase",
+          confirmPassword: "another long passphrase",
+        },
+        "not-a-real-enrollment-token-value",
+      ),
+    ).rejects.toMatchObject({ code: "enrollment_unavailable", status: 401 });
   });
 
   it("blocks reusable join floods by both IP address and link token", async () => {

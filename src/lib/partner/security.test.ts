@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+
+import {
+  signInIdentifierRateLimitSubject,
+  signupRateLimitSubject,
+} from "./email-identity";
 
 import {
   ACCESS_REQUEST_ACKNOWLEDGEMENT,
@@ -333,5 +338,69 @@ describe("recordAuthOutcome never replaces the real answer", () => {
     } finally {
       setPartnerDbForTests(null);
     }
+  });
+});
+
+/**
+ * The rate-limit subjects the open surfaces bucket on. Both exist because a
+ * plaintext identifier must never travel through the limiter — pin_verify used
+ * to pass a plaintext username, and that is the anti-pattern being fixed.
+ */
+describe("rate-limit subjects for the open auth surfaces", () => {
+  beforeEach(() => {
+    vi.stubEnv("PARTNER_EMAIL_LOOKUP_KEY", Buffer.alloc(32, 3).toString("base64"));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("hashes a username rather than passing it through in the clear", () => {
+    const subject = signInIdentifierRateLimitSubject("Elder.Ada_2");
+    expect(subject).toMatch(/^[a-f0-9]{64}$/);
+    expect(subject).not.toContain("ada");
+    // Case-folded, so one account is one bucket however it was typed.
+    expect(signInIdentifierRateLimitSubject("ELDER.ADA_2")).toBe(subject);
+  });
+
+  it("keeps username and address buckets in separate HMAC domains", () => {
+    expect(signInIdentifierRateLimitSubject("someone"))
+      .not.toBe(signInIdentifierRateLimitSubject("someone@example.com"));
+  });
+
+  it("buckets sign-up on the mailbox, so sub-addressing cannot mail-bomb", () => {
+    // victim+1@…, victim+2@… are 30 addresses and 30 lookup hashes but ONE
+    // inbox. Bucketing on the address as typed would let each variant buy its
+    // own allowance and turn open sign-up into a mail-bomb sent from the
+    // church's own verified sender.
+    const plain = signupRateLimitSubject("victim@example.com");
+    expect(signupRateLimitSubject("victim+1@example.com")).toBe(plain);
+    expect(signupRateLimitSubject("victim+anything.at.all@example.com")).toBe(plain);
+    // Gmail ignores dots in the local part, so those collapse too.
+    const gmail = signupRateLimitSubject("victim@gmail.com");
+    expect(signupRateLimitSubject("v.i.c.t.i.m@gmail.com")).toBe(gmail);
+    expect(signupRateLimitSubject("victim+7@googlemail.com"))
+      .toBe(signupRateLimitSubject("victim@googlemail.com"));
+    // A different mailbox is still a different bucket.
+    expect(signupRateLimitSubject("someone.else@example.com")).not.toBe(plain);
+    // Unparseable input buckets nowhere, so it falls back to the IP ceiling
+    // rather than sharing one global bucket any typo could exhaust.
+    expect(signupRateLimitSubject("not-an-address")).toBe("");
+  });
+
+  it("gives the congregation room to sign in from one church address", () => {
+    // Every sign-in funnels through password_verify, which counts ATTEMPTS not
+    // failures, and the whole congregation shares one NAT address on a Sabbath.
+    // Brute force is held off by the per-account ceiling, not this one.
+    const perIp = AUTH_RATE_LIMITS.find(
+      (rule) => rule.operation === "password_verify" && rule.dimension === "ip",
+    );
+    const perAccount = AUTH_RATE_LIMITS.find(
+      (rule) => rule.operation === "password_verify" && rule.dimension === "subject",
+    );
+    expect(perIp?.maxAttempts).toBeGreaterThanOrEqual(200);
+    expect(perAccount?.maxAttempts).toBeLessThanOrEqual(5);
+    // A reset link is now the ONLY self-service way back into an account.
+    const resetPerIp = AUTH_RATE_LIMITS.find(
+      (rule) => rule.operation === "email_link_request" && rule.dimension === "ip",
+    );
+    expect(resetPerIp?.maxAttempts).toBeGreaterThanOrEqual(50);
   });
 });
