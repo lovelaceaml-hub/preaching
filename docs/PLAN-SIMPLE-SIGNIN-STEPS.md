@@ -867,3 +867,22 @@ On a real phone, in this order:
 step must know, and whether the step's sizing was right.*
 
 <!-- Section 1 (2026-08-07) is recorded in the old plan file and is not repeated here. -->
+
+- **2026-08-08 — Step A1 complete.** `public/sw.js` now uses the hand-bumped
+  `VERSION = "2026-08-08a"` for both cache names, so the first deploy carrying
+  this change evicts the old `v1` caches. If `/offline` is not cached, the worker
+  now returns an inline HTML page that says the person is offline and to
+  reconnect, instead of `Response.error()`. `PwaRegistration` listens for
+  `controllerchange` and reloads once, with a module-level loop guard; the
+  notification handlers and static-asset cache strategy were left unchanged.
+  Verification: `next build --webpack`, ESLint, TypeScript, `sw.js` parsing, and
+  the no-`v1`/no-`Response.error()` assertions all passed. The default Turbopack
+  build was stopped after several silent minutes; its Webpack fallback passed.
+  The first Webpack retry was blocked only by the sandbox's DNS restriction for
+  `fonts.googleapis.com`, then passed with network access enabled. **Owner step
+  remains:** install the current production site from
+  [https://lvzion.vercel.app](https://lvzion.vercel.app) on the phone with
+  Safari → Share → Add to Home Screen, then after Anthony pushes and deploys,
+  open it and confirm the new version arrives without clearing site data.
+  **Next:** Step A2 — Nothing lands on a blank page. Sizing was right: one
+  focused client/PWA change fit this step.

@@ -1,10 +1,12 @@
 const SAFE_DESTINATION = "/worship";
+// Bump this whenever the cached assets or offline page change.
+const VERSION = "2026-08-08a";
 const OFFLINE_CACHE_PREFIX = "lv-zion-offline-";
-const OFFLINE_CACHE = `${OFFLINE_CACHE_PREFIX}v1`;
+const OFFLINE_CACHE = `${OFFLINE_CACHE_PREFIX}${VERSION}`;
 const OFFLINE_URL = "/offline";
 
 const STATIC_CACHE_PREFIX = "preaching-companion-public-static-";
-const STATIC_CACHE = `${STATIC_CACHE_PREFIX}v1`;
+const STATIC_CACHE = `${STATIC_CACHE_PREFIX}${VERSION}`;
 const PUBLIC_ICON_PATHS = [
   "/app-icon.svg",
   "/app-icon-maskable.svg",
@@ -68,7 +70,24 @@ self.addEventListener("fetch", (event) => {
   if (event.request.mode !== "navigate") return;
   event.respondWith(
     fetch(event.request).catch(async () =>
-      (await caches.match(OFFLINE_URL)) || Response.error(),
+      (await caches.match(OFFLINE_URL)) ||
+      new Response(
+        `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>You're offline</title>
+  </head>
+  <body>
+    <main>
+      <h1>You're offline</h1>
+      <p>Reconnect to the internet and try again.</p>
+    </main>
+  </body>
+</html>`,
+        { headers: { "Content-Type": "text/html; charset=utf-8" } },
+      ),
     ),
   );
 });
