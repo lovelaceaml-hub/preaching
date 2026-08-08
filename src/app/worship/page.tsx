@@ -17,6 +17,7 @@ import {
 } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
 import { isSongPlannerAvailable } from "@/lib/worship/songs";
+import { WorshipDataError } from "@/lib/worship/types";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +65,20 @@ export default async function WorshipPage() {
   let workspace: WorshipDepartmentWorkspace | null = null;
   try {
     snapshot = await getWorshipSnapshot(actor.user.id);
-  } catch {
+  } catch (error) {
+    if (error instanceof WorshipDataError && error.code === "forbidden") {
+      return (
+        <div className="mx-auto max-w-lg px-5 py-16">
+          <section className="rounded-[28px] border border-[#ddd6ce] bg-[#fbfbfa] p-7 text-center sm:p-9">
+            <h1 className="text-2xl font-semibold">Worship Duty</h1>
+            <p className="mt-3 text-sm leading-6 text-[#716b63]">
+              Worship Duty isn&apos;t on your account yet. Ask your coordinator to
+              add you.
+            </p>
+          </section>
+        </div>
+      );
+    }
     unavailable = true;
     snapshot = unavailableSnapshot(actor.user.id);
   }

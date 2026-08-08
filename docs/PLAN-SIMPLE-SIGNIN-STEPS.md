@@ -934,3 +934,22 @@ step must know, and whether the step's sizing was right.*
   do not remove it before the code is live. **Next:** Step B2 — Worship asks
   people to sign in, and says why plainly. Sizing was right: one focused
   security deletion fit this step.
+
+- **2026-08-08 — Step B2 complete.** Signed-out visitors still resolve through
+  the ordinary session cookie and are sent to `/signin?returnTo=/worship`.
+  A signed-in member whose account does not have Worship Duty now sees the
+  exact sentence, “Worship Duty isn't on your account yet. Ask your coordinator
+  to add you.” Genuine database failures continue through the existing
+  “unavailable” path. Deleted the temporary Postgres public schedule component
+  and test, `getPublicWorshipSchedule`, its public projection, and the two
+  public schedule types; the separate Firebase `/demo/worship` implementation
+  and `/Users/anthony/Projects/preaching/src/lib/firebase-public-schedules.ts`
+  were left unchanged. Verification: focused Worship tests passed 155/155;
+  the full suite passed 455 tests across 55 files; ESLint, TypeScript with
+  incremental compilation disabled, and `next build --webpack` all passed. The
+  default Turbopack build was stopped after a bounded silent wait; the Webpack
+  route list still contains `/demo/worship` and `/worship`. An independent
+  Terra read-only review passed the six B2 authorization, deletion, Firebase,
+  reachable-path, and scope checks. **Next:** Step C1 — A public Study Rooms
+  day board. Sizing was right: one focused access-message and public-schedule
+  deletion fit this step.

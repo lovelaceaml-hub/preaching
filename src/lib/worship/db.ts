@@ -10,7 +10,6 @@ import {
   requirePublishedScheduleAccess,
 } from "./authorization";
 import { decryptWorshipPayload, encryptWorshipPayload } from "./crypto";
-import { publicPersonName } from "@/lib/public-name";
 import { getWorshipTimelineRange, lasVegasDate } from "./service-calendar";
 import type {
   WorshipAppSnapshot,
@@ -20,7 +19,6 @@ import type {
   WorshipDepartment,
   WorshipDepartmentMembershipGrant,
   WorshipDutyRole,
-  WorshipPublicService,
   WorshipPublishedService,
   WorshipRosterConfirmationStatus,
   WorshipScheduleAssignment,
@@ -475,88 +473,6 @@ export async function getWorshipSnapshot(
     ownRosterEntries: ownRoster,
     unavailabilityOverrideOptions: overrideOptions,
   };
-}
-
-/**
- * The deliberately narrow, temporary public view. It exposes only services
- * already published to the congregation, and the names on those published
- * duties are SHORTENED — "Anthony L.", never "Brother Anthony Lovelace".
- *
- * Both halves of that matter and both were wrong until Section 10. The page
- * this feeds is reachable by anyone once `LV_ZION_PUBLIC_DEMO` is off, it is not
- * behind sign-in, and it used to render `roster.display_name` verbatim — the
- * full legal-ish name of all 49 imported members, on a URL a search engine can
- * crawl. The Firebase demo page it replaces has always shortened names, so this
- * is what the congregation already sees, not a new reduction.
- *
- * It also stops handing the browser the rest of the row. `listPublishedServices`
- * returns the coordinator's view — account ids, roster entry ids, publish batch
- * ids, change-request state — and the public component is a client component, so
- * every one of those fields was being serialized into the page source for
- * anonymous visitors. Projecting to `WorshipPublicService` here means the extra
- * columns never leave the server.
- */
-export async function getPublicWorshipSchedule(
-  options: {
-    fromDate?: string;
-    throughDate?: string;
-    db?: PartnerSql;
-  } = {},
-): Promise<WorshipPublicService[]> {
-  const db = options.db ?? getPartnerDb();
-  await ensureWorshipSchema(db);
-  const defaultRange = getWorshipTimelineRange(lasVegasDate(new Date()));
-  const fromDate = options.fromDate ?? defaultRange.fromDate;
-  const throughDate =
-    options.throughDate ??
-    (options.fromDate
-      ? new Date(Date.parse(`${fromDate}T12:00:00Z`) + 400 * 24 * 60 * 60_000)
-          .toISOString()
-          .slice(0, 10)
-      : defaultRange.throughDate);
-  if (!validDate(fromDate) || !validDate(throughDate)) {
-    throw new WorshipDataError(
-      "invalid_date_range",
-      "Schedule dates must use YYYY-MM-DD.",
-    );
-  }
-  const rangeDays =
-    (Date.parse(`${throughDate}T00:00:00Z`) -
-      Date.parse(`${fromDate}T00:00:00Z`)) /
-    (24 * 60 * 60_000);
-  if (rangeDays < 0 || rangeDays > 550) {
-    throw new WorshipDataError(
-      "invalid_date_range",
-      "Choose a schedule range of 18 months or less.",
-    );
-  }
-  return toPublicWorshipServices(
-    await listPublishedServices(db, "", fromDate, throughDate),
-  );
-}
-
-/**
- * The public projection, exported so it can be tested without a database.
- *
- * It builds each object field by field rather than spreading and deleting: a
- * spread would silently carry any column a future migration adds to the
- * coordinator's view straight out to anonymous visitors, and nothing would fail.
- */
-export function toPublicWorshipServices(
-  services: WorshipPublishedService[],
-): WorshipPublicService[] {
-  return services.map((service) => ({
-    id: service.id,
-    serviceDate: service.serviceDate,
-    localStartTime: service.localStartTime,
-    name: service.name,
-    slot: service.slot,
-    assignments: service.assignments.map((assignment) => ({
-      id: assignment.id,
-      roleName: assignment.roleName,
-      memberDisplayName: publicPersonName(assignment.memberDisplayName, "Assigned"),
-    })),
-  }));
 }
 
 export async function recordWorshipAuditEvent(
