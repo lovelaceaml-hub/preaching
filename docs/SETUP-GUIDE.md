@@ -45,12 +45,12 @@ grant and ending reasons, and explicitly enables row-level security while
 revoking the table from `PUBLIC`, `anon`, and `authenticated`. Do not copy the
 rooms-only RLS loop from migration `026`: it does not match a `partner_*` table.
 
-### Anthony's production procedure
+### Anthony's production procedure and application record
 
-Do not apply this migration from the implementation chat. Anthony owns the
-production database change. Apply it only after confirming a current,
-restorable encrypted backup and recording the current migration ledger, table
-counts, representative legacy-record checksums, and restore access.
+Anthony owns the production database change. Apply it only after confirming a
+current, restorable encrypted backup and recording the current migration
+ledger, table counts, representative legacy-record checksums, and restore
+access. This exact procedure was executed on August 8, 2026.
 
 1. In the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, first check:
 
@@ -137,6 +137,23 @@ counts, representative legacy-record checksums, and restore access.
    ordered ledger should contain 33 Partner migration rows. The final count
    query must return `0`; D1 grants no one access. Keep the verified backup and
    the migration files unchanged for the D2 rollout.
+
+### August 8 production migration record
+
+The current encrypted Preaching backup was verified before the change. The
+schema ledger was at `1030`, while the custom ordered checksum ledger stopped
+at `026`. Schema versions `1027`–`1030` and the representative objects from
+`027`–`030` were checked first. Only the missing ordered-ledger metadata for
+`027`–`030` was then reconciled with the exact checked-in SHA-256 values; those
+migration bodies were not replayed. The exact `031` and `032` bodies were
+applied in order under the `partner_ordered_migrations` advisory lock.
+
+Postflight verified schema `1032`, 33 schema-ledger rows, 33 ordered Partner
+rows ending at `032_module_grants.sql`, the `partner_module_grants` table with
+RLS enabled, `false` SELECT privileges for both `anon` and `authenticated`,
+and zero grant rows. The Preaching backup export contained 488 tables and
+6,007 rows. The broader multi-source backup job also recorded unrelated
+Firestore permission errors; the Preaching export itself was successful.
 
 **Count who cannot sign in yet, before telling anyone to try.** Existing
 accounts hold PINs, not passwords, and their only self-service route back is

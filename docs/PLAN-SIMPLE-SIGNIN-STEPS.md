@@ -995,15 +995,15 @@ step must know, and whether the step's sizing was right.*
   with the per-person/per-module open grant interval, grant and ending reasons,
   foreign keys to `partner_profiles`, the active-grant uniqueness rule, and
   explicit guarded RLS plus browser-role revokes. The migration is additive and
-  creates no grants; no production database was touched. Verification passed:
+  creates no grants. Local verification passed:
   `npm_config_cache=/tmp/npm-cache npm run migrate:partner:check` validated 33
   ordered Partner migrations, and
   `npm_config_cache=/tmp/npm-cache npm run migrate:partner:rehearse` replayed 1
   legacy and 33 Partner migrations from empty plus the documented production
   boundary through 021.
 
-  **Production owner procedure — do not run from this implementation chat.**
-  After confirming a current restorable encrypted backup, record the current
+  **Production owner procedure — executed August 8, 2026.** Before applying,
+  a current restorable encrypted backup was confirmed and the current
   ledger, table counts, representative legacy checksums, and restore access.
   In the Supabase SQL editor for project `cvuwdlmlukepwfffpgdu`, query the
   latest `partner_schema_migrations` version. Production is expected at 1030:
@@ -1031,7 +1031,17 @@ step must know, and whether the step's sizing was right.*
   `to_regclass('public.partner_module_grants')`, RLS `true`, false SELECT
   privileges for `anon` and `authenticated`, and
   `SELECT count(*) FROM public.partner_module_grants;` returning `0`. Keep the
-  backup and migration files unchanged.
+  backup and migration files unchanged. The preflight found schema ledger
+  `1030`, but the custom ordered checksum ledger stopped at `026`; schema
+  versions `1027`–`1030` and the representative `027`–`030` objects were
+  verified. Under the same advisory lock, only the missing ordered-ledger
+  metadata for `027`–`030` was reconciled with the exact local checksums; those
+  migration bodies were not replayed. The exact `031` and `032` bodies were
+  then applied in order and recorded. Postflight returned schema `1032`, 33
+  schema-ledger rows, 33 ordered rows ending at `032_module_grants.sql`, the
+  new table with RLS `true`, `false` browser-role SELECT privileges, and zero
+  rows. The backup's Preaching export was healthy (488 tables and 6,007 rows);
+  the broader backup job also reported unrelated Firestore permission errors.
 
   **Next:** Step D2 — Work out what each account may open. Sizing was right: one
   new additive table plus its owner procedure fit this step.
