@@ -899,3 +899,18 @@ step must know, and whether the step's sizing was right.*
   The shared-account surfaces, join page, and proxy matcher were left unchanged.
   **Next:** Step A3 — No 24-hour browser lockout. Sizing was right: one focused
   routing and fallback-page change fit this step.
+
+- **2026-08-08 — Step A3 complete.** `partnerFetch` now exempts every
+  `/api/partner/auth/*` request from client idempotency keys, so auth requests
+  send no `Idempotency-Key` header and write nothing to the mutation store. The
+  one-time browser-load sweep removes path-tagged auth records plus the legacy
+  fixed-signature logout and email-delete records that could strand a device;
+  non-authentication idempotency behavior remains unchanged. `auth-fetch.ts` and
+  server-side idempotency handling were left untouched. Verification: the exact
+  required `npm test`, `npm run lint`, and `npx tsc --noEmit --incremental false`
+  commands passed — 474 tests across 58 files, 7 skipped, ESLint clean, and
+  TypeScript clean. The first cold parallel test run hit unrelated integration
+  timeouts; the affected suites passed with the repository's generous timeout
+  settings, and the exact full command passed on the final run. **Next:** Step
+  B1 — Delete the temporary public access module. Sizing was right: one focused
+  client-helper change and its unit coverage fit this step.
