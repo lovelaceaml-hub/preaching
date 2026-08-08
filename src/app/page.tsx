@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, DoorOpen, LockKeyhole, MapPinned, UserRoundPlus } from "lucide-react";
+import { ArrowRight, CalendarDays, DoorOpen, LockKeyhole, UserRoundPlus } from "lucide-react";
 import { cookies } from "next/headers";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
-import { isCompanionConfinedToPilot } from "@/lib/partner/companion-access";
 import { isPublicDemoMode } from "@/lib/public-demo";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +18,6 @@ export default async function HomePage() {
       cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value
     : undefined;
   const actor = publicDemo ? null : await actorFromSessionToken(token).catch(() => null);
-  const preachingEnabled = publicDemo || process.env.PREACHING_COMPANION_ENABLED === "true";
-  const preachingConfined = isCompanionConfinedToPilot();
   const roomsEnabled = process.env.STUDY_ROOMS_ENABLED === "true";
 
   return (
@@ -79,14 +76,10 @@ export default async function HomePage() {
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-6 text-[#606861] sm:mt-5 sm:text-base sm:leading-7">
               {publicDemo
-                ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching is a preview built from sample information."
-                : preachingEnabled && roomsEnabled
-                  ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
-                  : preachingEnabled
-                    ? "Worship Duty and Preaching are open. Study Rooms will appear here after its verified migration."
-                    : roomsEnabled
-                      ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
-                      : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
+                ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching will appear here when its release is ready."
+                : roomsEnabled
+                  ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
+                  : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
             </p>
             {publicDemo ? (
               <p className="mt-5 max-w-lg rounded-2xl border border-[#ddd6ca] bg-[#faf8f4] px-4 py-3 text-[13px] leading-5 text-[#5f6661] sm:text-sm">
@@ -106,20 +99,11 @@ export default async function HomePage() {
               action={publicDemo ? "See the schedule" : actor ? "Open Worship Duty" : "Sign in to open"}
             />
             <ModuleCard
-              href={publicDemo ? "/demo/preaching" : actor && preachingEnabled ? "/partner" : undefined}
-              icon={<MapPinned className="size-6" aria-hidden="true" />}
-              eyebrow={
-                publicDemo
-                  ? "Preview"
-                  : preachingEnabled
-                  ? preachingConfined
-                    ? "Approved accounts"
-                    : "Available now"
-                  : "Preparing for release"
-              }
+              icon={<LockKeyhole className="size-6" aria-hidden="true" />}
+              eyebrow="Coming soon"
               title="Preaching"
-              description={publicDemo ? "A walkthrough of assignments, places, contacts, and Bible studies, using sample information only." : "Plan assignments, places, contacts, follow-ups, and Bible studies."}
-              action={publicDemo ? "Take a look" : preachingEnabled ? "Open Preaching" : "Not released yet"}
+              description="Preaching will appear here when its release is ready."
+              action="Coming soon"
             />
             <ModuleCard
               href={
@@ -148,7 +132,7 @@ export default async function HomePage() {
         */}
         <footer className="border-t border-[#d7d0c5] pt-4 text-[13px] leading-5 text-[#656b67] sm:pt-5 sm:text-sm">
           {publicDemo
-            ? "Worship Duty and Study Rooms show published schedules only. Preaching uses sample information. Personal records, reservation notes, and sign-in stay closed."
+            ? "Worship Duty and Study Rooms show published schedules only. Preaching is not available yet. Personal records, reservation notes, and sign-in stay closed."
             : actor
             ? "Private to signed-in LV Zion members."
             : (

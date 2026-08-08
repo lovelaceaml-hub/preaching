@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("temporary public release home opens live schedules and a mock Preaching demo without a sign-in", async ({ page, request }) => {
+test("temporary public release home opens live schedules while Preaching stays unreleased", async ({ page, request }) => {
   await page.goto("/");
 
   await expect(page.getByText("Open to view", { exact: true })).toBeVisible();
@@ -11,10 +11,11 @@ test("temporary public release home opens live schedules and a mock Preaching de
   await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Preaching" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Study Rooms" })).toBeVisible();
+  await expect(page.getByText("Coming soon", { exact: true }).last()).toBeVisible();
 
   await expect(page.getByRole("link", { name: /See the schedule/ }).first()).toHaveAttribute("href", "/demo/worship");
-  await expect(page.getByRole("link", { name: /Take a look/ })).toHaveAttribute("href", "/demo/preaching");
   await expect(page.getByRole("link", { name: /See the schedule/ }).last()).toHaveAttribute("href", "/demo/rooms");
+  await expect(page.getByRole("heading", { name: "Preaching" }).locator("xpath=ancestor::section[1]").getByRole("link")).toHaveCount(0);
   // No internal plumbing named to the congregation.
   await expect(page.getByText(/Firebase/i)).toHaveCount(0);
 
@@ -61,11 +62,11 @@ test("the live schedules keep their established Vercel interfaces and Preaching 
   // Every destination is readable as words. This used to be four unlabelled
   // icon squares — a door glyph does not say "Study Rooms" to somebody opening
   // the link for the first time, and DESIGN.md rules out icon-only tabs.
-  for (const label of ["LV Zion", "Worship", "Preaching", "Rooms"]) {
+  for (const label of ["LV Zion", "Worship", "Rooms"]) {
     await expect(appSwitcher.getByText(label, { exact: true })).toBeVisible();
   }
+  await expect(appSwitcher.getByText("Preaching", { exact: true })).toHaveCount(0);
   await expect(appSwitcher.getByRole("link", { name: "LV Zion", exact: true })).toHaveAttribute("href", "/");
-  await expect(appSwitcher.getByRole("link", { name: "Preaching", exact: true })).toHaveAttribute("href", "/demo/preaching");
   await expect(appSwitcher.getByRole("link", { name: "Study Rooms", exact: true })).toHaveAttribute("href", "/demo/rooms");
   // The fixed schedule canvas is pushed down by the MEASURED height of the
   // shared chrome, not by a hard-coded 48px. Labels and the sign-in notice both
@@ -80,9 +81,6 @@ test("the live schedules keep their established Vercel interfaces and Preaching 
   await expect(page.getByText("Live Firebase schedule · read-only", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Fictional names and schedules", { exact: true })).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
-  await appSwitcher.getByRole("link", { name: "Preaching", exact: true }).click();
-  await expect(page).toHaveURL(/\/demo\/preaching$/);
-
   const preachingDemo = await request.get("/demo/preaching");
   expect(preachingDemo.ok()).toBe(true);
   expect(await preachingDemo.text()).toContain("Sample information only");

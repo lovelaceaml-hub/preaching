@@ -10,11 +10,9 @@ import { isPartnerPublicPath } from "@/lib/partner/navigation";
 export function AppFrame({
   children,
   publicDemo,
-  preachingEnabled,
 }: {
   children: React.ReactNode;
   publicDemo: boolean;
-  preachingEnabled: boolean;
 }) {
   const pathname = usePathname();
   /**
@@ -84,7 +82,7 @@ export function AppFrame({
         {hasChrome ? (
           <ChromeBand>
             {hasModuleNavigation ? (
-              <LvZionModuleNav publicDemo={publicDemo} preachingEnabled={preachingEnabled} />
+              <LvZionModuleNav publicDemo={publicDemo} />
             ) : null}
             {showsAccessNotice ? <PublicAccessNotice /> : null}
           </ChromeBand>

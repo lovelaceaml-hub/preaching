@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, DoorOpen, MapPinned } from "lucide-react";
+import { CalendarDays, DoorOpen } from "lucide-react";
 
 /**
  * The one piece of chrome every public visitor sees on every page.
@@ -18,32 +18,17 @@ import { CalendarDays, DoorOpen, MapPinned } from "lucide-react";
  */
 export function LvZionModuleNav({
   publicDemo,
-  preachingEnabled,
 }: {
   publicDemo: boolean;
-  /**
-   * Whether the real Preaching module answers at all.
-   *
-   * The go-live flip on August 7, 2026 opened Worship Duty and Study Rooms and
-   * deliberately left Preaching Companion closed, so `/partner` returns 404 for
-   * everybody — including signed-in members. A tab pointing at it would be a
-   * dead link in the one piece of chrome on every single page. The demo branch
-   * is unaffected: `/demo/preaching` is its own page and always answers.
-   */
-  preachingEnabled: boolean;
 }) {
   const pathname = usePathname();
   const modules = publicDemo
     ? [
       { href: "/demo/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/demo/worship" },
-      { href: "/demo/preaching", label: "Preaching", full: "Preaching", icon: MapPinned, match: "/demo/preaching" },
       { href: "/demo/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/demo/rooms" },
     ]
     : [
       { href: "/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/worship" },
-      ...(preachingEnabled
-        ? [{ href: "/partner", label: "Preaching", full: "Preaching", icon: MapPinned, match: "/partner" }]
-        : []),
       { href: "/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/rooms" },
     ];
 

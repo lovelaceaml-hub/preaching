@@ -61,15 +61,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const publicDemo = isPublicDemoMode();
-  // Same rule the home page uses for its Preaching card, so the switcher and
-  // the card can never disagree about whether the module exists.
-  const preachingEnabled =
-    publicDemo || process.env.PREACHING_COMPANION_ENABLED === "true";
   return (
     <html lang="en" className={`${instrumentSans.variable} h-full antialiased`}>
       <body className="min-h-full bg-[#fbfbfa] text-[#2c3440]">
         <LangProvider>
-          <AppFrame publicDemo={publicDemo} preachingEnabled={preachingEnabled}>
+          <AppFrame publicDemo={publicDemo}>
             {children}
           </AppFrame>
           <PwaRegistration />

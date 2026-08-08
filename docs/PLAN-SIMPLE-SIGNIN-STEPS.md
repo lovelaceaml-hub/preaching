@@ -969,3 +969,23 @@ step must know, and whether the step's sizing was right.*
   robots, and sign-in-link checks. **Next:** Step C2 — Preaching goes to sleep.
   Sizing was right: one public caller, adapter, and read-only guard change fit
   this step.
+
+- **2026-08-08 — Step C2 complete.** The home page now keeps Preaching visibly
+  muted as a non-clickable **Coming soon** card, with no route or preview
+  invitation from the shared home. The LV Zion module switcher now offers only
+  Worship Duty and Study Rooms in both live and demo chrome; the parked
+  Preaching module, its direct demo route, and its existing route switch were
+  left untouched. The unused `preachingEnabled` prop chain and the old home-card
+  pilot/preview logic were removed. Verification: 455 Vitest tests across 55
+  files passed; ESLint and TypeScript passed; the production Webpack build
+  passed and retained `/demo/preaching` as a route. The focused public-home
+  Playwright check passed on desktop and 390px phone views (2/2), confirming the
+  muted card, no Preaching card link, and the two-tab switcher. The full legacy
+  `public-demo.spec.ts` file was also attempted; its remaining failures are
+  local-fixture issues outside C2 (the Firebase schedule label is unavailable
+  in this isolated checkout, and the existing axe loop loses its page context
+  during the demo navigation). The default Turbopack build was blocked by the
+  isolated checkout's out-of-root dependency symlink, so Webpack was the
+  established fallback. **Next:** Group D — per-app permissions, beginning
+  with Step D1 — Migration 032: the grants table. Sizing was right: one small
+  home/navigation retirement fit this step.
