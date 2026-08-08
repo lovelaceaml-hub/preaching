@@ -914,3 +914,23 @@ step must know, and whether the step's sizing was right.*
   settings, and the exact full command passed on the final run. **Next:** Step
   B1 — Delete the temporary public access module. Sizing was right: one focused
   client-helper change and its unit coverage fit this step.
+
+- **2026-08-08 — Step B1 complete.** Deleted the six temporary public-access
+  source/test files and removed both now-empty route directories: the shared
+  Worship admin actor/cookie module, its admin-access page and form, and its
+  temporary-admin API route plus tests. Removed every consumer from the
+  partner route wrapper, Worship route, actor type, access-request and song
+  services, Worship page/timeline, and home-page copy/links; the related
+  refusal and kill-switch tests were removed with the retired behavior. The
+  public Worship path now uses ordinary signed-in session resolution, so the
+  deleted shared-PIN actor cannot be recreated by any page or API.
+  Verification: the B1 source/test reference scan was empty; focused B1 tests
+  passed 53/53; the final full suite passed 462 tests across 56 files; ESLint,
+  TypeScript with incremental compilation disabled, and `next build --webpack`
+  all passed. The default Turbopack build was stopped after a bounded silent
+  wait; the repository's established Webpack fallback passed and its route
+  list contains neither deleted route. **Owner step remains:** after this code
+  deploys, remove `WORSHIP_TEMPORARY_PUBLIC_ACCESS` from Vercel Production;
+  do not remove it before the code is live. **Next:** Step B2 — Worship asks
+  people to sign in, and says why plainly. Sizing was right: one focused
+  security deletion fit this step.

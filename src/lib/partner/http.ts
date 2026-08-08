@@ -12,11 +12,6 @@ import {
   completeIdempotentMutation,
   failIdempotentMutation,
 } from "./idempotency";
-import {
-  resolveWorshipActorWithTemporaryAccess,
-  temporaryWorshipAdminActorForRequest,
-} from "@/lib/worship/temporary-public-access";
-
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
 export const PARTNER_LEGACY_SESSION_COOKIE = LEGACY_PREACHING_SESSION_COOKIE;
 export const PARTNER_ENROLLMENT_COOKIE = "__Host-lv_zion_enrollment";
@@ -117,7 +112,6 @@ export function partnerRoute(
     auth?: boolean;
     write?: boolean;
     loadActor?: boolean;
-    temporaryWorshipAccess?: boolean;
   } = {},
 ) {
   return async (req: NextRequest): Promise<NextResponse> => {
@@ -148,14 +142,7 @@ export function partnerRoute(
       const token = currentToken || legacyToken;
       const ordinaryActor = () => privatePilotActorForRequest(req)
         .then((pilotActor) => pilotActor ?? actorFromSessionToken(token));
-      const actor = options.loadActor === false
-        ? null
-        : options.temporaryWorshipAccess
-          ? await resolveWorshipActorWithTemporaryAccess(
-            () => temporaryWorshipAdminActorForRequest(req),
-            ordinaryActor,
-          )
-          : await ordinaryActor();
+      const actor = options.loadActor === false ? null : await ordinaryActor();
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
       if (options.write && actor && req.method !== "GET") {
         const idempotencyKey = req.headers.get("idempotency-key");

@@ -1,20 +1,14 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  isTemporaryPublicWorshipAccessEnabled,
-  isWorshipDisabled,
-} from "./flags";
+import { isWorshipDisabled } from "./flags";
 import { withWorshipEnabled } from "./http";
 
 const originalValue = process.env.WORSHIP_ENABLED;
-const originalTemporaryValue = process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS;
 
 afterEach(() => {
   if (originalValue === undefined) delete process.env.WORSHIP_ENABLED;
   else process.env.WORSHIP_ENABLED = originalValue;
-  if (originalTemporaryValue === undefined) delete process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS;
-  else process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS = originalTemporaryValue;
 });
 
 const request = {} as NextRequest;
@@ -40,15 +34,6 @@ describe("Worship kill switch", () => {
     expect(isWorshipDisabled()).toBe(false);
     process.env.WORSHIP_ENABLED = "false";
     expect(isWorshipDisabled()).toBe(true);
-  });
-
-  it("keeps temporary public access off unless the exact string true is set", () => {
-    delete process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS;
-    expect(isTemporaryPublicWorshipAccessEnabled()).toBe(false);
-    process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS = "false";
-    expect(isTemporaryPublicWorshipAccessEnabled()).toBe(false);
-    process.env.WORSHIP_TEMPORARY_PUBLIC_ACCESS = "true";
-    expect(isTemporaryPublicWorshipAccessEnabled()).toBe(true);
   });
 
   it("404s a guarded route without running it when Worship is off", async () => {

@@ -71,7 +71,6 @@ export function worshipRoute(
   const route = partnerRoute(wrapped, {
     auth: true,
     write: options.write,
-    temporaryWorshipAccess: true,
   });
   return withWorshipEnabled(route);
 }
