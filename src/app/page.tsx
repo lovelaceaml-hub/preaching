@@ -8,7 +8,6 @@ import {
 import { actorFromSessionToken } from "@/lib/partner/service";
 import { isCompanionConfinedToPilot } from "@/lib/partner/companion-access";
 import { isPublicDemoMode } from "@/lib/public-demo";
-import { isTemporaryPublicWorshipAccessEnabled } from "@/lib/worship/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +22,6 @@ export default async function HomePage() {
   const preachingEnabled = publicDemo || process.env.PREACHING_COMPANION_ENABLED === "true";
   const preachingConfined = isCompanionConfinedToPilot();
   const roomsEnabled = process.env.STUDY_ROOMS_ENABLED === "true";
-  const temporaryPublicWorshipAccess = isTemporaryPublicWorshipAccessEnabled();
 
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -82,8 +80,6 @@ export default async function HomePage() {
             <p className="mt-4 max-w-lg text-[15px] leading-6 text-[#606861] sm:mt-5 sm:text-base sm:leading-7">
               {publicDemo
                 ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching is a preview built from sample information."
-                : temporaryPublicWorshipAccess
-                ? "The published Worship schedule is open to everyone. Sign in to see your own duties and book a room."
                 : preachingEnabled && roomsEnabled
                   ? "Worship Duty, Preaching, and Study Rooms are open. One sign-in covers all three."
                   : preachingEnabled
@@ -102,12 +98,12 @@ export default async function HomePage() {
 
           <div id="lv-zion-modules" className="grid gap-3.5 sm:gap-4" tabIndex={-1}>
             <ModuleCard
-              href={publicDemo ? "/demo/worship" : actor || temporaryPublicWorshipAccess ? "/worship" : "/signin?returnTo=/worship"}
+              href={publicDemo ? "/demo/worship" : actor ? "/worship" : "/signin?returnTo=/worship"}
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
               eyebrow={publicDemo ? "Live schedule" : "Available now"}
               title="Worship Duty"
               description={publicDemo ? "The same published schedule the church posts for each service." : "See the published schedule, review your duties, and coordinate your department."}
-              action={publicDemo ? "See the schedule" : actor || temporaryPublicWorshipAccess ? "Open Worship Duty" : "Sign in to open"}
+              action={publicDemo ? "See the schedule" : actor ? "Open Worship Duty" : "Sign in to open"}
             />
             <ModuleCard
               href={publicDemo ? "/demo/preaching" : actor && preachingEnabled ? "/partner" : undefined}
@@ -153,8 +149,6 @@ export default async function HomePage() {
         <footer className="border-t border-[#d7d0c5] pt-4 text-[13px] leading-5 text-[#656b67] sm:pt-5 sm:text-sm">
           {publicDemo
             ? "Worship Duty and Study Rooms show published schedules only. Preaching uses sample information. Personal records, reservation notes, and sign-in stay closed."
-            : temporaryPublicWorshipAccess
-            ? "The published Worship schedule is open to everyone, with names shortened. Everything else is private to signed-in LV Zion members."
             : actor
             ? "Private to signed-in LV Zion members."
             : (

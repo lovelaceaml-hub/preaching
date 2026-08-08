@@ -64,16 +64,11 @@ describe("the session cookie a handler sets", () => {
       privatePilotActorForRequest: vi.fn(async () => null),
       PRIVATE_PILOT_SESSION_ID: "ses_private_pilot",
     }));
-    vi.doMock("@/lib/worship/temporary-public-access", () => ({
-      resolveWorshipActorWithTemporaryAccess: vi.fn(),
-      temporaryWorshipAdminActorForRequest: vi.fn(async () => null),
-    }));
   });
 
   afterEach(() => {
     vi.doUnmock("./service");
     vi.doUnmock("./private-pilot");
-    vi.doUnmock("@/lib/worship/temporary-public-access");
     vi.resetModules();
   });
 

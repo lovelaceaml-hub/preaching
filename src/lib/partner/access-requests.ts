@@ -151,22 +151,6 @@ function cleanDepartmentId(value: unknown): string | null {
   return id;
 }
 
-/**
- * The temporary Worship admin — the launch-window PIN in
- * `WORSHIP_TEMPORARY_ADMIN_PIN` — is not allowed anywhere near this queue.
- *
- * That actor is resolved from a short shared PIN rather than a personal
- * credential. What sits behind this queue is real people's names and free-text
- * notes, plus a button that mints an invitation credential. A short shared PIN
- * is not the right key for either. (The module dies with the temporary-access
- * removal in Section 3; until then this refusal stands.)
- */
-function refuseTemporaryAdmin(actor: PartnerActor): void {
-  if (actor.temporaryWorshipAdmin === true) {
-    throw new PartnerError("not_found", "Resource not found.", 404);
-  }
-}
-
 function requestId(value: unknown): string {
   if (typeof value !== "string" || !/^aro_[a-f0-9]{32}$/.test(value)) {
     throw new PartnerError("not_found", "Resource not found.", 404);
@@ -523,7 +507,6 @@ export async function listAccessRequests(
   actor: PartnerActor,
   departmentIdValue: unknown,
 ): Promise<{ requests: AccessRequestSummary[] }> {
-  refuseTemporaryAdmin(actor);
   const db = await requireSchema();
   const capabilities = await getWorshipCapabilities(actor.user.id);
   const departmentId = cleanDepartmentId(departmentIdValue);
@@ -635,7 +618,6 @@ export async function reviewAccessRequest(
   idValue: unknown,
   input: Row,
 ): Promise<{ id: string; status: "approved" | "declined" }> {
-  refuseTemporaryAdmin(actor);
   const id = requestId(idValue);
   const decision =
     input.decision === "approved"

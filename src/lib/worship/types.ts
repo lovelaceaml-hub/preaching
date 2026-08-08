@@ -187,32 +187,6 @@ export interface WorshipPublishedService extends WorshipService {
   assignments: WorshipScheduleAssignment[];
 }
 
-/**
- * What a signed-out visitor is allowed to be told about a published duty.
- *
- * This is a separate, deliberately tiny type rather than a subset of
- * `WorshipScheduleAssignment`, because `WorshipPublicSchedule` is a client
- * component: whatever the server hands it is serialized into the page and
- * shipped to the browser, so "the component only renders three fields" is not a
- * boundary. Anything not listed here — the member's account id, their roster
- * entry id, the publish batch, whether they have asked for a change — never
- * leaves the server on the public path.
- */
-export interface WorshipPublicAssignment {
-  id: string;
-  roleName: string;
-  memberDisplayName: string;
-}
-
-export interface WorshipPublicService {
-  id: string;
-  serviceDate: string;
-  localStartTime: string;
-  name: string;
-  slot: WorshipService["slot"];
-  assignments: WorshipPublicAssignment[];
-}
-
 export interface WorshipRosterConfirmationStatus {
   departmentId: string;
   currentRevision: number;

@@ -2,12 +2,22 @@
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_STORAGE_PREFIX = "preaching-partner-mutation:";
+const AUTH_PATH_PREFIX = "/api/partner/auth/";
+// Before this sweep, these two empty-body auth mutations were the only auth
+// signatures that could strand every later attempt from the same browser.
+const LEGACY_EMPTY_AUTH_SIGNATURES = [
+  "POST:/api/partner/auth/logout:",
+  "DELETE:/api/partner/auth/email:",
+] as const;
 type PendingIdempotencyKey = {
   key: string;
   createdAt: number;
+  path?: string;
   completionUnconfirmed?: boolean;
 };
 const pendingIdempotencyKeys = new Map<string, PendingIdempotencyKey>();
+let authIdempotencySweepPromise: Promise<void> | null = null;
 
 type ApiErrorPayload = {
   error?: {
@@ -32,25 +42,79 @@ function mutationSignature(path: string, init: RequestInit): string {
   return `${init.method ?? "GET"}:${path}:${typeof init.body === "string" ? init.body : ""}`;
 }
 
+function isAuthPath(path: string): boolean {
+  return path.startsWith(AUTH_PATH_PREFIX);
+}
+
+async function signatureHash(signature: string): Promise<string> {
+  const signatureBytes = new TextEncoder().encode(signature);
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", signatureBytes)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+async function sweepAuthIdempotencyKeys(): Promise<void> {
+  if (typeof window === "undefined") return;
+
+  try {
+    const legacyStorageKeys = new Set<string>();
+    for (const signature of LEGACY_EMPTY_AUTH_SIGNATURES) {
+      legacyStorageKeys.add(`${IDEMPOTENCY_STORAGE_PREFIX}${await signatureHash(signature)}`);
+    }
+
+    const storage = window.localStorage;
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const storageKey = storage.key(index);
+      if (!storageKey?.startsWith(IDEMPOTENCY_STORAGE_PREFIX)) continue;
+
+      let isAuthRecord = legacyStorageKeys.has(storageKey);
+      if (!isAuthRecord) {
+        const stored = storage.getItem(storageKey);
+        if (!stored) continue;
+        try {
+          const candidate = JSON.parse(stored) as { path?: unknown };
+          isAuthRecord = typeof candidate.path === "string" && isAuthPath(candidate.path);
+        } catch {
+          // An unrecognizable non-auth record is left alone.
+        }
+      }
+
+      if (isAuthRecord) storage.removeItem(storageKey);
+    }
+  } catch {
+    // Browser privacy settings may block storage or Web Crypto.
+  }
+}
+
+function ensureAuthIdempotencySweep(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  authIdempotencySweepPromise ??= sweepAuthIdempotencyKeys();
+  return authIdempotencySweepPromise;
+}
+
+if (typeof window !== "undefined") void ensureAuthIdempotencySweep();
+
 async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
   key: string | null;
   signature: string | null;
   storageKey: string | null;
   completionUnconfirmed: boolean;
 }> {
+  await ensureAuthIdempotencySweep();
   const method = (init.method ?? "GET").toUpperCase();
-  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+  if (
+    isAuthPath(path)
+    || method === "GET"
+    || method === "HEAD"
+    || method === "OPTIONS"
+  ) {
     return { key: null, signature: null, storageKey: null, completionUnconfirmed: false };
   }
   const signature = mutationSignature(path, init);
   const now = Date.now();
   const existing = pendingIdempotencyKeys.get(signature);
-  const signatureBytes = new TextEncoder().encode(signature);
-  const signatureHash = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", signatureBytes)),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-  const storageKey = `preaching-partner-mutation:${signatureHash}`;
+  const storageKey = `${IDEMPOTENCY_STORAGE_PREFIX}${await signatureHash(signature)}`;
   let persisted: PendingIdempotencyKey | null = null;
   try {
     const stored = window.localStorage.getItem(storageKey);
@@ -58,6 +122,7 @@ async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
       const candidate = JSON.parse(stored) as {
         key?: unknown;
         createdAt?: unknown;
+        path?: unknown;
         completionUnconfirmed?: unknown;
       };
       if (
@@ -68,6 +133,7 @@ async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
         persisted = {
           key: candidate.key,
           createdAt: candidate.createdAt,
+          path: typeof candidate.path === "string" ? candidate.path : undefined,
           completionUnconfirmed: candidate.completionUnconfirmed === true,
         };
       } else {
@@ -92,9 +158,9 @@ async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
   pendingIdempotencyKeys.delete(signature);
   const key = crypto.randomUUID();
   const createdAt = now;
-  pendingIdempotencyKeys.set(signature, { key, createdAt });
+  pendingIdempotencyKeys.set(signature, { key, createdAt, path });
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify({ key, createdAt }));
+    window.localStorage.setItem(storageKey, JSON.stringify({ key, createdAt, path }));
   } catch {
     // Browser privacy settings may block storage; the server still deduplicates this page.
   }
@@ -184,6 +250,7 @@ export async function partnerFetch<T>(
       const record = pendingIdempotencyKeys.get(signature) ?? {
         key,
         createdAt: Date.now(),
+        path,
       };
       const protectedRecord = { ...record, completionUnconfirmed: true };
       pendingIdempotencyKeys.set(signature, protectedRecord);

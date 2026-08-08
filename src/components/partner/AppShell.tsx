@@ -102,7 +102,7 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   }, [pathname, privatePilotSessionReady, publicRoute, router, sessionAttempt]);
 
   useEffect(() => {
-    if (companionRouteBlocked) router.replace("/partner");
+    if (companionRouteBlocked) router.replace("/");
   }, [companionRouteBlocked, router]);
 
   if (!publicRoute && session === undefined && !sessionError) {

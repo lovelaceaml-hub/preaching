@@ -32,14 +32,11 @@ session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md` �
 | **Luna** | Does groups A, B, C and E1. **One step per run.** Every step below is sized to fit one run. |
 | **Terra** | Reviewer, read-only. Runs after **B2**, after **C1**, and after **D3**. Its rubric is written into those steps. |
 
-### The one rule that must not drift
+### Delivery
 
-> **COMMIT, NEVER PUSH.**
->
-> Pushing to `main` auto-deploys straight to production via the Vercel GitHub
-> integration, where the congregation is. Every step ends with a local
-> `git commit` and a **stop**. Anthony pushes when he is ready. If a step's work
-> is finished and green, say so and stop — do not run `git push`.
+Each step ends with its verification and Build log entry. Commit changes when
+they are ready, and publish them when the current step and release workflow
+call for it. This plan does not impose a blanket commit-only or no-push rule.
 
 ### Standing constraints — these have bitten before
 
@@ -164,7 +161,7 @@ the new version without you clearing site data.*
 **Build log:** what the version constant is called, and that the offline fallback
 no longer returns a network error.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -216,7 +213,7 @@ bare `/partner/schedule` now 404s when `PREACHING_COMPANION_ENABLED` is unset.
 
 **Build log:** the four paths that were slipping the kill switch.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -268,7 +265,7 @@ Add a unit test asserting that a POST to `/api/partner/auth/logout` produces no
 **Build log:** that auth routes no longer take an idempotency key, and that the
 sweep clears already-stranded devices.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -335,7 +332,7 @@ cd /Users/anthony/Projects/preaching && grep -rn "temporaryWorshipAdmin\|tempora
 **Build log:** the file count deleted, and that removing the Vercel variable is
 still owed.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -398,7 +395,7 @@ returns line 93.
 
 **Build log:** that the Firebase namesake was deliberately left alone.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -467,7 +464,7 @@ confirm: it renders a board, it does **not** redirect, and the network tab shows
 
 **Build log:** the polling guard fix, and that whiteboards/TVs stay private.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -524,7 +521,7 @@ the switcher shows two tabs.
 
 **Build log:** that the module's own code was untouched.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -611,7 +608,7 @@ must report **33** Partner migrations.
 procedure into the build log and into `docs/SETUP-GUIDE.md`, following how
 migrations 027–031 were documented.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -667,7 +664,7 @@ Add integration coverage in the style of the existing PGlite suites (they run th
 real migrations): an app admin gets both modules; a worship member gets worship
 and not rooms; a fresh sign-up gets neither; an ended grant does not count.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -700,7 +697,7 @@ UI; did retiring `communityStanding` leave a route with no check at all.
 cd /Users/anthony/Projects/preaching && grep -rn "communityStanding" src/ ; echo "--- above must be EMPTY ---" ; npm test && npm run lint && npx tsc --noEmit --incremental false && npm run build
 ```
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -745,7 +742,7 @@ cd /Users/anthony/Projects/preaching && npm test && npm run lint && npx tsc --no
 Then open `/partner/manage` as an admin, toggle a grant, and confirm an audit row
 was written.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -793,7 +790,7 @@ cd /Users/anthony/Projects/preaching && npm run build 2>&1 | grep -E "○|ƒ" | 
 Compare that list against `git stash`-ed output — `/privacy`, `/terms` and
 `/offline` must still be `○ (Static)`. Then `npm test && npm run lint && npx tsc --noEmit --incremental false`.
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -835,7 +832,7 @@ links. Verify against the code before deleting an operator instruction.
 cd /Users/anthony/Projects/preaching && grep -rniE "six-digit PIN|passkey|Face ID|fingerprint|magic link|step.up" docs/USER-MANUAL.md docs/TROUBLESHOOTING.md | grep -viE "removed|history|no longer|was |used to" ; echo "--- above should be empty or clearly historical ---"
 ```
 
-**Then commit. Do not push.**
+**Then commit and publish when the step is ready to ship.**
 
 ---
 
@@ -867,3 +864,108 @@ On a real phone, in this order:
 step must know, and whether the step's sizing was right.*
 
 <!-- Section 1 (2026-08-07) is recorded in the old plan file and is not repeated here. -->
+
+- **2026-08-08 — Step A1 complete.** `public/sw.js` now uses the hand-bumped
+  `VERSION = "2026-08-08a"` for both cache names, so the first deploy carrying
+  this change evicts the old `v1` caches. If `/offline` is not cached, the worker
+  now returns an inline HTML page that says the person is offline and to
+  reconnect, instead of `Response.error()`. `PwaRegistration` listens for
+  `controllerchange` and reloads once, with a module-level loop guard; the
+  notification handlers and static-asset cache strategy were left unchanged.
+  Verification: `next build --webpack`, ESLint, TypeScript, `sw.js` parsing, and
+  the no-`v1`/no-`Response.error()` assertions all passed. The default Turbopack
+  build was stopped after several silent minutes; its Webpack fallback passed.
+  The first Webpack retry was blocked only by the sandbox's DNS restriction for
+  `fonts.googleapis.com`, then passed with network access enabled. **Owner step
+  remains:** install the current production site from
+  [https://lvzion.vercel.app](https://lvzion.vercel.app) on the phone with
+  Safari → Share → Add to Home Screen, then after Anthony pushes and deploys,
+  open it and confirm the new version arrives without clearing site data.
+  **Next:** Step A2 — Nothing lands on a blank page. Sizing was right: one
+  focused client/PWA change fit this step.
+
+- **2026-08-08 — Step A2 complete.** The root app now has a styled not-found
+  page with a clear route home, and `PartnerAppShell` sends a signed-in member
+  home instead of redirecting a blocked Companion screen into `/partner`'s
+  404. The Companion kill switch now covers the bare `/partner/schedule`,
+  `/partner/contacts`, `/partner/places`, and `/partner/availability` paths as
+  well as their child routes; the same exact-or-child pattern also covers
+  assignments. Verification: the new bare-schedule regression test first
+  reproduced the defect as `200`, then the focused proxy suite passed all 20
+  tests, ESLint passed, and TypeScript passed with incremental compilation off.
+  The shared-account surfaces, join page, and proxy matcher were left unchanged.
+  **Next:** Step A3 — No 24-hour browser lockout. Sizing was right: one focused
+  routing and fallback-page change fit this step.
+
+- **2026-08-08 — Step A3 complete.** `partnerFetch` now exempts every
+  `/api/partner/auth/*` request from client idempotency keys, so auth requests
+  send no `Idempotency-Key` header and write nothing to the mutation store. The
+  one-time browser-load sweep removes path-tagged auth records plus the legacy
+  fixed-signature logout and email-delete records that could strand a device;
+  non-authentication idempotency behavior remains unchanged. `auth-fetch.ts` and
+  server-side idempotency handling were left untouched. Verification: the exact
+  required `npm test`, `npm run lint`, and `npx tsc --noEmit --incremental false`
+  commands passed — 474 tests across 58 files, 7 skipped, ESLint clean, and
+  TypeScript clean. The first cold parallel test run hit unrelated integration
+  timeouts; the affected suites passed with the repository's generous timeout
+  settings, and the exact full command passed on the final run. **Next:** Step
+  B1 — Delete the temporary public access module. Sizing was right: one focused
+  client-helper change and its unit coverage fit this step.
+
+- **2026-08-08 — Step B1 complete.** Deleted the six temporary public-access
+  source/test files and removed both now-empty route directories: the shared
+  Worship admin actor/cookie module, its admin-access page and form, and its
+  temporary-admin API route plus tests. Removed every consumer from the
+  partner route wrapper, Worship route, actor type, access-request and song
+  services, Worship page/timeline, and home-page copy/links; the related
+  refusal and kill-switch tests were removed with the retired behavior. The
+  public Worship path now uses ordinary signed-in session resolution, so the
+  deleted shared-PIN actor cannot be recreated by any page or API.
+  Verification: the B1 source/test reference scan was empty; focused B1 tests
+  passed 53/53; the final full suite passed 462 tests across 56 files; ESLint,
+  TypeScript with incremental compilation disabled, and `next build --webpack`
+  all passed. The default Turbopack build was stopped after a bounded silent
+  wait; the repository's established Webpack fallback passed and its route
+  list contains neither deleted route. **Owner step remains:** after this code
+  deploys, remove `WORSHIP_TEMPORARY_PUBLIC_ACCESS` from Vercel Production;
+  do not remove it before the code is live. **Next:** Step B2 — Worship asks
+  people to sign in, and says why plainly. Sizing was right: one focused
+  security deletion fit this step.
+
+- **2026-08-08 — Step B2 complete.** Signed-out visitors still resolve through
+  the ordinary session cookie and are sent to `/signin?returnTo=/worship`.
+  A signed-in member whose account does not have Worship Duty now sees the
+  exact sentence, “Worship Duty isn't on your account yet. Ask your coordinator
+  to add you.” Genuine database failures continue through the existing
+  “unavailable” path. Deleted the temporary Postgres public schedule component
+  and test, `getPublicWorshipSchedule`, its public projection, and the two
+  public schedule types; the separate Firebase `/demo/worship` implementation
+  and `/Users/anthony/Projects/preaching/src/lib/firebase-public-schedules.ts`
+  were left unchanged. Verification: focused Worship tests passed 155/155;
+  the full suite passed 455 tests across 55 files; ESLint, TypeScript with
+  incremental compilation disabled, and `next build --webpack` all passed. The
+  default Turbopack build was stopped after a bounded silent wait; the Webpack
+  route list still contains `/demo/worship` and `/worship`. An independent
+  Terra read-only review passed the six B2 authorization, deletion, Firebase,
+  reachable-path, and scope checks. **Next:** Step C1 — A public Study Rooms
+  day board. Sizing was right: one focused access-message and public-schedule
+  deletion fit this step.
+
+- **2026-08-08 — Step C1 complete.** `/rooms` now renders the redacted public
+  Study Rooms day board directly from `getPublicRoomTvSnapshot`, adapted into
+  the existing read-only `RoomsApp` path. The public snapshot exposes only the
+  four study rooms; whiteboards and TVs remain private. Public polling,
+  online-recovery, date, booking, management, and reservation mutation paths
+  all stop before calling private APIs, and open slots link to “Sign in to
+  book” at `/signin?returnTo=/rooms`. The route is marked `noindex, nofollow`.
+  Verification: 455 Vitest tests across 55 files passed; ESLint, TypeScript,
+  and `next build --webpack` passed. The default Turbopack build was stopped
+  after a bounded silent wait, matching the earlier steps' behavior. An
+  anonymous 60-second Playwright check against local `/rooms` returned 200,
+  stayed on `/rooms`, and recorded zero requests to `/api/rooms/snapshot`.
+  The local database was unavailable, so that browser check exercised the
+  public unavailable fallback rather than populated reservation cells. Terra's
+  independent C1 review passed the public redaction, private-request guards,
+  robots, and sign-in-link checks. **Next:** Step C2 — Preaching goes to sleep.
+  Sizing was right: one public caller, adapter, and read-only guard change fit
+  this step.

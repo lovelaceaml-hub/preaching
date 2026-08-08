@@ -293,7 +293,7 @@ export function RoomsApp({
   const visibleStarts = START_TIMES.slice(windowStart, windowStart + PAGE_SIZE);
 
   const refreshSnapshot = useCallback(async (date = snapshot.date, quiet = false) => {
-    if (previewMode) return;
+    if (previewMode || publicSchedule) return;
     if (!quiet) setLoading(true);
     try {
       const next = await partnerFetch<RoomsSnapshotView>(`/api/rooms/snapshot?date=${encodeURIComponent(date)}`);
@@ -307,7 +307,7 @@ export function RoomsApp({
     } finally {
       if (!quiet) setLoading(false);
     }
-  }, [previewMode, snapshot.date]);
+  }, [previewMode, publicSchedule, snapshot.date]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -329,7 +329,7 @@ export function RoomsApp({
     const date = snapshot.eligibleDates[index];
     if (!date || date === snapshot.date) return;
     setWindowStart(0);
-    if (previewMode) {
+    if (previewMode || publicSchedule) {
       setSnapshot((current) => ({
         ...current,
         date,
@@ -361,7 +361,7 @@ export function RoomsApp({
       setNotice("Briefly describe the Other purpose before confirming.");
       return;
     }
-    if (previewMode) {
+    if (previewMode || publicSchedule) {
       setAssignedLabel(units.at(-1)?.label ?? RESOURCE_LABELS[resource]);
       setScreen("success");
       return;
@@ -404,7 +404,7 @@ export function RoomsApp({
 
   async function openManage() {
     setScreen("manage");
-    if (previewMode) return;
+    if (previewMode || publicSchedule) return;
     setBusy(true);
     setNotice("");
     try {
@@ -454,7 +454,7 @@ export function RoomsApp({
             <span><small>LV Zion</small><strong>Study Rooms</strong></span>
           </Link>
           <div className={approved.headerContext}>
-            <span>{publicSchedule ? "Live Firebase schedule · read-only" : previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
+            <span>{publicSchedule ? "Live schedule · read-only" : previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
             <button type="button" onClick={publicSchedule ? () => window.location.reload() : previewMode ? resetJourney : () => void (verified ? refreshSnapshot(snapshot.date) : retrySchedule())} disabled={loading && !previewMode}>
               {publicSchedule ? <RefreshCw aria-hidden="true" /> : previewMode ? <RotateCcw aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} {publicSchedule ? "Refresh" : previewMode ? "Reset" : "Refresh"}
             </button>
@@ -526,7 +526,7 @@ export function RoomsApp({
             <SuccessState snapshot={snapshot} assignedLabel={assignedLabel} start={start} end={end} purpose={purpose} setScreen={setScreen} />
           ) : null}
           {!loading && screen === "empty" ? (
-            <MyReservations reservations={[]} previewMode={previewMode} busy={busy} setBusy={setBusy} setNotice={setNotice} refresh={() => refreshSnapshot(snapshot.date, true)} setScreen={setScreen} />
+            <MyReservations reservations={[]} previewMode={previewMode} publicSchedule={publicSchedule} busy={busy} setBusy={setBusy} setNotice={setNotice} refresh={() => refreshSnapshot(snapshot.date, true)} setScreen={setScreen} />
           ) : null}
           {!loading && screen === "error" ? (
             <CenterState type="error" setScreen={setScreen} retry={retrySchedule} />
@@ -535,6 +535,7 @@ export function RoomsApp({
             <MyReservations
               reservations={snapshot.myReservations}
               previewMode={previewMode}
+              publicSchedule={publicSchedule}
               busy={busy}
               setBusy={setBusy}
               setNotice={setNotice}
@@ -549,6 +550,7 @@ export function RoomsApp({
               coordinators={previewMode ? [{ id: "rca_preview", userId: "usr_preview_elena", displayName: "Elena Martinez", startedAt: "2026-07-01T17:00:00.000Z", endedAt: null }] : coordinators}
               candidates={previewMode ? [{ id: "usr_preview_isaac", displayName: "Isaac Vega", isActiveCoordinator: false }] : candidates}
               previewMode={previewMode}
+              publicSchedule={publicSchedule}
               busy={busy}
               setBusy={setBusy}
               setNotice={setNotice}
@@ -665,7 +667,7 @@ function AvailabilityView({
           still asks for the action.
         */}
         <div><p>{dateLabel(snapshot.date)} availability</p><h1 data-testid="rooms-availability-heading">{publicSchedule ? "See which rooms are open today." : "Choose an open span through your day."}</h1></div>
-        <span>{publicSchedule ? "This is the same board shown on the display in the lobby. Reserving a room needs a member account." : previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
+        <span>{publicSchedule ? <><span>This is the same board shown on the display in the lobby. Reserving a room needs a member account.</span> <Link className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#2f756a] px-4 text-sm font-extrabold text-white hover:bg-[#245e55]" href="/signin?returnTo=/rooms">Sign in to book</Link></> : previewMode ? "Every opening below is confirmed instantly while it remains available." : "Every opening is confirmed instantly while one numbered unit remains open for your whole reservation."}</span>
       </section>
       <ResourceControls snapshot={snapshot} resource={resource} setResource={setResource} changeDate={changeDate} />
       <section className={approved.laneBoard} aria-labelledby="rooms-lane-title">
@@ -688,6 +690,10 @@ function AvailabilityView({
                   const blocked = !bookableRange(snapshot.date, slot, minutesTime(minutes(slot) + 30));
                   return occupied || blocked ? (
                     <span key={slot} className={approved.occupiedCell}>{blocked ? "Service" : occupied?.displayName}</span>
+                  ) : publicSchedule ? (
+                    <Link key={slot} href="/signin?returnTo=/rooms" className="flex min-h-[54px] items-center justify-center rounded-[11px] border border-[#2f756a]/50 bg-[#f8fffb] px-2 text-center text-[11px] font-extrabold text-[#2f756a] hover:bg-[#2f756a] hover:text-white" aria-label={`${unit.label} is open at ${timeLabel(slot)}. Sign in to book.`}>
+                      Sign in to book
+                    </Link>
                   ) : (
                     <button key={slot} type="button" disabled={publicSchedule} data-contract-action={publicSchedule ? undefined : unit.id === "room-4" && slot === "10:00" ? "open-span-start" : undefined} onClick={publicSchedule ? undefined : () => chooseStart(slot)} aria-label={publicSchedule ? `${unit.label} is open at ${timeLabel(slot)}.` : `Choose ${timeLabel(slot)} start; a numbered ${RESOURCE_LABELS[resource].toLowerCase()} unit will be assigned after the full range is checked`}>
                       Open <span className={approved.mobileTime}>{timeLabel(slot)}</span>
@@ -810,7 +816,16 @@ function MobileTimeline({
                 const occupied = reservationAt(snapshot.schedule, snapshot.date, unit.id, slot);
                 if (!occupied) {
                   return (
-                    <span
+                    publicSchedule ? <Link
+                      className={styles.mobileTimelineOpen}
+                      style={{ gridColumn: unitIndex + 2, gridRow: rowIndex + 1 }}
+                      href="/signin?returnTo=/rooms"
+                      key={`${unit.id}-${slot}`}
+                      data-mobile-unit={unit.id}
+                      aria-label={`${unit.label} is open at ${timeLabel(slot)}. Sign in to book.`}
+                    >
+                      Sign in to book
+                    </Link> : <span
                       className={styles.mobileTimelineOpen}
                       style={{ gridColumn: unitIndex + 2, gridRow: rowIndex + 1 }}
                       key={`${unit.id}-${slot}`}
@@ -947,6 +962,7 @@ function SuccessState({
 function MyReservations({
   reservations,
   previewMode,
+  publicSchedule,
   busy,
   setBusy,
   setNotice,
@@ -955,6 +971,7 @@ function MyReservations({
 }: {
   reservations: RoomReservationView[];
   previewMode: boolean;
+  publicSchedule: boolean;
   busy: boolean;
   setBusy: (value: boolean) => void;
   setNotice: (value: string) => void;
@@ -966,7 +983,7 @@ function MyReservations({
   const active = reservations.filter((reservation) => ["confirmed", "pending_legacy"].includes(reservation.status));
 
   async function mutate(path: string, body: Record<string, unknown>, success: string) {
-    if (previewMode) { setNotice(success); return; }
+    if (previewMode || publicSchedule) { setNotice(success); return; }
     setBusy(true);
     try {
       await partnerFetch(path, { method: "POST", body: JSON.stringify(body) });
@@ -1015,6 +1032,7 @@ function ManageRooms({
   coordinators,
   candidates,
   previewMode,
+  publicSchedule,
   busy,
   setBusy,
   setNotice,
@@ -1025,6 +1043,7 @@ function ManageRooms({
   coordinators: CoordinatorAppointment[];
   candidates: CoordinatorCandidate[];
   previewMode: boolean;
+  publicSchedule: boolean;
   busy: boolean;
   setBusy: (value: boolean) => void;
   setNotice: (value: string) => void;
@@ -1041,7 +1060,7 @@ function ManageRooms({
   const pendingCount = rows.filter((item) => item.status === "pending_legacy").length;
 
   async function manage(body: Record<string, unknown>, success: string): Promise<boolean> {
-    if (previewMode) { setNotice(success); return true; }
+    if (previewMode || publicSchedule) { setNotice(success); return true; }
     setBusy(true);
     try {
       await partnerFetch("/api/rooms/manage", { method: "POST", body: JSON.stringify(body) });
@@ -1075,7 +1094,7 @@ function ManageRooms({
 
   async function appointCoordinator() {
     if (!candidateId) return;
-    if (previewMode) { setNotice("Room Coordinator appointment preview saved."); return; }
+    if (previewMode || publicSchedule) { setNotice("Room Coordinator appointment preview saved."); return; }
     setBusy(true);
     try {
       await partnerFetch("/api/rooms/coordinators", { method: "POST", body: JSON.stringify({ userId: candidateId }) });
@@ -1141,7 +1160,7 @@ function ManageRooms({
           <ShieldCheck aria-hidden="true" /><strong>Protected workspace</strong><span>Coordinator changes require a recent passkey confirmation.</span>
         </button>
         {showCoordinatorTools && snapshot.capabilities.canAppointCoordinators ? <div className={styles.coordinatorTools}>
-          <div className={styles.coordinatorList}>{coordinators.filter((item) => !item.endedAt).map((item) => <div className={styles.coordinatorRow} key={item.id}><div><strong>{item.displayName}</strong><br /><span>Active since {new Date(item.startedAt).toLocaleDateString()}</span></div><button className={styles.dangerAction} type="button" onClick={async () => { if (!(previewMode || window.confirm(`End ${item.displayName}'s Room Coordinator appointment?`))) return; if (previewMode) { setNotice("Coordinator appointment ended in preview."); return; } setBusy(true); try { await partnerFetch("/api/rooms/coordinators", { method: "DELETE", body: JSON.stringify({ appointmentId: item.id }) }); await reload(); setNotice("Room Coordinator appointment ended and audited."); } catch (error) { setNotice(error instanceof Error ? error.message : "The appointment could not be ended."); } finally { setBusy(false); } }}>End</button></div>)}</div>
+          <div className={styles.coordinatorList}>{coordinators.filter((item) => !item.endedAt).map((item) => <div className={styles.coordinatorRow} key={item.id}><div><strong>{item.displayName}</strong><br /><span>Active since {new Date(item.startedAt).toLocaleDateString()}</span></div><button className={styles.dangerAction} type="button" onClick={async () => { if (!(previewMode || publicSchedule || window.confirm(`End ${item.displayName}'s Room Coordinator appointment?`))) return; if (previewMode || publicSchedule) { setNotice("Coordinator appointment ended in preview."); return; } setBusy(true); try { await partnerFetch("/api/rooms/coordinators", { method: "DELETE", body: JSON.stringify({ appointmentId: item.id }) }); await reload(); setNotice("Coordinator appointment ended and audited."); } catch (error) { setNotice(error instanceof Error ? error.message : "The appointment could not be ended."); } finally { setBusy(false); } }}>End</button></div>)}</div>
           <label className={styles.formGrid}><span>Appoint an active member</span><select value={candidateId} onChange={(event) => setCandidateId(event.target.value)}><option value="">Choose member</option>{candidates.filter((item) => !item.isActiveCoordinator).map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select></label>
           <button className={styles.primaryAction} type="button" disabled={!candidateId} onClick={() => void appointCoordinator()}>Appoint coordinator</button>
         </div> : null}

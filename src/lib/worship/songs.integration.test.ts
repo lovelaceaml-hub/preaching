@@ -14,8 +14,7 @@
  *   - the dedupe rules survive the round trip: a song listed twice counts once,
  *     and marking the same service sung twice changes nothing;
  *   - undo empties a song's history and takes its stats row with it;
- *   - somebody else's service is read-only, and the shared temporary Worship
- *     admin PIN cannot reach any of it.
+ *   - somebody else's service is read-only.
  *
  * Every date is derived from today. Section 5 lost a Playwright test to a
  * hard-coded fixture date that expired the moment that Saturday passed.
@@ -390,14 +389,6 @@ describe("Section 8 — saving the plan", () => {
     ).rejects.toMatchObject({ code: "forbidden" });
   });
 
-  it("hides itself entirely from the shared temporary Worship admin PIN", async () => {
-    const pinActor = actorFor(ADMIN_ID, "Temporary Worship Admin", {
-      temporaryWorshipAdmin: true,
-    } as Partial<PartnerActor>);
-    await expect(
-      saveSongSetlist(pinActor, setlistId(), { songs: ["1"] }),
-    ).rejects.toMatchObject({ code: "not_found" });
-  });
 });
 
 describe("Section 8 — marking sung, and the counters that come back", () => {

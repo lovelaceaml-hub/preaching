@@ -560,26 +560,6 @@ describe("the reviewer's queue", () => {
     await expect(listAccessRequests(otherCoordinator(), null)).rejects.toThrow();
   });
 
-  it("is closed to the temporary Worship admin, who holds a shared PIN rather than a passkey", async () => {
-    // requireRecentPasskey returns early for this actor, so the step-up on the
-    // review route would not actually apply to it. Behind that step-up sit real
-    // members' names and a button that mints an invitation.
-    const temporaryAdmin: PartnerActor = {
-      ...actorFor(ADMIN_ID, true),
-      temporaryWorshipAdmin: true,
-    };
-    const id = await askAndConfirm();
-    await expect(listAccessRequests(temporaryAdmin, WORSHIP_ID)).rejects.toThrow();
-    await expect(
-      reviewAccessRequest(temporaryAdmin, id, {
-        decision: "approved",
-        departmentId: WORSHIP_ID,
-        role: "coordinator",
-      }),
-    ).rejects.toThrow();
-    expect(await rows("SELECT id FROM worship_invitations")).toHaveLength(0);
-  });
-
   it("refuses to review a request belonging to a department the reviewer does not coordinate", async () => {
     const id = await askAndConfirm();
     await expect(

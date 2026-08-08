@@ -323,26 +323,10 @@ async function resolvePresiderName(
   return exact ? String(exact.name) : null;
 }
 
-/**
- * The temporary Worship admin PIN gets nothing here.
- *
- * That synthetic actor is a shared secret with coordinator reach (its module
- * is removed outright in Section 3 of the simple sign-in plan). The song module
- * carries presider names and the name of whoever marked each service sung, so
- * it refuses the PIN outright, in the service layer rather than only at the
- * route.
- */
-function refuseTemporaryWorshipAdmin(actor: PartnerActor): void {
-  if (actor.temporaryWorshipAdmin === true) {
-    throw new WorshipDataError("not_found", "Resource not found.", 404);
-  }
-}
-
 export async function resolveSongPlannerAccess(
   actor: PartnerActor,
   db: PartnerSql = getPartnerDb(),
 ): Promise<SongPlannerAccess> {
-  refuseTemporaryWorshipAdmin(actor);
   const capabilities = await getWorshipCapabilities(actor.user.id, db);
   const canAdminister =
     capabilities.canManageOrganization ||
