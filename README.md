@@ -1,17 +1,23 @@
 # LV Zion
 
-One private, installable app with Worship Duty and Study Rooms live; Preaching
-Companion is parked for a later release.
+Last reviewed: August 9, 2026
+
+One private, installable app with Worship Duty and Study Rooms available; the
+Preaching Companion release is parked for later.
 
 ## Quick links and release status
 
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
+  The currently published baseline is commit `8a3334a` on `main`; production
+  Partner schema is `1032`.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
   - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
     published schedule and your own duties
-  - [Study Rooms](https://lvzion.vercel.app/rooms) — the redacted day board is public;
-    sign in to book or manage a room
+  - [Study Rooms](https://lvzion.vercel.app/rooms) — the redacted day board is public
+    and read-only. Authenticated Rooms APIs require a Rooms grant; the established
+    [Firebase scheduler](https://lvrooms.web.app) remains separately live while the
+    calendars are dual-live and do not synchronize
   - [Sign in](https://lvzion.vercel.app/signin) — **one form: your username or your
     email, plus your password.** Administrators too. Passkeys, PINs, magic links and
     every re-ask were removed on the evening of August 7, 2026
@@ -22,24 +28,26 @@ Companion is parked for a later release.
   - ⚠️ Existing members who have no password use **Forgot password** on the sign-in
     page. It requires a confirmed email address; accounts without one need a recovery
     address added by a coordinator or administrator.
-- **⚠️ It opened TWO modules, not three. Preaching Companion is deliberately closed.**
+- **⚠️ Worship Duty and Study Rooms are available; Preaching Companion is deliberately closed.**
   `PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
   `"true"`, so `/partner` answers `404` for everyone. The pre-flip review found this —
-  demo mode had been masking it since August 1. The home page says "Preparing for
-  release" and the module switcher does not draw a Preaching tab. Opening it is one
-  variable and a redeploy; the command is in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md).
+  demo mode had been masking it since August 1. The home page says "Coming soon"
+  and the module switcher does not draw a Preaching tab. Reopening it requires a
+  new owner-approved release decision; do not change the production switch as a
+  routine walkthrough step.
 - **Lobby wall display:** [https://lvzion.vercel.app/rooms/tv](https://lvzion.vercel.app/rooms/tv)
   — a large-type, no-buttons, auto-refreshing four-room board. **This is the URL for the
   physical screen in the church lobby.** ⚠️ Since the flip it reads **LV Zion's own**
   reservations rather than the Firebase ones, and the two calendars do not sync — a room
-  booked at https://lvrooms.web.app does **not** appear on the wall. That ends with the
-  Section 11 retirement. `/demo/rooms/tv` now redirects here, so an old bookmark still works.
+  booked at https://lvrooms.web.app does **not** appear on the wall. No Firebase retirement
+  is currently authorized; `/demo/rooms/tv` now redirects here, so an old bookmark still works.
 - **Rolling the launch back** is one variable: remove `LV_ZION_PUBLIC_DEMO` from Vercel
   Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
   front door and the join pages all close again in one move.
-- **What is being built next:** the current remaining work is in
-  [PLAN-SIMPLE-SIGNIN-STEPS.md](docs/PLAN-SIMPLE-SIGNIN-STEPS.md). **Read its Build
-  log first.** The previous plans are history.
+- **Current contract:** [CURRENT-CONTRACT.md](docs/CURRENT-CONTRACT.md) is the compact
+  live-state reference. The ordered work and its evidence remain in
+  [PLAN-SIMPLE-SIGNIN-STEPS.md](docs/PLAN-SIMPLE-SIGNIN-STEPS.md); read its Build log
+  before changing anything. The previous plans are history.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is
@@ -49,13 +57,13 @@ Companion is parked for a later release.
 - **The legacy Prime Time app is deliberately shut,** on its own fail-closed switch
   `LEGACY_PRIME_TIME_ENABLED`. Demo mode used to hide it as a side effect; the flip made
   it a decision. Nothing is deleted — one variable brings all eleven paths back.
-- **Launch completed July 30 – August 1, 2026:** merge, launch code changes, docs and
-  gates, service account and environment, production migrations, production deploy,
-  domain move, Supabase Cron for Worship pushes, Companion opened to **every** age
-  group, and the Sheet connection ([docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md))
-  **complete** — the app's own Sheet tab feeds the live schedule with 134 published
-  services, six departments, and sixteen duty roles, verified in the database and the
-  member timeline. Post-launch verification closed August 6, 2026.
+- **Launch completed July 30 – August 8, 2026:** the production deployment,
+  simple sign-in, email recovery, front door, module-grants boundary, and Sheet
+  connection ([docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md)) are complete. The
+  app's own Sheet tab feeds the live schedule with 134 published services, six
+  departments, and sixteen duty roles. Preaching Companion remains parked and
+  closed. The E1 documentation work closed August 8; E2 is still unverified in
+  the plan until its individual walkthrough outcomes are recorded.
 - **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet
@@ -87,7 +95,7 @@ Companion is parked for a later release.
   The page and both APIs are open in the current production release. A confirmed
   request can be approved, and the invitation can be completed with a password.
   Migration `028` was applied to production on August 7, 2026 (Section 5); production
-  schema reads `1028`.
+  schema now reads `1032` after the module-grants rollout.
 - **Duty reminders are built and deliberately dark (August 7, 2026).** They go out by
   **email** through Brevo — the same sender as reset and verification mail — with SMS still
   working underneath for anyone who has verified a phone. Nothing can leave the
@@ -111,7 +119,7 @@ Companion is parked for a later release.
   sung entries: it matched exactly and re-running it changed nothing. Run it yourself
   any time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
   live. **Migrations `029` and `030` are applied to production** (August 7, 2026;
-  schema `1030`, verified object-by-object against a clean replay of all 31 migration
+  schema `1032`, verified object-by-object against a clean replay of all 33 migration
   files). **The one owner step left is the import itself** — `npm run songs:import`,
   copy-paste in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md) — which changes nothing a
   visitor can see. **One decision is Anthony's:** the
@@ -144,7 +152,7 @@ Companion is parked for a later release.
   `/partner/access`, `/partner/email`, and `/partner/recover/*` behavior is retained
   only in the handoff history.
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
-  at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),
+  at 3:30 AM by [`/Users/anthony/Projects/church-data-backup`](</Users/anthony/Projects/church-data-backup/README.md>),
   encrypted, to `~/Backups/church-data/` and Google Drive. A real **restore rehearsal
   PASSED on August 1, 2026** (471 tables / 5,819 rows; all 206 non-empty tables plus all
   six Study Rooms tables). Any older statement in this repository that there is no
@@ -155,9 +163,9 @@ Companion is parked for a later release.
   live as the rollback system for this launch. The Signal song-ingest daemon it
   feeds now writes to LV Zion as well (see the dual-write above); its Firebase
   write stays until the retirement step.
-- **Study Rooms is live:** Three fictional, clickable phone-and-desktop
+- **Study Rooms release record:** Three fictional, clickable phone-and-desktop
   directions are preserved on the protected feature branch. Anthony selected
-  **Open Span** on July 31, 2026. The real authenticated `/rooms` module,
+  **Open Span** on July 31, 2026. The real public redacted `/rooms` board,
   public `/rooms/tv` lobby, server-only Postgres domain, and dry-run Firebase
   importer are integrated into LV Zion's production code. On August 1, the
   additive migration, encrypted backup/restore rehearsal, and two identical
@@ -165,9 +173,9 @@ Companion is parked for a later release.
   linked, 14 deliberately unclaimed). The production database credential was
   then rotated through Supabase, its Vercel and backup Keychain connections
   were verified, and the production deployment passed. On August 1,
-  `STUDY_ROOMS_ENABLED=true` opened the member module and public lobby. The
+  `STUDY_ROOMS_ENABLED=true` opened the public board and public lobby. The
   final Firebase import reconciled 18 active future reservations (4
-  account-linked and 14 deliberately unclaimed for coordinator management).
+  account-linked and 14 deliberately unclaimed for future coordinator management).
   By Anthony's August 1 decision, the established Firebase scheduler at
   `lvrooms.web.app` remains live alongside LV Zion. The two systems are
   independent calendars; reservations do not synchronize between them.
@@ -186,11 +194,14 @@ Companion is parked for a later release.
 - **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
 - **Clickable Companion Path model:** `/companion-directions/companion-path` on the protected preview — the complete fictional Today-to-follow-up journey plus important states.
-- **Legacy Prime Time fallback:** https://lvzion.vercel.app/prime-time — preserved temporarily for historical sign-ups and controlled fallback.
+- **Legacy Prime Time:** https://lvzion.vercel.app/prime-time — closed in production;
+  preserved only for historical sign-up and route records.
 - **Fictional phone preview:** https://lv-preaching-partner-preview.vercel.app — sample data only, safe to explore and reset.
 - **Private source backup:** `github.com/lovelaceaml-hub/preaching`.
 
-The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Production was protected by a verified 68-table/930-row logical backup before checked migrations `018`–`021` advanced it to schema `1021`. The release is fail-closed to the exact Male Young Adults age-group ID and had zero production contacts or reports at release. Anthony’s current shared-production administrator account has no Male Young Adults roster placement, so its personal Companion Contacts/profile controls correctly remain hidden; changing real member placement is explicitly deferred.
+## Historical release record (pre-simple-signin)
+
+The July 30 release record adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. It is preserved as design and implementation history; the Companion route is closed in the current production release.
 
 The July 30 Worship release adds the repaired Service Timeline Worship Duty module: shared account invitations, server-side account and module authorization, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive migrations `022`–`025` were applied to production on July 30, 2026 behind a verified 75-table/938-row logical backup, taking it to schema `1025`.
 
@@ -233,23 +244,18 @@ Worship references were settled at revision 2 and pass 9/9.
 - [Agentic Design Research](docs/DESIGN-RESEARCH-2026-07-28.md) — evidence, resolved disagreements, and the approved visual integration
 - [All documents](docs/)
 
-### Which documents are current, and which are not
+### Which documents are current, and which are historical
 
-Corrected to reality on August 8, 2026 — trust these: **[Handoff](docs/HANDOFF.md)**
-(start here — its top box is the current truth), this README, the
-[User Manual](docs/USER-MANUAL.md), [Setup Guide](docs/SETUP-GUIDE.md), and
-[Troubleshooting](docs/TROUBLESHOOTING.md). [Codex Handoff](docs/CODEX-HANDOFF.md)
-is marked superseded and kept for its review log.
+The [Current Release Contract](docs/CURRENT-CONTRACT.md) is the shortest live
+reference. Use the [Handoff](docs/HANDOFF.md), [User Manual](docs/USER-MANUAL.md),
+[Setup Guide](docs/SETUP-GUIDE.md), [Troubleshooting](docs/TROUBLESHOOTING.md), and
+[Simple Sign-in Plan](docs/PLAN-SIMPLE-SIGNIN-STEPS.md) for current operations.
 
-**Still written partly in the pre-launch "Male Young Adults pilot" voice** and not yet
-fully rewritten — read them for design intent, not for current state:
-`UI-QUALITY-REPORT.md`, `PRODUCT-BRIEF.md`,
-`PARTNER-SCHEDULING-PLAN.md`, `WORSHIP-IMPLEMENTATION-PLAN.md`, `HOSTING-DECISION.md`,
-`AUDIT-REMEDIATION-REPORT.md`, `USER-JOURNEYS.md`, `CREATION-GUIDE.md`, `DESIGN.md`,
-`ROOMS-DESIGN-DIRECTIONS.md`, `DESIGN-RESEARCH-2026-07-28.md`, and
-`STUDY-ROOMS-RELEASE-RUNBOOK.md` (which still describes the Firebase cutover as
-pending; it is deliberately dual-live instead). Sections 5, 10, and 11 of the current
-plan rewrite the member-facing ones as their features land.
+The design, audit, research, and pre-launch planning documents are retained as
+dated records. Each now carries a current-contract note where its historical
+authentication, pilot, or rollout details could otherwise be mistaken for live
+instructions. [Codex Handoff](docs/CODEX-HANDOFF.md) is superseded and remains
+only as a historical review record.
 
 ## Partner Scheduling behavior
 
@@ -351,7 +357,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by `migrations/partner/000_base_schema.sql` through `029_reminder_email_channel.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through `028`/schema `1028`; `029` (the reminder email channel) is written and checked in, awaiting the owner step in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md). The Rooms module is **enabled** (`STUDY_ROOMS_ENABLED=true`, August 1, 2026) and holds 18 imported active future reservations (4 account-linked, 14 unclaimed). Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by the checked-in Partner migrations through `032_module_grants.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through Partner migration `032` / schema `1032`, with the module-grants table under RLS and zero grant rows at rollout. The Rooms module is enabled and holds 18 imported active future reservations (4 account-linked, 14 unclaimed). Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 

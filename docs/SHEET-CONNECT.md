@@ -1,17 +1,21 @@
 # Connecting the Worship Sheet
 
-Written July 31, 2026, during Section 8 of the launch plan. Everything below was
-read from the live Sheet, not assumed.
+Last reviewed: August 9, 2026
+
+Written during Section 8 of the launch plan. Everything below was read from the
+live Sheet, not assumed. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the
+current authentication and module boundary; this file records the connection
+work and its dated operator details.
 
 This is the one launch step that turned out to be a working session rather than a
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
-**State on July 31, 2026 (night): THE CONNECTION IS COMPLETE.** The import
+**Current state on August 9, 2026: THE CONNECTION IS COMPLETE.** The import
 applied cleanly — the database holds **134 services, all published, July 4
 through December 29, all five slots**, and the member Service Timeline shows
-the live published schedule. Step 5 rosters remain deferred by owner choice;
-the CSVs in `data/sheet-connect/` paste in whenever wanted.
+the live published schedule. Step 5 rosters were loaded on August 6: **49
+entries across five departments; Media has no names in the Sheet.**
 
 | Step | State |
 |---|---|
@@ -19,7 +23,7 @@ the CSVs in `data/sheet-connect/` paste in whenever wanted.
 | 2. `WORSHIP_GOOGLE_SHEET_TAB` | **Done.** Changed from `2026 Entry` to `LV Zion Schedule` in Vercel production and redeployed |
 | 3. Six departments | **Done.** Created in order through the admin UI, verified in the database |
 | 4. Sixteen duty roles | **Done.** Created in the exact planned order; verified both in the database (16 rows, all mapped, Presider flag only on Presider) and in the live Sheet (headers I–X read back exactly Presider … Media Booth #2). The hidden `_LVZION_META` tab exists and is protected |
-| 5. Roster imports | **Deferred by Anthony, July 31.** The generated `roster-<department>.csv` files remain in `data/sheet-connect/`; paste them into each department's coordinator CSV box whenever wanted |
+| 5. Roster imports | **Done August 6.** 49 entries across five departments were loaded; Media remains empty because the Sheet lists no Media names |
 | 6. import-preview → import | **Done.** Preview read exactly 134 services / 0 assignments / 6 departments / 0 removals, clean; applied; database verified 134 published `source='sheet'` services spanning 2026-07-04 → 2026-12-29 |
 
 The import surfaced one more code-level mismatch first: the plan builder
@@ -29,11 +33,9 @@ rows ("A Sheet service ID is invalid"). Fixed the same night —
 `SHEET_SERVICE_ID_PATTERN` in `src/lib/worship/service.ts`, with the
 generated-rows test now asserting both layers accept the same IDs.
 
-Every write in steps 3–6 needs a passkey step-up
-(`recentStepUpTtlMs` in `src/lib/partner/auth-policy.ts`). It lasted 15
-minutes during this work; Anthony raised it to **60 minutes** on July 31, 2026
-after the connection completed, accepting the longer privileged window in
-exchange for fewer Face ID prompts.
+Every write in steps 3–6 requires a signed-in account with server-derived
+Worship authorization. The former passkey step-up requirement is not part of
+the current sign-in flow; all accounts use username/email plus password.
 
 ### The production hang found on the way (fixed)
 
@@ -251,15 +253,17 @@ the space back after the title, then applies the two merges above.
 | Translation | Translation #1, Translation #2 | 7 |
 | Media | Media Booth #1, Media Booth #2 | 0 |
 
-32 distinct people across the six. **Media has no names** — it has never been
-filled in — so create its department and roles but skip its roster import; the
-import needs at least one member.
+32 distinct names are visible in the original six-department grid; the later
+production roster load contains 49 entries across five departments. **Media has
+no names** — so its department and roles remain defined but its roster import is
+empty.
 
 ## The sequence
 
 Anthony's part is now roughly 20 minutes at a laptop, not a phone. Every write
-step needs a passkey step-up. He signs in as the administrator, which the code
-already treats as coordinator of every department, so no extra memberships are
+step requires the signed-in administrator account and server-derived Worship
+authorization; no passkey step-up is part of the current flow. The administrator
+is treated as coordinator of every department, so no extra memberships are
 needed.
 
 1. **Add the tab.** In [LV Zion Worship Duty Schedule](https://docs.google.com/spreadsheets/d/17YrNykmijnJ_LQPky512X47LZUDUot3KfiWJbeWnLuQ/edit),
@@ -314,7 +318,7 @@ needed.
 5. **Import the roster** per department: open the department's coordinator
    tools, paste the matching `roster-<department>.csv` into the CSV box, press
    **Preview CSV**, then **Import**. Five files, in the same department order.
-   **Skip Media** — it has no names, and the import needs at least one.
+   **Skip Media** — the Sheet has no Media names, and the import needs at least one.
 
 6. **`import-preview`.** It should report **134 services, 0 assignments, 6
    departments, 0 removed, no errors**. If those four numbers match, run

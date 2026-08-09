@@ -1,6 +1,11 @@
 # Study Rooms — Three Clickable Design Directions
 
-Last updated: July 31, 2026
+Last updated: August 9, 2026 (design record refreshed)
+
+> **Current-release note — August 9, 2026:** These are fictional design
+> directions for a future booking surface. The live [Study Rooms board](https://lvzion.vercel.app/rooms)
+> is public, redacted, and read-only; protected APIs enforce Rooms grants. See
+> [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for current behavior.
 
 Status: **Open Span selected by Anthony on July 31, 2026.** All names and
 reservations are fictional. No production data or booking behavior is connected

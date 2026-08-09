@@ -1,12 +1,26 @@
 # LV Zion — Troubleshooting
 
-Last updated: August 8, 2026
+Last updated: August 9, 2026
+
+> Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the live route and
+> permission map. This guide keeps a few historical Companion and migration
+> diagnostics, which are labeled when they do not describe the current release.
 
 ## Worship Duty says “Not published yet”
 
 This is the truthful member empty state. It does not mean a sync is active or
 failed. Ask the department coordinator whether the next schedule has been
 reviewed and published.
+
+## Study Rooms shows a public board
+
+This is currently expected at [https://lvzion.vercel.app/rooms](https://lvzion.vercel.app/rooms).
+The page is the redacted, read-only public board and does not poll the private
+Rooms snapshot API. Authenticated `/api/rooms/*` routes require a signed-in
+actor with a Rooms grant or app-administrator authority. If a Rooms grant is
+present but the page still has no booking or manage controls, report that as a
+product walkthrough finding; use the separately live [Firebase scheduler](https://lvrooms.web.app)
+for actual booking while the calendars remain independent.
 
 ## A coordinator cannot assign anyone
 
@@ -54,8 +68,9 @@ The offline page never caches a private schedule. Reconnect and reload to see
 the latest published information.
 
 The current LV Zion address is https://lvzion.vercel.app. The old
-`lv-preaching.vercel.app` address redirects there. Signed-out people are sent to
-the shared access screen.
+`lv-preaching.vercel.app` address redirects there. Signed-out visitors are sent
+to the shared sign-in form for Worship and private account surfaces; the public
+Rooms board remains reachable without a session.
 
 ## The local private pilot shows sign-in
 
@@ -200,13 +215,20 @@ A capacity warning is advisory. You may deliberately continue, but the app requi
 
 An operator should inspect the delivery event and retry queue without exposing the phone number. A `provider_result_unknown` job is deliberately held for reconciliation and must not be blindly resent because Twilio may already have accepted it. Also confirm Twilio Verify, toll-free approval, Messaging Service, webhooks, scheduler, and credentials.
 
-## The app says the partner database is not ready
+## Historical Companion database diagnosis
 
-The Companion branch fails closed when required ordered migrations through `021` are absent. Production remains on its verified `017` build until the expanded rollout is approved. Do not add tables manually or weaken the check. Verify a restorable backup, run the migration rehearsal, apply the checked legacy base with `npm run migrate:legacy`, then apply Partner migrations with `npm run migrate:partner`.
+This describes the parked Companion rollout, not the current production state.
+The live database is at Partner schema `1032`. For a new isolated database,
+verify the restorable backup, run the migration rehearsal, apply the checked
+legacy base with `npm run migrate:legacy`, then apply Partner migrations with
+`npm run migrate:partner`; never add tables manually or weaken the checks.
 
-## Contacts does not appear
+## Contacts does not appear in the parked Companion
 
-This is normally the pilot safeguard. Contacts appears only when `PREACHING_COMPANION_ENABLED=true`, `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` matches the signed-in member’s stable age-group ID, migrations through `021` are present, and the ministry encryption key is configured. Do not enable the flag to diagnose production. Omitting or disabling it safely hides Companion screens without deleting data.
+Preaching Companion is closed in production, so its Contacts screen is not a
+current member surface. If an isolated preview uses the parked Companion code,
+the master switch, pilot boundary, migrations, and ministry key still apply.
+Do not enable the production flag to diagnose a missing screen.
 
 ## A group-shared member cannot record activity
 

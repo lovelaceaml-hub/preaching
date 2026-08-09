@@ -10,6 +10,10 @@ Date: July 31, 2026 · Prepared by Claude · Status: **SUPERSEDED — closed Aug
 > **The session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md`** —
 > read fact −1 at the very top of it first.
 >
+> **For the current compact release contract, read
+> `/Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md`.** This file is
+> not a current operator guide.
+>
 > ⚠️ **The single most misleading thing in this file:** it says members sign in
 > with a username and a six-digit PIN and that coordinators and administrators use
 > passkeys. **That has been false since the evening of August 7, 2026.** Sign-in is

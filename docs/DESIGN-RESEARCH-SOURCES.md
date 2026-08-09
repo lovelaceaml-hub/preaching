@@ -1,6 +1,9 @@
 # Preaching Partner — Design Research Source Ledger
 
-Checked July 28, 2026.
+Checked July 28, 2026; historical source ledger refreshed August 9, 2026.
+
+> This source ledger supports dated design research. It does not override the
+> current release contract in [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md).
 
 | Source | Type | Material use |
 | --- | --- | --- |

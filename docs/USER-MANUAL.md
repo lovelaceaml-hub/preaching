@@ -1,6 +1,6 @@
 # LV Zion — User Manual
 
-Last updated: August 8, 2026
+Last updated: August 9, 2026
 
 Worship Duty and Study Rooms are the live member modules in the shared LV Zion
 app. Preaching Companion is parked for a later release. Study Rooms is at
@@ -8,18 +8,33 @@ https://lvzion.vercel.app/rooms. The established Firebase scheduler at
 https://lvrooms.web.app also remains live by owner decision. They are separate
 calendars: a reservation in one does not appear in the other.
 
+Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the compact live route and
+permission map.
+
+> **Current release note — August 9, 2026:** the live LV Zion `/rooms` page is a
+> public, redacted, read-only board. The authenticated `/api/rooms/*` endpoints
+> enforce a Rooms grant, but the current page does not expose member booking or
+> management controls. Use the established [Firebase Study Rooms scheduler](https://lvrooms.web.app)
+> for actual booking while the two calendars remain dual-live. Do not treat the
+> booking steps below as proof that the public LV Zion board can book a room.
+
 ## Open LV Zion
 
-Open https://lvzion.vercel.app. Sign in before opening Worship Duty or booking a
-room. The home screen and the bar at the top of the live modules let you switch
+Open https://lvzion.vercel.app. Sign in before opening Worship Duty. The public
+Rooms board can be viewed without signing in, while authenticated Rooms APIs
+require a Rooms grant. The home screen and the bar at the top of the live modules let you switch
 between **Home**, **Worship Duty**, and **Study Rooms**.
 
 The public Study Rooms board shows which rooms are taken without exposing
-private reservation details; booking still needs an account with Study Rooms
-access. Worship Duty asks a signed-out visitor to sign in. Preaching Companion
-is not offered from the home screen while it is parked.
+private reservation details. Worship Duty asks a signed-out visitor to sign in.
+Preaching Companion is not offered from the home screen while it is parked.
 
-## Reserve a Study Room
+## Future authenticated Study Rooms journey (not exposed in current page)
+
+The following booking, reservation-management, and coordinator steps describe
+the protected workspace preserved for a future release. They are not available
+from the current public LV Zion `/rooms` page. Use [lvrooms.web.app](https://lvrooms.web.app)
+for actual booking while the calendars remain separate.
 
 1. Sign in to LV Zion and choose **Study Rooms**.
 2. Under **Availability**, choose the next eligible Tuesday or Saturday and
@@ -42,13 +57,13 @@ The signed-in account supplies the member name. There is no typed-name or
 device-only ownership. If the requested range was just taken, LV Zion offers a
 shorter available ending when one exists.
 
-## Manage my room reservations
+## Future: manage my room reservations
 
 Open **My reservations** on any signed-in device. Upcoming reservations show
 their numbered resources, purpose, and status. A member may cancel a confirmed
 reservation or use **End early** to release the unused half-hour boundaries.
 
-## Coordinate Study Rooms
+## Future: coordinate Study Rooms
 
 App administrators automatically manage Rooms and may appoint active members
 as Room Coordinators. A signed-in coordinator can add a named member or guest
@@ -483,6 +498,9 @@ Home/work locations, work hours, and the free-text work schedule are encrypted. 
 
 Choose the small **Support** link when needed. Send a short Suggestion, Error, Account help, or Other request. The administrator inbox receives the request; notification messages contain only a secure app link, not roster or request details.
 
-## Legacy Prime Time fallback
+## Historical Prime Time fallback
 
-The previous Prime Time home remains temporarily available at https://lvzion.vercel.app/prime-time for controlled fallback and historical sign-ups. Its public board shows occupancy totals only; names and groups require coordinator sign-in. Each browser keeps a private owner token for viewing or cancelling its own entries. Legacy typed names are never reinterpreted as Partner member accounts.
+The previous Prime Time home is closed in the current production release. Its
+route, public-board rules, and typed-name records remain preserved as historical
+reference only. Legacy typed names are never reinterpreted as shared member
+accounts.

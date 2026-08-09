@@ -1,8 +1,14 @@
 # Full Preaching App Audit and Remediation Report
 
-Last updated: July 27, 2026
+Last updated: August 9, 2026 (historical audit refreshed)
 
-## Executive decision
+> **Historical record:** This audit predates the August 7 simple-sign-in release
+> and its production baseline `8a3334a`. Its PIN, passkey, pilot, and root-cutover
+> findings describe the system under review at that time. For current behavior use
+> [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md), [HANDOFF.md](HANDOFF.md), and the
+> [simple sign-in plan](PLAN-SIMPLE-SIGNIN-STEPS.md).
+
+## Historical executive decision
 
 - **Current live Prime Time build:** no-go as the approved continuing release. The live deployment was not changed during this work; release the remediated branch only after backup and protected-preview checks.
 - **Remediated Prime Time branch:** ready for protected preview and a controlled legacy-only release after migration `012` is rehearsed against a restored copy.

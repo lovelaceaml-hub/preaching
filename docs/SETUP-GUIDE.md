@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: August 8, 2026 (Step E1 — documentation aligned with simple sign-in)
+Last updated: August 9, 2026 (current-contract refresh after Step E1)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
@@ -11,27 +11,31 @@ Last updated: August 8, 2026 (Step E1 — documentation aligned with simple sign
 > guide has been swept for the current simple sign-in flow; remaining mentions
 > are historical implementation records or server-side legacy names.
 
-## Migration `031` — open sign-up's rate-limit operation
+Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the compact live route and
+permission map. This guide contains both current operator procedures and dated
+release records; dated records are not instructions to restore retired access
+paths.
 
-Section 1 of the simple sign-in plan adds one migration, and it is the smallest
-kind: it widens the `CHECK` on `partner_auth_attempts.operation` to accept
-`'signup'`. No new table, no new column, no new secret, no environment variable.
+## Migrations `031`–`032` — applied production state
 
-It is safe to deploy the code before applying it. `recordAuthOutcome`
-deliberately swallows a CHECK violation — a `23514` must never replace a
-member's real answer — so without the migration sign-up still works and only
-its audit row is lost. Apply it the same way `027`–`030` were applied, from:
+Migration `031` widened the `CHECK` on `partner_auth_attempts.operation` to
+accept `'signup'`. Migration `032` added server-derived Worship and Rooms
+module grants. Both are now applied in production; no new rows were created by
+the rollout.
+
+The migrations are additive and immutable. `recordAuthOutcome` deliberately
+swallows a CHECK violation so a missing rate-limit migration cannot replace a
+member's real answer; a current production deployment must still contain both
+files in its ordered ledger. The source files are:
 
 ```
 /Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql
 ```
 
-Afterwards `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
-should read `1031`.
+`031` leaves the database at schema `1031`; the production rollout then applied
+`032` and now reads schema `1032`.
 
-## Migration `032` — per-app module grants
-
-Step D1 of the Simple Sign-in plan adds the server-only
+Migration `032` adds the server-only
 `partner_module_grants` table. It records which account may use Worship or
 Rooms, who granted that access, when it started, and when it ended. It creates
 no rows and opens no module by itself. The file is:
@@ -62,13 +66,11 @@ access. This exact procedure was executed on August 8, 2026.
     LIMIT 1;
    ```
 
-   Production is expected to be at `1030` before the pending `031`/`032` pair.
-   Do not skip a version: if it is `1030`, apply
-   `/Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql`
-   first and then
-   `/Users/anthony/Projects/preaching/migrations/partner/032_module_grants.sql`.
-   If it is already `1031`, apply only `032`. If it is anything else, stop and
-   reconcile the ledger before continuing.
+   Production is now expected to read `1032`. The August 8 application record
+   started at `1030`, applied `031` and then `032` in order, and is complete. If
+   a future check returns anything other than the current documented version,
+   stop and reconcile the ledger before applying any new file; do not reapply
+   `031` or `032`.
 
 2. Before choosing the runner, inspect the ordered checksum ledger as well:
 
@@ -79,8 +81,8 @@ access. This exact procedure was executed on August 8, 2026.
    ```
 
    It must be a contiguous prefix of the checked-in files, with every returned
-   checksum matching the corresponding file on disk: `000` through `030` when
-   production is at `1030`, or `000` through `031` when it is at `1031`. If the
+   checksum matching the corresponding file on disk: the current ledger is the
+   contiguous `000` through `032` prefix. If the
    ordered ledger is missing, has a gap, or has a checksum mismatch, stop and
    reconcile it with the established Management API procedure below. The
    `partner_schema_migrations` version alone is not enough to choose a pending
@@ -91,7 +93,8 @@ access. This exact procedure was executed on August 8, 2026.
    transaction pooler on `6543`:
 
    ```bash
-   cd /Users/anthony/Projects/preaching && npm run migrate:partner
+   cd /Users/anthony/Projects/preaching
+   npm run migrate:partner
    ```
 
    The runner reads the checked-in files, verifies every existing checksum,
@@ -107,11 +110,10 @@ access. This exact procedure was executed on August 8, 2026.
    `/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs` does, and
    send the body plus its matching `partner_ordered_migrations` filename and
    SHA-256 row as one transaction under the same
-   `hashtext('partner_ordered_migrations')` advisory lock. Apply only the
-   pending files in order — `031`, then `032` from schema `1030`, or `032` alone
-   from schema `1031`. Do not retype or edit either file. The SQL editor is
-   acceptable only for the same byte-exact, ordered procedure with both ledgers
-   kept in sync.
+   `hashtext('partner_ordered_migrations')` advisory lock. The August 8
+   application used this byte-exact procedure for `031` and `032`; do not
+   reapply those files. For a future migration, use the current ledger and the
+   same ordered-lock procedure. Do not retype or edit migration files.
 
 5. After the run, verify all of the following in the SQL editor:
 
@@ -160,12 +162,12 @@ Firestore permission errors; the Preaching export itself was successful.
 
 The server derives `actor.modules` for every signed-in account. Worship Duty
 opens only when the account has an active Worship department membership, an
-active Worship grant, or app-administrator authority. Study Rooms opens only
-with an active Rooms grant or app-administrator authority. A grant-less account
-can still sign in and manage its own account, but authenticated Worship and
-Rooms pages and APIs return a calm account-not-included response before reading
-module data. The public `/rooms` board and `/api/rooms/tv` remain intentionally
-read-only and actor-free; booking still requires the authenticated Rooms API.
+active Worship grant, or app-administrator authority. Private Rooms APIs require
+an active Rooms grant or app-administrator authority. A grant-less account can
+still sign in and manage its own account; protected Worship and Rooms data return
+a calm account-not-included response before module data is read. The public
+`/rooms` board and `/api/rooms/tv` remain intentionally redacted, read-only, and
+actor-free; the current page does not expose booking controls.
 
 Phone verification also requires the Worship module before its rate-limit
 bucket or Twilio verification call is reached. Do not replace these checks with
@@ -192,9 +194,10 @@ a username plus password.
 
 - Public production: https://lvzion.vercel.app — the shared LV Zion app is live.
   Worship Duty requires a signed-in account with Worship access. Study Rooms
-  exposes a redacted public day board, while booking requires a signed-in
-  account with Rooms access. Preaching Companion is parked and its route is
-  closed. LV Zion's real data APIs remain authenticated.
+  exposes a redacted public, read-only day board; authenticated `/api/rooms/*`
+  routes require a signed-in account with Rooms access. The current `/rooms`
+  page does not expose booking or management controls. Preaching Companion is
+  parked and its route is closed. LV Zion's real data APIs remain authenticated.
 - The project was **not** renamed to get that address — renaming releases
   `lv-preaching.vercel.app` to strangers. It was added as an additional domain
   on the same project, and the old address redirects to it.
@@ -205,10 +208,11 @@ a username plus password.
 - Current Worship Firebase app: preserve as the rollback system. This launch
   deliberately does **not** retire https://lv-zion-duties.web.app and does
   **not** rewire the Signal song-ingest daemon that its song sub-app feeds.
-- Worship design record: `/worship-directions` on the protected branch preview.
-  Anthony selected Service Timeline; `/worship-preview` is the fictional
-  implementation walkthrough after the latest branch deploy.
-- Legacy fallback: https://lvzion.vercel.app/prime-time — preserve until the controlled rollout is complete.
+- Worship design record: `/worship-directions` and `/worship-preview` are
+  fictional design references, not production routes. Anthony selected Service
+  Timeline for the live Worship implementation.
+- Legacy fallback: the former Prime Time route is closed in production and is
+  preserved only as historical data and rollback evidence.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
 - Protected clickable Companion Path model: `/companion-directions/companion-path` on the branch preview.
 - Production branch: `main`.
@@ -219,29 +223,29 @@ a username plus password.
   bookings). At Anthony's direction, https://lvrooms.web.app remains a second,
   live Firebase scheduler. The two calendars do not synchronize.
 
-Production is current through Partner migration `026`/schema `1026`, applied
-August 1, 2026. A fresh encrypted external backup captured 471 tables and
-5,819 rows and passed a 206 non-empty-table restore rehearsal plus a targeted
-six-Rooms-table repeat. The Supabase-managed database password was rotated and
-the protected Vercel and Keychain connections verified afterward. The final
-cutover source snapshot held 129 documents; the idempotent importer produced
-18 active reservation/allocation pairs and 18 import audits.
+Production is current through Partner migration `032`/schema `1032`. The
+module-grants rollout verified a fresh encrypted Preaching export of 488 tables
+and 6,007 rows, with the new table under RLS, no browser-role SELECT privilege,
+and zero grant rows. The earlier Rooms import produced 18 active
+reservation/allocation pairs and 18 import audits. The Supabase-managed database
+password was rotated and the protected Vercel and Keychain connections verified
+afterward.
 
-Migrations `022`–`025` are purely additive, so the deployed production commit
-`f77ef88` — which asserts schema `1021` exactly — keeps running unchanged
-against `1025`. Do not point a branch preview at production Supabase.
+The older `f77ef88` release and its `1021`/`1025` schema statements are preserved
+as history. The current published baseline is `8a3334a` at schema `1032`; do not
+point a branch preview at production Supabase.
 
 ### Feature switches
 
 | Variable | Effect |
 |---|---|
 | `PREACHING_COMPANION_ENABLED` | Master Companion switch. Anything other than exactly `true` hides every Companion screen without deleting data. |
-| `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing, so a typo cannot accidentally open the module. |
+| `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | Applies only if Companion is opened. **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing. |
 | `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
 | `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Retired with the temporary public-access module in Step B1. The code no longer reads this variable; remove the obsolete production variable after the B1 deployment. `/worship` now requires ordinary sign-in. |
 | `WORSHIP_TEMPORARY_ADMIN_PIN` | Retired and absent from Vercel Production. The temporary admin module, page, form, and API were deleted in Step B1; `/worship/admin-access` returns `404`. Never add this variable back. |
 | `LV_ZION_PUBLIC_DEMO` | Master public-release switch. **Set to `false` in Vercel Production on August 7, 2026 — the go-live flip.** It fails OPEN, so it must be exactly `false`; anything else, including absent, puts the demo back. Setting it to `true` (or removing it) and redeploying is the whole-launch rollback: it closes the member surfaces, the request-access front door and the worship join pages in one move. |
-| `LEGACY_PRIME_TIME_ENABLED` | Fails CLOSED. The legacy Prime Time app — `/prime-time`, `/signup`, `/board`, `/locations`, `/me`, `/admin`, `/dispatch`, `/api/directory`, `/api/signups`, `/api/admin` — answers only when this is exactly `true`. It is set nowhere, by Anthony's decision at the flip, because LV Zion replaces it. Demo mode used to hide those paths as a side effect; this makes it a decision. Nothing is deleted. |
+| `LEGACY_PRIME_TIME_ENABLED` | Fails CLOSED. The legacy Prime Time app — `/prime-time`, `/board`, `/locations`, `/me`, `/admin`, `/dispatch`, `/api/directory`, `/api/signups`, `/api/admin` — answers only when this is exactly `true`. LV Zion’s current `/signup` is separate and remains open. Nothing is deleted. |
 
 Opening Companion to all age groups is therefore an environment change, not a
 deployment of new code: delete `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` and
@@ -541,7 +545,7 @@ non-commercial.
 
 The complete branch install path applies
 `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
-`026`. The Partner runner refuses to start when the shared legacy tables are
+`032`. The Partner runner refuses to start when the shared legacy tables are
 absent. Both runners reject missing files, changed checksums, or failed
 transactions. Migration `022` adds the server-only Worship domain. Migration
 `023` adds retention, generic push-delivery bookkeeping, and capacity
@@ -550,8 +554,10 @@ bridge for new shared accounts. Migration `025` adds request-bound
 unavailable-duty confirmations, cross-department account locking, the
 corrected notification constraint, and final release-integrity indexes/RLS.
 Migration `026` adds the complete server-only Study Rooms domain and exact
-per-unit conflict constraints. It must remain additive; do not remove or rename
-the previous migrations.
+per-unit conflict constraints. Migrations `027`–`031` add email-auth, front-door,
+reminder, song, and signup-rate-limit support. Migration `032` adds per-account
+Worship and Rooms grants. All remain additive; do not remove or rename previous
+migrations.
 
 Run them against production only inside the launch sequence below, after a fresh
 verified backup schema. **Use the Supabase session pooler on port `5432` for the

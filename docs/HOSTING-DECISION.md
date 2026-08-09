@@ -1,18 +1,23 @@
 # Hosting Decision — LV Zion Shared App
 
-Last reviewed: July 29, 2026
+Last reviewed: August 9, 2026
+
+> **Current-release note — August 9, 2026:** The live app is
+> [lvzion.vercel.app](https://lvzion.vercel.app), baseline commit `8a3334a`,
+> Partner schema `1032`. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the
+> current route and permission boundary; the decision records below explain why
+> this hosting architecture was retained.
 
 ## Decision
 
 - **Recommendation:** Preserve the existing Vercel + west-region Supabase
-  architecture and add Worship Duty as `/worship`.
-- **Address:** Use `lvzion.vercel.app`; fall back to `lv-zion.vercel.app` if the
-  first name is claimed before deployment. Both returned Vercel
-  `DEPLOYMENT_NOT_FOUND` on July 29, 2026, but a free project name is not
-  reserved until assigned.
-- **Current action:** Use only a protected feature-branch preview. Do not rename
-  the current project, migrate the production database, change the live Sheet,
-  or retire Firebase during implementation.
+  architecture for the shared LV Zion app.
+- **Address:** [lvzion.vercel.app](https://lvzion.vercel.app) is the live
+  production address; `lv-preaching.vercel.app` redirects to it.
+- **Current action:** Keep production on `main` and preserve the current
+  server-only database boundary. Worship Duty and the public Study Rooms board
+  are available; Preaching Companion remains closed. The Firebase scheduler is
+  separately live and is not synchronized with LV Zion.
 - **Why:** The existing Next.js/Postgres foundation already supplies secure
   shared identity and server-only database access. The old Worship Firebase
   layer is retained only as rollback until the copied-Sheet pilot passes.
@@ -28,7 +33,7 @@ Last reviewed: July 29, 2026
 | --- | --- |
 | Application type | One installable full-stack React/Next.js PWA |
 | Access | Organization-only and role-based |
-| Authentication | Required; one shared PIN/passkey account |
+| Authentication | Required; one username-or-email-plus-password form for every account |
 | Database / real-time | Existing Supabase Postgres; real-time is not required for the primary journey |
 | Uploads | Google Sheet API plus encrypted Google Drive backups |
 | Background jobs / email | Daily Vercel backup/retention; Supabase Cron for timely generic pushes |
@@ -48,14 +53,14 @@ Last reviewed: July 29, 2026
 | Area | Decision |
 | --- | --- |
 | Web application | Existing Next.js project, renamed only at production cutover |
-| Authentication | Shared LV Zion host-only session, PINs, and passkeys |
+| Authentication | Shared LV Zion host-only session from username/email plus password |
 | Database | Existing Supabase Postgres |
 | Storage | Postgres plus a private Drive folder for encrypted 30-day backups |
 | Region | Keep Vercel compute and Supabase database co-located near the Las Vegas audience where the existing plans support it |
 | Static assets | Fingerprinted files: `public, max-age=31536000, immutable` |
 | Public changing content | Route-specific CDN caching only when the content is safe to share |
 | Private content | `private, no-store` |
-| Deployment | Protected branch preview first; production branch remains unchanged |
+| Deployment | Pushes to `main` publish the live production app; previews are for isolated checks |
 | Expected cost | Vercel Hobby and existing Supabase free resources while current terms and measured usage permit |
 
 ## Performance and cost contract
@@ -85,11 +90,12 @@ Official sources checked: [Vercel plans](https://vercel.com/docs/plans),
 [Vercel Cron limits](https://vercel.com/docs/cron-jobs/usage-and-pricing),
 and [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supabase).
 
-## Study Rooms extension — July 31, 2026
+## Study Rooms extension — current boundary
 
-- Preserve the approved Vercel + west-region Supabase architecture; add the
-  authenticated module at `/rooms` and the privacy-filtered public display at
-  `/rooms/tv`.
+- Preserve the approved Vercel + west-region Supabase architecture. The live
+  `/rooms` page is a public, redacted, read-only board; `/rooms/tv` is the public
+  lobby display. Authenticated `/api/rooms/*` routes enforce the Rooms module
+  grant server-side.
 - Store reservations and numbered-unit allocations in the existing server-only
   Postgres database. Browsers never receive Supabase credentials or direct
   table access.
@@ -97,8 +103,9 @@ and [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supa
   TV endpoint may use an ETag and short safe CDN revalidation because its
   payload contains only abbreviated confirmed Study Room assignments.
 - `STUDY_ROOMS_ENABLED=false` returns 404 from every Study Rooms page and API,
-  including the public TV route. Branch previews remain the only release path
-  until design approval, migration rehearsal, backup restore, and QA pass.
+  including the public TV route. The current `/rooms` page does not expose
+  booking or manage controls; [lvrooms.web.app](https://lvrooms.web.app) remains
+  the separate booking scheduler while the calendars are dual-live.
 - No new provider, paid plan, project, or domain is needed. The old Firebase
   project remains an intact rollback system and receives no production change
   before cutover authorization.

@@ -1,18 +1,26 @@
 # UI Quality Report — LV Zion
 
-Last updated: August 1, 2026
+Last updated: August 9, 2026 (historical report refreshed)
+
+> **Current-release note — August 9, 2026:** This report preserves dated visual
+> and accessibility evidence. The live contract is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md):
+> baseline `8a3334a`, one username/email-plus-password sign-in, Worship Duty
+> available, a public read-only Study Rooms board, and Preaching Companion closed.
+> The older Companion and passkey claims below are evidence from earlier builds.
 
 ## Decision
 
-- **Current production:** the shared LV Zion app is live at https://lvzion.vercel.app with Worship Duty released and Companion still held to the exact Male Young Adults feature boundary. Commit `f77ef88`, the Companion-only release this report was written against, remains the rollback target.
+- **Current production:** the shared LV Zion app is live at https://lvzion.vercel.app with Worship Duty available, the public redacted Study Rooms board live, and Preaching Companion closed. The report's older commit `f77ef88` is preserved as historical rollback evidence; current baseline is `8a3334a`.
 - **Worship Duty:** Anthony selected **Service Timeline**. The real coordinator,
-  member, and administrator workspaces now use it; the other two directions
-  remain preserved design records. Worship is not in production.
+  member, and administrator workspaces use it in production; the other two
+  directions remain preserved design records.
 - **Worship member schedule:** secure server-rendered route exists, opens on
   Schedule, uses **Not published yet** truthfully, and highlights the signed-in
   member’s published duties.
 - **Remediated Prime Time UI:** suitable for protected preview and controlled release after backup verification.
-- **Preaching Companion UI:** Anthony approved Companion Path. Production includes exact preaching counts, seven-day availability, member self-scheduling, calendar sync, reusable group links, compact contacts/support, place categories, casting lots, and Bible teachers. The release passed a fresh production build, accessibility/reflow journeys on desktop and phone, security boundary tests, and independent review.
+- **Preaching Companion UI:** Anthony approved Companion Path as a preserved
+  design direction. Its production route is currently closed; the older feature,
+  accessibility, and security evidence remains a parked release record.
 - **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
 - **Fictional preview:** sample-only and safe to explore.
 
@@ -58,7 +66,7 @@ The original production-bound performance gate remains intentionally fail-closed
   `npm run design:worship:verify` remains required before release.
 
 
-## July 29 Companion Path evidence
+## Historical Companion Path evidence
 
 The approved direction connects weekly preparation, assignment, report, follow-up, and Bible-study care without turning Today into a leader dashboard. Phone navigation is **Today, Schedule, Contacts, Places, Me**; organization tools remain separate. Private contact care uses action-led cards and the desktop right rail only for overdue follow-ups and upcoming studies.
 
@@ -84,7 +92,7 @@ The approved direction connects weekly preparation, assignment, report, follow-u
 | Contact | 390 × 844 | 8.693% | Invalid acceptance comparison — reference includes authoring UI |
 | Follow-up | 1440 × 900 | 3.027% | Invalid acceptance comparison — reference includes authoring UI |
 
-The current release preserves the Companion Path visual language and real user journey. The invalid authoring chrome will not be added to the product merely to reduce the diff, and the approved files will not be replaced without Anthony’s approval. Production code is live only for the configured pilot; real contact-data rollout has not begun.
+The current release preserves the Companion Path visual language and real user journey as a parked design record. The invalid authoring chrome will not be added to the product merely to reduce the diff, and the approved files will not be replaced without Anthony’s approval. The Companion production route is closed; real contact-data rollout has not begun.
 
 ### Permanent-gate verification at commit `5063bda` (historical)
 

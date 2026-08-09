@@ -1,18 +1,25 @@
 # Male Young Adults Preaching Partner — Build and Release Plan
 
-Last updated: July 27, 2026
+Last updated: August 9, 2026
+
+> **Historical plan — Companion parked:** This plan defines the Preaching
+> Companion pilot and is not the live production contract. The current app uses
+> one username/email-plus-password sign-in, keeps `/partner` closed, and records
+> the live boundaries in [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md). Do not use
+> its passkey, pilot, or root-cutover wording as current instructions.
 
 ## Outcome
 
-Deliver a reliable Male Young Adults pilot, complete one successful Monday–Thursday cycle, then make Partner Scheduling the primary website and close legacy public writes. The legacy records remain private/read-only.
+Deliver a reliable Male Young Adults pilot, complete one successful Monday–Thursday cycle, then make Partner Scheduling the primary website and close legacy public writes. The legacy records remain private/read-only. This outcome is parked; no production Companion release is currently open.
 
-The implementation is now a local release candidate on `codex/partner-scheduling-app`. Production migration, member invitations, reminders, and root cutover have not happened.
+The implementation is preserved as a release candidate on `codex/partner-scheduling-app`. Production Companion access, member invitations, reminders, and root cutover remain closed by the current release switch.
 
 ## Implemented launch scope
 
 - Administrators create Male Young Adults groups; group leaders create/archive units.
 - Leaders send one-use, revocable, placement-scoped invitations that expire after 72 hours.
-- Members enroll and sign in with passkeys. Authorized recovery links expire after 15 minutes.
+- Members enroll through the ordinary username/email-plus-password account flow;
+  the former passkey and 15-minute recovery-link wording is historical.
 - Secure `__Host-` session cookies, private no-store responses, authentication rate limits, and server-derived capabilities protect the app.
 - Members can save a weekly availability template, but must confirm each week.
 - Delegated availability keeps actor, subject, old/new values, time, method, and reason.
@@ -36,7 +43,7 @@ The implementation is now a local release candidate on `codex/partner-scheduling
 - App administrators manage organization and identity. They schedule only with a separate scheduling appointment.
 - Legacy typed names are never converted to identities.
 
-## Verification completed
+## Historical verification record
 
 - Next.js is upgraded to 16.2.11 and the production dependency audit is clean.
 - Lint, TypeScript, unit tests, production build, migration validation, clean/upgrade rehearsal, and browser suite pass.
@@ -44,7 +51,7 @@ The implementation is now a local release candidate on `codex/partner-scheduling
 - Automated tests cover cross-age denial, stale revision rejection, overlap prevention, continuous-hour/no-bridge generation, member-facing privacy, phone-material deletion, STOP classification, duplicate webhooks, and monotonic delivery states. Real Twilio delivery/failure/retry/STOP and real-device phone-number checks remain explicit launch gates.
 - Desktop and phone-size role journeys, accessibility, keyboard/focus, long-name, slow/error, and virtual-passkey journeys pass.
 
-## Remaining controlled release
+## Deferred reopening checklist
 
 ### 1. Operational pilot preparation
 

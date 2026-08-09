@@ -1,13 +1,21 @@
 # Study Rooms — Migration, Release, and Rollback Runbook
 
-Last updated: August 1, 2026
+Last updated: August 9, 2026
+
+> **Current-release note — August 9, 2026:** The live LV Zion
+> [Study Rooms board](https://lvzion.vercel.app/rooms) is public, redacted, and
+> read-only. Protected `/api/rooms/*` calls enforce a server-derived Rooms grant;
+> the current page has no booking or management controls. [lvrooms.web.app](https://lvrooms.web.app)
+> remains the separate booking scheduler. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
+> for the compact live contract.
 
 ## Current boundary
 
 **Dual-live owner decision, August 1, 2026.** `STUDY_ROOMS_ENABLED=true` serves
-the LV Zion member module and public lobby, while `lvrooms.web.app` remains the
-established Firebase scheduler. Both systems accept bookings by Anthony's
-direction. They use separate databases and do not synchronize; never represent
+the LV Zion public board and public lobby, while `lvrooms.web.app` remains the
+established Firebase scheduler and booking surface. The current LV Zion page is
+read-only; protected Rooms APIs retain the server-side permission boundary. The
+systems use separate databases and do not synchronize; never represent
 availability from one as availability in the other.
 
 Never commit an export, backup, database URL, encryption key, member name, or
@@ -39,7 +47,13 @@ Keychain backup connection were updated, the replacement connection was
 verified, and production deployment `dpl_3CL1uMqRbqstF8u4LZQeTHoYaAZJ` reached
 Ready. Do not reuse the previous credential.
 
-## 1. Prepare an isolated rehearsal
+## Deferred future booking-workspace procedure
+
+The numbered procedures below are retained for a future owner-approved booking
+surface. They are not a request to expose booking controls on the current public
+board or to retire the Firebase scheduler.
+
+### 1. Prepare an isolated rehearsal
 
 1. Create an isolated Supabase preview database that does not share production
    rows or secrets.
@@ -66,7 +80,7 @@ npm run test:e2e:rooms
    Check `/rooms/tv` at 1280 × 720 and 1920 × 1080. Complete keyboard, 200%
    zoom, enlarged-text, and WCAG 2.2 AA checks.
 
-## 2. Back up both systems
+### 2. Back up both systems
 
 1. Export Firestore with the existing private Firebase project procedure. Keep
    the Functions source, database, previous Hosting release, and private
@@ -87,7 +101,7 @@ npm run backup:rehearse-restore -- /secure/outside-repo/lv-zion-backup.json.enc
    pre-import count, restored count, and all zero-mismatch results. Stop if the
    backup cannot be restored.
 
-## 3. Rehearse and run the importer
+### 3. Rehearse and run the importer
 
 The importer accepts a local JSON export and compares it with the target
 database. Dry-run is the default. It considers approved and pending rows whose
@@ -113,7 +127,7 @@ review, run the same command once with `--apply`. Re-run without `--apply` and
 confirm every imported row is now unchanged. Compare Firestore eligible totals
 with imported plus unchanged totals before continuing.
 
-## 4. First-use release gates
+### 4. First-use release gates
 
 ### August 1, 2026 dual-live activation record
 
@@ -125,9 +139,9 @@ with imported plus unchanged totals before continuing.
    single active LV Zion account and 14 remained intentionally unclaimed for
    Room Coordinator management. Production shows 18 reservations, 18 active
    allocations, and 18 immutable import audits.
-3. `STUDY_ROOMS_ENABLED=true` was deployed to LV Zion. `/rooms` remains
-   member-authenticated, while `/rooms/tv` and its privacy-filtered endpoint
-   are public.
+3. `STUDY_ROOMS_ENABLED=true` was deployed to LV Zion. `/rooms` is the public
+   redacted read-only board, while `/rooms/tv` and its privacy-filtered endpoint
+   are public. Authenticated Rooms APIs remain grant-protected.
 4. `lvrooms.web.app` was restored as the existing Firebase scheduler. By
    owner decision it remains active alongside LV Zion; bookings do not
    synchronize between the two systems.
@@ -137,6 +151,12 @@ with imported plus unchanged totals before continuing.
 
 Firebase Functions, Firestore data, the previous Hosting release, and the
 private repository remain preserved. No Firebase resource was deleted.
+
+The owner did not authorize a one-system cutover: the current LV Zion page does
+not accept bookings. The Firebase scheduler therefore remains the booking
+surface until a future owner-approved release changes that boundary.
+
+### Historical first-use gates (not current release claims)
 
 1. Test with 5–8 representative members without instructions. Record whether
    each person can choose a day/resource/start/end/purpose, confirm, find My
@@ -154,7 +174,7 @@ private repository remain preserved. No Firebase resource was deleted.
    home card, `/rooms`, `/rooms/tv`, authentication, and monitoring. Keep the
    release owner present until final source/import count comparison passes.
 
-## 5. One-system Firebase cutover
+### Deferred one-system Firebase cutover
 
 Only after LV Zion accepts bookings successfully, replace the old Firebase
 Hosting page with a compatibility page that makes no Firebase booking writes:
@@ -167,7 +187,7 @@ Verify both paths on the live `lvrooms.web.app` address and confirm there is no
 interval in which two systems accept reservations. Preserve the prior Hosting
 release so it can be restored.
 
-## Rollback
+### Rollback
 
 1. Set `STUDY_ROOMS_ENABLED=false` and redeploy LV Zion. This hides every Rooms
    page and API without deleting imported reservations or audits.

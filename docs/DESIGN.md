@@ -1,6 +1,11 @@
 # LV Zion — Design Direction
 
-Last updated: August 1, 2026
+Last updated: August 9, 2026
+
+> **Current-release note — August 9, 2026:** This is the approved visual system,
+> not the live permission contract. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
+> for production behavior: Worship is available, Study Rooms is currently a
+> public read-only board, and Preaching Companion is parked.
 
 > Anthony selected **Service Timeline** for Worship Duty on July 29, 2026.
 > Keep its continuous time spine, editorial type, warm paper, and guided

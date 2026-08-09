@@ -1,9 +1,18 @@
 # LV Zion Worship Duty — Approved Repair and Shared-App Plan
 
-Last updated: July 29, 2026
+Last updated: August 9, 2026
 
-Status: Implementation branch. The old Firebase app and production database
-remain unchanged until a copied-Sheet pilot proves parity.
+Status: Worship Duty is available in production at
+[lvzion.vercel.app/worship](https://lvzion.vercel.app/worship). The canonical
+`LV Zion Schedule` Sheet connection and production roster load are complete.
+The old Firebase scheduler remains separately live and unsynchronized.
+
+> **Current-release note — August 9, 2026:** This is the approved Worship design
+> and implementation record. Current sign-in is one username/email-plus-password
+> form for every account; PIN, passkey, and step-up wording below is historical.
+> Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for live route and permission
+> behavior. Preaching Companion is parked; Study Rooms is currently a public
+> read-only board.
 
 ## Frozen product decisions
 
@@ -12,12 +21,14 @@ remain unchanged until a copied-Sheet pilot proves parity.
   fallback. A custom paid domain is not required.
 - Worship launches first. Preaching stays hidden until its separate release
   gates pass.
-- Both modules use the same account, session, PIN, and passkeys.
+- Worship and the other shared surfaces use the same account and session. Every
+  account signs in with username/email plus password; the former PIN and passkey
+  split is retired.
 - Administrators invite coordinators. Coordinators invite department members.
   One account may belong to several departments.
-- Administrators and coordinators sign in with a passkey and must confirm it
-  recently for privileged actions. Members may use a six-digit PIN and may add
-  a passkey.
+- Administrators, coordinators, and members use the same sign-in form. Access to
+  Worship actions is derived on the server from current membership, module grant,
+  or administrator authority.
 - The master Google Sheet remains the canonical scheduling editor.
 - Manual assignment is the default. A department can choose Auto Assign as its
   opening mode, but every automatic result remains an unpublished draft.
@@ -92,20 +103,23 @@ remain unchanged until a copied-Sheet pilot proves parity.
   its current terms permit the intended use. Model-training opt-out is a
   production privacy gate.
 
-## Required rollout
+## Historical rollout checklist (superseded by current release)
 
 1. Present and select one complete phone/desktop direction: Command Board,
    Service Timeline, or Department Desk.
 2. Freeze the selected privacy-safe reference and implement production UI to
    that reference.
 3. Run the app against a copied Google Sheet with one coordinator.
-4. Verify invitations, passkeys, authorization, assignments, publishing, songs,
+4. Verify invitations, username/password authorization, assignments, publishing, songs,
    notifications, retention, backup restore, accessibility, performance, and
    offline/reconnect behavior.
 5. Migrate the live Sheet and retire Firebase only after parity is proven.
 
 ## Current implementation boundary
 
+- The published baseline is `8a3334a` at Partner schema `1032`. Worship Duty is
+  available behind server-derived access; the connected `LV Zion Schedule` Sheet
+  contains the published service rows and the production roster load is complete.
 - Shared identity/session policy, Worship database migration, encryption,
   authorization, deterministic assignment engines, seasonal calendar,
   Sheet gateway, encrypted backup, PWA shell, member schedule, and three
@@ -119,8 +133,8 @@ remain unchanged until a copied-Sheet pilot proves parity.
 - The member schedule can acknowledge duties and submit change requests. Song
   authority is limited to assignments whose role is explicitly marked
   Presider, and a saved replacement rewires the plan without losing it.
-- The production coordinator UI selection, copied-Sheet pilot, isolated full
-  database restore, live migration, and production deployment must still pass
-  their gates.
+- The older copied-Sheet, migration, restore, and deployment gates are closed
+  records below. The separate Firebase scheduler remains preserved and does not
+  synchronize with the LV Zion calendar.
 - No production migration, Sheet write, Firebase retirement, or public release
   has occurred from this branch.

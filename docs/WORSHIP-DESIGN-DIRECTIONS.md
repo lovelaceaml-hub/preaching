@@ -1,6 +1,12 @@
 # Worship Duty — Three Clickable Design Directions
 
-Last updated: July 29, 2026
+Last updated: August 9, 2026 (design record refreshed)
+
+> **Current-release note — August 9, 2026:** Service Timeline remains the
+> approved Worship visual direction and is live at
+> [lvzion.vercel.app/worship](https://lvzion.vercel.app/worship). Current access
+> uses the server-derived Worship boundary and the shared username/email-plus-
+> password sign-in; this file does not define authentication.
 
 Status: **Service Timeline selected by Anthony on July 29, 2026.** These remain
 fictional approval models. Direction 02 is the frozen production target;

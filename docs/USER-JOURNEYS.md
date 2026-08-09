@@ -1,6 +1,30 @@
 # LV Zion — Launch User Journeys
 
-Last updated: July 29, 2026
+Last updated: August 9, 2026
+
+> **Current-release note — August 9, 2026:** Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
+> for the live route and permission boundary. The Worship workflows below remain
+> current; the Companion journeys are parked history, and the current `/rooms`
+> page is a public read-only board rather than a booking workspace.
+
+## Current shared-account journey
+
+1. **Create or accept access:** A visitor can open [Sign up](https://lvzion.vercel.app/signup),
+   or request access at [Request access](https://lvzion.vercel.app/partner/request-access).
+   Invitation acceptance ends in the ordinary username/email-plus-password form.
+2. **Sign in:** Every account uses [Sign in](https://lvzion.vercel.app/signin) with
+   a username or confirmed email and a password. [Forgot password](https://lvzion.vercel.app/signin)
+   requires a confirmed email. Manual logout ends the current session.
+3. **Home:** The server derives module cards. A new grant-less account sees
+   **No apps yet — ask your coordinator**; Preaching is a non-clickable
+   **Coming soon** card.
+4. **Worship:** A signed-out visitor opening [Worship Duty](https://lvzion.vercel.app/worship)
+   returns to sign-in with its return path. A signed-in actor must have Worship
+   access or administrator authority; denial is shown before Worship data is read.
+5. **Study Rooms:** [The public board](https://lvzion.vercel.app/rooms) is redacted
+   and read-only. Protected `/api/rooms/*` calls require a server-derived Rooms
+   grant or administrator authority. The current page does not expose booking or
+   manage controls; actual booking remains at [lvrooms.web.app](https://lvrooms.web.app).
 
 ## Member checks Worship Duty
 
@@ -14,7 +38,8 @@ Last updated: July 29, 2026
 
 ## Coordinator confirms a department roster
 
-- **Start:** The coordinator signs in with a passkey.
+- **Start:** The coordinator signs in with the shared username/email-plus-password
+  form and has a server-derived Worship membership, grant, or administrator role.
 - **Journey:** A blocking first-use review shows the current roster revision,
   members, unavailability, and accommodations. The coordinator may add, edit,
   archive, or CSV-import roster entries.
@@ -61,15 +86,16 @@ Last updated: July 29, 2026
 - **Visibility:** Worship-team access is the default; administrators may add
   department, duty-role, or individual grants.
 
-## Copied-Sheet pilot and cutover
+## Production Sheet connection
 
-- Connect a copied master Sheet with a restricted Google service account.
-- One coordinator compares imports, assignments, publish results, and song
-  plans against the current workflow.
-- Verify restore, retention, accessibility, reconnect, and security before live
-  data moves.
-- Migrate the live Sheet only after parity is proven. Firebase remains the
-  rollback system until then.
+- The app-owned `LV Zion Schedule` tab is connected through the restricted Google
+  service account; the human `2026 Entry` tab remains untouched.
+- The production import contains 134 published services and the roster import
+  contains 49 entries across five departments; Media has no names in the Sheet.
+- The live app keeps the Firebase Worship scheduler as a preserved rollback
+  reference. No browser path reads Firebase directly.
+
+## Historical Preaching Companion journeys (parked)
 
 ## Member completes the preaching-to-follow-up loop
 
@@ -206,31 +232,31 @@ Last updated: July 29, 2026
 - **Go-live:** Complete one Monday–Sunday cycle without a serious privacy/security defect.
 - **Cutover:** Keep Preaching Companion at the existing root only after the gate. Preserve legacy rows as private/read-only history; never infer identities from typed names. Retire the empty contact tracker with a link, not deletion.
 
-## Member reserves a Study Room or equipment
+## Study Rooms public board and protected API boundary
 
-- **Start:** A signed-in member opens Study Rooms from the LV Zion module home.
-- **Journey:** Choose the upcoming Tuesday or Saturday, choose Study Room,
-  Whiteboard, or TV, choose an open start, choose the exact ending, select the
-  purpose, and confirm.
-- **Success:** The server assigns one numbered unit that is continuously open
-  for the complete `[start, end)` range and the reservation appears on every
-  signed-in device.
-- **Recovery:** If the complete range is no longer open, the app offers the
-  longest valid shorter ending. No unverified schedule can appear open.
-- **Control:** The owner may cancel or end early; ending early must keep at least
-  one 30-minute block and immediately releases the unused range.
+- **Start:** Anyone opens [Study Rooms](https://lvzion.vercel.app/rooms) without
+  a session.
+- **Journey:** Read the redacted day board. The current page does not offer a
+  booking or management workflow.
+- **Protected boundary:** Authenticated `/api/rooms/*` endpoints require a
+  signed-in actor with Rooms access or administrator authority; the browser never
+  derives that access.
+- **Booking:** Use [lvrooms.web.app](https://lvrooms.web.app), whose calendar is
+  separate from LV Zion's imported board.
 
 ## Room Coordinator manages the service day
 
 - **Start:** An app administrator has appointed the signed-in person as an
   active Room Coordinator.
-- **Journey:** After recent passkey confirmation, review the day board, resolve
-  legacy pending requests, add a direct reservation, end early, cancel, and
-  maintain private notes.
+- **Journey:** The current public LV Zion page does not expose coordinator
+  management controls. Protected Rooms APIs retain server-side authorization for
+  any future management surface.
 - **Success:** Every privileged change is authorized server-side, conflict
   checked, and written with an immutable audit event in the same transaction.
 - **Boundary:** App administrators may manage all rooms and appoint or end Room
-  Coordinators. The shared `0000` Admin PIN is not carried into LV Zion.
+  Coordinators through any future protected management surface. The shared
+  `0000` Admin PIN and passkey step-up flow are not current LV Zion
+  authentication paths.
 
 ## Lobby TV shows the safe room timetable
 

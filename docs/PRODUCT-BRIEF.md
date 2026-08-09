@@ -1,24 +1,32 @@
 # LV Zion — Product Brief
 
-Last updated: July 29, 2026
+Last updated: August 9, 2026
+
+> **Current-release note — August 9, 2026:** This is a product-definition record.
+> The live contract is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md): Worship Duty
+> and a public read-only Study Rooms board are available, Preaching Companion is
+> closed, and all accounts use username/email plus password. The detailed
+> Companion pilot below is retained as parked product history.
 
 ## Product
 
 - **Name:** LV Zion.
-- **Modules:** Worship Duty first; Preaching later behind its release flag.
+- **Modules:** Worship Duty and Study Rooms are available; Preaching Companion is
+  parked behind its release flag.
 - **Audience:** LV Zion members, department coordinators, and
   administrators. Preaching keeps its narrower role and age-group boundaries.
-- **Problem:** Worship scheduling currently depends on an insecure Firebase app,
-  a master Sheet, and fragile song-plan wiring. Preaching is a separate app even
-  though the same people need one trusted identity.
-- **First Worship success:** A member signs in once, immediately sees the
-  published schedule with their own duty highlighted, and acknowledges it.
+- **Problem:** Worship scheduling needs one trusted identity around the canonical
+  Sheet workflow. Study Rooms also needs a clear public board while its separate
+  Firebase booking scheduler remains live.
+- **First Worship success:** A member signs in once, receives a server-derived
+  Worship card, opens the published schedule with their own duty highlighted, and
+  acknowledges it.
 - **First coordinator success:** A coordinator confirms the current roster,
   completes one department draft, publishes only owned Sheet columns, and sees
   a verified result.
-- **Pilot outcome:** One coordinator proves roster, assignment, Sheet
-  verification, member acknowledgement, and Presider song planning against a
-  copied Sheet before any live migration.
+- **Current outcome:** The canonical `LV Zion Schedule` Sheet tab is connected,
+  the production schedule is live, and the current release keeps the Firebase
+  scheduler as a separate booking system.
 
 ## Worship Duty main tasks
 
@@ -39,9 +47,10 @@ Last updated: July 29, 2026
 - One `partner_profiles` identity opens both modules.
 - Administrators invite coordinators; coordinators invite department members.
 - A person may hold several active department memberships.
-- Administrators and coordinators need an active passkey and a recent passkey
-  confirmation for privileged writes.
-- Members may use a six-digit PIN and may add a passkey.
+- Every account uses one username-or-email-plus-password form, including
+  administrators and coordinators. Current privileged access is server-derived;
+  PIN sign-in, passkeys, magic links, and step-up prompts are retired from the
+  UI and routes.
 - Accommodations and sensitive instructions use versioned AES-256-GCM.
 - Browser database roles have no direct access to application tables.
 - Lock-screen pushes are generic; details appear only inside the authenticated
@@ -50,7 +59,7 @@ Last updated: July 29, 2026
   contact retention follows the 12-month archive and 24-month warning plus
   30-day undo policy.
 
-## Preaching Companion pilot
+## Historical Preaching Companion pilot (parked)
 
 - **Audience:** Male Young Adults members, unit leaders, group leaders,
   overseers, assistant overseers, and app administrators.
@@ -104,9 +113,15 @@ Last updated: July 29, 2026
 - Phone numbers are service-only encrypted secrets and are never shown to human roles.
 - All authoritative scope is derived on the server.
 
-## Quality bar
+## Quality bar for any future Companion reopening
 
-The pilot requires WCAG 2.2 AA-conscious phone/desktop journeys, salted/peppered PINs, optional passkeys, secure recovery, checked Postgres migrations, encrypted contact/profile data, no collaborator/group/cross-age leakage, stale-write rejection, overlap prevention, calendar cancellation checks, verified backups/rollback, real-device tests, representative no-instructions tests, approved texting operations, and one successful real Monday–Sunday week.
+Any future Companion reopening requires WCAG 2.2 AA-conscious phone/desktop
+journeys, salted password hashes, verified-email recovery, checked Postgres
+migrations, encrypted contact/profile data, no collaborator/group/cross-age
+leakage, stale-write rejection, overlap prevention, calendar cancellation
+checks, verified backups/rollback, real-device tests, representative
+no-instructions tests, approved texting operations, and one successful real
+Monday–Sunday week. These are not current production access claims.
 
 ## Out of scope for this pilot
 
@@ -116,26 +131,29 @@ The pilot requires WCAG 2.2 AA-conscious phone/desktop journeys, salted/peppered
 - Importing a roster from legacy typed names
 - Contact ownership transfer, additional curricula, and automatic retirement of either legacy app
 
-Legacy Prime Time remains available at `/prime-time` until the real pilot gate passes. The separate Bible Study Contact Tracker currently has no contact records; after the pilot it receives a read-only retirement notice linking to Preaching Companion while its private source and database remain preserved.
+Legacy Prime Time is closed by the current production switch and remains only as
+preserved history. The separate Bible Study Contact Tracker remains private and
+unchanged; any future retirement notice is a separate owner-approved action.
 
-## Study Rooms module
+## Study Rooms module — current release boundary
 
-- **Audience:** Signed-in LV Zion members reserving Study Rooms, Whiteboards, or
-  TVs; named Room Coordinators; app administrators; and people viewing the
-  privacy-filtered lobby TV.
+- **Audience:** People viewing the public redacted Study Rooms board or lobby TV;
+  separately, authorized signed-in actors using the protected Rooms APIs.
 - **Problem:** The reliable standalone scheduler looks and behaves like a
   separate product, identifies members only by typed name and device, and does
   not share the LV Zion account.
-- **First success:** A member recognizes a truly open start, chooses the exact
-  ending, selects a purpose, and receives a numbered unit with no hidden extra
-  half hour.
-- **Product decision:** Rebuild at `/rooms` as LV Zion’s third signed-in module,
-  preserve the existing Tuesday/Saturday policy, and keep `/rooms/tv` public and
-  privacy filtered.
-- **Design decision:** Calm, clear, organized; same LV Zion family with a
-  room-specific evergreen/mineral-teal identity. Three clickable directions
-  require Anthony’s explicit selection before production UI implementation.
-- **Migration boundary:** Import active future Firebase reservations only.
-  Historical, cancelled, and declined records remain in Firebase. Exact unique
-  normalized-name matches may link to a shared profile; ambiguous or unmatched
-  bookings remain unclaimed for coordinator management.
+- **Current success:** A visitor can view a privacy-filtered public day board;
+  authenticated `/api/rooms/*` calls require a server-derived Rooms grant or
+  administrator authority.
+- **Product decision:** Keep `/rooms` as the public read-only board and keep
+  `/rooms/tv` public and privacy filtered. The current page does not expose
+  booking or management controls.
+- **Booking boundary:** Use [lvrooms.web.app](https://lvrooms.web.app) for actual
+  booking while the two calendars remain separate and unsynchronized.
+- **Design decision:** Calm, clear, organized; the room-specific evergreen and
+  mineral-teal direction remains the design record for a future booking surface.
+- **Migration boundary:** The production import contains active future Firebase
+  reservations only. Historical, cancelled, and declined records remain in
+  Firebase. Exact unique normalized-name matches may link to a shared profile;
+  ambiguous or unmatched bookings remain unclaimed for future coordinator
+  management.

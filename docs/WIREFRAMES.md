@@ -1,5 +1,9 @@
 # Preaching Partner Scheduling — Annotated Wireframes
 
+> **Historical wireframes — refreshed August 9, 2026:** These are fictional
+> Companion design artifacts, not current production screens. The route is parked
+> and closed; use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for live behavior.
+
 > Historical wireframes for the fictional preview. Labels such as Saturday planning, delivery address, or bridge handoff are not launch requirements. See the [current user journeys](USER-JOURNEYS.md) and [User Manual](USER-MANUAL.md).
 
 These layouts define hierarchy and behavior, not final pixels. Names and units are realistic placeholders.

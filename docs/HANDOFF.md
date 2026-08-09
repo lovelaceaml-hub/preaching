@@ -1,10 +1,11 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 8, 2026 (Step E1 — documentation aligned with simple sign-in)
+Last updated: August 9, 2026 (current-contract refresh after Step E1)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
-> August 6–7, 2026 and outrank any older statement further down this file.
+> August 6–9, 2026 and outrank any older statement further down this file. The
+> compact version is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md).
 
 ## −1. HOW PEOPLE SIGN IN CHANGED COMPLETELY ON THE EVENING OF AUGUST 7, 2026
 
@@ -51,28 +52,30 @@ absent and remove the obsolete public-access variable after the B1 deployment.
 and the deployment was redeployed so it loads. Anything below that describes the
 demo as the current state is history — read fact 2.
 
-**It opened TWO modules, not three, and that was Anthony's decision at the flip.**
-Worship Duty and Study Rooms are open. **Preaching Companion is closed**:
+**Worship Duty and Study Rooms are available. Preaching Companion is closed**:
 `PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
 `"true"`, so `/partner` returns `404` for everyone, including signed-in members.
 This was found by the pre-flip review — public demo mode had been masking it since
 August 1, and the plan had assumed all three would open. The home page card reads
-"Preparing for release", and the module switcher does not draw a Preaching tab.
+"Coming soon", and the module switcher does not draw a Preaching tab.
 Opening it is one variable and a redeploy.
 
-**1. There are THREE live modules, not two.** Worship Duty (`/worship`), Preaching
-Companion (`/partner`), and Study Rooms (`/rooms`). The home page at
-https://lvzion.vercel.app lists all three. Anywhere below that says "both modules"
-or "two-module home", read "three".
+**1. There are THREE module surfaces, with TWO currently available.** Worship Duty
+(`/worship`), Preaching Companion (`/partner`), and Study Rooms (`/rooms`) are the
+three named surfaces. Worship Duty and the public Study Rooms board are available;
+Preaching Companion is parked and closed. The home page lists Worship and Rooms,
+and keeps Preaching as a non-clickable "Coming soon" card. Older references to
+"both modules" or a "two-module home" describe the launch narrative, not a third
+open member surface.
 
 **2. Public demo mode is OVER. This is what each route does now, measured live on
 August 7, 2026 after the flip:**
 
 | Route | Now | Note |
 |---|---|---|
-| `/` | `200` | Two cards "Available now", Preaching "Preparing for release" |
-| `/worship` | `200` | Signed out: the published schedule, **names shortened**. Signed in: the member app |
-| `/rooms` | `307 → /signin` | Sign-in required, as designed. A signed-in account with no placement is refused in words rather than shown a booking grid |
+| `/` | `200` | Server-derived Worship and Rooms cards; Preaching is a non-clickable "Coming soon" card |
+| `/worship` | `307 → /signin?returnTo=/worship` when signed out | Signed-in accounts with Worship access see the member app; accounts without access see a calm denial before Worship data is read |
+| `/rooms` | `200` | Public redacted, read-only Study Rooms day board; it does not poll the private snapshot API |
 | `/rooms/tv` | `200` | The lobby wall display, now reading **LV Zion's own** reservations |
 | `/partner` | `404` | Companion closed — see fact 0 |
 | `/signin` | `200` | The one sign-in form — username or email, plus password (fact −1) |
@@ -84,7 +87,8 @@ August 7, 2026 after the flip:**
 | `/worship/admin-access` | `404` | The shared PIN is gone — see fact 15 |
 | `/prime-time`, `/board`, `/locations`, `/admin`, `/dispatch`, `/me` | `307 → /` | Legacy app deliberately kept shut — fact 16. **`/signup` is no longer in this list**: it is LV Zion's own account form now |
 | `/api/directory`, `/api/signups`, `/api/admin` | `404` | Same |
-| `/api/worship/snapshot`, `/api/partner/contacts`, `/api/rooms/snapshot`, `/api/internal/song-ingest` | `401` | Private APIs refuse as they always did |
+| `/api/worship/snapshot`, `/api/partner/contacts`, `/api/internal/song-ingest` | `401` when signed out | Private APIs refuse signed-out requests |
+| `/api/rooms/snapshot` | `401` signed out; `403` without Rooms access; `200` with Rooms access | The server derives and enforces module access; the public `/rooms` board does not use this endpoint |
 
 The switch is `LV_ZION_PUBLIC_DEMO` in Vercel Production, read by
 `isPublicDemoMode()` in `src/lib/public-demo.ts`. **It fails OPEN**: the variable must
@@ -111,11 +115,17 @@ tables restored into an isolated scratch schema, which was then removed. The rec
 > August 3 and August 4 copied cleanly, so this is a mount problem, not a job defect.
 > Check `~/Library/Logs/church-data-backup/backup.log` after the next 3:30 AM run.
 
-**4. Study Rooms is DUAL-LIVE and the two calendars do not sync.** Both
-https://lvrooms.web.app (Firebase) and https://lvzion.vercel.app/rooms accept
-bookings, independently. **The same room can therefore be double-booked.** This is an
-owner-accepted risk that ends at Section 11 of the current plan, when the Firebase
-scheduler becomes a redirect. Do not "fix" it by syncing.
+**4. Study Rooms is DUAL-LIVE and the two calendars do not sync.** The LV Zion
+page at https://lvzion.vercel.app/rooms is currently a public, redacted,
+read-only board; authenticated `/api/rooms/*` calls remain grant-protected. The
+separate https://lvrooms.web.app (Firebase) scheduler remains the booking
+surface. Do not describe the public board as a successful booking workflow or
+sync the calendars without a new owner-approved release decision.
+
+**4a. Step E2 owner walkthrough status:** Anthony reports that the production
+walkthrough is done, but the individual checkpoint outcomes are not recorded in
+this repository. E2 therefore remains unverified in the plan Build log; record
+the checkpoint results before calling it a pass.
 
 **5. The current plan is
 `/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`.** Its Build
@@ -258,7 +268,7 @@ Also still true and easy to get wrong:
 - **`/signin` is the one signed-out sign-in page.** Password-reset and verification
   pages are reachable without a session so the link can finish, but a reset link is
   not itself a sign-in method.
-- Production schema is **`1032`** as of August 8, 2026. Migration `028`
+- Production schema is **`1032`** as of August 9, 2026. Migration `028`
   (`partner_access_requests`, the front door) was applied on August 7 and verified —
   RLS on, trigger and four indexes present, zero browser-role grants, existing data
   untouched (6 profiles, 49 roster rows, 35 sessions) — and `029`, `030`, `031`, and
@@ -288,9 +298,10 @@ What a visitor sees now, and the traps that come with it:
   `var(--lv-zion-chrome)`, published by `ChromeBand` in `AppFrame` through a
   `ResizeObserver`. Labels made the band taller and the sign-in notice made it wrap;
   with the literal still in place the app covered both. **Do not put the number back.**
-- **Public access is now split by module.** Study Rooms offers a redacted public day
-  board and says **Sign in to book**; Worship sends a signed-out visitor to the one
-  sign-in form; the parked Preaching module is not advertised from the home page.
+- **Public access is now split by module.** Study Rooms offers a redacted public,
+  read-only day board; its current page does not offer booking controls. Worship
+  sends a signed-out visitor to the one sign-in form; the parked Preaching module
+  is not advertised from the home page.
 - **No page names Firebase to the congregation any more.** The e2e suite asserts the
   word appears nowhere on the home page.
 - **The Preaching demo's sample week is derived, not typed.** It read "the week of
@@ -303,11 +314,9 @@ What a visitor sees now, and the traps that come with it:
   Organization control, and the header reads "LV Zion" rather than
   "Preaching Companion". Those five tabs all needed a session, so the first page a
   stranger ever saw offered five links that bounced them to sign-in.
-- **The lobby TV is real and reachable.** `/rooms/tv` now redirects to
-  `/demo/rooms/tv`, which renders the existing `RoomsTv` board against the same
-  published Firebase feed as `/demo/rooms`, through `/api/demo/rooms/tv`. That API
-  answers `404` when demo mode is off, so nothing can keep reading Firebase after the
-  Section 11 retirement. Section 10 can point the physical screen at
+- **The lobby TV is real and reachable.** `/rooms/tv` renders the LV Zion-owned
+  redacted Study Rooms calendar. It is separate from the Firebase scheduler and
+  does not synchronize with it. The physical screen should use
   https://lvzion.vercel.app/rooms/tv today.
 
 ⚠️ **A real bug this section found and fixed, worth not reintroducing.** The public
@@ -722,13 +731,12 @@ long-term fix and is **not** done yet.
 
 ## Release decisions
 
-- **Current production:** https://lvzion.vercel.app runs `main` — the shared LV Zion app — at Supabase schema `1026`, with Worship Duty, Companion, and Study Rooms live. The August 1 import added 18 active future Rooms reservations (4 linked; 14 unclaimed) from the Firebase source. At Anthony's direction, `lvrooms.web.app` is also live as the established Firebase scheduler; its bookings are separate from LV Zion and do not synchronize. The representative-member test was owner-waived due to time constraints. The prior Firebase Hosting release and the previous LV Zion production commit `f77ef88` remain preserved.
+- **Current production:** https://lvzion.vercel.app runs `main` at Supabase schema `1032`, with Worship Duty available, the public redacted Study Rooms board live, and Preaching Companion closed. The August 1 import added 18 active future Rooms reservations (4 linked; 14 unclaimed) from the Firebase source. At Anthony's direction, `lvrooms.web.app` is also live as the established Firebase scheduler; its bookings are separate from LV Zion and do not synchronize. The representative-member test was owner-waived due to time constraints. The prior Firebase Hosting release and the previous LV Zion production commit `f77ef88` remain preserved.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
-- **Companion opens to all age groups (owner decision, July 30, 2026):** the
-  remaining member-testing and pilot-week gates were consciously skipped by
-  Anthony. The code now treats an unset or blank pilot age-group ID as "open to
-  everyone" while a configured value still confines, so no code change is
-  required to open or re-close the module.
+- **Companion is currently closed.** The July 30 all-age decision is preserved
+  for a future reopening: when the master switch is enabled, an unset or blank
+  pilot age-group ID opens the parked module to every age group while a configured
+  value confines it. No current member surface uses that decision.
 - **Copied-Sheet pilot skipped (owner decision, July 30, 2026):** the Google
   service account will be shared straight into the live "LV Zion Worship Duty
   Schedule" Sheet. The accepted mitigations are the Sheet layer's
@@ -751,7 +759,7 @@ long-term fix and is **not** done yet.
   and Vercel authentication, and contains fictional data only. Anonymous
   requests redirect to Vercel SSO. The route now returns `404` in production
   builds, so it stays a branch-preview-only record.
-- **Current Worship verification (July 30, 2026, branch):** ESLint, TypeScript,
+- **Historical Worship verification (July 30, 2026, branch):** ESLint, TypeScript,
   **173 Vitest checks**, the production build, the dependency audit (0
   vulnerabilities), the migration inventory (1 legacy + 26 Partner), the
   `1021`→`1025` rehearsal, and the **26-case Worship browser suite** all pass.
@@ -787,9 +795,14 @@ long-term fix and is **not** done yet.
   `/companion-directions`, `/partner-preview`, and the direction/state
   sub-routes return `404` whenever `VERCEL_ENV=production`. They keep working in
   local and branch-preview builds so the design gates still run.
-- **Feature boundary:** contact/report screens are fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the signed-in member’s stable age-group ID matches `PREACHING_COMPANION_PILOT_AGE_GROUP_ID`. Omitting or disabling the flag hides the screens without deleting recorded data.
-- **Legacy Prime Time:** preserved temporarily at `/prime-time`. Its privacy/session remediation is included, and its historical records were preserved through migration.
-- **Production database:** current through Partner migration `026`/schema `1026` as of August 1, 2026. A fresh encrypted backup captured 471 tables/5,819 rows and restored every one of its 206 non-empty tables into a verified temporary schema before cleanup. Migration `026` seeded 12 resource units and adds six server-only Rooms tables, 12 exclusion constraints, RLS, and zero `anon`/`authenticated` grants. The import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). Those LV Zion rows do not synchronize with the now-live Firebase scheduler. The protected pre-`022` schema remains retained for the earlier Worship release.
+- **Future Companion boundary:** if the parked module is reopened, contact/report
+  screens remain fail-closed unless `PREACHING_COMPANION_ENABLED=true` and the
+  signed-in member's stable age-group rule permits them. Omitting or disabling
+  the flag hides the screens without deleting recorded data.
+- **Legacy Prime Time:** closed in current production and preserved only as
+  historical route/data evidence. Its privacy/session remediation is included,
+  and its historical records were preserved through migration.
+- **Production database:** current through Partner migration `032`/schema `1032`. A fresh encrypted backup captured 488 tables and 6,007 rows for the module-grants rollout. The earlier Rooms import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). The new `partner_module_grants` table has RLS enabled, false browser-role SELECT privileges, and zero rows at rollout. LV Zion and the Firebase scheduler do not synchronize. Older `026`/`1026` statements in this historical section describe the pre-grants release boundary.
 - **Pilot boundary — NO LONGER IN FORCE (July 31, 2026).** `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` was deleted from production, which opens Companion to every age group. What follows describes the boundary *while it was configured*, kept because re-adding the variable (`age_fb170d8445c36de2ddf6de1ada3e3c57`) restores exactly this behavior: seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports fail closed to the configured Male Young Adults ID, and non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
 - **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.

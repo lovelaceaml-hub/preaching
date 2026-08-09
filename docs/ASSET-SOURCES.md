@@ -1,6 +1,10 @@
 # Asset Sources
 
-Last reviewed: July 29, 2026
+Last reviewed: August 9, 2026 (design record refreshed)
+
+> **Historical/design record:** The asset inventory supports the approved visual
+> directions. For live routes, release status, and authentication use
+> [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md).
 
 No external imagery is planned. The interface uses original layouts and text, one open-source icon family, and one open-source typeface.
 

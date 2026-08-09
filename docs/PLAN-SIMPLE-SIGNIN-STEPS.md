@@ -408,7 +408,9 @@ returns line 93.
 ## Step C1 — A public Study Rooms day board
 
 **Goal:** anyone can see which study rooms are taken, at the same level of detail
-the lobby TV already shows in public. Booking still needs an account.
+the lobby TV already shows in public. The current LV Zion page is deliberately
+redacted and read-only; protected Rooms APIs retain the server-side grant
+boundary, while actual booking remains at the separate Firebase scheduler.
 
 **Files**
 - `/Users/anthony/Projects/preaching/src/app/rooms/page.tsx` (85 lines)
@@ -438,8 +440,10 @@ the lobby TV already shows in public. Booking still needs an account.
    **332** (`changeDate`), **364**, **407**, **969**, **1044**, **1078**.
 4. Add `robots: { index: false, follow: false }` to the `metadata` at
    `rooms/page.tsx:17-20`. It has none today, unlike `/worship`.
-5. Slots a signed-out visitor cannot book read **"Sign in to book"** and link to
-   `/signin?returnTo=/rooms`.
+5. Keep the public board read-only. Do not add a booking CTA to the current
+   `/rooms` page; if a member needs to book or manage a room, direct them to the
+   separate [https://lvrooms.web.app](https://lvrooms.web.app) scheduler. The
+   protected `/api/rooms/*` routes continue to enforce Rooms access server-side.
 
 **Do not touch**
 - `/api/rooms/tv` or its route — the physical lobby screen reads it.
@@ -844,14 +848,21 @@ cd /Users/anthony/Projects/preaching && grep -rniE "six-digit PIN|passkey|Face I
 
 On a real phone, in this order:
 
-1. **Sign up fresh** at https://lvzion.vercel.app/signup → land on home → see
+1. **Sign up fresh** at [https://lvzion.vercel.app/signup](https://lvzion.vercel.app/signup) → land on home → see
    "no apps yet".
-2. **Grant yourself Worship and Rooms** from Members & access in `/partner/manage`
+2. **Grant yourself Worship and Rooms** from [Members & access](https://lvzion.vercel.app/partner/manage)
    → reload → both cards open.
-3. **See a duty** in Worship Duty. **Book a room** in Study Rooms.
-4. **Forgot password** round trip: sign out, reset by email, sign back in.
-5. **A stranger's view:** in a private window, `/rooms` shows the public board and
-   `/worship` asks for sign-in.
+3. **See a duty** in [Worship Duty](https://lvzion.vercel.app/worship). Open
+   [Study Rooms](https://lvzion.vercel.app/rooms) and confirm that the public board
+   stays redacted and read-only: a Rooms grant does not make booking or manage
+   controls appear on the current page. If you test actual booking or management,
+   do it separately at [https://lvrooms.web.app](https://lvrooms.web.app) and report
+   that result as the independent Firebase scheduler; the calendars do not sync.
+4. **Forgot password** round trip: sign out, use [Sign in](https://lvzion.vercel.app/signin)
+   to reset by email, then sign back in.
+5. **A stranger's view:** in a private window, [Study Rooms](https://lvzion.vercel.app/rooms)
+   shows the public board and [Worship Duty](https://lvzion.vercel.app/worship) asks
+   for sign-in.
 6. **The PWA proof from A1:** with the app installed, a new deploy must reach it
    without clearing site data.
 7. The two checks deferred since the old plan: the coordinator Sheet-write, and

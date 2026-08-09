@@ -1,19 +1,42 @@
 # LV Zion — Creation Guide
 
-Last updated: August 1, 2026
+Last updated: August 9, 2026
 
 This document explains how the shared Worship Duty, Preaching, and Study Rooms app is built
 and why its boundaries matter.
 
+> **Current-release note — August 9, 2026:** Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
+> for live behavior. The dated launch narrative and implementation detail below are
+> preserved as history and do not restore retired demo, PIN, passkey, or step-up flows.
+
 ## Product shape
 
-The installed app starts at `/`. Members choose Worship Duty, while Preaching
-remains hidden until its own release gate opens. One manifest and service worker
+The installed app starts at `/`. Home derives module cards on the server: Worship
+Duty and Study Rooms are available, while Preaching Companion is parked behind a
+closed release gate and appears as **Coming soon**. One manifest and service worker
 cover the same origin so members do not install competing apps.
 
-### Temporary public demo boundary
+### Current release boundary
 
-The current release defaults `LV_ZION_PUBLIC_DEMO` to enabled. Its proxy sends
+- **Authentication:** every account uses one username-or-email-plus-password form;
+  this includes administrators. Password reset requires a confirmed email. PIN
+  sign-in, passkeys, passwordless magic links, and step-up prompts are not current
+  UI or route behavior.
+- **Worship Duty:** `/worship` is signed-in and server-authorized. The actor's
+  current Worship membership, module grant, or administrator authority decides
+  access before schedule data is read.
+- **Study Rooms:** `/rooms` is the public redacted, read-only day board. The
+  authenticated `/api/rooms/*` boundary requires the Rooms module or administrator
+  authority. The current page does not expose booking or management controls.
+- **Preaching Companion:** `/partner` is closed in production and is not offered
+  by the home page or module switcher.
+- **Separate scheduler:** [lvrooms.web.app](https://lvrooms.web.app) remains the
+  actual booking surface by owner decision. Its calendar and LV Zion's calendar
+  are separate and do not synchronize.
+
+### Historical temporary public-demo boundary (superseded)
+
+The former public-demo release defaulted `LV_ZION_PUBLIC_DEMO` to enabled. Its proxy sent
 every browser request for `/worship*`, `/partner*`, and `/rooms*` into a public
 release route. Worship Duty and Study Rooms keep their established Vercel
 interfaces while rendering server-fetched, schedule-only Firebase projections,
@@ -83,9 +106,29 @@ home is preserved temporarily at `/prime-time` as a controlled fallback:
 9. New or existing contacts carry the assignment date, place, and partners into follow-up.
 10. Members log append-only activity, schedule follow-ups/studies, assign a Bible teacher, and complete curriculum subjects.
 
-Male Young Adults is the only launch scope. Other age groups are neither visible nor matchable.
+Male Young Adults was the only launch scope in this historical Companion release.
+Other age groups were neither visible nor matchable under that retired boundary.
 
-## Technical architecture
+## Current technical architecture
+
+- **Next.js 16.2.11 and React 19** provide the website and server APIs.
+- **Supabase Postgres** is authoritative in production; SQLite is for local work
+  and the isolated fictional pilot only.
+- Checked SQL migrations through Partner `032_module_grants.sql` create and
+  upgrade the production schema, currently schema `1032`.
+- Passwords use Node's built-in `scrypt` with per-account salts and a server-side
+  pepper. The legacy `PARTNER_PIN_PEPPER` name may remain as a fallback secret;
+  it is not a member credential. Legacy PIN/passkey tables remain for history but
+  are unreachable from current UI and routes.
+- Module cards and protected actions derive from server-side account state. The
+  module-grants table is RLS-protected and has no browser-role SELECT privilege.
+- Google Sheets remains the canonical Worship schedule contract. The app writes
+  only authorized role columns, rereads the revision, and audits the result.
+- Web Push payloads are generic. Private responses are `no-store`, and the service
+  worker caches only public static assets, never HTML, APIs, or member data.
+- Vercel hosts the live app; the separate Firebase scheduler remains independent.
+
+## Historical technical architecture (superseded detail)
 
 - **Next.js 16.2.11 and React 19** provide the website and server APIs.
 - **Postgres/Supabase** is authoritative in production.

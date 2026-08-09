@@ -1,5 +1,10 @@
 # Preaching Partner — Agentic Design Research
 
+> **Historical research — refreshed August 9, 2026:** This research predates the
+> simple-sign-in release. Its passkey, private-pilot, and pre-cutover language is
+> not current production behavior. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
+> for the live contract.
+
 Date: July 28, 2026
 
 ## Executive conclusion
