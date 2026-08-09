@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: August 8, 2026 (Step D1 — module grants)
+Last updated: August 8, 2026 (Step D3 — module grants enforced)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
@@ -154,6 +154,21 @@ RLS enabled, `false` SELECT privileges for both `anon` and `authenticated`,
 and zero grant rows. The Preaching backup export contained 488 tables and
 6,007 rows. The broader multi-source backup job also recorded unrelated
 Firestore permission errors; the Preaching export itself was successful.
+
+## Per-app access enforcement — Step D3
+
+The server derives `actor.modules` for every signed-in account. Worship Duty
+opens only when the account has an active Worship department membership, an
+active Worship grant, or app-administrator authority. Study Rooms opens only
+with an active Rooms grant or app-administrator authority. A grant-less account
+can still sign in and manage its own account, but authenticated Worship and
+Rooms pages and APIs return a calm account-not-included response before reading
+module data. The public `/rooms` board and `/api/rooms/tv` remain intentionally
+read-only and actor-free; booking still requires the authenticated Rooms API.
+
+Phone verification also requires the Worship module before its rate-limit
+bucket or Twilio verification call is reached. Do not replace these checks with
+a generic signed-in or congregation-standing test.
 
 **Count who cannot sign in yet, before telling anyone to try.** Existing
 accounts hold PINs, not passwords, and their only self-service route back is

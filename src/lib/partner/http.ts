@@ -112,6 +112,7 @@ export function partnerRoute(
     auth?: boolean;
     write?: boolean;
     loadActor?: boolean;
+    authorize?: (actor: PartnerActor) => void | Promise<void>;
   } = {},
 ) {
   return async (req: NextRequest): Promise<NextResponse> => {
@@ -144,6 +145,10 @@ export function partnerRoute(
         .then((pilotActor) => pilotActor ?? actorFromSessionToken(token));
       const actor = options.loadActor === false ? null : await ordinaryActor();
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
+      if (actor && options.authorize) {
+        stage = "authorization";
+        await options.authorize(actor);
+      }
       if (options.write && actor && req.method !== "GET") {
         const idempotencyKey = req.headers.get("idempotency-key");
         if (idempotencyKey) {

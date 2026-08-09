@@ -305,15 +305,10 @@ async function buildActor(
   const isAppAdmin = capabilities.canManageAllOrganization;
   // Open sign-up (2026-08-07): an account with no membership, no role, and no
   // worship row is still a signed-in account — returning null here used to
-  // sign brand-new accounts straight back out. What the bare account may DO is
-  // decided by communityStanding below and, later, per-app grants.
+  // sign brand-new accounts straight back out. Its available apps are decided
+  // by the derived module grants above.
   return {
     sessionId,
-    communityStanding:
-      memberships.length > 0 ||
-      capabilities.activeGlobalRoles.length > 0 ||
-      capabilities.activeScopedRoles.length > 0 ||
-      hasWorshipMembership,
     sessionExpiresAt: profile.absolute_expires_at
       ? String(profile.absolute_expires_at)
       : profile.expires_at

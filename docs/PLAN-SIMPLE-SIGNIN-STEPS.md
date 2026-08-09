@@ -674,7 +674,9 @@ and not rooms; a fresh sign-up gets neither; an ended grant does not count.
 
 **What to do**
 1. The Worship denial built in **B2** now checks `actor.modules.worship`.
-2. Rooms booking APIs and `rooms/page.tsx` check `actor.modules.rooms`.
+2. Authenticated Rooms booking APIs and service functions check
+   `actor.modules.rooms`. The C1 public `rooms/page.tsx` remains actor-free by
+   design: it is the read-only board and must stay public.
 3. Retire `communityStanding`. It was added in Section 1 as an explicit stopgap —
    `types.ts:38-48` says so — and it is checked in
    `/Users/anthony/Projects/preaching/src/lib/rooms/service.ts`
@@ -1068,3 +1070,23 @@ step must know, and whether the step's sizing was right.*
   **Next:** Step D3 — Make the grants actually decide things. Sizing was right:
   one guarded actor read, pure derivation, and focused integration coverage fit
   this step.
+
+- **2026-08-08 — Step D3 complete.** The B2 Worship denial now checks
+  `actor.modules.worship` before the page reads Worship data, and the central
+  authenticated Worship route wrapper enforces the same decision for every
+  Worship API. Every authenticated Rooms API and Rooms service entry point now
+  requires `actor.modules.rooms`; the C1 public `/rooms` board remains
+  intentionally actor-free and read-only. Phone verification now requires the
+  Worship module before its rate-limit bucket or Twilio service is touched.
+  Removed `communityStanding` from `PartnerActor`, `buildActor`, the private
+  pilot, and all source/test fixtures. The grant-less Rooms integration case,
+  route authorization ordering, and phone-verification ordering are covered.
+  Verification passed: 464 Vitest tests across 59 files, ESLint clean,
+  TypeScript clean, `git diff --check` clean, and the Webpack production build
+  passed. The default Turbopack build was stopped after a bounded silent wait;
+  Webpack is the established fallback for this checkout. Terra's independent
+  read-only D3 review passed after the rate-limit ordering fix; its only
+  remaining test-gap note is that coverage relies on the central wrappers and
+  service guards rather than iterating every protected endpoint individually.
+  **Next:** Step D4 — The “Members & access” screen. Sizing was right: the
+  central route hook, service defenses, and stopgap retirement fit this step.

@@ -1,8 +1,10 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { PartnerActor } from "@/lib/partner/types";
+
 import { isWorshipDisabled } from "./flags";
-import { withWorshipEnabled } from "./http";
+import { requireWorshipModule, withWorshipEnabled } from "./http";
 
 const originalValue = process.env.WORSHIP_ENABLED;
 
@@ -52,5 +54,11 @@ describe("Worship kill switch", () => {
     const response = await guarded(request);
     expect(response.status).toBe(200);
     expect(calls).toHaveLength(1);
+  });
+
+  it("refuses a signed-in actor whose account has no Worship module", () => {
+    expect(() => requireWorshipModule({
+      modules: { worship: false, rooms: false },
+    } as PartnerActor)).toThrowError(/Worship Duty isn’t on your account yet/);
   });
 });

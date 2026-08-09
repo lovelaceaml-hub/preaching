@@ -2,7 +2,7 @@ import type { NextRequest, NextResponse } from "next/server";
 
 import { partnerRoute, type PartnerHandler, json } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
-import type { PartnerActor } from "@/lib/partner/types";
+import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
 import { isStudyRoomsEnabled } from "./flags";
 import { RoomsDataError } from "./types";
@@ -14,6 +14,16 @@ export type RoomsHandler = (
 
 function roomsUnavailable(): NextResponse {
   return json({ error: { code: "not_found", message: "Resource not found." } }, 404);
+}
+
+export function requireRoomsModule(actor: PartnerActor): void {
+  if (!actor.modules.rooms) {
+    throw new PartnerError(
+      "account_not_included",
+      "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",
+      403,
+    );
+  }
 }
 
 export function withStudyRoomsEnabled(
@@ -64,5 +74,6 @@ export function roomsRoute(
   return withStudyRoomsEnabled(partnerRoute(wrapped, {
     auth: true,
     write: options.write,
+    authorize: requireRoomsModule,
   }));
 }

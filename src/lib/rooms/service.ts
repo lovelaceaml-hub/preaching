@@ -51,15 +51,8 @@ function validDate(value: unknown): string {
   return text(value, "Date", 10);
 }
 
-/**
- * Open sign-up (2026-08-07) means a session no longer implies membership.
- * Study Rooms stays where it has always effectively been — behind a placement
- * someone with authority made — until Section 4's per-app grants replace this
- * check. Before open sign-up an unplaced account could not sign in at all, so
- * this preserves exactly the set of people who could already reach Rooms.
- */
-function requireCommunityStanding(actor: PartnerActor): void {
-  if (!actor.communityStanding && !actor.isAppAdmin) {
+function requireRoomsModule(actor: PartnerActor): void {
+  if (!actor.modules.rooms) {
     throw new RoomsDataError(
       "account_not_included",
       "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",
@@ -308,8 +301,8 @@ export async function createRoomReservation(
   rawInput: Row,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
-  requireCommunityStanding(actor);
   const input = parseBookingInput(rawInput);
   return db.transaction(async (tx) => {
     await advisoryLock(tx, `rooms-member:${actor.user.id}:${input.date}`);
@@ -448,8 +441,8 @@ export async function getRoomsSnapshot(
   dateValue: string,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
-  requireCommunityStanding(actor);
   const date = validDate(dateValue);
   if (!upcomingRoomDates().includes(date)) {
     throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
@@ -516,6 +509,7 @@ export async function cancelRoomReservation(
   options: { manager?: boolean; reason?: string } = {},
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   if (options.manager) {
@@ -557,6 +551,7 @@ export async function endRoomReservationEarly(
   options: { manager?: boolean } = {},
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   const requestedEnd = text(requestedEndValue, "Ending time", 5);
@@ -603,6 +598,7 @@ export async function createManagedRoomReservation(
   rawInput: Row,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomManager(actor, db);
   const input = parseBookingInput(rawInput, { multiple: true, privateNote: true });
@@ -669,6 +665,7 @@ export async function approveLegacyRoomReservation(
   reservationIdValue: string,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomManager(actor, db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
@@ -772,6 +769,7 @@ export async function getRoomsManagementSnapshot(
   dateValue: string,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomManager(actor, db);
   const date = validDate(dateValue);
@@ -830,6 +828,7 @@ export async function listRoomCoordinators(
   actor: PartnerActor,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomAdmin(actor, db);
   const rows = await db.all<Row>(
@@ -889,6 +888,7 @@ export async function appointRoomCoordinator(
   input: Row,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomAdmin(actor, db);
   const userId = text(input.userId, "Member account", 80);
@@ -929,6 +929,7 @@ export async function endRoomCoordinatorAppointment(
   input: Row,
   db: PartnerSql = getPartnerDb(),
 ) {
+  requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   await requireRoomAdmin(actor, db);
   const appointmentId = text(appointmentIdValue, "Coordinator appointment", 80);

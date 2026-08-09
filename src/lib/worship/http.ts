@@ -6,7 +6,7 @@ import {
   json,
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
-import type { PartnerActor } from "@/lib/partner/types";
+import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
 import { isSongPlannerEnabled, isWorshipDisabled } from "./flags";
 import { WorshipDataError } from "./types";
@@ -21,6 +21,16 @@ function worshipDisabledResponse(): NextResponse {
     { error: { code: "not_found", message: "Resource not found." } },
     404,
   );
+}
+
+export function requireWorshipModule(actor: PartnerActor): void {
+  if (!actor.modules.worship) {
+    throw new PartnerError(
+      "account_not_included",
+      "Worship Duty isn’t on your account yet. Ask your coordinator to add you.",
+      403,
+    );
+  }
 }
 
 /**
@@ -71,6 +81,7 @@ export function worshipRoute(
   const route = partnerRoute(wrapped, {
     auth: true,
     write: options.write,
+    authorize: requireWorshipModule,
   });
   return withWorshipEnabled(route);
 }

@@ -24,7 +24,7 @@ or that an action needs a recent passkey, **is history as of this date.**
 | `/signin` | The one sign-in page. `/partner/access` 307s to it, so old links and bookmarks keep working |
 | `/signup` | **Open sign-up.** Anyone may create an account. It used to be the legacy Prime Time sign-up wizard; that page is gone for good and `/signup` left `isLegacyMemberSurface` in `proxy.ts` |
 | Forgot password | An emailed reset link — the only self-service way back in, and it needs a **verified** address |
-| A brand-new account | Holds **no** permissions. `buildActor` now returns an actor for it (it used to return `null`), and `actor.communityStanding` is what says whether anyone with authority ever placed that person |
+| A brand-new account | Holds **no** module grants. `buildActor` now returns an actor for it (it used to return `null`), and `actor.modules` is the server's per-app decision |
 
 **Database tables are KEPT, not dropped.** `partner_pin_credentials`,
 `partner_webauthn_credentials` and their challenge tables still exist and still

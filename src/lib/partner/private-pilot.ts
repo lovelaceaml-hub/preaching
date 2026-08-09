@@ -332,7 +332,6 @@ async function ensurePrivatePilotActor(ageGroupId: string): Promise<PartnerActor
     memberships: [membership],
     modules: { worship: true, rooms: true },
     isAppAdmin: true,
-    communityStanding: true,
     ageGroupIds: [ageGroupId],
     managedGroupIds: [...capabilities.manageUnitsInGroupIds],
     managedUnitIds: [...capabilities.inviteIntoUnitIds],

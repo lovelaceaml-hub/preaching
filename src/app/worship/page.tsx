@@ -31,6 +31,20 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
+function worshipAccountDenied() {
+  return (
+    <div className="mx-auto max-w-lg px-5 py-16">
+      <section className="rounded-[28px] border border-[#ddd6ce] bg-[#fbfbfa] p-7 text-center sm:p-9">
+        <h1 className="text-2xl font-semibold">Worship Duty</h1>
+        <p className="mt-3 text-sm leading-6 text-[#716b63]">
+          Worship Duty isn&apos;t on your account yet. Ask your coordinator to
+          add you.
+        </p>
+      </section>
+    </div>
+  );
+}
+
 function unavailableSnapshot(userId: string): WorshipAppSnapshot {
   return {
     capabilities: {
@@ -58,6 +72,7 @@ export default async function WorshipPage() {
     cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
   const actor = await actorFromSessionToken(token).catch(() => null);
   if (!actor) redirect("/signin?returnTo=/worship");
+  if (!actor.modules.worship) return worshipAccountDenied();
 
   let unavailable = false;
   let workspaceUnavailable = false;
@@ -67,17 +82,7 @@ export default async function WorshipPage() {
     snapshot = await getWorshipSnapshot(actor.user.id);
   } catch (error) {
     if (error instanceof WorshipDataError && error.code === "forbidden") {
-      return (
-        <div className="mx-auto max-w-lg px-5 py-16">
-          <section className="rounded-[28px] border border-[#ddd6ce] bg-[#fbfbfa] p-7 text-center sm:p-9">
-            <h1 className="text-2xl font-semibold">Worship Duty</h1>
-            <p className="mt-3 text-sm leading-6 text-[#716b63]">
-              Worship Duty isn&apos;t on your account yet. Ask your coordinator to
-              add you.
-            </p>
-          </section>
-        </div>
-      );
+      return worshipAccountDenied();
     }
     unavailable = true;
     snapshot = unavailableSnapshot(actor.user.id);

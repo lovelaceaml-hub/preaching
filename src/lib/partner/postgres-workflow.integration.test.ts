@@ -1037,12 +1037,12 @@ describe.sequential("Postgres pilot workflow", () => {
     });
     expect(first.session.token).toEqual(expect.any(String));
     // The new account holds no membership, no role, and no worship row — and
-    // still resolves to an actor, which is what buildActor had to learn. What
-    // it may DO is decided by communityStanding, which is false.
+    // still resolves to an actor, which is what buildActor had to learn. Its
+    // available apps are empty until a coordinator grants one.
     const bare = await actorFromSessionToken(first.session.token);
     expect(bare).toMatchObject({
       isAppAdmin: false,
-      communityStanding: false,
+      modules: { worship: false, rooms: false },
       memberships: [],
     });
 

@@ -80,9 +80,8 @@ function actor(userId: string, displayName: string, sessionId: string, admin = f
       active: true,
     },
     memberships: [],
-    modules: { worship: admin, rooms: admin },
+    modules: { worship: true, rooms: true },
     isAppAdmin: admin,
-    communityStanding: true,
     ageGroupIds: [],
     managedGroupIds: [],
     managedUnitIds: [],
@@ -195,6 +194,25 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     vi.useRealTimers();
     delete process.env.ROOMS_ENCRYPTION_KEY_V1;
     await database.close();
+  });
+
+  it("denies an actor without the Rooms module before reading the schedule", async () => {
+    const excluded = { ...member, modules: { worship: false, rooms: false } };
+    await expect(getRoomsSnapshot(excluded, "2026-08-01", sql))
+      .rejects.toMatchObject({
+        code: "account_not_included",
+        status: 403,
+      });
+    await expect(createRoomReservation(excluded, {
+      date: "2026-08-01",
+      start: "10:00",
+      end: "10:30",
+      resourceType: "room",
+      purpose: "meeting",
+    }, sql)).rejects.toMatchObject({
+      code: "account_not_included",
+      status: 403,
+    });
   });
 
   it("uses account ownership across snapshots, rejects another member, and audits cancel/end early", async () => {

@@ -186,12 +186,7 @@ export async function startPhoneVerification(
   actor: PartnerActor,
   phoneValue: unknown,
 ) {
-  // Open sign-up (2026-08-07) removed an implicit floor this route was leaning
-  // on: before it, holding a session meant a leader had placed you, so "is
-  // there an actor?" was also "are you one of us?". Now anyone can hold a
-  // session in thirty seconds — and this route asks Twilio to text a
-  // caller-supplied number, at the church's expense. Standing is the floor now.
-  if (!actor.communityStanding && !actor.isAppAdmin) {
+  if (!actor.modules.worship) {
     throw new PartnerError(
       "account_not_included",
       "Text messages aren’t on your account yet. Ask your coordinator to add you.",

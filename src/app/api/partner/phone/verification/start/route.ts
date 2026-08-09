@@ -7,6 +7,7 @@ import {
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import { startPhoneVerification } from "@/lib/partner/texting";
+import { requireWorshipModule } from "@/lib/worship/http";
 
 export const dynamic = "force-dynamic";
 
@@ -17,4 +18,4 @@ export const POST = partnerRoute(async (request: NextRequest, actor) => {
     await startPhoneVerification(requireRouteActor(actor), input.phone),
     201,
   );
-}, { auth: true, write: true });
+}, { auth: true, write: true, authorize: requireWorshipModule });

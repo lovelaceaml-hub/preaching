@@ -2,8 +2,10 @@ import type { NextRequest, NextResponse } from "next/server";
 import { NextRequest as Request } from "next/server";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { PartnerActor } from "@/lib/partner/types";
+
 import { isStudyRoomsEnabled } from "./flags";
-import { roomsRoute, withStudyRoomsEnabled } from "./http";
+import { requireRoomsModule, roomsRoute, withStudyRoomsEnabled } from "./http";
 
 const original = process.env.STUDY_ROOMS_ENABLED;
 
@@ -41,5 +43,11 @@ describe("Study Rooms route boundary", () => {
     const route = roomsRoute(async () => ({ status: 200 }) as unknown as NextResponse);
     const response = await route(new Request("https://lvzion.test/api/rooms/snapshot"));
     expect(response.status).toBe(401);
+  });
+
+  it("refuses a signed-in actor whose account has no Rooms module", () => {
+    expect(() => requireRoomsModule({
+      modules: { worship: false, rooms: false },
+    } as PartnerActor)).toThrowError(/Study Rooms isn’t on your account yet/);
   });
 });

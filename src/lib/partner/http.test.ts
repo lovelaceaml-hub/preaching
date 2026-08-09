@@ -52,7 +52,6 @@ describe("the session cookie a handler sets", () => {
         memberships: [],
         modules: { worship: false, rooms: false },
         isAppAdmin: false,
-        communityStanding: true,
         ageGroupIds: [],
         managedGroupIds: [],
         managedUnitIds: [],
@@ -105,5 +104,34 @@ describe("the session cookie a handler sets", () => {
     // Every auth route passes loadActor: false, which skips renewal outright.
     // The guard above is the belt for anything that forgets the braces.
     expect(await callWithExistingSession(true, { loadActor: false })).toBe(NEW_TOKEN);
+  });
+
+  it("runs route authorization before idempotency or the handler", async () => {
+    const http = await import("./http");
+    const { PartnerError } = await import("./types");
+    let called = false;
+    const route = http.partnerRoute(async () => {
+      called = true;
+      return http.json({ ok: true });
+    }, {
+      auth: true,
+      write: true,
+      authorize: (actor) => {
+        expect(actor.modules).toEqual({ worship: false, rooms: false });
+        throw new PartnerError("account_not_included", "Module access is required.", 403);
+      },
+    });
+    const response = await route(new NextRequest("https://lvzion.example/api/rooms/snapshot", {
+      method: "POST",
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${OLD_TOKEN}`,
+        "idempotency-key": "blocked-before-reservation",
+      },
+    }));
+    expect(response.status).toBe(403);
+    expect(called).toBe(false);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "account_not_included" },
+    });
   });
 });

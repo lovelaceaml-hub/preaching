@@ -36,17 +36,6 @@ export interface PartnerActor {
   memberships: PartnerMembership[];
   modules: ModuleAccess;
   isAppAdmin: boolean;
-  /**
-   * Whether anyone with authority has ever placed this account in the
-   * congregation: a membership, a global/scoped role, or a worship department
-   * row. Open sign-up (2026-08-07) means an account proves only control of a
-   * mailbox — before it, only placed accounts could sign in at all, so member
-   * surfaces such as Study Rooms could treat "signed in" as "one of us". They
-   * now check this flag instead, until the per-app grants of Section 4 replace
-   * it. A bare account signs in, manages its own email and password, and sees
-   * nothing else.
-   */
-  communityStanding: boolean;
   ageGroupIds: string[];
   managedGroupIds: string[];
   managedUnitIds: string[];
