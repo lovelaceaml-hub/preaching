@@ -11,9 +11,8 @@ import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 export const dynamic = "force-dynamic";
 
 /**
- * An administrator attaches a recovery address to an account that cannot
- * confirm one itself — the case this exists for is the LV Zion backup
- * administrator, which was created with no PIN, no passkey, and no way in.
+ * An active administrator attaches a verified recovery address to an active
+ * account that needs a recovery path.
  *
  * The service layer requires an active app administrator and audits the change
  * by name.
