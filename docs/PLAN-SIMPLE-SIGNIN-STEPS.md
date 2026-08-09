@@ -1115,3 +1115,30 @@ step must know, and whether the step's sizing was right.*
   **Next:** Step D5 — The home page follows the grants. Sizing was right: one
   admin-only panel, one guarded mutation route, and focused grant-history
   coverage fit this step.
+
+- **2026-08-08 — Step D5 complete.** The home page now uses the server-derived
+  `actor.modules` decision for the Worship Duty and Study Rooms cards. A
+  grant-less signed-in account sees the exact guidance “No apps yet — ask your
+  coordinator.” and neither denied card is a link; Worship-only, Rooms-only,
+  both-module, signed-out, and public-demo states retain the intended copy and
+  navigation. The Preaching card remains unchanged and non-clickable. The
+  shared module nav projects only the existing server-authoritative
+  `/api/partner/me` `scopes.modules` response, so the browser never derives
+  access from roles or memberships; a signed-in account sees only its granted
+  tabs, while signed-out and demo behavior stays as before.
+
+  The root layout remains static and does not read cookies. A server component
+  in the root chrome was tested but made `/offline`, `/privacy`, `/terms`, and
+  the other previously static routes dynamic in this checkout, so the
+  server-DTO projection is the retained implementation. Verification passed:
+  the full suite (465 tests across 59 files), ESLint, TypeScript,
+  `git diff --check`, and the Webpack production build. The build preserved
+  `○ /offline`, `○ /privacy`, `○ /terms`, `○ /partner/manage`,
+  `○ /partner/me`, `○ /partner/schedule`, and `○ /manifest.webmanifest`;
+  `/` remains dynamic. Headless phone-width checks confirmed the signed-out
+  home, no Preaching links, and grantless/Worship-only nav projections from
+  mocked server DTO responses. Terra's independent read-only D5 review passed
+  its card, tab, static-route, security, regression, and scope rubric; it noted
+  that the manual browser evidence is not yet a durable automated UI test.
+  **Next:** Step E1 — Make documentation true. Sizing was right: the home
+  state branches and server-authoritative module navigation fit this step.

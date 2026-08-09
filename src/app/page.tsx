@@ -19,6 +19,22 @@ export default async function HomePage() {
     : undefined;
   const actor = publicDemo ? null : await actorFromSessionToken(token).catch(() => null);
   const roomsEnabled = process.env.STUDY_ROOMS_ENABLED === "true";
+  const worshipAccess = Boolean(actor?.modules.worship);
+  const roomsAccess = roomsEnabled && Boolean(actor?.modules.rooms);
+  const noAppsYet = Boolean(actor) && !worshipAccess && !roomsAccess;
+  const accountDescription = publicDemo
+    ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching will appear here when its release is ready."
+    : noAppsYet
+      ? "Your account is ready, but no apps have been added yet."
+      : actor && worshipAccess && roomsAccess
+        ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
+        : actor && worshipAccess
+          ? "Worship Duty is on your account. Study Rooms will appear here when their release is ready."
+          : actor && roomsAccess
+            ? "Study Rooms are on your account. Worship Duty will appear here when your coordinator adds it."
+            : roomsEnabled
+              ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
+              : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready.";
 
   return (
     <main className="min-h-screen bg-[#f4f1eb] text-[#27343d]">
@@ -75,11 +91,7 @@ export default async function HomePage() {
               Your service and ministry work, in one place.
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-6 text-[#606861] sm:mt-5 sm:text-base sm:leading-7">
-              {publicDemo
-                ? "Worship Duty and Study Rooms show the church’s current published schedules. Preaching will appear here when its release is ready."
-                : roomsEnabled
-                  ? "Worship Duty and Study Rooms are open. Preaching will appear here when its release is ready."
-                  : "Worship Duty opens first. Preaching and Study Rooms will appear here when their releases are ready."}
+              {accountDescription}
             </p>
             {publicDemo ? (
               <p className="mt-5 max-w-lg rounded-2xl border border-[#ddd6ca] bg-[#faf8f4] px-4 py-3 text-[13px] leading-5 text-[#5f6661] sm:text-sm">
@@ -89,14 +101,48 @@ export default async function HomePage() {
             ) : null}
           </div>
 
+          {noAppsYet ? (
+            <p className="rounded-2xl border border-[#ddd6ca] bg-[#faf8f4] px-4 py-3 text-sm font-semibold leading-6 text-[#655f57]">
+              No apps yet — ask your coordinator.
+            </p>
+          ) : null}
+
           <div id="lv-zion-modules" className="grid gap-3.5 sm:gap-4" tabIndex={-1}>
             <ModuleCard
-              href={publicDemo ? "/demo/worship" : actor ? "/worship" : "/signin?returnTo=/worship"}
+              href={
+                publicDemo
+                  ? "/demo/worship"
+                  : actor
+                    ? worshipAccess
+                      ? "/worship"
+                      : undefined
+                    : "/signin?returnTo=/worship"
+              }
               icon={<CalendarDays className="size-6" aria-hidden="true" />}
-              eyebrow={publicDemo ? "Live schedule" : "Available now"}
+              eyebrow={
+                publicDemo
+                  ? "Live schedule"
+                  : actor && !worshipAccess
+                    ? "Not on your account"
+                    : "Available now"
+              }
               title="Worship Duty"
-              description={publicDemo ? "The same published schedule the church posts for each service." : "See the published schedule, review your duties, and coordinate your department."}
-              action={publicDemo ? "See the schedule" : actor ? "Open Worship Duty" : "Sign in to open"}
+              description={
+                publicDemo
+                  ? "The same published schedule the church posts for each service."
+                  : actor && !worshipAccess
+                    ? "Ask your coordinator to add Worship Duty to your account."
+                    : "See the published schedule, review your duties, and coordinate your department."
+              }
+              action={
+                publicDemo
+                  ? "See the schedule"
+                  : actor
+                    ? worshipAccess
+                      ? "Open Worship Duty"
+                      : "Ask your coordinator"
+                    : "Sign in to open"
+              }
             />
             <ModuleCard
               icon={<LockKeyhole className="size-6" aria-hidden="true" />}
@@ -111,15 +157,43 @@ export default async function HomePage() {
                   ? "/demo/rooms"
                   : roomsEnabled
                   ? actor
-                    ? "/rooms"
+                    ? roomsAccess
+                      ? "/rooms"
+                      : undefined
                     : "/signin?returnTo=/rooms"
                   : undefined
               }
               icon={<DoorOpen className="size-6" aria-hidden="true" />}
-              eyebrow={publicDemo ? "Live schedule" : roomsEnabled ? "Available now" : "Preparing for release"}
+              eyebrow={
+                publicDemo
+                  ? "Live schedule"
+                  : !roomsEnabled
+                    ? "Preparing for release"
+                    : actor && !roomsAccess
+                      ? "Not on your account"
+                      : "Available now"
+              }
               title="Study Rooms"
-              description={publicDemo ? "The same room schedule shown on the display in the lobby." : "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."}
-              action={publicDemo ? "See the schedule" : roomsEnabled ? (actor ? "Open Study Rooms" : "Sign in to open") : "Not released yet"}
+              description={
+                publicDemo
+                  ? "The same room schedule shown on the display in the lobby."
+                  : !roomsEnabled
+                    ? "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."
+                    : actor && !roomsAccess
+                      ? "Ask your coordinator to add Study Rooms to your account."
+                      : "Reserve a study room, whiteboard, or TV for Tuesday or Saturday."
+              }
+              action={
+                publicDemo
+                  ? "See the schedule"
+                  : !roomsEnabled
+                    ? "Not released yet"
+                    : actor
+                      ? roomsAccess
+                        ? "Open Study Rooms"
+                        : "Ask your coordinator"
+                      : "Sign in to open"
+              }
               tone="rooms"
             />
           </div>

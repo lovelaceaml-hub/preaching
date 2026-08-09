@@ -3,6 +3,30 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarDays, DoorOpen } from "lucide-react";
+import { useEffect, useState } from "react";
+import { PARTNER_MODULES, type PartnerModule } from "@/lib/module-access";
+
+// The API response is the server's access decision. This helper only projects
+// the returned per-module decisions into tabs; it never derives access in the browser.
+function moduleIdsFromSession(value: unknown): PartnerModule[] {
+  if (!value || typeof value !== "object") return [];
+  const scopes = (value as { scopes?: unknown }).scopes;
+  if (!scopes || typeof scopes !== "object") return [];
+  const modules = (scopes as { modules?: unknown }).modules;
+  if (!modules || typeof modules !== "object") return [];
+  const decisions = modules as Record<string, unknown>;
+  return PARTNER_MODULES.filter((module) => decisions[module] === true);
+}
+
+async function moduleIdsFromServer(): Promise<PartnerModule[]> {
+  const response = await fetch("/api/partner/me", {
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  if (response.status === 401) return [...PARTNER_MODULES];
+  if (!response.ok) return [];
+  return moduleIdsFromSession(await response.json());
+}
 
 /**
  * The one piece of chrome every public visitor sees on every page.
@@ -22,15 +46,33 @@ export function LvZionModuleNav({
   publicDemo: boolean;
 }) {
   const pathname = usePathname();
+  const [moduleIds, setModuleIds] = useState<readonly PartnerModule[]>(
+    publicDemo ? PARTNER_MODULES : [],
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (publicDemo) return () => { active = false; };
+
+    moduleIdsFromServer()
+      .catch(() => [])
+      .then((ids) => {
+        if (active) setModuleIds(ids);
+      });
+
+    return () => { active = false; };
+  }, [publicDemo]);
+
   const modules = publicDemo
     ? [
       { href: "/demo/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/demo/worship" },
       { href: "/demo/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/demo/rooms" },
     ]
-    : [
-      { href: "/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/worship" },
-      { href: "/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/rooms" },
-    ];
+    : moduleIds.map((module) =>
+      module === "worship"
+        ? { href: "/worship", label: "Worship", full: "Worship Duty", icon: CalendarDays, match: "/worship" }
+        : { href: "/rooms", label: "Rooms", full: "Study Rooms", icon: DoorOpen, match: "/rooms" },
+    );
 
   return (
     <nav
@@ -44,29 +86,33 @@ export function LvZionModuleNav({
         >
           LV Zion
         </Link>
-        <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/20" />
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1">
-          {modules.map((module) => {
-            const active = pathname === module.match || pathname.startsWith(`${module.match}/`);
-            const Icon = module.icon;
-            return (
-              <Link
-                key={module.href}
-                href={module.href}
-                aria-label={module.full}
-                aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-3 sm:text-sm ${
-                  active
-                    ? "bg-white text-[#27343d]"
-                    : "text-white/85 hover:bg-white/15 hover:text-white"
-                }`}
-              >
-                <Icon className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
-                <span className="truncate">{module.label}</span>
-              </Link>
-            );
-          })}
-        </div>
+        {modules.length > 0 ? (
+          <>
+            <span aria-hidden="true" className="h-5 w-px shrink-0 bg-white/20" />
+            <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1">
+              {modules.map((module) => {
+                const active = pathname === module.match || pathname.startsWith(`${module.match}/`);
+                const Icon = module.icon;
+                return (
+                  <Link
+                    key={module.href}
+                    href={module.href}
+                    aria-label={module.full}
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-none sm:px-3 sm:text-sm ${
+                      active
+                        ? "bg-white text-[#27343d]"
+                        : "text-white/85 hover:bg-white/15 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+                    <span className="truncate">{module.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </>
+        ) : null}
       </div>
     </nav>
   );
