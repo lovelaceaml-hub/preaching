@@ -6,6 +6,23 @@ Last updated: August 9, 2026
 > permission map. This guide keeps a few historical Companion and migration
 > diagnostics, which are labeled when they do not describe the current release.
 
+## I can sign in, but I see no apps or duty information
+
+Sign-in and module access are separate. A new account starts with no module
+grants, so the home page can be empty even when the password works. Ask an
+existing app administrator to open [Members & access](https://lvzion.vercel.app/partner/manage)
+and add the needed Worship or Rooms access. A personal Worship duty also
+requires the account to be connected to the imported roster entry through the
+Worship invitation process. Do not create another account or try to grant
+yourself access in the browser; the server is the authority for permissions.
+
+## Presider song selection is missing
+
+This is currently expected. The Presider planner stays hidden until the song
+catalog import has run and `WORSHIP_SONG_PLANNER_ENABLED` is exactly `true` in
+production. Restoring account access will not open the picker while that owner
+gate remains closed.
+
 ## Worship Duty says “Not published yet”
 
 This is the truthful member empty state. It does not mean a sync is active or

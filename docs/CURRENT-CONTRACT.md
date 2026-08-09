@@ -62,10 +62,21 @@ booking test. Protected Rooms APIs remain the server-side permission boundary.
 
 ## Owner walkthrough status
 
-Anthony has reported that the Step E2 production walkthrough is complete. The
-individual checkpoint results have not been recorded in the repository, so E2
-is not marked verified in the plan Build log. Do not convert that owner report
-into a pass claim without the checkpoint outcomes.
+On August 9, Anthony reported that sign-in succeeds, but the tested account has
+no visible app information, no duty schedule, no Presider song-selection
+control, and no admin controls to add or change anything. This is an E2 access
+blocker, not a pass. It is consistent with a server-derived account that has
+no Worship/module-admin scope and no roster-linked Worship assignment; the
+exact account state was not independently queried, because permissions must
+remain server-derived.
+
+The next recovery action is for an existing app administrator to grant the
+account the needed module or complete the Worship invitation/roster link, then
+rerun the affected walkthrough checks. The Presider planner is a separate
+known owner gate: the song import has not run and
+`WORSHIP_SONG_PLANNER_ENABLED` remains off, so that control is not expected
+yet even for an authorized account. The other E2 checkpoints were not reported
+individually, so E2 remains open and not passed.
 
 ## Documentation map
 

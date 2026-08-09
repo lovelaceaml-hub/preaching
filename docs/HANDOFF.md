@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 9, 2026 (current-contract refresh after Step E1)
+Last updated: August 9, 2026 (Step E2 result recorded)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
@@ -122,10 +122,22 @@ separate https://lvrooms.web.app (Firebase) scheduler remains the booking
 surface. Do not describe the public board as a successful booking workflow or
 sync the calendars without a new owner-approved release decision.
 
-**4a. Step E2 owner walkthrough status:** Anthony reports that the production
-walkthrough is done, but the individual checkpoint outcomes are not recorded in
-this repository. E2 therefore remains unverified in the plan Build log; record
-the checkpoint results before calling it a pass.
+**4a. Step E2 owner walkthrough result (August 9):** Anthony reports that
+sign-in succeeds, but the tested account shows no app information, no duty
+schedule, no Presider song-selection control, and no admin access to add or
+change anything. E2 is **not passed**. This is consistent with an account whose
+server-derived Worship/module-admin scope or roster-linked Worship assignment
+is missing; the exact account state was not independently queried, and access
+must not be re-derived in the browser. An existing app administrator must grant
+the needed module or complete the Worship invitation/roster link before the
+affected checks can be rerun.
+
+The Presider planner is a separate known gate: the song catalog import has not
+run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is not
+expected yet even after account access is restored. Signup/grant setup,
+password reset, signed-out redirects, PWA refresh, Sheet-write, iPhone push,
+and the Rooms-board result were not reported individually. E2 remains open and
+blocked on account access plus the unreported checkpoints.
 
 **5. The current plan is
 `/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`.** Its Build

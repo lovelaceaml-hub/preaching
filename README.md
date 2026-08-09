@@ -62,8 +62,11 @@ Preaching Companion release is parked for later.
   connection ([docs/SHEET-CONNECT.md](docs/SHEET-CONNECT.md)) are complete. The
   app's own Sheet tab feeds the live schedule with 134 published services, six
   departments, and sixteen duty roles. Preaching Companion remains parked and
-  closed. The E1 documentation work closed August 8; E2 is still unverified in
-  the plan until its individual walkthrough outcomes are recorded.
+  closed. The E1 documentation work closed August 8. On August 9 Anthony
+  reported that sign-in succeeds but the tested account has no visible app data,
+  duty schedule, Presider song-selection control, or admin controls; E2 is not
+  passed and remains blocked until account access is restored and the remaining
+  checkpoints are reported.
 - **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet

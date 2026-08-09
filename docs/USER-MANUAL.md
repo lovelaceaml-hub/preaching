@@ -29,6 +29,20 @@ The public Study Rooms board shows which rooms are taken without exposing
 private reservation details. Worship Duty asks a signed-out visitor to sign in.
 Preaching Companion is not offered from the home screen while it is parked.
 
+## If sign-in works but the home is empty
+
+Sign-in proves the account's identity; it does not automatically grant access
+to a module. A new account starts with no module access. If the home page shows
+no apps, or Worship shows no duty information, do not create another account.
+Ask an existing app administrator to add the needed Worship or Rooms access at
+[Members & access](https://lvzion.vercel.app/partner/manage). To see a personal
+Worship duty, the account must also be connected to its imported roster name
+through the Worship invitation process.
+
+The Presider song picker has a separate owner gate. It stays hidden until the
+song catalog is imported and the planner is enabled, so missing song selection
+is not fixed by signing in again.
+
 ## Future authenticated Study Rooms journey (not exposed in current page)
 
 The following booking, reservation-management, and coordinator steps describe

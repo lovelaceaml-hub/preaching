@@ -1178,3 +1178,21 @@ step must know, and whether the step's sizing was right.*
   runtime or database changes were made. **Next:** Step E2 — Anthony's walkthrough.
   Sizing was right: the documentation sweep and one master-index correction fit
   this step.
+
+- **2026-08-09 — Step E2 walkthrough: NOT PASSED; access blocked.** Anthony
+  reports that sign-in succeeds, but the tested account shows no visible app
+  information, no duty schedule, no Presider song-selection control, and no
+  admin access to add or change anything. This is consistent with a
+  server-derived account that has no Worship/module-admin scope and no
+  roster-linked Worship assignment; the exact account state was not
+  independently queried, because access must remain server-derived. An existing
+  app administrator must grant the needed module or complete the Worship
+  invitation/roster link before the affected checks can be rerun.
+
+  The Presider planner is a separate known owner gate: the song catalog import
+  has not run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is
+  not expected even after account access is restored. Signup/grant setup,
+  password reset, signed-out redirects, PWA refresh, Sheet-write, iPhone push,
+  and the Rooms-board result were not reported individually. E2 remains open
+  and not passed. Sizing was right: the owner report identified an
+  authorization/setup blocker rather than a code change.
