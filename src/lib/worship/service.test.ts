@@ -138,6 +138,7 @@ const adminActor = {
     language: "en",
     active: true,
   },
+  modules: { worship: true, rooms: true },
 } as PartnerActor;
 
 describe("worship roster CSV", () => {

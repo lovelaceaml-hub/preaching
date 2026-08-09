@@ -1,3 +1,5 @@
+import type { ModuleAccess } from "../module-access";
+
 export const PARTNER_ROLES = ["app_admin", "group_leader", "unit_leader", "member"] as const;
 export type PartnerRole = (typeof PARTNER_ROLES)[number];
 
@@ -32,6 +34,7 @@ export interface PartnerActor {
   sessionRenewedAt?: string;
   user: PartnerProfile;
   memberships: PartnerMembership[];
+  modules: ModuleAccess;
   isAppAdmin: boolean;
   /**
    * Whether anyone with authority has ever placed this account in the

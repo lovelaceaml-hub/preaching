@@ -330,6 +330,7 @@ async function ensurePrivatePilotActor(ageGroupId: string): Promise<PartnerActor
     sessionId: PRIVATE_PILOT_SESSION_ID,
     user: profile,
     memberships: [membership],
+    modules: { worship: true, rooms: true },
     isAppAdmin: true,
     communityStanding: true,
     ageGroupIds: [ageGroupId],

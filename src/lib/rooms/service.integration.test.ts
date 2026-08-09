@@ -80,6 +80,7 @@ function actor(userId: string, displayName: string, sessionId: string, admin = f
       active: true,
     },
     memberships: [],
+    modules: { worship: admin, rooms: admin },
     isAppAdmin: admin,
     communityStanding: true,
     ageGroupIds: [],

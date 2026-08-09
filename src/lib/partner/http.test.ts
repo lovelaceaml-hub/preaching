@@ -50,6 +50,7 @@ describe("the session cookie a handler sets", () => {
         sessionExpiresAt: "2026-09-01T00:00:00.000Z",
         user: { id: "usr_existing" },
         memberships: [],
+        modules: { worship: false, rooms: false },
         isAppAdmin: false,
         communityStanding: true,
         ageGroupIds: [],

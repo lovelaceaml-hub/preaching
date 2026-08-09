@@ -107,6 +107,7 @@ function actorFor(userId: string): PartnerActor {
     sessionId: `ses_${userId}`,
     user: { id: userId } as PartnerActor["user"],
     memberships: [],
+    modules: { worship: true, rooms: userId === ADMIN_ID },
     isAppAdmin: userId === ADMIN_ID,
     communityStanding: true,
     ageGroupIds: [],

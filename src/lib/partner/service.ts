@@ -50,6 +50,10 @@ import {
   type PartnerRole,
 } from "./types";
 import { PRIVATE_PILOT_SESSION_ID } from "./private-pilot";
+import {
+  deriveModuleAccess,
+  type PartnerModule,
+} from "../module-access";
 
 type Row = Record<string, unknown>;
 
@@ -152,6 +156,7 @@ export async function actorDto(actor: PartnerActor) {
     })),
     scopes: {
       isAppAdmin: actor.isAppAdmin,
+      modules: actor.modules,
       ageGroupIds: actor.ageGroupIds,
       managedGroupIds: actor.managedGroupIds,
       managedUnitIds: actor.managedUnitIds,
@@ -296,6 +301,8 @@ async function buildActor(
     db.dialect === "postgres"
       ? (await activeWorshipDepartmentRoles(db, userId)).length > 0
       : false;
+  const activeGrantedModules = await activeModuleGrants(db, userId);
+  const isAppAdmin = capabilities.canManageAllOrganization;
   // Open sign-up (2026-08-07): an account with no membership, no role, and no
   // worship row is still a signed-in account — returning null here used to
   // sign brand-new accounts straight back out. What the bare account may DO is
@@ -319,7 +326,12 @@ async function buildActor(
         : undefined,
     user: mapProfile(profile),
     memberships,
-    isAppAdmin: capabilities.canManageAllOrganization,
+    modules: deriveModuleAccess({
+      isAppAdmin,
+      hasWorshipDepartmentMembership: hasWorshipMembership,
+      activeGrantedModules,
+    }),
+    isAppAdmin,
     ageGroupIds: capabilities.activeRosterPlacement
       ? [capabilities.activeRosterPlacement.ageGroupId]
       : [],
@@ -350,6 +362,28 @@ async function activeWorshipDepartmentRoles(
     row.membership_role === "coordinator" || row.membership_role === "member"
       ? [row.membership_role]
       : [],
+  );
+}
+
+async function activeModuleGrants(
+  db: PartnerSql,
+  userId: string,
+): Promise<PartnerModule[]> {
+  if (db.dialect !== "postgres") return [];
+  const schema = await db.get<Row>(
+    "SELECT to_regclass('public.partner_module_grants') AS relation_name",
+  );
+  if (!schema?.relation_name) return [];
+  const rows = await db.all<Row>(
+    `SELECT module
+       FROM partner_module_grants
+      WHERE user_id = ?
+        AND started_at <= CURRENT_TIMESTAMP
+        AND ended_at IS NULL`,
+    [userId],
+  );
+  return rows.flatMap((row) =>
+    row.module === "worship" || row.module === "rooms" ? [row.module] : [],
   );
 }
 

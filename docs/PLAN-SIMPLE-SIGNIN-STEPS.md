@@ -1045,3 +1045,26 @@ step must know, and whether the step's sizing was right.*
 
   **Next:** Step D2 — Work out what each account may open. Sizing was right: one
   new additive table plus its owner procedure fit this step.
+
+- **2026-08-08 — Step D2 complete.** Added the pure `deriveModuleAccess`
+  function in `/Users/anthony/Projects/preaching/src/lib/module-access.ts`:
+  Worship opens for an active module grant, an active Worship department
+  membership, or an app administrator; Rooms opens for an active module grant
+  or an app administrator. `buildActor` now performs one additional sequential,
+  user-indexed grant read after the existing Worship membership read, with the
+  `to_regclass` guard returning no grants when migration `032` is not present.
+  `PartnerActor.modules` and `actorDto().scopes.modules` now carry the server's
+  decision; `communityStanding`, the browser-side request fan-outs, and both
+  applied migrations remain unchanged.
+  Verification: the D2 pure/integration tests passed, including app-admin,
+  Worship-only, fresh-signup, active/ended, future-start, other-user, and
+  missing-table cases; the exact `npm test && npm run lint && npx tsc --noEmit
+  --incremental false` check passed with 458 tests across 57 files, ESLint
+  clean, and TypeScript clean. `npm run build` passed on the default Turbopack
+  production build. A fresh Terra read-only review passed the requirements,
+  regression, security, pool-discipline, and scope rubric; its P3 test-gap
+  finding was resolved before this entry. No production database action was
+  performed, and the applied migration files remain immutable.
+  **Next:** Step D3 — Make the grants actually decide things. Sizing was right:
+  one guarded actor read, pure derivation, and focused integration coverage fit
+  this step.
