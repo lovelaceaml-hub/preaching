@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 import { LoaderCircle, MessageCircle } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { BuildingIcon, CopyIcon, LayersIcon, LinkIcon, PlusIcon, ShareIcon, ShieldIcon, UsersIcon } from "./icons";
+import { BuildingIcon, CopyIcon, LayersIcon, LinkIcon, PlusIcon, ShareIcon, ShieldIcon, UserCogIcon, UsersIcon } from "./icons";
 import { InvitationsPanel } from "./InvitationsPanel";
+import { MembersAccessPanel } from "./MembersAccessPanel";
 import { OverviewPanel } from "./OverviewPanel";
 import { PeoplePanel } from "./PeoplePanel";
 import { StructurePanel, type ArchiveTarget, type EditStructureTarget, type LeaderTarget } from "./StructurePanel";
@@ -16,7 +17,7 @@ import type { GroupRecord, InviteRecord, ManagementSnapshot, MemberRecord, Membe
 import { generatedGroupNames, generatedUnitNames } from "@/lib/partner/organization-names";
 import { useWebShare } from "@/lib/use-web-share";
 
-type Tab = "overview" | "structure" | "people" | "invitations" | "support";
+type Tab = "overview" | "structure" | "people" | "invitations" | "support" | "access";
 type AddTarget = { kind: "age-group" | "group" | "unit"; ageGroupId?: string; groupId?: string; contextLabel?: string; startAt?: number };
 type AddNodePayload =
   | { kind: "age-group"; name: string }
@@ -31,6 +32,7 @@ const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }
   { id: "structure", label: "Structure", icon: LayersIcon },
   { id: "people", label: "People", icon: UsersIcon },
   { id: "invitations", label: "Invitations", icon: LinkIcon },
+  { id: "access", label: "Members & access", icon: UserCogIcon },
   { id: "support", label: "Support", icon: MessageCircle },
 ];
 
@@ -38,7 +40,7 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
   const searchParams = useSearchParams();
   const [snapshot, setSnapshot] = useState<ManagementSnapshot | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [tab, setTab] = useState<Tab>(() => searchParams.get("tab") === "support" ? "support" : "overview");
+  const [tab, setTab] = useState<Tab>(() => searchParams.get("tab") === "support" ? "support" : searchParams.get("tab") === "access" ? "access" : "overview");
   const [selectedAgeGroupId, setSelectedAgeGroupId] = useState("");
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
@@ -99,8 +101,8 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
   const visibleTabs = snapshot.viewer.role === "app_admin"
     ? TABS
     : snapshot.viewer.role === "unit_leader"
-      ? TABS.filter((item) => item.id !== "structure" && item.id !== "support")
-      : TABS.filter((item) => item.id !== "support");
+      ? TABS.filter((item) => item.id !== "structure" && item.id !== "support" && item.id !== "access")
+      : TABS.filter((item) => item.id !== "support" && item.id !== "access");
   const roleLabel = snapshot.viewer.role === "app_admin" ? "App admin" : snapshot.viewer.role === "group_leader" ? "Group leader" : "Unit leader";
 
   async function runAction(action: () => Promise<void>, successText: string) {
@@ -145,6 +147,7 @@ export function ManagementApp({ client = partnerManagementClient }: { client?: P
       }} onEdit={setEditStructure} onAppoint={setLeaderTarget} onArchive={setArchiveTarget} onDelete={setDeleteTarget} onRestore={async (target) => { await runAction(() => client.restoreNode(target), `${target.name} was restored.`); }} />}
       {tab === "people" && <PeoplePanel members={manageableMembers} ageGroups={snapshot.ageGroups} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} viewerUnitId={snapshot.viewer.unitId} onInvite={() => setInvitePreset({})} onEdit={setEditMember} />}
       {tab === "invitations" && <InvitationsPanel invitations={snapshot.invitations} ageGroups={snapshot.ageGroups} viewer={snapshot.viewer} onCreate={() => setInvitePreset({})} onResend={(invite) => { if (invite.title) setReplaceInvite(invite); else setRepairInviteTitle(invite); }} onRevoke={setRevokeInvite} busyId={busyId} />}
+      {tab === "access" && snapshot.viewer.role === "app_admin" && <MembersAccessPanel />}
       {tab === "support" && snapshot.viewer.role === "app_admin" && <SupportPanel />}
 
       {addTarget && <AddNodeDialog key={`${addTarget.kind}-${addTarget.groupId ?? addTarget.ageGroupId ?? "root"}`} target={addTarget} onClose={() => setAddTarget(null)} onSubmit={async (payload) => {

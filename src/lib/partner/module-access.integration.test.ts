@@ -7,6 +7,8 @@ import {
   actorDto,
   actorFromSessionToken,
   createSession,
+  listModuleGrants,
+  setModuleGrant,
 } from "./service";
 import { openSignup } from "./email-auth";
 
@@ -194,6 +196,70 @@ describe.sequential("module access integration", () => {
     await expect(actorFromSessionToken(worshipMemberSession.token)).resolves.toMatchObject({
       modules: { worship: true, rooms: false },
     });
+  }, 30_000);
+
+  it("lists active accounts, changes direct grants, and audits both edges", async () => {
+    const fresh = await openSignup({
+      email: "module-grants-admin-panel@example.test",
+      username: "module-grants-admin-panel",
+      password: "module grants admin panel password",
+      confirmPassword: "module grants admin panel password",
+    });
+    const adminSession = await createSession(sql, ids.admin);
+    const admin = await actorFromSessionToken(adminSession.token);
+    if (!admin) throw new Error("Module grants administrator session was not created.");
+
+    await expect(listModuleGrants(admin)).resolves.toMatchObject({
+      viewerUserId: ids.admin,
+      members: expect.arrayContaining([
+        expect.objectContaining({
+          id: fresh.userId,
+          displayName: expect.any(String),
+          role: null,
+          placementLabel: "No roster placement",
+          isAppAdmin: false,
+          grants: { worship: null, rooms: null },
+        }),
+      ]),
+    });
+
+    const granted = await setModuleGrant(admin, {
+      userId: fresh.userId,
+      module: "rooms",
+      enabled: true,
+      reason: "Added for the Study Rooms panel test",
+    });
+    expect(granted).toMatchObject({
+      userId: fresh.userId,
+      module: "rooms",
+      enabled: true,
+      changed: true,
+      grant: { grantReason: "Added for the Study Rooms panel test" },
+    });
+    const activeGrant = await sql.get<Row>(
+      "SELECT id, granted_by_user_id, ended_at FROM partner_module_grants WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL",
+      [fresh.userId],
+    );
+    expect(activeGrant).toMatchObject({ granted_by_user_id: ids.admin, ended_at: null });
+    expect(await sql.get<Row>(
+      "SELECT action, resource_type, resource_id, after_json FROM partner_audit_events WHERE resource_id = ?",
+      [activeGrant?.id],
+    )).toMatchObject({ action: "module_grant.grant", resource_type: "module_grant", resource_id: activeGrant?.id });
+
+    const ended = await setModuleGrant(admin, {
+      userId: fresh.userId,
+      module: "rooms",
+      enabled: false,
+      reason: "Removed after the Study Rooms panel test",
+    });
+    expect(ended).toMatchObject({ userId: fresh.userId, module: "rooms", enabled: false, changed: true, grant: null });
+    expect(await sql.all<Row>(
+      "SELECT action, resource_id FROM partner_audit_events WHERE resource_id = ? ORDER BY created_at",
+      [activeGrant?.id],
+    )).toEqual([
+      expect.objectContaining({ action: "module_grant.grant", resource_id: activeGrant?.id }),
+      expect.objectContaining({ action: "module_grant.end", resource_id: activeGrant?.id }),
+    ]);
   }, 30_000);
 
   it("fails closed when the grants table has not been migrated", async () => {

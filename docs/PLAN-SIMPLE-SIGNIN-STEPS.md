@@ -1090,3 +1090,28 @@ step must know, and whether the step's sizing was right.*
   service guards rather than iterating every protected endpoint individually.
   **Next:** Step D4 — The “Members & access” screen. Sizing was right: the
   central route hook, service defenses, and stopgap retirement fit this step.
+
+- **2026-08-08 — Step D4 complete.** Added the admin-only Members & access tab
+  at `/partner/manage`, backed by
+  `/Users/anthony/Projects/preaching/src/app/api/partner/module-grants/route.ts`.
+  Administrators can review active accounts, give or end direct Worship Duty
+  and Study Rooms grants with a required reason, and update a backup
+  administrator's recovery email through the existing verified-email service.
+  Grant changes lock the target authority row, write the grant mutation and
+  its appointment-style audit row in the same transaction, and fail closed
+  until the grants table exists. The stale recovery-route comment now reflects
+  active app-administrator authorization. The three browser-side `Promise.all`
+  calls in `src/components/partner/manage/client.ts` were not changed.
+  Verification passed: the focused module-access integration test (3 tests),
+  the full suite (465 tests across 59 files), ESLint, TypeScript, and
+  `git diff --check`. The default Turbopack build was stopped after a bounded
+  silent wait; the established Webpack fallback completed the production build
+  successfully. Terra's independent read-only D4 review passed its
+  authorization, audit, recovery-email, accessibility, regression, and scope
+  rubric. After publication, the remaining owner check is to open
+  [https://lvzion.vercel.app/partner/manage](https://lvzion.vercel.app/partner/manage)
+  as an app administrator, use Members & access to toggle a test direct grant,
+  and confirm the matching audit row.
+  **Next:** Step D5 — The home page follows the grants. Sizing was right: one
+  admin-only panel, one guarded mutation route, and focused grant-history
+  coverage fit this step.

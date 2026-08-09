@@ -51,11 +51,41 @@ import {
 } from "./types";
 import { PRIVATE_PILOT_SESSION_ID } from "./private-pilot";
 import {
+  PARTNER_MODULES,
   deriveModuleAccess,
   type PartnerModule,
 } from "../module-access";
 
 type Row = Record<string, unknown>;
+
+type ModuleGrantView = {
+  id: string;
+  startedAt: string;
+  grantReason: string | null;
+};
+
+async function requireModuleGrantsTable(db: PartnerSql): Promise<void> {
+  const relation = db.dialect === "postgres"
+    ? await db.get<Row>("SELECT to_regclass('public.partner_module_grants') AS relation_name")
+    : await db.get<Row>(
+      "SELECT name AS relation_name FROM sqlite_master WHERE type = 'table' AND name = 'partner_module_grants'",
+    );
+  if (!relation?.relation_name) {
+    throw new PartnerError(
+      "module_grants_unavailable",
+      "Member access controls are not available on this deployment yet.",
+      503,
+    );
+  }
+}
+
+function moduleGrantView(row: Row): ModuleGrantView {
+  return {
+    id: String(row.id),
+    startedAt: String(row.started_at),
+    grantReason: row.grant_reason ? String(row.grant_reason) : null,
+  };
+}
 
 const DEFAULT_INVITE_HOURS = 72;
 
@@ -3354,6 +3384,161 @@ export async function listGlobalRoles(actor: PartnerActor) {
       startedAt: row.started_at,
     })),
   };
+}
+
+export async function listModuleGrants(actor: PartnerActor) {
+  requireAdmin(actor);
+  const db = getPartnerDb();
+  await requireModuleGrantsTable(db);
+
+  const emailColumns = db.dialect === "postgres"
+    ? "p.email_masked, p.email_verified_at,"
+    : "NULL AS email_masked, NULL AS email_verified_at,";
+  const appAdminExpression = db.dialect === "postgres"
+    ? `EXISTS (
+          SELECT 1 FROM partner_global_role_appointments app_role
+           WHERE app_role.user_id = p.id
+             AND app_role.role = 'app_admin'
+             AND app_role.ended_at IS NULL
+        )`
+    : "m.role = 'app_admin'";
+  const profiles = await db.all<Row>(
+    `SELECT p.id, p.display_name, ${emailColumns}
+            m.role, m.age_group_id, m.group_id, m.unit_id,
+            g.name AS group_name, u.name AS unit_name,
+            ${appAdminExpression} AS is_app_admin
+       FROM partner_profiles p
+       LEFT JOIN partner_memberships m
+         ON m.user_id = p.id AND m.active = 1
+       LEFT JOIN partner_groups g ON g.id = m.group_id
+       LEFT JOIN partner_units u ON u.id = m.unit_id
+      WHERE p.active = 1 AND p.deleted_at IS NULL
+      ORDER BY p.display_name, p.id`,
+  );
+  const grants = await db.all<Row>(
+    `SELECT id, user_id, module, started_at, grant_reason
+       FROM partner_module_grants
+      WHERE ended_at IS NULL
+      ORDER BY started_at, id`,
+  );
+  const grantsByUser = new Map<string, Record<PartnerModule, ModuleGrantView | null>>();
+  for (const grant of grants) {
+    const userId = String(grant.user_id);
+    const moduleName = grant.module as PartnerModule;
+    if (!PARTNER_MODULES.includes(moduleName)) continue;
+    const current = grantsByUser.get(userId) ?? { worship: null, rooms: null };
+    current[moduleName] = moduleGrantView(grant);
+    grantsByUser.set(userId, current);
+  }
+
+  return {
+    viewerUserId: actor.user.id,
+    members: profiles.map((profile) => {
+      const isAppAdmin = truthy(profile.is_app_admin);
+      const role = isAppAdmin ? "app_admin" : profile.role ? String(profile.role) : null;
+      const groupName = profile.group_name ? String(profile.group_name) : null;
+      const unitName = profile.unit_name ? String(profile.unit_name) : null;
+      const access = grantsByUser.get(String(profile.id)) ?? { worship: null, rooms: null };
+      return {
+        id: String(profile.id),
+        displayName: String(profile.display_name),
+        role,
+        placementLabel: groupName
+          ? `${groupName}${unitName ? ` · ${unitName}` : ""}`
+          : "No roster placement",
+        isAppAdmin,
+        emailMasked: profile.email_masked ? String(profile.email_masked) : null,
+        emailVerified: Boolean(profile.email_verified_at),
+        grants: access,
+      };
+    }),
+  };
+}
+
+export async function setModuleGrant(actor: PartnerActor, input: Row) {
+  requireAdmin(actor);
+  const userId = requiredId(input.userId, "person");
+  const moduleName = input.module as PartnerModule;
+  const enabled = input.enabled;
+  const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
+  if (!PARTNER_MODULES.includes(moduleName) || typeof enabled !== "boolean" || reason.length < 2) {
+    throw new PartnerError(
+      "invalid_request",
+      "Choose Worship or Rooms and record why the access is changing.",
+    );
+  }
+
+  const db = getPartnerDb();
+  await requireModuleGrantsTable(db);
+  return db.transaction(async (tx) => {
+    await lockUserAuthority(tx, userId);
+    const profile = await tx.get<Row>(
+      `SELECT id FROM partner_profiles
+        WHERE id = ? AND active = 1 AND deleted_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [userId],
+    );
+    if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
+
+    const current = await tx.get<Row>(
+      `SELECT id, user_id, module, started_at, grant_reason
+         FROM partner_module_grants
+         WHERE user_id = ? AND module = ? AND ended_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [userId, moduleName],
+    );
+    if (enabled && current) {
+      return { userId, module: moduleName, enabled: true, changed: false, grant: moduleGrantView(current) };
+    }
+    if (!enabled && !current) {
+      return { userId, module: moduleName, enabled: false, changed: false, grant: null };
+    }
+
+    if (enabled) {
+      const grantId = newId("mgt");
+      const startedAt = now();
+      await tx.run(
+        `INSERT INTO partner_module_grants
+          (id, user_id, module, started_at, granted_by_user_id, grant_reason, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [grantId, userId, moduleName, startedAt, actor.user.id, reason, startedAt],
+      );
+      await audit(tx, actor.user.id, null, "module_grant.grant", "module_grant", grantId, null, {
+        userId,
+        module: moduleName,
+        startedAt,
+        reason,
+      });
+      return {
+        userId,
+        module: moduleName,
+        enabled: true,
+        changed: true,
+        grant: { id: grantId, startedAt, grantReason: reason },
+      };
+    }
+
+    const endedAt = now();
+    const ended = await tx.run(
+      `UPDATE partner_module_grants
+          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+        WHERE id = ? AND ended_at IS NULL`,
+      [endedAt, actor.user.id, reason, current?.id],
+    );
+    if (ended.changes !== 1) {
+      throw new PartnerError("stale_module_grant", "This access changed. Refresh and try again.", 409);
+    }
+    await audit(tx, actor.user.id, null, "module_grant.end", "module_grant", String(current?.id), {
+      userId,
+      module: moduleName,
+      startedAt: current?.started_at,
+      reason: current?.grant_reason ?? null,
+    }, {
+      userId,
+      module: moduleName,
+      endedAt,
+      reason,
+    });
+    return { userId, module: moduleName, enabled: false, changed: true, grant: null };
+  });
 }
 
 export async function appointGlobalRole(actor: PartnerActor, input: Row) {

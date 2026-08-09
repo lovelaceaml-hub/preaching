@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  * confirm one itself — the case this exists for is the LV Zion backup
  * administrator, which was created with no PIN, no passkey, and no way in.
  *
- * The service layer requires a passkey step-up and audits the change by name.
+ * The service layer requires an active app administrator and audits the change
+ * by name.
  */
 export async function POST(
   request: NextRequest,
