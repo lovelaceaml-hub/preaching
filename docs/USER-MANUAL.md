@@ -1,26 +1,23 @@
 # LV Zion — User Manual
 
-Last updated: August 1, 2026
+Last updated: August 8, 2026
 
-Worship Duty is the first module in the shared LV Zion app. Preaching
-Companion is the second. Study Rooms is the live third module at
+Worship Duty and Study Rooms are the live member modules in the shared LV Zion
+app. Preaching Companion is parked for a later release. Study Rooms is at
 https://lvzion.vercel.app/rooms. The established Firebase scheduler at
 https://lvrooms.web.app also remains live by owner decision. They are separate
 calendars: a reservation in one does not appear in the other.
 
-## Temporary public demo
+## Open LV Zion
 
-Open https://lvzion.vercel.app. For now, no one needs to sign in. The home
-screen and the bar at the top of every module let you switch between **Home**,
-**Worship Duty**, **Preaching**, and **Study Rooms**.
+Open https://lvzion.vercel.app. Sign in before opening Worship Duty or booking a
+room. The home screen and the bar at the top of the live modules let you switch
+between **Home**, **Worship Duty**, and **Study Rooms**.
 
-Worship Duty shows the same live published schedule as the established Firebase
-app. Study Rooms shows the same live, read-only lobby schedule as its Firebase
-app; it does not offer booking controls or private reservation notes. Both are
-shown through a schedule-only feed, so this public page receives none of the
-source apps' private records. Preaching is the only fictional module and is
-clearly marked **Not released yet — public demo view**. The normal private app
-is restored only after the owner turns this temporary public mode off.
+The public Study Rooms board shows which rooms are taken without exposing
+private reservation details; booking still needs an account with Study Rooms
+access. Worship Duty asks a signed-out visitor to sign in. Preaching Companion
+is not offered from the home screen while it is parked.
 
 ## Reserve a Study Room
 
@@ -54,11 +51,11 @@ reservation or use **End early** to release the unused half-hour boundaries.
 ## Coordinate Study Rooms
 
 App administrators automatically manage Rooms and may appoint active members
-as Room Coordinators. Privileged screens require a recently confirmed device
-passkey. A coordinator can add a named member or guest reservation, approve a
-legacy pending request, cancel a reservation, end it early, and save an
-encrypted private note. Every privileged change creates an immutable audit
-event. Only administrators appoint or end coordinator appointments.
+as Room Coordinators. A signed-in coordinator can add a named member or guest
+reservation, approve a legacy pending request, cancel a reservation, end it
+early, and save an encrypted private note. Every privileged change creates an
+immutable audit event. Only administrators appoint or end coordinator
+appointments.
 
 ## Use the lobby display
 
@@ -70,29 +67,14 @@ display visible through a brief connection loss and refreshes after reconnect.
 
 ## Open Worship Duty
 
-### Temporary public launch access
+### Sign in to Worship Duty
 
-While LV Zion completes member sign-in, anyone may open the published Worship
-schedule without an account at https://lvzion.vercel.app/worship. This view
-shows only published services and published duties. It cannot change a roster,
-assignment, service, or Sheet.
+Open https://lvzion.vercel.app/signin when prompted. Enter your username or
+email address and your password. A signed-out visitor who opens
+https://lvzion.vercel.app/worship is sent to that same sign-in form.
 
-The schedule opens on the current Las Vegas calendar month. Use **Previous**
-and **Next** above the services to move between months; this makes past
-published services and filled duties easy to review without scrolling through
-the whole season.
-
-The **Temporary Admin access** link is at the bottom of that schedule. It is
-for Anthony’s short-term administration only, creates a 12-hour session, and
-will be removed once member sign-in is ready. Use **Lock admin** in the
-Worship header when you are done, especially on a shared device. Do not share
-the temporary PIN in a group chat, document, or screenshot.
-
-### Member sign-in (returning after temporary launch access)
-
-1. Sign in with the shared username and six-digit PIN, or use a registered
-   passkey.
-2. Choose **Worship Duty**. A member opens directly to **Schedule**.
+1. Choose **Worship Duty** from the home screen.
+2. A member opens directly to **Schedule**.
 3. If no schedule has been published, the page says **Not published yet**.
 4. When a schedule is available, every published duty is visible and your own
    duties are highlighted.
@@ -118,7 +100,7 @@ the temporary PIN in a group chat, document, or screenshot.
 
 ## Coordinator roster setup
 
-1. Sign in with Face ID, fingerprint, or your device passkey.
+1. Sign in with your username or email address and your password.
 2. Before the first assignment, review every current roster member,
    unavailability record, and accommodation.
 3. Add, edit, archive, or CSV-import roster members as needed.
@@ -200,8 +182,9 @@ confirmation and same-service double-duty rules. Auto Assign never publishes.
 - An administrator sends a private invitation to a coordinator.
 - A coordinator sends private invitations to department members.
 - One account may join several departments.
-- Coordinators and administrators need a passkey for management actions.
-- Members may use a PIN and may add a passkey later.
+- Members, coordinators, and administrators use the same sign-in: a username or
+  email address plus a password. Your account's module access and role decide
+  which screens and actions are available after sign-in.
 - Invitation links keep the private token out of browser history and hosting
   access logs after the join screen opens. Do not forward the link.
 
@@ -227,9 +210,14 @@ the authenticated app to see the details.
 
 ## Preaching Companion
 
-Preaching Companion is live at https://lvzion.vercel.app and remains fully available as Anthony’s separate private, fictional-data Mac/iPhone app. On July 29, 2026, Anthony installed the private app from Safari and confirmed that it opened from the iPhone Home Screen without an app sign-in. The July 30 production release is enabled only for the exact Male Young Adults pilot; real member imports, broader group rollout, texting, and old-tracker retirement remain deferred. Anthony’s existing shared-production administrator account is not placed in Male Young Adults, so personal Contacts/profile controls stay hidden there until an authorized roster decision is made.
+Preaching Companion is parked in the production app for now. Anthony’s separate
+private, fictional-data Mac/iPhone app remains available for his own testing. On
+July 29, 2026, Anthony installed that private app from Safari and confirmed that
+it opened from the iPhone Home Screen without an app sign-in. It uses its own
+private identity and database; it is not the congregation's sign-in flow.
 
-Sign-in uses the same username and personal six-digit PIN; Face ID or fingerprint remains an optional username-free shortcut.
+If Preaching Companion is opened for the congregation later, it will use the
+same LV Zion account sign-in: username or email address plus password.
 
 The separate preview at https://lv-preaching-partner-preview.vercel.app contains fictional sample data. It is useful for exploring the design, but it cannot invite members, send texts, or change the real schedule.
 
@@ -250,43 +238,76 @@ Silver Harbor, Copper Meadow, Quiet Summit, their units, and names such as Cedar
 
 The Mac must be awake. The app starts automatically after Mac login or a service restart, and saved sample activity stays in its dedicated private database.
 
-## Join and sign in
+## Join and sign in to the shared app
 
-1. A leader may create a one-person invitation or share the reusable join link for the group/unit.
-2. With the reusable link, enter your name and title, then keep the private status page. A group or unit leader must approve each request before the page reveals a one-use setup link.
-3. If contact information was entered for a one-person invitation, the app attempts delivery. The leader can always use **Share invitation** or **Copy link**.
-4. Open the one-use setup link within 72 hours. It can be revoked.
-5. Confirm the invitation, choose a unique username, then create and confirm your personal six-digit PIN. Your account and placement become active when the PIN is saved.
-6. On later visits, enter your username and PIN. If you want, add Face ID/fingerprint from setup or **Me**.
+1. Create an account at https://lvzion.vercel.app/signup, or open the private
+   invitation link a leader gives you.
+2. If you have no account or invitation, use [Ask for an account](https://lvzion.vercel.app/partner/request-access)
+   and confirm your email address. A coordinator reviews the request and sends
+   a one-use invitation when it is approved.
+3. Open the one-use invitation within 72 hours. It can be revoked and replaced
+   by the coordinator.
+4. Choose a unique username and a password of at least 10 characters. Your
+   account and any invitation placement become active when setup finishes.
+5. On later visits, enter your username or email address and your password at
+   https://lvzion.vercel.app/signin.
 
-Existing members without a username use their current name and PIN or passkey once, then choose a username before continuing. Usernames use 3–30 letters, numbers, periods, underscores, or hyphens and are not case-sensitive.
+Usernames use 3–30 letters, numbers, periods, underscores, or hyphens and are
+not case-sensitive. A new account starts without Worship Duty or Study Rooms;
+ask a coordinator to add the module you need.
+
+### Historical Preaching Companion invitations (parked)
+
+The next two paragraphs describe the older Preaching Companion organization
+prototype. That module is parked and closed in the current production release;
+do not use these organization controls as a current member workflow.
 
 To invite a new group leader, open **Organization → Structure**, choose **Add leader** (or **Edit leader** when replacing someone), then choose **Invite new leader**. An administrator can also select **Grant app administrator authority**. Email and phone remain optional. The current leader stays active until an invited replacement finishes setup.
 
 If a leader chooses **Replace link**, the existing link stops working immediately. When the person has already started setup, the person must begin again with the new link.
 
-### Sign in with your email instead
+### Use your email address to sign in (current shared app)
 
-Adding an email address to your account gives you two easier ways in, and one way to rescue yourself.
+After your email address is confirmed, you can use it instead of your username
+on the same sign-in form. Email is an identifier here, not a passwordless sign-in
+link.
 
-1. Open **Me → Email and password** and enter your address. Nothing changes yet.
-2. Open the link we send to that address. Your address is now on the account.
-3. From then on, at **Sign in**, choose **Email link**, type your address, and open the link we send. There is no password to remember. The link works once and expires in 20 minutes.
-4. If you would rather have a password, set one at **Me → Email and password**. Use at least 10 characters — a short phrase you will remember beats a scramble you will not. Then choose **Password** at sign-in. **Forgot your password?** on that screen emails you a link to set a new one.
+1. Confirm the address when LV Zion emails a verification link during sign-up or
+   an address change.
+2. At **Sign in**, enter that address and your password.
+3. If you forget the password, choose **Forgot password?** and request a
+   one-use reset link. The reset link sets a new password; it does not sign you
+   in by itself.
 
 Your address is stored encrypted, and the app only ever shows it back to you partly hidden (`m•••@example.com`). Changing it or removing it sends a notice to the old address, so nobody can move it quietly.
 
-**Coordinators and administrators cannot use email links or passwords.** They sign in with Face ID, fingerprint, or a device passkey, because those accounts can open other members' details.
+Coordinators and administrators use the same username-or-email plus password
+form. Their account permissions control which member details and management
+actions they can open.
 
 ### If you cannot sign in at all
 
-If you forget your PIN, ask your authorized leader for a recovery link. Recovery links last 15 minutes. Administrators handle recovery for group leaders and global leaders. Saving a replacement PIN signs out old sessions and removes old passkeys; you may add a fresh passkey afterward.
+Choose **Forgot password?** on https://lvzion.vercel.app/signin, enter the
+confirmed email address on your account, and open the one-use reset link. Choose
+a new password, then return to the sign-in form and use your username or email
+with that password.
 
-If your passkey is gone — a new phone, a lost device — and your account has a confirmed email address, you can rescue it yourself. At **Sign in**, open **I can't sign in**, enter your address, and open the link we email you. You will set a new PIN, and then add a passkey from **Me**. Everything signed in anywhere else is signed out, and the other administrators are told that the account was recovered.
+If your account has no confirmed email address, ask a coordinator or
+administrator to add or confirm a recovery address for you. The reset link is
+the only self-service way back in; it requires a verified address.
 
 Do not forward an invitation or recovery link. It grants access to the person for whom it was created.
 
-Existing members who do not have a PIN can sign in with an existing passkey, open **Me**, and create their PIN and username. The initial administrator may use the bootstrap passcode once if no PIN exists.
+Existing members who were created before passwords were introduced should use
+**Forgot password?** once before trying to sign in. The initial administrator
+setup on a brand-new installation creates a username and password; its one-time
+bootstrap passcode is an operator setup secret, not a member sign-in method.
+
+## Historical Preaching Companion member workflows (parked)
+
+The remaining sections describe the parked Preaching Companion prototype and
+its fictional or unreleased scheduling workflows. They are not current live
+Worship Duty or Study Rooms instructions.
 
 Full titles and names appear in identity editing and member-selection controls. Other screens abbreviate titles (for example, Elder becomes **E.**) and show first names only. A last initial appears only for matching first names; a full surname appears only if the initial still collides.
 

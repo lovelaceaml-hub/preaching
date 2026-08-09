@@ -1,6 +1,6 @@
 # LV Zion — Troubleshooting
 
-Last updated: July 29, 2026
+Last updated: August 8, 2026
 
 ## Worship Duty says “Not published yet”
 
@@ -12,13 +12,7 @@ reviewed and published.
 
 Open the department roster and confirm the current revision. Adding, editing,
 archiving, or importing a roster member invalidates the previous confirmation.
-The coordinator must also have an active passkey.
-
-## A coordinator action keeps asking for a passkey
-
-Coordinator and administrator writes require a recent Face ID, fingerprint, or
-device-passkey sign-in. A recent PIN does not authorize privileged Worship
-changes.
+The coordinator must be signed in with an account that has Worship Duty access.
 
 ## A Worship publish says the Sheet changed
 
@@ -63,15 +57,6 @@ The current LV Zion address is https://lvzion.vercel.app. The old
 `lv-preaching.vercel.app` address redirects there. Signed-out people are sent to
 the shared access screen.
 
-## Face ID or fingerprint stopped working after the address change
-
-Expected once. A passkey belongs to the exact address that created it, so the
-move to `lvzion.vercel.app` retired every passkey created on the old address.
-Sign in with your username and six-digit PIN, open **Me**, and tap **Add Face ID
-or fingerprint** to register again. Administrators and Worship coordinators
-cannot sign in with a PIN — see "The address moved to lvzion.vercel.app" in
-`docs/HANDOFF.md`.
-
 ## The local private pilot shows sign-in
 
 Run `./scripts/install-private-pilot.sh` again. It rebuilds, reinstalls, starts, and verifies the supervised loopback service without replacing the sample database. Do not “fix” this by adding the bypass flag to `.env.local` or Vercel.
@@ -90,26 +75,46 @@ Delete that shortcut, reopen the private address directly in Safari, then use **
 
 Invitation links work once, expire after 72 hours, and can be revoked. Ask the leader who invited you to create a new link. Do not use someone else’s invitation; it carries an assigned group or unit placement.
 
-## PIN sign-in fails
+## Password sign-in fails
 
-- Enter your username and personal six-digit PIN. Usernames are not case-sensitive.
-- If you have never chosen a username, enter the old full name once; after successful verification the app opens **Me** so you can choose one.
-- After repeated failures, wait 15 minutes before trying again. The message intentionally does not reveal whether the username exists.
-- If the PIN is forgotten, ask your authorized leader for a 15-minute recovery link. Group leaders and global roles need administrator recovery.
-- Existing members without a PIN can use an existing passkey, open **Me**, and create one.
+- Enter your username or confirmed email address and your password. Usernames are
+  not case-sensitive.
+- Passwords need at least 10 characters, and the app refuses the handful of
+  strings attackers try first and anything containing the front of your own
+  address.
+- After repeated failures, wait for the visible rate-limit message before trying
+  again. The message intentionally does not reveal whether the account exists.
+- The same form is used by members, coordinators, and administrators.
 
-An operator should verify `PARTNER_PIN_PEPPER` exists in the production environment. Never print or log its value. PIN operations deliberately fail closed when it is absent.
+An operator should verify `PARTNER_PASSWORD_PEPPER` or its documented fallback
+`PARTNER_PIN_PEPPER` exists in the production environment. Never print or log
+either value. These are server-side hashing secrets, not member credentials.
 
-If **Signing in…**, **Checking…**, or **Checking your secure sign-in…** takes too long, wait for the visible retry message. Schedule also provides **Try again**, **Go to sign in**, and **Go back**. A manual logout always clears the current device cookie even if the server is unavailable.
+If **Signing in…** takes too long, wait for the visible retry message. A manual
+logout always clears the current device cookie even if the server is unavailable.
 
-## The sign-in link never arrives
+## I can't sign in
 
-- Check junk mail first, then ask for a fresh link. Asking again cancels the old one, so use the newest message.
-- The screen says the same thing whether or not the address is on an account, on purpose — it must not become a way to find out who is a member. So "we sent it" is not proof the address is right. Confirm the spelling with the member.
-- Only a **confirmed** address receives links. An address typed at **Me → Email and password** but never confirmed does not exist to the sign-in screen yet.
-- Coordinators and administrators are refused on purpose; they sign in with a passkey. If one of them has lost their passkey, use **I can't sign in** instead, which sends a recovery link rather than a sign-in link.
+Choose **Forgot password?** on the [sign-in page](https://lvzion.vercel.app/signin),
+enter the confirmed email address on the account, and use the one-use reset link
+to choose a new password. Then sign in with the username or email address and the
+new password.
 
-An operator should confirm `PARTNER_EMAIL_FROM`, `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1`, and one of `RESEND_API_KEY` or `BREVO_API_KEY` all exist in the production environment, and that migration `027` has been applied. On Resend, also confirm the sending domain still shows verified — a lapsed DNS record stops delivery without anything changing in the app. When any of them is missing the endpoints answer `503 email_auth_unavailable` rather than half-working, and PIN and passkey sign-in keep working.
+If the account has no confirmed email address, ask a coordinator or administrator
+to add or confirm a recovery address. Password reset is the only self-service
+recovery path and it requires a verified address.
+
+If the reset message does not arrive, check junk mail, confirm the spelling of the
+address, and request a new link. The app gives the same response whether or not
+the address belongs to an account, so the response is not proof that the address
+is correct.
+
+An operator should confirm `PARTNER_EMAIL_FROM`, `PARTNER_EMAIL_LOOKUP_KEY`,
+`PARTNER_EMAIL_ENCRYPTION_KEY_V1`, and one of `RESEND_API_KEY` or `BREVO_API_KEY`
+all exist in the production environment, and that migration `027` has been
+applied. When any is missing, the reset endpoint answers
+`503 email_auth_unavailable` rather than half-working; username/password sign-in
+still works.
 
 ## An emailed link says it is no longer usable
 
@@ -122,15 +127,18 @@ Every link is single-use and short-lived, and several ordinary things retire one
 
 Ask for a new one from the sign-in screen. The message is deliberately the same for every cause so a stranger holding an old link learns nothing from it.
 
-## Email sign-in works but the password is refused
+## The reset link says it is no longer usable
 
-- Passwords need at least 10 characters, and the app refuses the handful of strings attackers try first and anything containing the front of your own address.
-- The refusal message is identical for a wrong password and an unknown address. If a member is sure of both, have them use **Forgot your password?** rather than guessing.
-- Setting a password requires a confirmed email address first — the address is the name you sign in with.
+Every reset link is single-use and short-lived. It may have been opened already,
+replaced by a newer request, or allowed to expire. Request a fresh link from the
+sign-in page. The message is deliberately the same for every cause so an old link
+cannot reveal account information.
 
-## Optional Face ID/fingerprint fails
+## The email address is not accepted for sign-in
 
-PIN access still works. Confirm the real HTTPS site is open and the device has Face ID, fingerprint, Windows Hello, or device unlock enabled. An operator should verify `PARTNER_WEBAUTHN_ORIGIN` exactly matches the site origin and `PARTNER_WEBAUTHN_RP_ID` contains only the hostname. Cancelling optional passkey setup never deactivates the account.
+Only a confirmed address can be used as a sign-in identifier or for password
+reset. Open the verification message sent during sign-up or an address change;
+then use the email address and password on the normal sign-in form.
 
 ## Archive appears blocked
 

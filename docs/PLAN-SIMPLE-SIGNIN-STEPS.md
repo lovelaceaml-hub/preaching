@@ -1142,3 +1142,28 @@ step must know, and whether the step's sizing was right.*
   that the manual browser evidence is not yet a durable automated UI test.
   **Next:** Step E1 — Make documentation true. Sizing was right: the home
   state branches and server-authoritative module navigation fit this step.
+
+- **2026-08-08 — Step E1 complete.** Rewrote the current member and operator
+  guidance in `/Users/anthony/Projects/preaching/docs/USER-MANUAL.md`,
+  `/Users/anthony/Projects/preaching/docs/SETUP-GUIDE.md`,
+  `/Users/anthony/Projects/preaching/docs/TROUBLESHOOTING.md`,
+  `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, and the project
+  `README.md` so they describe one username-or-email-plus-password form for
+  every account, password reset as the only self-service recovery path, signed-in
+  Worship, the public redacted Rooms board versus permissioned booking/manage
+  actions, and parked Preaching Companion. Historical PIN/passkey/biometric,
+  emailed-sign-in-link, and step-up wording is now explicitly fenced as history;
+  server-side legacy secret names remain documented only as implementation names.
+  The master index at `/Users/anthony/Projects/README.md` now places a current-status
+  warning before its dated LV Zion release row and adds the current contract note.
+  `docs/CODEX-HANDOFF.md` already had the required superseded box pointing at this
+  plan and was left as historical review record.
+
+  Verification passed: the prescribed member-facing stale-auth scan returned no
+  unqualified matches; `git diff --check` passed; only the five Markdown files
+  above changed in the project worktree; protected source/layout/offline/Preaching
+  files were untouched; and Terra's fresh independent read-only review passed the
+  current-contract, historical-fencing, link, regression, and scope rubric. No
+  runtime or database changes were made. **Next:** Step E2 — Anthony's walkthrough.
+  Sizing was right: the documentation sweep and one master-index correction fit
+  this step.

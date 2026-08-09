@@ -1,14 +1,15 @@
 # LV Zion — Setup Guide
 
-Last updated: August 8, 2026 (Step D3 — module grants enforced)
+Last updated: August 8, 2026 (Step E1 — documentation aligned with simple sign-in)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
 > magic-link sign-in and every step-up ceremony are gone from the UI and the
 > routes (the database tables are kept, unreachable). Sign-up is open at
 > `/signup`. Anywhere below that describes a PIN, a passkey, or a step-up as
-> the way in is history; read fact −1 at the top of `docs/HANDOFF.md`. The full
-> rewrite of this guide is Section 5 of the current plan.
+> the way in is history; read fact −1 at the top of `docs/HANDOFF.md`. This
+> guide has been swept for the current simple sign-in flow; remaining mentions
+> are historical implementation records or server-side legacy names.
 
 ## Migration `031` — open sign-up's rate-limit operation
 
@@ -171,36 +172,36 @@ bucket or Twilio verification call is reached. Do not replace these checks with
 a generic signed-in or congregation-standing test.
 
 **Count who cannot sign in yet, before telling anyone to try.** Existing
-accounts hold PINs, not passwords, and their only self-service route back is
-"Forgot password", which needs a verified address:
+accounts created before the password change may not have a password. Their only
+self-service route back is **Forgot password**, which needs a verified address:
 
 ```sql
 SELECT count(*) FROM partner_profiles
  WHERE active = 1 AND deleted_at IS NULL AND email_verified_at IS NULL;
 ```
 
-Anyone in that count needs a leader-issued recovery link from
-`/partner/manage` instead.
+Anyone in that count without a verified address needs a coordinator or
+administrator to add or confirm a recovery address from `/partner/manage`
+before they can request a reset.
 
 This guide is for Anthony or a trusted technical operator. Members do not need
-to install software; they use a private invitation link and create a personal
-six-digit PIN.
+to install software; they use `/signup` or a private invitation link and create
+a username plus password.
 
 ## Current release boundary
 
-- Public production: https://lvzion.vercel.app — the shared LV Zion app is
-  temporarily sign-in-free. Worship Duty and Study Rooms render read-only,
-  schedule-only feeds from their established Firebase schedules; Preaching
-  alone uses sample data. LV Zion's real data APIs remain authenticated.
+- Public production: https://lvzion.vercel.app — the shared LV Zion app is live.
+  Worship Duty requires a signed-in account with Worship access. Study Rooms
+  exposes a redacted public day board, while booking requires a signed-in
+  account with Rooms access. Preaching Companion is parked and its route is
+  closed. LV Zion's real data APIs remain authenticated.
 - The project was **not** renamed to get that address — renaming releases
   `lv-preaching.vercel.app` to strangers. It was added as an additional domain
   on the same project, and the old address redirects to it.
-- Passkeys are bound to the address that created them, so everyone signs in once
-  on the new address and re-registers Face ID/fingerprint. Username plus PIN is
-  unaffected **for members**; administrators and Worship coordinators are
-  passkey-only and cannot sign in with a PIN at all. See "The address moved to
-  lvzion.vercel.app" in `docs/HANDOFF.md` before moving the address again — a
-  sole administrator locks themselves out otherwise.
+- Everyone uses the same sign-in form at `/signin`: username or email address
+  plus password. A confirmed email address can be used as the identifier and is
+  required for password-reset recovery. The old passkey/PIN address-move
+  procedure is historical and no longer applies.
 - Current Worship Firebase app: preserve as the rollback system. This launch
   deliberately does **not** retire https://lv-zion-duties.web.app and does
   **not** rewire the Signal song-ingest daemon that its song sub-app feeds.
@@ -237,8 +238,8 @@ against `1025`. Do not point a branch preview at production Supabase.
 | `PREACHING_COMPANION_ENABLED` | Master Companion switch. Anything other than exactly `true` hides every Companion screen without deleting data. |
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | **Unset or blank** = Companion is open to every age group. **Set** = Companion is confined to that exact age-group ID. A present-but-malformed value confines and matches nothing, so a typo cannot accidentally open the module. |
 | `WORSHIP_ENABLED` | Fail-open. Leave it unset in production. Setting it to exactly `false` returns `404` from every `/worship*` page and every `/api/worship/*` route. `/api/internal/*` is unaffected because it is CRON-authenticated. |
-| `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Exactly `true` lets anyone view the published Worship schedule at `/worship`; omitted or any other value sends a signed-out visitor to `/partner/access`. **Still `true` after the flip, by Anthony's decision** — the congregation can glance at the duty schedule without an account. Names on that page are shortened by `publicPersonName` and the page is `noindex`; see fact 15 of `docs/HANDOFF.md`. It does not expose private Companion/contact APIs. |
-| `WORSHIP_TEMPORARY_ADMIN_PIN` | **REMOVED from Vercel Production on August 7, 2026 at the go-live flip. Do not put it back without reading fact 15 of `docs/HANDOFF.md`.** It signed a stranger in as the first active `app_admin`, and that actor clears every passkey step-up in Worship. With it absent, `/worship/admin-access` returns `404` and every temporary session already issued is refused immediately — the check is in `temporaryWorshipAdminActorFromCookie`, not only at issue time, because the cookie is signed with `PARTNER_PIN_PEPPER` rather than with the PIN. |
+| `WORSHIP_TEMPORARY_PUBLIC_ACCESS` | Retired with the temporary public-access module in Step B1. The code no longer reads this variable; remove the obsolete production variable after the B1 deployment. `/worship` now requires ordinary sign-in. |
+| `WORSHIP_TEMPORARY_ADMIN_PIN` | Retired and absent from Vercel Production. The temporary admin module, page, form, and API were deleted in Step B1; `/worship/admin-access` returns `404`. Never add this variable back. |
 | `LV_ZION_PUBLIC_DEMO` | Master public-release switch. **Set to `false` in Vercel Production on August 7, 2026 — the go-live flip.** It fails OPEN, so it must be exactly `false`; anything else, including absent, puts the demo back. Setting it to `true` (or removing it) and redeploying is the whole-launch rollback: it closes the member surfaces, the request-access front door and the worship join pages in one move. |
 | `LEGACY_PRIME_TIME_ENABLED` | Fails CLOSED. The legacy Prime Time app — `/prime-time`, `/signup`, `/board`, `/locations`, `/me`, `/admin`, `/dispatch`, `/api/directory`, `/api/signups`, `/api/admin` — answers only when this is exactly `true`. It is set nowhere, by Anthony's decision at the flip, because LV Zion replaces it. Demo mode used to hide those paths as a side effect; this makes it a decision. Nothing is deleted. |
 
@@ -288,39 +289,15 @@ then add it again as exactly `true` (a separate command — see the chaining war
 above) and redeploy. The home page card and the module switcher both follow that one
 variable, so nothing else needs changing.
 
-### Temporary public LV Zion demo mode
+### Historical release bridges
 
-This is the current owner-approved release state. `LV_ZION_PUBLIC_DEMO` is
-enabled by default, so all member-facing paths for Worship, Preaching, and
-Study Rooms go to their separate public-release pages. Worship Duty and Study
-Rooms use their established schedule-only Firebase feeds as the live read-only
-source of truth, inside the shared top app switcher. Preaching uses built-in
-fictional fixtures and displays **Not released yet — public demo view**.
-
-Do not remove API authorization or database checks to make this mode public.
-The browser demos must remain the only member-facing paths. Legacy Prime Time
-screens and its public-data APIs, plus the Rooms lobby API, are disabled during
-demo mode. To restore the real
-member app, set `LV_ZION_PUBLIC_DEMO=false` in Vercel Production and redeploy;
-then run the normal authenticated release verification before telling members
-to sign in again.
-
-### Temporary public Worship launch mode
-
-This is a narrowly scoped bridge while member accounts are being finished. It
-is not a general authentication design: visitors may read only published
-Worship services and their published duties. The bottom **Temporary Admin
-access** link creates a signed, HTTP-only, 12-hour Worship-only session after
-the operator enters the Vercel-stored temporary PIN. Use **Lock admin** in the
-Worship header whenever that temporary session is no longer needed. It does
-not create a Partner session, so `/partner` and every private contact endpoint
-remain unavailable.
-
-To turn it off, delete both `WORSHIP_TEMPORARY_PUBLIC_ACCESS` and
-`WORSHIP_TEMPORARY_ADMIN_PIN` from the Vercel Production environment, then
-redeploy. This invalidates the temporary path immediately; existing temporary
-cookies cannot authorize a request after the switch is absent. Record the
-date in `docs/CODEX-HANDOFF.md`.
+The public-demo and temporary Worship-admin bridges described in older release
+records are closed. The current release has `LV_ZION_PUBLIC_DEMO=false`, the
+temporary Worship access module has been deleted, and `/worship` uses ordinary
+username-or-email plus password sign-in. `/worship/admin-access` returns `404`.
+Keep `WORSHIP_TEMPORARY_ADMIN_PIN` absent and remove the obsolete
+`WORSHIP_TEMPORARY_PUBLIC_ACCESS` variable; neither is a current way into the
+app. Do not remove API authorization or database checks to make a page public.
 
 ### Routes that must not appear in production
 
@@ -341,12 +318,18 @@ npm run dev
 
 Open http://localhost:3000.
 
-Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first administrator is created through the bootstrap screen and must finish passkey registration. Members may sign in with an emailed link, an email and password, or a username plus PIN; administrators and Worship coordinators sign in with a passkey.
+Local development can use `SQLITE_PATH`, a temporary `ADMIN_PASSCODE`, and a
+test-only `PARTNER_PIN_PEPPER`. Never reuse production secrets. The first
+administrator is created through the bootstrap screen with a username and
+password. Every account uses the same username-or-email plus password sign-in;
+permissions decide which modules and management screens open.
 
-**Email sign-in does not run on SQLite.** It needs Postgres, so on a local SQLite
-database every email endpoint answers `503 email_auth_unavailable` — which is the
-correct behaviour to see, not a misconfiguration. The flows are proven against real
-migrations on a real Postgres by `src/lib/partner/email-auth.integration.test.ts`
+**Email verification and password-reset delivery do not run on SQLite.** They need
+Postgres, so on a local SQLite database every email-auth endpoint answers
+`503 email_auth_unavailable` — which is the correct behaviour to see, not a
+misconfiguration. Username/password sign-in still uses the normal form. The flows
+are proven against real migrations on a real Postgres by
+`src/lib/partner/email-auth.integration.test.ts`
 (`npx vitest run src/lib/partner/email-auth.integration.test.ts`), which runs PGlite
 in-process and needs no server.
 
@@ -384,11 +367,9 @@ Required for production:
 |---|---|
 | `DATABASE_URL` | Supabase serverless transaction-pooler connection string on port `6543` |
 | `ADMIN_PASSCODE` | One-time first-administrator bootstrap and legacy admin protection; use a unique random value of at least 12 characters |
-| `PARTNER_WEBAUTHN_ORIGIN` | Exact HTTPS production origin |
-| `PARTNER_WEBAUTHN_RP_ID` | Production hostname, without protocol or port |
 | `PARTNER_RECIPIENT_HASH_KEY` | Keyed invitation/recovery recipient hashing |
 | `PARTNER_RATE_LIMIT_KEY` | Authentication rate-limit hashing |
-| `PARTNER_PIN_PEPPER` | Vercel-managed secret mixed into every per-user salted PIN hash; production PIN operations fail closed when absent |
+| `PARTNER_PIN_PEPPER` | Legacy-named server secret used as the documented fallback for password hashing; never treat it as a member credential or print its value |
 | `PARTNER_PHONE_ENCRYPTION_KEY_V1` | Versioned phone-number encryption key |
 | `PARTNER_PHONE_LOOKUP_KEY` | Phone lookup HMAC key |
 | `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` | Versioned AES-256-GCM key for contact identity/notes and private member home/work preaching details |
@@ -435,19 +416,20 @@ Companion rollout controls:
 | `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` | Stable database ID of the Male Young Adults age group; names are never used as an authorization boundary |
 | `PREACHING_PRIVATE_PILOT_AUTO_ADMIN` | Local loopback-only Anthony pilot bypass. Set only by the dedicated `dev:pilot`/`start:pilot` commands; never persist or deploy it |
 
-Required for member email sign-in (magic links, passwords, account recovery):
+Required for confirmed-email identifiers and password-reset recovery:
 
 | Name | Purpose |
 |---|---|
-| `PARTNER_EMAIL_LOOKUP_KEY` | Base64 HMAC key, 32 bytes or more, that turns a member's address into the only searchable value stored for it. Without it no account can be found by address, and every email sign-in endpoint answers `503`. |
+| `PARTNER_EMAIL_LOOKUP_KEY` | Base64 HMAC key, 32 bytes or more, that turns a member's address into the only searchable value stored for it. Without it no account can be found by address, and password-reset requests answer `503`. |
 | `PARTNER_EMAIL_ENCRYPTION_KEY_V1` | Base64 32-byte AES-256-GCM key for the account email itself. Keep it distinct from the phone, ministry, worship, rooms, and backup keys. |
 | `PARTNER_PASSWORD_PEPPER` | Optional. Secret mixed into every salted password hash; falls back to `PARTNER_PIN_PEPPER`, which production already has. Set a separate value if you would rather rotate the two independently. |
-| `PARTNER_EMAIL_FROM` | The address the link comes from. **Required** — without a sender nothing can be delivered, so no member can sign in by email. |
+| `PARTNER_EMAIL_FROM` | The address verification and password-reset messages come from. **Required** for those messages; username/password sign-in remains available without email delivery. |
 | `RESEND_API_KEY` **or** `BREVO_API_KEY` | Whichever is set decides the provider; Resend wins if both are. The choice is about what each one asks of the account owner, not about the code — see the table below. |
 
 These fail closed on purpose. A production deployment missing either key does not
 fall back to a weaker scheme and does not write a row it could not read back — it
-reports email sign-in as unavailable and leaves PIN and passkey sign-in working.
+reports password-reset or email-verification delivery as unavailable while
+leaving username/password sign-in working.
 
 **Choosing the provider.** `src/lib/partner/email-delivery.ts` supports both and picks
 by which key is present, so moving between them is one environment variable and no code
@@ -494,7 +476,8 @@ is re-hashed. Treat it as permanent unless you are prepared to run that backfill
 Migration `027` creates the tables. It is additive — new columns on `partner_profiles`,
 two new tables, and widened `CHECK` constraints — and applies to a live database
 without blocking traffic. Apply it before or with the deploy; the code detects schema
-`1027` itself and reports email sign-in unavailable until it lands.
+`1027` itself and reports password-reset and verification delivery unavailable until
+it lands.
 
 ### Migration `028` — the request-access front door
 
@@ -506,8 +489,8 @@ on an existing table, no new secret, no environment variable. It reuses
 It is fully idempotent (`CREATE TABLE IF NOT EXISTS`, `CREATE OR REPLACE FUNCTION`,
 `DROP TRIGGER IF EXISTS` before `CREATE TRIGGER`, `INSERT … ON CONFLICT DO NOTHING`
 on the version row) and takes no lock on a hot table. Until it is applied, the front
-door reports itself unavailable (`503`) rather than erroring, exactly as email sign-in
-does for `027`.
+door reports itself unavailable (`503`) rather than erroring, exactly as the
+email-auth delivery endpoints do for `027`.
 
 Apply it the same way `027` was applied — through the Supabase SQL editor or the
 Management API, with the file at:
@@ -519,9 +502,10 @@ Management API, with the file at:
 Afterwards, `SELECT version FROM partner_schema_migrations ORDER BY version DESC LIMIT 1`
 should read `1028`.
 
-**Applying it does not open the front door.** The page and both of its APIs stay shut
-while `LV_ZION_PUBLIC_DEMO` is anything other than the string `"false"`. Opening them
-is the Section 10 go-live flip, and it happens in the same move as member sign-up.
+**The front door is open in the current production release.** With
+`LV_ZION_PUBLIC_DEMO=false`, the page and both APIs are reachable. Migration `028`
+is already applied; the switch only controls the release boundary and does not
+change the password sign-in rules.
 
 Required for stored invitation contacts and support replies:
 
@@ -605,12 +589,10 @@ On a new database, the first command creates the shared Prime Time tables that P
     migrations to production and move the live Sheet.
 11. Keep Firebase available until post-cutover parity is verified.
 
-Production currently stops at `1021`. Migrations `018`–`021` are already applied.
-Before applying `022`–`025`, create and verify a fresh backup schema, confirm the
-`1021`→`1025` rehearsal passes locally, and then verify schema `1025`, 26 ledger
-rows, RLS/revokes, unchanged legacy counts, and every existing scheduling
-journey. The migrations are purely additive, so the currently deployed build
-(`f77ef88`) keeps running correctly against `1025` until the new build ships.
+Production is current through the simple sign-in and module-grants work recorded
+in the current plan. For new changes, check the live migration ledgers and the
+current plan before applying anything; do not use the old `1021`/`1025` release
+boundary below as a pending-work instruction.
 
 ### Copied-Sheet pilot (skipped for this launch — reference only)
 
@@ -621,7 +603,8 @@ verifies each write by reading it back, it refuses to write against a stale
 revision and rolls back compensatingly on failure, Anthony confirms the
 `import-preview` output before any import, and the Sheet's own version history is
 the whole-Sheet rollback. No `sheet-write` or publish happens except on an
-explicit human action, and every Sheet action requires a passkey step-up.
+explicit human action, and every Sheet action requires a signed-in account with
+the appropriate module permissions.
 
 The account was created on July 30, 2026 as
 `lv-zion-worship@lv-zion-duties.iam.gserviceaccount.com`, with no Google Cloud
@@ -825,7 +808,7 @@ retention worker purges plan items into an aggregate after six months — which
 would destroy exactly the sung history this module exists to keep.
 
 The Firestore editor PIN (`app/songSettings.editorPinHash`) is deliberately not
-carried across. LV Zion has accounts, roles and passkey step-up; a second shared
+carried across. LV Zion uses its account and module permissions; a second shared
 secret would be a step backwards.
 
 ### Owner steps to finish Section 7
@@ -906,12 +889,10 @@ Then apply every file in
 `/Users/anthony/Projects/preaching/migrations/partner/` to it, seed a profile,
 a Worship department, a Presider duty role, a roster entry, a published service
 with a verified publish batch, and a `partner_sessions` row whose `token_hash`
-is the SHA-256 of a token you set as the `__Host-lv_zion_session` cookie. Two
-details cost time and are worth writing down: the session's `auth_generation`
-must equal the profile's (inserting a passkey credential bumps the profile's),
-and an admin or coordinator also needs
-`authentication_method = 'passkey'` with a recent `last_authenticated_at`, or
-every write answers `passkey_step_up_required`.
+is the SHA-256 of a token you set as the `__Host-lv_zion_session` cookie. The
+session's `auth_generation` must equal the profile's, and the account must have
+the module permission required for the planner. There is no separate passkey or
+step-up ceremony in the current sign-in flow.
 
 **PGlite's socket server is not a substitute.** It was tried first and the
 app's `postgres` driver failed against it with `bind message supplies 1
@@ -1093,11 +1074,10 @@ npm run performance:verify
 
 Also verify on real iPhone and Android hardware:
 
-- invitation username/PIN setup and sign-in, including two people with the same first name,
-- optional Face ID/fingerprint enrollment and sign-in,
-- stalled PIN/passkey/Schedule recovery controls and manual logout,
+- fresh-account sign-up, username/email-plus-password sign-in, including two people with the same first name,
+- password-reset recovery and manual logout,
 - the installed icon safe area and minimal **Support** control on signed-out/error screens,
-- leader-assisted PIN recovery and old-session/passkey revocation,
+- coordinator-assisted recovery-address setup and old-session revocation,
 - phone verification and STOP,
 - location change and both reconfirmations,
 - slow/error behavior;
@@ -1109,7 +1089,7 @@ Also verify on real iPhone and Android hardware:
 For the legacy Prime Time fallback, also verify that public board/home responses contain counts only, owner lookups use the private request header, coordinator sign-in survives navigation, sign-out revokes access, and two people with the same display name retain separate records.
 
 For Study Rooms, also verify the complete phone and desktop booking path,
-cross-device My reservations, coordinator passkey management, 720p/1080p lobby
+cross-device My reservations, coordinator account authorization, 720p/1080p lobby
 fit, lobby cache/reconnect, Tuesday/Saturday and service-band rules, concurrent
 allocation, public privacy, and the default dry-run importer. The required
 no-instructions study uses 5–8 representative members. It was explicitly

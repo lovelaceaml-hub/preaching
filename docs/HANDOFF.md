@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 7, 2026 (evening — simple sign-in)
+Last updated: August 8, 2026 (Step E1 — documentation aligned with simple sign-in)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
@@ -30,18 +30,19 @@ or that an action needs a recent passkey, **is history as of this date.**
 `partner_webauthn_credentials` and their challenge tables still exist and still
 hold rows; nothing reaches them. Migration `031` only widens a CHECK.
 
-⚠️ **The ~6 existing accounts have no password row.** They sign in via
-"Forgot password", which requires `email_verified_at IS NOT NULL`. **Count them
-before telling anyone to sign in:**
+⚠️ **Some existing accounts have no password row or no verified recovery address.**
+Password reset requires `email_verified_at IS NOT NULL`. **Count the accounts
+without a verified address before telling anyone to sign in:**
 `SELECT count(*) FROM partner_profiles WHERE active = 1 AND email_verified_at IS NULL;`
-Anyone in that count needs a leader-issued recovery link instead, and Anthony
-has to tell each person either way.
+Anyone in that count needs a coordinator or administrator to add or confirm a
+recovery address in **Members & access** at `/partner/manage`; the account can
+then use **Forgot password** and sign in through the normal form.
 
 ⚠️ **`WORSHIP_TEMPORARY_ADMIN_PIN` must stay absent from Vercel Production.**
-It was removed at the go-live flip (fact 15). It mattered less before because
-`privilegedPasskeySatisfied` also fenced that actor off; **that check is now
-deleted**, so the PIN is the only thing standing between a shared secret and
-Worship coordinator authority. Section 3 deletes the module outright.
+It was removed at the go-live flip (fact 15). The temporary-access actor, cookie,
+page, form, API, and bypass were deleted in Step B1, so there is no current shared
+PIN path into Worship. `/worship/admin-access` returns `404`; keep the variable
+absent and remove the obsolete public-access variable after the B1 deployment.
 
 ## Where the launch stands right now (verified August 7, 2026)
 
@@ -117,10 +118,9 @@ owner-accepted risk that ends at Section 11 of the current plan, when the Fireba
 scheduler becomes a redirect. Do not "fix" it by syncing.
 
 **5. The current plan is
-`/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md`.** Its Build
-log is the authoritative history from August 6, 2026 onward. The older plan,
-`/Users/anthony/.claude/plans/pick-up-this-plan-ancient-blossom.md`, is **closed** —
-read it for history only.
+`/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`.** Its Build
+log is the authoritative history for the simple sign-in work. The older plans in
+`/Users/anthony/.claude/plans/` are **closed** — read them for history only.
 
 **6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
 49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
@@ -130,20 +130,18 @@ carries a `roster_csv_imported` audit event. Anywhere below that says the roster
 empty is stale.
 
 A roster entry is a **name, not an account**. `worship_roster_entries.user_id` is NULL
-for all 49. Linking needs a worship invitation that the member opens and accepts — and
-`/worship/join` redirects to the demo today, so **no linking can happen until the
-go-live flip.** Everything that depends on a linked account (a member seeing their own
-duty, the change-request round trip, iPhone push) is verified in code by
+for all 49. Linking needs a worship invitation that the member opens and accepts;
+the current invitation setup completes with the ordinary username-or-email plus
+password flow. Everything that depends on a linked account (a member seeing their
+own duty, the change-request round trip, iPhone push) is verified in code by
 `src/lib/worship/roster-lifecycle.integration.test.ts`, not on production.
 
-**7. There are two administrator accounts, and only one of them works.** The second,
-"Anthony Lovelace Backup Admin", holds an active `app_admin` appointment with **no PIN
-and no passkey**, so nobody can sign in as it. This is deliberate: Anthony decided on
-August 6, 2026 to enroll it at the go-live flip rather than change demo mode to reach
-an enrollment page. **Until he does, LV Zion still has a single point of failure.**
-The enrollment path at go-live is: Anthony signs in as himself → issues a recovery link
-to the backup account (`issueRecoveryLink` needs `active = 1`, which it has) → sets a
-PIN → adds a passkey → enters his phone number in the profile.
+**7. There are two administrator accounts.** Both use the same username-or-email plus
+password sign-in as every other account. The backup administrator's recovery address
+can be set from the admin-only **Members & access** screen at
+`/partner/manage`; once the address is verified, the account can use **Forgot
+password** to choose its password. Until Anthony finishes that owner step, the
+backup account remains a recovery project rather than a second tested sign-in.
 
 > **Defect found and fixed on August 6, 2026 while proving this path.** Accepting a
 > worship invitation was broken on production and had never been run. `invitationFromToken`
@@ -154,22 +152,23 @@ PIN → adds a passkey → enters his phone number in the profile.
 > names its table: `FOR UPDATE OF invitation`. Nobody had hit it because there were no
 > rosters to invite anyone from. **Do not "simplify" that lock back to a bare `FOR UPDATE`.**
 
-**8. Members can now sign in with an emailed link or a password, and it is LIVE and
-PROVEN on production.** Section 3 shipped magic-link sign-in, email + password sign-in,
-password reset by email, and self-service account recovery by email. Every gate is
-closed:
+**8. Simple sign-in is LIVE and PROVEN on production.** One form accepts a username
+or email address plus a password for members, coordinators, and administrators. The
+earlier magic-link sign-in, PIN sign-in, passkey sign-in, and step-up ceremonies were
+removed from the UI and routes. Password reset by email remains the only self-service
+recovery path and requires a verified address. Every email-delivery gate is closed:
 
 | Gate | State | Who |
 |---|---|---|
-| Migration `027` applied to production | **closed** | Applied August 6, 2026. Schema is `1027`; both new tables carry row-level security; existing data untouched. |
+| Migration `027` applied to production | **closed** | Applied August 6, 2026. The current production schema is `1032`; both email-auth tables carry row-level security and the later module-grants migration is applied. |
 | `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **closed** | Both set. Rotating the lookup key orphans every stored address — treat it as permanent. |
 | A sending provider in Vercel Production | **closed — Brevo** | `BREVO_API_KEY` + `PARTNER_EMAIL_FROM`. It must be an **API key** (`xkeysib-…`) from the API Keys tab; an SMTP key is a different thing and every send fails with it. `email-delivery.ts` also supports Resend and picks by which key is set, so switching costs one variable. Resend was rejected because it only sends from a domain Anthony does not own. |
-| Demo mode off, so `/partner/access` is reachable | **closed a different way** | Demo mode now leaves `/partner/access`, `/partner/email`, and `/partner/recover/*` open, and lets a request carrying a session cookie through to the real Preaching pages. The public still sees the demo everywhere. |
+| Demo mode off, so the account surfaces are reachable | **closed** | `LV_ZION_PUBLIC_DEMO=false` is live. `/signin`, `/signup`, the password-reset flow, `/partner/request-access`, and the shared-account surfaces use the real app; Preaching Companion itself remains closed by its own switch. |
 
-**Proven on production, August 6, 2026.** Anthony signed in with his passkey, attached
-`lovelace.aml@gmail.com` at `/partner/me`, received the Brevo message and opened the
-link. The address is stored encrypted and verified; the spent token forgot its address,
-as did the superseded ones.
+**Proven on production, August 7, 2026.** Anthony signed in with the simple form,
+attached `lovelace.aml@gmail.com` at `/partner/me`, requested a password reset, received
+the Brevo message, and set a password through the reset page. The address is stored
+encrypted and verified; spent and superseded reset tokens forget their address.
 
 > **The sender reads `@brevosend.com`, and that is Anthony's accepted choice
 > (August 6, 2026).** Mail arrives from `LV Zion <lovelace.aml@11841606.brevosend.com>`:
@@ -186,14 +185,14 @@ as did the superseded ones.
 > Brevo appends **nothing** to the body — the postal address it requires on the account
 > does not reach members. Verified by reading a real send, not by reading documentation.
 >
-> **Still owed:** `POST /api/partner/members/<id>/recovery-email` has no UI, so the
-> backup administrator still cannot be given a recovery address, and Anthony remains a
-> single point of failure. That screen belongs in `/partner/manage`.
+> **Owner step remains:** give the backup administrator a confirmed recovery address
+> from `/partner/manage`, then complete its password-reset sign-in. The recovery-email
+> endpoint now has a UI on the Members & access screen.
 
-**9. The front door is BUILT and DEPLOYED, and it is deliberately SHUT until the
-go-live flip.** Section 4 (August 7, 2026) added the cold entry point: a public
-`/partner/request-access` page where somebody with no account at all — no passkey, no
-PIN, no invitation link — asks a coordinator to set one up.
+**9. The front door is BUILT, DEPLOYED, and OPEN.** Section 4 (August 7, 2026) added
+the public `/partner/request-access` page where somebody with no account asks a
+coordinator to set one up. The request and invitation flows end in the same password
+setup used by `/signup`.
 
 How it works, end to end:
 
@@ -210,13 +209,14 @@ How it works, end to end:
    The coordinator never sees the address, only `n••••••@example.com` — approving is
    what delivers, so nobody needs to copy anything.
 6. When the member accepts, the address they already proved lands on their new account
-   **already verified**, so emailed-link and password sign-in work the first time.
+   **already verified**, so the member can set a password and sign in with the normal
+   form the first time.
 
 | Fact | State |
 |---|---|
-| Migration `028` (`partner_access_requests`) applied to production | **closed.** Applied August 7, 2026 in Section 5. Production schema is now `1030` — see fact 12. |
+| Migration `028` (`partner_access_requests`) applied to production | **closed.** Applied August 7, 2026 in Section 5. Production schema is now `1032` after the later module-grants work — see fact 12. |
 | New secrets needed | **none.** It reuses `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` (name + note) and the `PARTNER_EMAIL_*` keys (address), all already in Vercel Production. |
-| Open to the public | **YES, since the August 7, 2026 flip.** It was shut until then because approving mails an invitation, and an invitation could not be accepted while `/worship/join` was redirected — so opening the form early would only have collected real members into a queue nothing could finish. Both are open now. |
+| Open to the public | **YES, since the August 7, 2026 flip.** The page, APIs, invitation acceptance, and password setup are all reachable in the current release. |
 | Verified live after the flip | `GET /partner/request-access` → `200`; `POST /api/partner/access-requests` with an empty body → `400 invalid_name`, i.e. validating rather than refusing. No queue row was created and no mail was sent to prove it. |
 
 > ⚠️ **`proxy.ts` shuts pages, not APIs.** Its matcher covers `/partner/:path*` but not
@@ -232,46 +232,37 @@ How it works, end to end:
 > on the unique address index would have broken joining itself. **Do not move
 > `attachConfirmedAccessRequestEmail` back inside that transaction.**
 
-> ⚠️ **The temporary Worship admin PIN cannot reach the request queue.**
-> `requireRecentPasskey` returns early for that actor, so the step-up on the review
-> route would not apply to it — and behind it sit real members' names and a button that
-> mints an invitation. `refuseTemporaryAdmin` closes it. (The wider bypass, where a
-> 4–12 digit shared PIN clears every passkey step-up in Worship, is **still open** and
-> belongs to a later section.)
+> ⚠️ **The temporary Worship admin path is deleted.** The old shared-PIN actor, page,
+> form, API, and bypass have no reachable code path. `/worship/admin-access` returns
+> `404`; keep `WORSHIP_TEMPORARY_ADMIN_PIN` absent and remove the obsolete
+> `WORSHIP_TEMPORARY_PUBLIC_ACCESS` variable after the B1 deployment.
 
-Until then the flows **fail closed, deliberately**: every email-auth endpoint answers
-`503 email_auth_unavailable` rather than half-working — **verified on production
-August 6, 2026**, after a fix (`2e6b954`) for a defect that made it answer `500`
-instead: `recordAuthOutcome` runs inside every route's catch block, and its own
-failure was replacing the real error. It can no longer throw. `requirePostgres()` in
-`src/lib/partner/email-auth.ts` checks for schema `1027` itself, so deploying this code
-before the migration is safe — the app's own startup gate stays at `1025` on purpose,
-because raising it would take the live site down between deploy and migration.
+Email-auth endpoints fail closed when their own schema or delivery configuration is
+missing: they answer `503 email_auth_unavailable` rather than half-working. The
+password-reset path checks for schema `1027` itself, while the app's broader startup
+gate remains at `1025` so a deploy never takes the live site down between an additive
+migration and the code that uses it.
 
-**What this changes about fact 7.** Self-service recovery by email is what makes the
-backup administrator lockout-proof. The path is: Anthony (signed in, recent passkey) →
-`POST /api/partner/members/<backup-admin-id>/recovery-email` with
-`lovelace.aml@gmail.com` → the backup account now has a verified address → anyone
-holding that mailbox can request a recovery link and set a new PIN and passkey. It
-issues a **restricted enrollment, never a session**, so the "administrators sign in
-with a passkey" rule is not weakened. Do this at the Section 10 flip.
+**What this changes about fact 7.** Password reset is what makes the backup
+administrator recoverable. The path is: Anthony signs in → opens **Members & access**
+at `/partner/manage` → records the backup account's recovery address → the mailbox
+owner requests **Forgot password** → the backup account chooses a password and signs
+in through the normal form. The reset link changes a credential; it does not create a
+session until the person signs in.
 
 Also still true and easy to get wrong:
 
-- **Administrators and Worship coordinators cannot sign in with a shared secret.**
-  PIN, magic link, and password all refuse them (`requiresPasskeySignIn()` in
-  `src/lib/partner/privileged-accounts.ts` — one definition, used by all three). Their
-  only routes in are a passkey or a recovery enrollment.
-- **`/partner/email/` is a signed-out page.** It, and every other page members arrive
-  on from a link, is listed once in `PARTNER_PUBLIC_PATHS` (`src/lib/partner/navigation.ts`).
-  AppShell reads that list. A second copy of it is how an emailed link ends up
-  redirecting the person it was mailed to — which is exactly what happened before the
-  browser walkthrough caught it on August 6.
-- Production schema is **`1030`** as of August 7, 2026. Migration `028`
+- **Administrators and Worship coordinators use the same password sign-in as everyone
+  else.** Their module permissions and roles decide what they can open after sign-in;
+  there is no passkey, PIN, magic-link, or step-up route.
+- **`/signin` is the one signed-out sign-in page.** Password-reset and verification
+  pages are reachable without a session so the link can finish, but a reset link is
+  not itself a sign-in method.
+- Production schema is **`1032`** as of August 8, 2026. Migration `028`
   (`partner_access_requests`, the front door) was applied on August 7 and verified —
   RLS on, trigger and four indexes present, zero browser-role grants, existing data
-  untouched (6 profiles, 49 roster rows, 35 sessions) — and `029` and `030` followed
-  the same day; see fact 12 for their verification. **Anywhere in this file that says
+  untouched (6 profiles, 49 roster rows, 35 sessions) — and `029`, `030`, `031`, and
+  `032` followed; see fact 12 for their verification. **Anywhere in this file that says
   `1021`, `1025`, `1026`, `1027`, `1028` or `1029` is the state at the time that
   paragraph was written, not now.**
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
@@ -297,8 +288,9 @@ What a visitor sees now, and the traps that come with it:
   `var(--lv-zion-chrome)`, published by `ChromeBand` in `AppFrame` through a
   `ResizeObserver`. Labels made the band taller and the sign-in notice made it wrap;
   with the literal still in place the app covered both. **Do not put the number back.**
-- **Every public page says sign-in is not open yet** (`PublicAccessNotice`). Anthony
-  chose "opens soon, no date" so the line never has to be walked back.
+- **Public access is now split by module.** Study Rooms offers a redacted public day
+  board and says **Sign in to book**; Worship sends a signed-out visitor to the one
+  sign-in form; the parked Preaching module is not advertised from the home page.
 - **No page names Firebase to the congregation any more.** The e2e suite asserts the
   word appears nowhere on the home page.
 - **The Preaching demo's sample week is derived, not typed.** It read "the week of
@@ -333,7 +325,7 @@ set exactly, and the gate `reminderGate()` in `src/lib/partner/reminder-gate.ts`
 
 | Variable | Opens on | State today |
 |---|---|---|
-| `LV_ZION_PUBLIC_DEMO` | exactly `"false"` | demo is on → shut |
+| `LV_ZION_PUBLIC_DEMO` | exactly `"false"` | live release → open |
 | `PARTNER_REMINDERS_ENABLED` | exactly `"true"` | not set anywhere → shut |
 
 They are separate on purpose. The go-live flip opens the doors to people who choose to
@@ -343,7 +335,7 @@ lies a stronger guarantee: delivery needs a **verified account email** or a
 imported members have neither, so there is no address to reach. Proven against the real
 migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 
-- **Email is the channel** (Brevo, the same sender as sign-in). SMS still works
+- **Email is the channel** (Brevo, the same sender as reset/verification mail). SMS still works
   underneath for anyone with a consented phone; `resolveReminderChannel` picks per job
   at send time and cancels a job for a member with neither. Migration `029` lets a
   delivery row record `provider = 'brevo'`.
@@ -380,7 +372,8 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 
 **12. The song module has a schema and a proven importer. Migrations `029` and `030`
 ARE NOW APPLIED to production — the songs themselves are not imported yet (Section 7,
-schema applied August 7, 2026).** Production schema is **`1030`**. The church's songs
+schema applied August 7, 2026).** Production schema is **`1032`** after migrations
+`031` and `032`. The church's songs
 still live only in Firestore, where they remain canonical until Section 9's dual-write. What exists now is the destination and the road to it, both
 rehearsed end to end against the real 110 setlists, 351 song-stat documents and 1,016
 sung-history entries.
@@ -406,7 +399,8 @@ sung-history entries.
   the real `/Users/anthony/Projects/worship-duty-app/song-lib.js` and asserts both
   return the same thing, because from Section 9 the two run side by side.
 - **The Firestore editor PIN is deliberately not ported.** LV Zion has accounts, roles
-  and step-up; a second shared secret would be a step backwards.
+  and server-side module permissions; a second shared secret or step-up ceremony
+  would be a step backwards.
 - **The importer updates changed setlists rather than refusing them** (the Study Rooms
   importer refuses, because that was a frozen one-shot cutover; this one gets re-run).
   It **never deletes** without `--prune`, and never touches a row LV Zion created
@@ -463,9 +457,9 @@ on migration 030's tables. Nothing about the live site changed.
   `worship_song_presiders` / `worship_song_name_aliases`, because all 110 imported
   setlists carry a typed name and `presider_user_id` is NULL on every one. A worship
   coordinator or app admin may edit any plan, and only they may backfill history.
-  Everyone else in the department reads. **The shared temporary Worship admin PIN gets
-  a `404` from the whole module**, enforced in the service layer, because that PIN
-  still clears every passkey step-up in Worship (Section 4's open finding).
+  Everyone else in the department reads. **The deleted temporary-access module has no
+  shared PIN path**: `/worship/admin-access` returns `404`, and no old temporary
+  session is accepted by the live module.
 - **Every count comes from `song-lib.ts`.** Mark-sung, undo, backfill and the
   counted-songs total are decided by the ported functions and written out; the
   counters themselves are the database trigger's. Do not re-implement any of it in a
@@ -520,43 +514,17 @@ running every five minutes; it is the **sole** process reading the
   production, so `worship_song_setlists` holds only what the robot has filed since the
   repoint. The order is import first, `WORSHIP_SONG_PLANNER_ENABLED` second.
 
-**15. The published Worship schedule is still open to everyone WITHOUT sign-in, and
-the names on it are SHORTENED.** `WORSHIP_TEMPORARY_PUBLIC_ACCESS` stays `true` —
-Anthony's decision at the flip, so the congregation can still glance at the duty
-schedule without an account. Three things had to change first, and none of them is
-optional:
+**15. Worship now requires ordinary sign-in.** Step B1 deleted the temporary public
+access actor, cookie, page, form, API, and tests. Step B2 sends a signed-out visitor
+from `/worship` to `/signin?returnTo=/worship`; a signed-in account without the
+Worship module sees a calm account-not-included message before Worship data is read.
+`/worship/admin-access` returns `404`.
 
-- **Names.** The page rendered `roster.display_name` verbatim — the full names of all
-  49 imported members, on a URL with no `noindex`. It now goes through
-  `publicPersonName` (`src/lib/public-name.ts`), the **same single definition** the
-  Study Rooms lobby display has used since August 1: "Anthony L.", never "Brother
-  Anthony Lovelace". Do not start a second copy of that rule.
-- **The rest of the row.** `WorshipPublicSchedule` is a **client** component, so
-  whatever the server hands it is serialized into the page and shipped to the browser.
-  It was receiving the coordinator's view — account id, roster entry id, publish batch
-  id, change-request state. `getPublicWorshipSchedule` now projects to
-  `WorshipPublicService`, built field by field so a future migration cannot widen it
-  silently. `/worship` is also `noindex, nofollow` now; both TV routes already were.
-- **The shared admin PIN is GONE.** `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from
-  Vercel Production at the flip. That PIN signed a stranger in as the first active
-  `app_admin`, and `reauth.ts` returns early for that actor — so it cleared **every**
-  passkey step-up in Worship, reaching 49 members' names, their accommodation records,
-  roster import, and a button that mints invitations. Brute force was IP-limited only
-  (5 / 15 min, no subject dimension) against a 4–12 digit secret.
-
-> ⚠️ **Removing the PIN has to REVOKE, not merely stop issuing.** The cookie is signed
-> with `PARTNER_PIN_PEPPER`, not with the PIN, so deleting the PIN alone left every
-> twelve-hour session already handed out holding full administrator authority until it
-> aged out. `temporaryWorshipAdminActorFromCookie` now checks `hasTemporaryAdminPin()`
-> as well. `/worship/admin-access` is likewise a server page that `404`s unless the
-> feature is on **and** a PIN exists — it used to be a bare client component with no
-> gate of its own, which was invisible only because the demo redirected it.
->
-> **The wider bypass is still open and is NOT fixed here:** a temporary Worship admin
-> actor clears every `requireRecentPasskey` gate (`src/lib/partner/reauth.ts`, the
-> early return). With no PIN configured nobody can become that actor, so the door has
-> no key today — but the door is still there. Section 4 flagged it; it still deserves
-> its own section.
+`WORSHIP_TEMPORARY_ADMIN_PIN` must stay absent from Vercel Production, and the
+obsolete `WORSHIP_TEMPORARY_PUBLIC_ACCESS` variable should be removed after the B1
+deployment. Neither is a current access path. The public name-shortening rule
+`publicPersonName` remains used by the Study Rooms lobby display; no public Worship
+schedule is exposed by the member route.
 
 **16. The legacy Prime Time app is deliberately SHUT, on its own switch.** It was
 live and owner-approved before August 1, and public demo mode then hid it — a side
@@ -1224,20 +1192,20 @@ readable — for example Keychain service `lv-zion-app`, account
 Each is labelled: **[closed]** = was a launch blocker and is now satisfied;
 **[deferred]** = a follow-up that was consciously not required for launch.
 
-1. **[closed] Physical authentication:** PIN setup, sign-in, and passkey re-registration
-   were verified on Anthony's real iPhone during the July 31 domain move.
+1. **[closed] Physical authentication:** username/email-plus-password sign-in and
+   password reset were verified on Anthony's real iPhone during the simple sign-in
+   release. The older PIN/passkey checks are historical.
 2. **[deferred] Real texting:** Twilio toll-free approval and the consent/delivery/
    retry/HELP/STOP checks. Texting stays off; nothing depends on it.
 3. **[closed for Worship, open for reminders] Reminder operations:** Worship push
    processing runs on Supabase Cron every 5 minutes, verified `200`.
    `/api/partner/reminders/process` is still Vercel-daily and does nothing useful —
    Section 6 of the current plan moves it and turns reminders on.
-4. **[rosters closed August 6, 2026; second admin open until Section 10] People and
-   training:** the six department rosters are loaded — **49 members** across five
-   departments (Media is 0 because the Sheet lists none). A second `app_admin` account
-   now exists, **without credentials**: Anthony chose on August 6 to enroll its PIN and
-   passkey at the go-live flip, because public demo mode redirects every enrollment
-   page. Until he does, LV Zion still has exactly one *usable* administrator.
+4. **[rosters closed August 6, 2026; second admin recovery remains an owner step]
+   People and training:** the six department rosters are loaded — **49 members** across
+   five departments (Media is 0 because the Sheet lists none). A second `app_admin`
+   account now exists. Anthony still needs to give it a confirmed recovery address and
+   complete password setup before treating it as a tested backup administrator.
 5. **[deferred by owner decision] Pilot week:** Anthony consciously skipped the
    representative-member test and the real Monday–Sunday pilot week on July 30 and
    again on August 1. Recorded, not pending.
@@ -1249,7 +1217,8 @@ The required database command order is `npm run migrate:legacy` followed by `npm
 
 ## Controlled rollout sequence
 
-1. Anthony signs in with his existing PIN/passkey, chooses a username if prompted, and verifies Schedule plus manual logout on his iPhone.
+1. Anthony signs in with his username or email and password, then verifies Worship,
+   Study Rooms, and manual logout on his iPhone.
 2. Enroll a backup administrator and the first leaders.
 3. Create invitations individually through the protected app.
 4. Keep texting off until carrier and real-device checks pass.

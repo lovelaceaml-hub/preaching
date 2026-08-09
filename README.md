@@ -1,26 +1,27 @@
 # LV Zion
 
-One private, installable app with three live modules: Worship Duty, Preaching
-Companion, and Study Rooms.
+One private, installable app with Worship Duty and Study Rooms live; Preaching
+Companion is parked for a later release.
 
 ## Quick links and release status
 
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
-  - [Worship Duty](https://lvzion.vercel.app/worship) — the published schedule is open
-    to everyone **with names shortened** ("Anthony L."); sign in to see your own duties
-  - [Study Rooms](https://lvzion.vercel.app/rooms) — sign-in required
+  - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
+    published schedule and your own duties
+  - [Study Rooms](https://lvzion.vercel.app/rooms) — the redacted day board is public;
+    sign in to book or manage a room
   - [Sign in](https://lvzion.vercel.app/signin) — **one form: your username or your
     email, plus your password.** Administrators too. Passkeys, PINs, magic links and
     every re-ask were removed on the evening of August 7, 2026
   - [Create an account](https://lvzion.vercel.app/signup) — **sign-up is open.** Anyone
     can make an account; it starts with no apps on it until a coordinator adds them
-  - [Ask for an account](https://lvzion.vercel.app/partner/request-access) — the older
-    front door, still open: a coordinator approves and mails the invitation
-  - ⚠️ **Existing members have no password yet.** They held PINs. Each one uses
-    "Forgot password" on the sign-in page, which needs an address they have already
-    confirmed — Anthony tells each person
+  - [Ask for an account](https://lvzion.vercel.app/partner/request-access) — the public
+    front door: a coordinator approves and mails the invitation
+  - ⚠️ Existing members who have no password use **Forgot password** on the sign-in
+    page. It requires a confirmed email address; accounts without one need a recovery
+    address added by a coordinator or administrator.
 - **⚠️ It opened TWO modules, not three. Preaching Companion is deliberately closed.**
   `PREACHING_COMPANION_ENABLED` is present in Vercel Production but is not exactly
   `"true"`, so `/partner` answers `404` for everyone. The pre-flip review found this —
@@ -36,12 +37,9 @@ Companion, and Study Rooms.
 - **Rolling the launch back** is one variable: remove `LV_ZION_PUBLIC_DEMO` from Vercel
   Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
   front door and the join pages all close again in one move.
-- **What is being built next:** the current program is the eleven-section plan at
-  `/Users/anthony/.claude/plans/review-and-get-updated-magical-hartmanis.md` — easier
-  sign-up, the six department rosters, a second administrator, duty reminders, the song
-  planner ported in from the Firebase app, a design pass on the public pages, the
-  go-live flip, and finally retiring the two overlapping Firebase apps. **Read its Build
-  log first.** The previous plan (`pick-up-this-plan-ancient-blossom.md`) is closed.
+- **What is being built next:** the current remaining work is in
+  [PLAN-SIMPLE-SIGNIN-STEPS.md](docs/PLAN-SIMPLE-SIGNIN-STEPS.md). **Read its Build
+  log first.** The previous plans are history.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is
@@ -62,26 +60,22 @@ Companion, and Study Rooms.
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet
   export byte for byte. The entries are name-only: **no account is linked to any of them
-  yet**, because linking needs a worship invitation the member accepts, and public demo
-  mode redirects `/worship/join`. Linking happens at the go-live flip.
-- **There are now two administrator accounts,** but only one is usable. The second
-  ("Anthony Lovelace Backup Admin") exists with the `app_admin` appointment and
-  deliberately **no PIN and no passkey** — nobody can sign in as it. Anthony enrolls its
-  credentials at the go-live flip (Section 10), which is his own decision on
-  August 6, 2026, taken because demo mode redirects every enrollment page today. Until
-  then his single account remains the only working administrator.
-- **Member email sign-in is LIVE and proven on the real site (August 6, 2026).** Members
-  can sign in with a link mailed to a confirmed address or with email + password, reset a
-  password by email, and — the point of the section — rescue an account whose passkey is
-  gone. Administrators and coordinators still sign in with a passkey only; an emailed
-  recovery gives them a *setup* session, never a signed-in one. Migration `027` is
-  applied, all four secrets are in Vercel, and the whole path was walked on production:
-  signed in, address added at `/partner/me`, real message received, link opened.
+  yet**; linking needs a worship invitation the member accepts and completes through
+  the current password setup.
+- **There are two administrator accounts.** Both use the same username-or-email plus
+  password sign-in. The backup account still needs a confirmed recovery address and
+  password setup if Anthony has not completed those owner steps; the Members & access
+  screen provides the recovery-email control.
+- **Simple sign-in is LIVE and proven on the real site (August 7, 2026).** Everyone,
+  including administrators and coordinators, uses one form with a username or email
+  and a password. Password reset by email is the only self-service recovery path and
+  requires a confirmed address. Migration `027` is applied, the email-delivery secrets
+  are in Vercel, and password reset was proven on production.
   Mail sends through **Brevo** and arrives from Brevo's authenticated `@brevosend.com`
   subdomain — Anthony's accepted choice; a domain of his own would put LV Zion's name on
   the From line but is not required. `email-delivery.ts` also supports Resend and picks
   by whichever key is set.
-- **The front door is built and deliberately shut (August 7, 2026).** A member of the
+- **The front door is built and open (August 7, 2026).** A member of the
   congregation with no account at all can now ask for one at
   `/partner/request-access`: name, email, department, optional note. LV Zion answers
   the same sentence whoever asked, mails a confirmation link, and only once that link
@@ -89,15 +83,13 @@ Companion, and Study Rooms.
   **Invites & requests**. Approving creates a real invitation and **emails it** — the
   coordinator only ever sees a masked address like `n••••••@example.com`. When the
   member accepts, the address they already proved is on their account **already
-  verified**, so emailed-link and password sign-in work the first time.
-  **It is not open to the public yet, on purpose:** the page and both of its APIs stay
-  shut while `LV_ZION_PUBLIC_DEMO` is on, because an approved invitation cannot be
-  accepted until `/worship/join` opens. Setting that variable to `"false"` at the
-  go-live flip opens the front door, the join pages, and member sign-up together.
+  verified**, so the member can set a password and sign in with the normal form.
+  The page and both APIs are open in the current production release. A confirmed
+  request can be approved, and the invitation can be completed with a password.
   Migration `028` was applied to production on August 7, 2026 (Section 5); production
   schema reads `1028`.
 - **Duty reminders are built and deliberately dark (August 7, 2026).** They go out by
-  **email** through Brevo — the same sender as the sign-in mail — with SMS still
+  **email** through Brevo — the same sender as reset and verification mail — with SMS still
   working underneath for anyone who has verified a phone. Nothing can leave the
   building today: two switches must BOTH be set exactly (`LV_ZION_PUBLIC_DEMO=false`
   **and** `PARTNER_REMINDERS_ENABLED=true`), and the gate fails **closed**, unlike demo
@@ -145,11 +137,12 @@ Companion, and Study Rooms.
   and the church-announcements feed that shares the same connection are untouched
   either way. Each delivery logs a parity line comparing the two systems into
   `~/tools/song-ingest/ingest.log`.
-- **Demo mode is now session-aware.** `/partner/access`, `/partner/email`, and
-  `/partner/recover/*` are always reachable, and any request carrying a session cookie
-  gets the real Preaching pages. The public still sees the demos, and Worship and Rooms
-  stay demo-only for everyone until the go-live flip. Before this, demo mode redirected
-  the sign-in page too, which locked the administrator out of his own app.
+- **The former public-demo behavior is historical.** It ended on August 7, 2026 when
+  `LV_ZION_PUBLIC_DEMO=false` went live. The current public split is described above:
+  Worship uses the shared sign-in form, Study Rooms exposes only its redacted board
+  publicly, and Preaching Companion remains parked and closed. The old
+  `/partner/access`, `/partner/email`, and `/partner/recover/*` behavior is retained
+  only in the handoff history.
 - **Off-site backup: live and rehearsed.** The production database is backed up nightly
   at 3:30 AM by [`~/Projects/church-data-backup`](../church-data-backup/README.md),
   encrypted, to `~/Backups/church-data/` and Google Drive. A real **restore rehearsal
@@ -186,9 +179,9 @@ Companion, and Study Rooms.
 - **Production address:** https://lvzion.vercel.app, added as an additional
   domain on July 30, 2026. The Vercel project was never renamed, because
   renaming would release `lv-preaching.vercel.app` to strangers; the old address
-  stays assigned to the same project and redirects. Passkeys are bound to the
-  address that created them, so everyone signs in once on the new one and
-  re-registers Face ID or fingerprint.
+  stays assigned to the same project and redirects. The current sign-in form is
+  the same on either address: username or email plus password; no passkey or
+  device re-registration is part of the current release.
 - **Anthony’s private Mac app:** http://localhost:3012/partner — starts automatically, skips sign-in, and uses its own encrypted sample database.
 - **Anthony’s private iPhone app:** use the private address printed by `./scripts/install-private-pilot.sh` — Home Screen installation and sign-in-free opening were verified by Anthony on July 29, 2026; it is available only through Anthony’s Tailscale identity while the Mac is awake.
 - **Protected Companion Path preview:** https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — the approved phone-and-desktop direction with fictional data; Vercel authentication protects the branch deployment.
@@ -199,15 +192,16 @@ Companion, and Study Rooms.
 
 The July 30 release adds the Anthony-approved Companion Path, Today/Schedule/Contacts/Places/Me navigation, seven-day 6 AM–10 PM availability, member-created schedules, leader review, reusable group join links, private calendar sync, exact preaching counts, casting lots, shared reports, encrypted contact/profile details, Bible teachers, follow-up, studies, DNC, and append-only history. Production was protected by a verified 68-table/930-row logical backup before checked migrations `018`–`021` advanced it to schema `1021`. The release is fail-closed to the exact Male Young Adults age-group ID and had zero production contacts or reports at release. Anthony’s current shared-production administrator account has no Male Young Adults roster placement, so its personal Companion Contacts/profile controls correctly remain hidden; changing real member placement is explicitly deferred.
 
-The July 30 Worship release adds the repaired Service Timeline Worship Duty module: shared account invitations, passkey enforcement, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive migrations `022`–`025` were applied to production on July 30, 2026 behind a verified 75-table/938-row logical backup, taking it to schema `1025`.
+The July 30 Worship release adds the repaired Service Timeline Worship Duty module: shared account invitations, server-side account and module authorization, reviewed-draft Google Sheet publishing with exact rollback, cross-department assignment protection, multi-department rosters, requested availability exceptions, full member schedules, Presider song plans, a 509-song rule catalog, six-month retention, generic push, and encrypted backup rehearsal. Additive migrations `022`–`025` were applied to production on July 30, 2026 behind a verified 75-table/938-row logical backup, taking it to schema `1025`.
 
 The branch also carries the launch changes Anthony approved on July 30, 2026: a
 two-module home at `/`, Companion opening to all age groups the moment
 `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` is removed from the environment, a
 `WORSHIP_ENABLED=false` kill switch covering every Worship page and API route,
 production `404`s for every preview and design-gallery route, and an installed
-PWA that starts at the shared home instead of inside one module. Administrators
-and Worship coordinators are passkey-only; members keep username plus PIN.
+PWA that starts at the shared home instead of inside one module. The current
+simple sign-in change replaced the earlier PIN/passkey credential split with one
+username-or-email plus password form for every account.
 
 Study Rooms is active in both systems by Anthony's August 1 owner decision:
 the new shared-account module at `lvzion.vercel.app/rooms` and the established
@@ -241,15 +235,15 @@ Worship references were settled at revision 2 and pass 9/9.
 
 ### Which documents are current, and which are not
 
-Corrected to reality on August 6, 2026 — trust these: **[Handoff](docs/HANDOFF.md)**
-(start here — its top box is the current truth), this README, and
-[Codex Handoff](docs/CODEX-HANDOFF.md) (marked superseded; kept for its review log).
+Corrected to reality on August 8, 2026 — trust these: **[Handoff](docs/HANDOFF.md)**
+(start here — its top box is the current truth), this README, the
+[User Manual](docs/USER-MANUAL.md), [Setup Guide](docs/SETUP-GUIDE.md), and
+[Troubleshooting](docs/TROUBLESHOOTING.md). [Codex Handoff](docs/CODEX-HANDOFF.md)
+is marked superseded and kept for its review log.
 
-**Still written in the pre-launch "Male Young Adults pilot" voice** and not yet
-corrected — read them for design intent, not for current state:
-`SETUP-GUIDE.md`, `TROUBLESHOOTING.md` (dated July 29, and it has no entry for the most
-likely live question, "why do I see a demo instead of the real app?"),
-`USER-MANUAL.md`, `UI-QUALITY-REPORT.md`, `PRODUCT-BRIEF.md`,
+**Still written partly in the pre-launch "Male Young Adults pilot" voice** and not yet
+fully rewritten — read them for design intent, not for current state:
+`UI-QUALITY-REPORT.md`, `PRODUCT-BRIEF.md`,
 `PARTNER-SCHEDULING-PLAN.md`, `WORSHIP-IMPLEMENTATION-PLAN.md`, `HOSTING-DECISION.md`,
 `AUDIT-REMEDIATION-REPORT.md`, `USER-JOURNEYS.md`, `CREATION-GUIDE.md`, `DESIGN.md`,
 `ROOMS-DESIGN-DIRECTIONS.md`, `DESIGN-RESEARCH-2026-07-28.md`, and
@@ -271,7 +265,7 @@ Preaching Companion preserves all scheduling behavior below and adds:
 - Administrators edit age groups, groups, people, and leaders. Group leaders edit units, unit leaders, and people in their group; unit leaders manage ordinary members in their unit.
 - Invitations require Pastor, Elder, Missionary, Deacon, Brother, or Sister. Administrators can invite another administrator, and authorized leaders can create multiple groups/units without losing an invitation in progress.
 - One-use invitation links expire after 72 hours. Group and unit leaders may also create a reusable join link; every applicant still requires leader approval before receiving a one-use setup link.
-- Members sign in with a unique username plus PIN. Existing accounts may use their old name once to choose a username. Face ID/fingerprint remains a username-free option, and the device stays signed in until manual logout or credential recovery.
+- Members sign in with a unique username or email plus password. Existing accounts may use their old name once to choose a username; members without a password use the password-reset path. The device stays signed in until manual logout or credential recovery.
 - Ordinary screens abbreviate titles and hide surnames unless same-first-name collisions require a last initial or full surname. Identity selectors retain full names.
 - Every mutation shows progress, prevents duplicate taps, and can safely retry with the same idempotency key.
 - Archive shows its impact and blockers before confirmation, cascades only through empty child records, and keeps archived records restorable.
