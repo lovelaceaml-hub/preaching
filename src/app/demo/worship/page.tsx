@@ -17,6 +17,7 @@ export default async function WorshipDemoPage() {
     <WorshipTimelineApp
       snapshot={worshipTimelineSnapshot(services ?? [])}
       displayName="Public schedule"
+      sharedChrome
       unavailable={services === null}
       preview
       publicDemo

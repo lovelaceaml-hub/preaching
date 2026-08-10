@@ -1656,6 +1656,7 @@ export function WorshipTimelineApp({
   workspaceUnavailable = false,
   preview = false,
   publicDemo = false,
+  sharedChrome = false,
   initialRole,
   initialScreen = "schedule",
   initialWorkspace = null,
@@ -1667,6 +1668,8 @@ export function WorshipTimelineApp({
   workspaceUnavailable?: boolean;
   preview?: boolean;
   publicDemo?: boolean;
+  /** The production/demo app bar sits above this fixed canvas. */
+  sharedChrome?: boolean;
   initialRole?: WorshipTimelineRole;
   initialScreen?: WorshipTimelineScreen;
   initialWorkspace?: WorshipDepartmentWorkspace | null;
@@ -2037,7 +2040,7 @@ export function WorshipTimelineApp({
 
   return (
     <div
-      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${publicDemo ? styles.publicDemoCanvas : ""}`}
+      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${publicDemo || sharedChrome ? styles.chromeOffsetCanvas : ""}`}
       data-public-schedule={publicDemo || undefined}
     >
       <a className={styles.skipLink} href="#worship-content">

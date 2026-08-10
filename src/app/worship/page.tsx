@@ -114,6 +114,7 @@ export default async function WorshipPage() {
     <WorshipTimelineApp
       snapshot={snapshot}
       displayName={actor.user.displayName}
+      sharedChrome
       unavailable={unavailable}
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}

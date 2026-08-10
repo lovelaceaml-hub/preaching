@@ -33,6 +33,13 @@ If the picker is still absent for the verified owner account, report the exact
 screen; that is now a live UI/session-projection defect, not an empty-catalog
 state.
 
+## The Worship header or Menu is hidden on a phone
+
+The shared LV Zion app bar stays above the Worship header, and the mobile Menu
+opens below the header. If an installed page still shows the old overlap after
+the release, reload [Worship Duty](https://lvzion.vercel.app/worship) once and
+sign in again; do not clear the app's site data.
+
 ## Worship Duty says “Not published yet”
 
 This is the truthful member empty state. It does not mean a sync is active or

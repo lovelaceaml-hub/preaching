@@ -18,7 +18,7 @@
   the real chrome and publishes it as --lv-zion-chrome; the literal stays only as
   the fallback for the first paint before that measurement lands.
 */
-.publicDemoCanvas {
+.chromeOffsetCanvas {
   top: var(--lv-zion-chrome, 3rem);
 }
 
@@ -28,7 +28,7 @@
   -160% that hides it off-screen is measured from that resting position — so a
   taller band left the "hidden" link sitting in plain sight.
 */
-.publicDemoCanvas .skipLink:focus {
+.chromeOffsetCanvas .skipLink:focus {
   transform: translateY(var(--lv-zion-chrome, 3rem));
 }
 
@@ -466,7 +466,7 @@
 
 .prototypeShell {
   display: grid;
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   grid-template-columns: 190px minmax(0, 1fr);
 }
 
@@ -648,7 +648,7 @@
 }
 
 .toolWorkspace {
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   padding: clamp(28px, 4.5vw, 64px);
   background:
     radial-gradient(circle at 80% 8%, rgb(185 139 82 / 9%), transparent 28%),
@@ -1255,7 +1255,7 @@
 
 .stateView {
   display: grid;
-  min-height: calc(100dvh - 79px);
+  min-height: calc(100dvh - 79px - var(--lv-zion-chrome, 0px));
   place-items: center;
   padding: 48px 24px;
   text-align: center;
@@ -1398,7 +1398,7 @@
 /* Direction A: Command Board */
 
 .commandWorkspace {
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   padding: clamp(22px, 3vw, 42px);
   background:
     linear-gradient(90deg, rgb(23 33 43 / 4%) 1px, transparent 1px) 0 0 / 32px 32px,
@@ -1669,7 +1669,7 @@
 /* Direction B: Service Timeline */
 
 .timelineWorkspace {
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   padding: clamp(28px, 4.5vw, 64px);
   background:
     radial-gradient(circle at 72% 20%, rgb(185 139 82 / 8%), transparent 28%),
@@ -2024,7 +2024,7 @@
 /* Direction C: Department Desk */
 
 .deskWorkspace {
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   background:
     repeating-linear-gradient(0deg, transparent 0 39px, rgb(33 72 62 / 5%) 39px 40px),
     var(--bg);
@@ -2351,7 +2351,7 @@
 /* Shared member journey, intentionally restyled by direction */
 
 .memberView {
-  min-height: calc(100dvh - 78px);
+  min-height: calc(100dvh - 78px - var(--lv-zion-chrome, 0px));
   padding: clamp(24px, 5vw, 72px);
 }
 
@@ -2801,16 +2801,16 @@
   }
 
   .prototypeShell {
-    min-height: calc(100dvh - 116px);
+    min-height: calc(100dvh - 116px - var(--lv-zion-chrome, 0px));
     grid-template-columns: 1fr;
   }
 
   .prototypeNav {
     position: fixed;
-    inset: 116px 0 auto;
+    inset: calc(116px + var(--lv-zion-chrome, 0px)) 0 auto;
     z-index: 25;
     display: none;
-    max-height: calc(100dvh - 116px);
+    max-height: calc(100dvh - 116px - var(--lv-zion-chrome, 0px));
     overflow: auto;
     border-right: 0;
     border-bottom: 1px solid var(--line);
@@ -2831,7 +2831,7 @@
   }
 
   .stateView {
-    min-height: calc(100dvh - 116px);
+    min-height: calc(100dvh - 116px - var(--lv-zion-chrome, 0px));
   }
 
   .stateView h2 {
@@ -2842,7 +2842,7 @@
   .timelineWorkspace,
   .deskWorkspace,
   .memberView {
-    min-height: calc(100dvh - 116px);
+    min-height: calc(100dvh - 116px - var(--lv-zion-chrome, 0px));
   }
 
   .commandWorkspace {
@@ -3085,7 +3085,7 @@
   }
 
   .prototypeNav {
-    inset: 116px 0 auto;
+    inset: calc(116px + var(--lv-zion-chrome, 0px)) 0 auto;
   }
 
   .serviceRail {
@@ -3120,7 +3120,7 @@
 
 @media (max-width: 760px) {
   .toolWorkspace {
-    min-height: calc(100dvh - 116px);
+    min-height: calc(100dvh - 116px - var(--lv-zion-chrome, 0px));
     padding: 24px 16px 44px;
   }
 
