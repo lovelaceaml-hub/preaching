@@ -125,12 +125,15 @@ sync the calendars without a new owner-approved release decision.
 **4a. Step E2 owner walkthrough result (August 9):** Anthony reports that
 sign-in succeeds, but the tested account shows no app information, no duty
 schedule, no Presider song-selection control, and no admin access to add or
-change anything. E2 is **not passed**. This is consistent with an account whose
-server-derived Worship/module-admin scope or roster-linked Worship assignment
-is missing; the exact account state was not independently queried, and access
-must not be re-derived in the browser. An existing app administrator must grant
-the needed module or complete the Worship invitation/roster link before the
-affected checks can be rerun.
+change anything. Anthony clarifies that he is the only account-holder and the
+intended app administrator. E2 is **not passed**. This is an admin-profile
+authorization mismatch until proven otherwise: the server recognizes an
+administrator from the signed-in profile's active canonical `app_admin`
+appointment, not from the person's real-world ownership. The exact
+username/email-to-profile mapping and appointment state were not independently
+queried, and access must not be re-derived in the browser. Do not create a
+second account or ask Anthony to grant himself access; verify or restore the
+correct admin profile server-side first.
 
 The Presider planner is a separate known gate: the song catalog import has not
 run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is not

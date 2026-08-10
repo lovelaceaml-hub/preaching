@@ -1179,15 +1179,16 @@ step must know, and whether the step's sizing was right.*
   Sizing was right: the documentation sweep and one master-index correction fit
   this step.
 
-- **2026-08-09 — Step E2 walkthrough: NOT PASSED; access blocked.** Anthony
+- **2026-08-09 — Step E2 walkthrough: NOT PASSED; admin-profile access blocked.** Anthony
   reports that sign-in succeeds, but the tested account shows no visible app
   information, no duty schedule, no Presider song-selection control, and no
-  admin access to add or change anything. This is consistent with a
-  server-derived account that has no Worship/module-admin scope and no
-  roster-linked Worship assignment; the exact account state was not
-  independently queried, because access must remain server-derived. An existing
-  app administrator must grant the needed module or complete the Worship
-  invitation/roster link before the affected checks can be rerun.
+  admin access to add or change anything. Anthony clarifies that he is the only
+  account-holder and intended app administrator. This is an admin-profile
+  authorization mismatch until the server confirms that the signed-in
+  username/email resolves to the active canonical `app_admin` appointment; the
+  app does not infer ownership from the person using the phone. Do not create a
+  second account or ask Anthony to grant himself access. Verify or restore the
+  correct profile server-side before rerunning the affected checks.
 
   The Presider planner is a separate known owner gate: the song catalog import
   has not run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is

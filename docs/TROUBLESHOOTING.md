@@ -16,6 +16,12 @@ requires the account to be connected to the imported roster entry through the
 Worship invitation process. Do not create another account or try to grant
 yourself access in the browser; the server is the authority for permissions.
 
+If you are the only account-holder and the intended administrator, do not sign
+up again. The server must be checked against the exact username or confirmed
+email you used: administrator authority comes from that profile's active
+canonical `app_admin` appointment. A successful password sign-in alone does not
+prove that the session resolved to the administrator profile.
+
 ## Presider song selection is missing
 
 This is currently expected. The Presider planner stays hidden until the song

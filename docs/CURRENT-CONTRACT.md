@@ -64,16 +64,18 @@ booking test. Protected Rooms APIs remain the server-side permission boundary.
 
 On August 9, Anthony reported that sign-in succeeds, but the tested account has
 no visible app information, no duty schedule, no Presider song-selection
-control, and no admin controls to add or change anything. This is an E2 access
-blocker, not a pass. It is consistent with a server-derived account that has
-no Worship/module-admin scope and no roster-linked Worship assignment; the
-exact account state was not independently queried, because permissions must
-remain server-derived.
+control, and no admin controls to add or change anything. Anthony has clarified
+that he is the only account-holder and the intended app administrator. This is
+therefore an E2 admin-profile authorization blocker, not a confirmed
+grant-less-new-account case and not a pass.
 
-The next recovery action is for an existing app administrator to grant the
-account the needed module or complete the Worship invitation/roster link, then
-rerun the affected walkthrough checks. The Presider planner is a separate
-known owner gate: the song import has not run and
+The live server recognizes app-admin authority from the signed-in profile's
+active canonical `app_admin` appointment; it does not infer ownership from the
+person using the phone. The exact username/email-to-profile mapping and
+appointment state still need a server-side check. Do not create another account
+or try to grant access in the browser. Once the correct admin profile is
+verified or restored, rerun the affected walkthrough checks. The Presider
+planner is a separate known owner gate: the song import has not run and
 `WORSHIP_SONG_PLANNER_ENABLED` remains off, so that control is not expected
 yet even for an authorized account. The other E2 checkpoints were not reported
 individually, so E2 remains open and not passed.
