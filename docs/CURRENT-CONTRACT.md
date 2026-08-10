@@ -96,6 +96,8 @@ remains open and not passed.
 - [Handoff](HANDOFF.md) — measured release facts and historical context
 - [Simple Sign-in Plan](PLAN-SIMPLE-SIGNIN-STEPS.md) — ordered work and Build log
 - [Creation Guide](CREATION-GUIDE.md) — architecture and decisions
+- [Authentication History](AUTHENTICATION-HISTORY.md) — retired flows and the
+  boundary between current instructions and dated evidence
 
 Design research, audit reports, UI reports, and older handoffs are preserved as
 dated records. Their old PIN/passkey/demo/pilot language is historical unless a

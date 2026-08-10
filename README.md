@@ -262,8 +262,9 @@ reference. Use the [Handoff](docs/HANDOFF.md), [User Manual](docs/USER-MANUAL.md
 The design, audit, research, and pre-launch planning documents are retained as
 dated records. Each now carries a current-contract note where its historical
 authentication, pilot, or rollout details could otherwise be mistaken for live
-instructions. [Codex Handoff](docs/CODEX-HANDOFF.md) is superseded and remains
-only as a historical review record.
+instructions. [Authentication History](docs/AUTHENTICATION-HISTORY.md) explains
+the retired flows. [Codex Handoff](docs/CODEX-HANDOFF.md) is now only a short
+compatibility redirect; its original body is preserved under `docs/history/`.
 
 ## Partner Scheduling behavior
 

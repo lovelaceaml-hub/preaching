@@ -18,9 +18,10 @@ PINs, magic-link sign-in and every step-up / re-authentication ceremony were
 removed from the UI and the routes. The database tables are KEPT and simply
 unreachable. Sign-up is open at `/signup`; a new account holds no permissions.
 
-**Any document that says otherwise is history.** In particular
-`/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` still describes
-PIN + passkey sign-in and names a closed plan. Do not work from it. The
+**Any document that says otherwise is history.** The compatibility page at
+`/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` now redirects readers
+to the current sources; its original July 31 body is preserved under
+`/Users/anthony/Projects/preaching/docs/history/` for provenance only. The
 session-start briefing is `/Users/anthony/Projects/preaching/docs/HANDOFF.md` —
 **read fact −1 at the very top of it first.**
 
@@ -822,8 +823,8 @@ step-up.
 **Also:**
 - `/Users/anthony/Projects/preaching/docs/HANDOFF.md` — fact −1 at the top is
   current and correct. Sweep the body for contradictions below it.
-- `/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` — repoint its
-  superseded box at this file.
+- `/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` — keep it as a short
+  compatibility redirect; preserve the original body only as dated history.
 - `/Users/anthony/Projects/preaching/README.md` and
   `/Users/anthony/Projects/README.md` — already updated for Section 1; check they
   still match after Groups B–D.
@@ -1167,8 +1168,9 @@ step must know, and whether the step's sizing was right.*
   server-side legacy secret names remain documented only as implementation names.
   The master index at `/Users/anthony/Projects/README.md` now places a current-status
   warning before its dated LV Zion release row and adds the current contract note.
-  `docs/CODEX-HANDOFF.md` already had the required superseded box pointing at this
-  plan and was left as historical review record.
+  `docs/CODEX-HANDOFF.md` now serves as a short compatibility redirect; the
+  original July 31 body is preserved under `docs/history/` as a historical
+  review record.
 
   Verification passed: the prescribed member-facing stale-auth scan returned no
   unqualified matches; `git diff --check` passed; only the five Markdown files

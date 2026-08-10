@@ -92,11 +92,12 @@ Anthony's August 1, 2026 decision. Its Functions, Firestore data, previous
 Hosting release, and private repository remain preserved. Firebase and LV Zion
 reservations do not synchronize.
 
-Preaching Companion remains the second module. The previous public Prime Time
-home is preserved temporarily at `/prime-time` as a controlled fallback:
+Preaching Companion remains the second module, but it is parked and closed in
+production. The previous public Prime Time routes are fail-closed and redirect
+to the shared home. The preserved ministry workflow is:
 
 1. An authorized leader creates a one-use invitation or reusable group/unit join link. Every reusable-link applicant still requires an authorized approval and a private one-use setup link.
-2. The member chooses a unique username and personal six-digit PIN and may optionally add a passkey.
+2. The member chooses a unique username and password; a confirmed email enables self-service password reset.
 3. The member records Monday–Sunday availability and chooses whether it repeats.
 4. A member may create an immediately active schedule from confirmed availability; leaders are notified for nonblocking review.
 5. Leaders generate regular recommendations or cast lots among availability-safe matches, then review private suggestions.
@@ -130,14 +131,21 @@ Other age groups were neither visible nor matchable under that retired boundary.
 
 ## Historical technical architecture (superseded detail)
 
+> **Historical record only:** The credential split described in this section
+> was removed on August 7, 2026. It explains earlier migrations and tests, not
+> the current sign-in, authorization, or deployment contract.
+
 - **Next.js 16.2.11 and React 19** provide the website and server APIs.
 - **Postgres/Supabase** is authoritative in production.
 - **SQLite** supports the existing local app and light local development.
 - **Checked SQL migrations** create and upgrade the Partner Scheduling schema.
-- **Node’s built-in scrypt** protects PIN credentials with per-user salts and a Vercel-managed pepper.
-- **SimpleWebAuthn** provides optional Face ID/fingerprint registration and authentication.
-- **SimpleWebAuthn is mandatory for privileged Worship writes** by administrators
-  and coordinators; members may remain PIN-only.
+- **Node’s built-in scrypt** protected the retired PIN credentials with per-user
+  salts and a Vercel-managed pepper.
+- **SimpleWebAuthn** provided the retired Face ID/fingerprint registration and
+  authentication path.
+- **SimpleWebAuthn was mandatory in that historical release** for privileged
+  Worship writes by administrators and coordinators; members could remain
+  PIN-only.
 - **Google Sheets API** reads the canonical schedule and writes only
   authorization-checked role columns. Administrator imports are previewed,
   require an unchanged revision, and reread the Sheet before the database
@@ -158,12 +166,12 @@ Other age groups were neither visible nor matchable under that retired boundary.
   available numbered unit. Per-unit exclusion constraints enforce exact
   `[start, end)` conflicts even during concurrent requests.
 
-Every private response is uncached. The shared
-`__Host-lv_zion_session` cookie has a role-sensitive absolute boundary: 12
+In that historical release, every private response was uncached. The shared
+`__Host-lv_zion_session` cookie had a role-sensitive absolute boundary: 12
 hours for administrators, 30 days for coordinators, and 180 days for members.
-Privileged writes require an actual recent passkey session, not merely a recent
-PIN. PIN and passkey operations are rate-limited by IP and
-privacy-preserving identity key, and audit only sanitized outcome codes.
+Privileged writes required a recent passkey session rather than only a PIN.
+PIN and passkey operations were rate-limited by IP and a privacy-preserving
+identity key, and audited only sanitized outcome codes.
 
 Anthony’s local pilot uses a deliberately separate authentication boundary. The `dev:pilot` and `start:pilot` scripts set the bypass only for that process and force Next.js to bind to `127.0.0.1`; the flag is removed from persistent `.env.local`. A direct request must have loopback URL and Host values. The private iPhone path uses Tailscale Serve while the backend remains loopback-only: the server requires the exact configured `.ts.net` host and exact `Tailscale-User-Login` identity header. Tailscale removes incoming identity-header spoofing before adding the verified tailnet identity. Both paths reject Vercel and `DATABASE_URL` and use only SQLite. The pilot idempotently provisions a dedicated Anthony member placement, then derives a synthetic app-administrator grant server-side. Ordinary development, shared previews, other Tailscale identities, and production continue through the normal session system.
 
@@ -177,7 +185,10 @@ The installable web app registers a deliberately narrow service worker. It may c
 
 The production page shell is statically prebuilt because it contains no private request data; authenticated information still arrives from server-owned `no-store` APIs. Private-pilot actor setup is cached only through the current planning week, account and organization reads begin together, independent schedule reads run in parallel, and the non-personal location directory has a short client cache. Only the fixed Anthony private-pilot identity may reuse its same-week snapshot while refreshing; normal signed-in accounts never receive module-cached schedule data. `start:pilot` polls and warms the page shell and actor before announcing that the local pilot is ready.
 
-Passkey credential metadata uses native PostgreSQL arrays and booleans in production, while the local SQLite adapter serializes those same values as JSON and `0`/`1`. The shared persistence path makes that driver boundary explicit so a successful device prompt cannot fail during the final credential save.
+The retired passkey credential metadata used native PostgreSQL arrays and
+booleans in production, while the local SQLite adapter serialized those values
+as JSON and `0`/`1`. That persistence path remains relevant only to legacy data
+compatibility while the unreachable tables are kept.
 
 Invitation delivery is deliberately fail-safe. Optional email/phone contacts are validated, encrypted with AES-GCM, masked in responses, and purged after the delivery-retention period. Brevo email and carrier-gated Twilio delivery never control whether the invitation is saved; Copy/Share remains available. The one-use token is returned only when created or replaced. Replacing a link is explicitly confirmed because it revokes the existing link and cancels incomplete enrollment tied to it.
 
@@ -186,7 +197,7 @@ which browsers do not send to Vercel access logs. The join page removes the
 fragment from browser history immediately and sends the token only inside
 same-origin HTTPS POST bodies.
 
-Group- and unit-leader management exposes both safe paths in one place: an authorized leader may appoint an eligible active member immediately or invite someone new with a reviewed title and private link. A replacement invitation carries the current appointment ID, so the server keeps the existing leader active until the invited replacement completes PIN setup and then performs the handoff atomically.
+Group- and unit-leader management exposes both safe paths in one place: an authorized leader may appoint an eligible active member immediately or invite someone new with a reviewed title and private link. A replacement invitation carries the current appointment ID, so the server keeps the existing leader active until the invited replacement completes ordinary password-based account setup and then performs the handoff atomically.
 
 Titles are stored independently from names and use a fixed domain: Pastor, Elder, Missionary, Deacon, Brother, and Sister. Ordinary server responses abbreviate titles and calculate collision-safe compact names so hidden surnames are never sent merely for client-side formatting. Full identity appears only in authorized editing/selection responses.
 
@@ -393,11 +404,11 @@ The automated suite includes:
 - reusable join-link multi-application approval and stale-review rejection,
 - exact preaching-taxonomy and seven-day time-window assertions,
 - clean-bootstrap and current-schema upgrade rehearsals,
-- a production-schema PGlite check for native passkey boolean and transport storage,
+- legacy-schema compatibility checks for stored passkey metadata that is no longer reachable from the UI,
 - production dependency audit, lint, TypeScript, and Next production build,
 - desktop and Pixel browser journeys for every role,
-- duplicate-name PIN setup/sign-in, rate limiting, recovery revocation, and missing-pepper fail-closed checks,
-- Chrome virtual-authenticator optional passkey enrollment/sign-in,
+- historical PIN and passkey persistence tests retained to guard legacy data while the tables remain,
+- current username/email-plus-password setup, sign-in, reset, rate-limit, and missing-pepper fail-closed checks,
 - accessibility, keyboard/focus, long-name, slow, and error-state checks.
 
 Virtual authenticators and Twilio mocks do not replace the required real-device and real-message tests.

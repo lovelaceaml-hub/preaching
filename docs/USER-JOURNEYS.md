@@ -154,9 +154,9 @@ Last updated: August 9, 2026
 
 - **Start:** The leader has an active canonical group or unit appointment.
 - **Journey:** Choose the recipient title/name and fixed role/placement, optionally create a missing group/unit in place, create a 72-hour one-use link, then manually share or copy it.
-- **Recipient:** Open the link, review title and placement, accept, and create/confirm a personal six-digit PIN. Face ID/fingerprint is offered afterward.
-- **Success:** The member never selects a different scope and receives no full session before PIN setup.
-- **Recovery:** The leader can revoke or resend a pending link. A forgotten PIN uses a separate 15-minute recovery link that revokes old sessions and passkeys.
+- **Recipient:** Open the link, review title and placement, accept, and complete the ordinary username/email-plus-password account setup.
+- **Success:** The member never selects a different scope, and the server grants only the placement and modules approved in the invitation.
+- **Recovery:** The leader can revoke or replace a pending link. A member with a verified address uses **Forgot password**; otherwise a coordinator first adds or confirms the recovery address in **Members & access**.
 
 ## Leader shares one reusable group link
 
@@ -254,9 +254,9 @@ Last updated: August 9, 2026
 - **Success:** Every privileged change is authorized server-side, conflict
   checked, and written with an immutable audit event in the same transaction.
 - **Boundary:** App administrators may manage all rooms and appoint or end Room
-  Coordinators through any future protected management surface. The shared
-  `0000` Admin PIN and passkey step-up flow are not current LV Zion
-  authentication paths.
+  Coordinators through any future protected management surface. The retired
+  shared Admin PIN and passkey step-up flow are not current LV Zion
+  authentication paths and no fixed credential value belongs in documentation.
 
 ## Lobby TV shows the safe room timetable
 
