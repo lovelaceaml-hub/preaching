@@ -50,6 +50,10 @@ production. Sign out and back in once, then open [Worship Duty](https://lvzion.v
 If the picker is still missing for the owner account, report the exact screen;
 do not create another account.
 
+The production schedule currently includes 376 exact imported assignments. The
+remaining 81 source values are held until their roster names are mapped, and a
+personal duty appears only after the account is linked to its roster entry.
+
 ## Future authenticated Study Rooms journey (not exposed in current page)
 
 The following booking, reservation-management, and coordinator steps describe

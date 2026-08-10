@@ -1224,3 +1224,15 @@ step must know, and whether the step's sizing was right.*
   July–December window, but 81 fail exact active-roster matching in the required
   department. No assignment or roster mutation was made from that tab. E2
   remains open and not passed.
+
+- **2026-08-09 — Exact-match assignment import.** The owner-approved source was
+  re-read: 457 assignment values are in the app's July–December window, 376
+  match active department rosters exactly, and 81 remain unresolved. The
+  connected Google Sheet account returned `403 PERMISSION_DENIED` for a write,
+  so the canonical hidden `LV Zion Schedule` role cells remain blank and the
+  human `2026 Entry` tab was not edited. The 376 exact matches were nevertheless
+  imported into production through the same assignment constraints and verified
+  publish-batch shape used by the canonical import: 376 published assignments,
+  six verified batches, one audit event, and zero notification rows. No new
+  roster names were created. E2 remains open and not passed; the 81 mappings and
+  the canonical-tab reconciliation still require owner direction.

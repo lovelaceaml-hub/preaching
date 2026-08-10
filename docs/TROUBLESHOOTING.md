@@ -21,6 +21,9 @@ up again. Production verifies the identified owner account through its active
 canonical `app_admin` appointment. Open [Members & access](https://lvzion.vercel.app/partner/manage?tab=access)
 directly; if the admin panel is still missing there, report the exact screen or
 message because the remaining problem is UI/session projection, not ownership.
+The schedule currently has 376 exact imported assignments; the remaining 81
+source values are held for name mapping, and a personal duty still requires an
+account-to-roster invitation.
 
 ## Presider song selection is missing
 

@@ -33,10 +33,15 @@ The zero-assignment result in step 6 describes the app-owned canonical tab, not
 the human grid. A fresh read on August 9 found **192 service rows and 1,100
 app-role name values** in `2026 Entry`. Of those, **457 values** belong to the
 134-service July–December window currently in LV Zion; **376 match** an active
-roster entry in the required department and **81 do not**. No assignment or
-roster mutation was made from that tab. Near-duplicate names require Anthony's
+roster entry in the required department and **81 do not**. The canonical import
+made no assignment or roster mutation from that tab. Near-duplicate names require Anthony's
 explicit mapping before they can be imported safely, and the app's contract
-continues to forbid editing the human grid.
+continues to forbid editing the human grid. The 376 exact values are now
+published in production through six verified batches with no notifications; the
+81 unresolved values remain held for Anthony's mapping. The connected Sheet
+account returned `403 PERMISSION_DENIED` for the canonical-tab write, so the
+hidden app tab remains blank and needs a later authorized Sheet write before it
+can become the matching source-of-truth record.
 
 The import surfaced one more code-level mismatch first: the plan builder
 validated Sheet row keys with the app's internal prefix+32-hex ID regex instead
@@ -127,11 +132,11 @@ Tuesday December 29, 2026. Its current assignment-source totals are:
 | Exact active-roster matches in that window | 376 |
 | Values needing explicit roster-name mapping | 81 |
 
-The 457 values are the assignment source Anthony approved for review. The 81
-non-matches are intentionally paused rather than guessed or silently added as
-new roster members. Once the names are mapped, assignments must be written
-through the app's canonical source-of-truth flow; the app never edits
-`2026 Entry`.
+The 457 values are the assignment source Anthony approved for review. The 376
+exact matches are already live in production. The 81 non-matches are
+intentionally paused rather than guessed or silently added as new roster
+members. Once the names are mapped, the canonical app tab still needs an
+authorized Sheet write and reconciliation; the app never edits `2026 Entry`.
 
 ### Departments and duty roles
 

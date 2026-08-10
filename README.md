@@ -69,9 +69,10 @@ Preaching Companion release is parked for later.
   app administrator. On August 9 the 509-song source was imported and the
   production planner gate was enabled on the published `8a3334a` build. E2 is
   not passed: the app's canonical `LV Zion Schedule` tab still has zero duty
-  cells, while the human `2026 Entry` tab has 457 assignments in the app's
-  July–December window; 81 of those need explicit roster-name mapping before
-  they can be imported safely.
+  cells because the connected Sheet account is read-only. The human `2026 Entry`
+  tab has 457 assignments in the app's July–December window; 376 exact matches
+  are now published in production through six verified batches, while 81 need
+  explicit roster-name mapping. No notifications were created.
 - **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet

@@ -890,6 +890,16 @@ Brevo note above).
 Nothing about the planner is visible to the congregation either way: it lives
 behind member sign-in, which is itself behind demo mode until Section 10.
 
+### August 9 assignment-source status
+
+The human `2026 Entry` tab contains 457 assignment values for the 134-service
+LV Zion window. The 376 values that exactly match an active roster in the
+required department are published in production through six verified batches;
+the remaining 81 values are held for explicit owner mapping. No new roster
+names or notifications were created. The hidden `LV Zion Schedule` role cells
+remain blank because the connected Sheet account is read-only, so do not treat
+the human grid as the app's canonical tab or edit it by hand.
+
 ### Walking through it locally before the switch is flipped
 
 The planner needs Postgres — it refuses on SQLite by design — so the ordinary

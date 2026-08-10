@@ -70,12 +70,16 @@ an active canonical `app_admin` appointment, an active administrator
 membership, and two usable sessions. **No owner grant or replacement account is
 needed.**
 
-The missing duty information is now a source-data state: 134 Worship services
-are published, and the app's canonical `LV Zion Schedule` tab still contains
-zero duty cells. The human `2026 Entry` tab contains 457 assignment values for
-services in the app's July–December window, but 81 do not match an active roster
-entry in the required department; no assignment write was made from that tab.
-The 49 imported roster names remain unlinked to accounts, as designed. The
+The missing personal duty information is now a source-data state: 134 Worship
+services are published, and the app's canonical `LV Zion Schedule` tab still
+contains zero duty cells because the connected Sheet account is read-only. The
+human `2026 Entry` tab contains 457 assignment values for services in the app's
+July–December window. The 376 exact active-roster matches are now published in
+production through six verified batches; 81 source values do not match an active
+roster entry in the required department and remain held for owner mapping. No
+notifications were created. The 49 imported roster names remain unlinked to
+accounts, as designed, so Anthony's owner account still has no personal roster
+duty until an invitation links it. The
 509-song catalog, setlists, and sung history were imported from the approved
 export, and `WORSHIP_SONG_PLANNER_ENABLED=true` is now active on the
 published [production build](https://lvzion.vercel.app/). Admin controls should

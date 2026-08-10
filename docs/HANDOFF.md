@@ -133,10 +133,13 @@ sessions. E2 is **not passed**, but it is no longer an owner-record blocker and
 no replacement account or owner grant is needed.
 
 Production has 134 published Worship services. The canonical `LV Zion Schedule`
-tab still has zero duty cells, while the human `2026 Entry` tab contains 457
-assignment values in the app's July–December window; 81 do not match an active
-roster entry in the required department, so no assignment write was made from
-that tab. The 49 active imported roster entries still have zero account links.
+tab still has zero duty cells because the connected Sheet account is read-only,
+while the human `2026 Entry` tab contains 457 assignment values in the app's
+July–December window. The 376 exact active-roster matches are now published in
+production through six verified batches; 81 do not match an active roster entry
+in the required department and remain held for owner mapping. No notifications
+were created. The 49 active imported roster entries still have zero account
+links, so the owner has no personal roster duty until an invitation links one.
 The approved song export is now imported: 509 catalog songs, 110 source
 setlists, 659 source setlist items, and 1,016 source history rows. Two older
 non-imported setlists and their three production-only history rows remain
@@ -151,7 +154,7 @@ are both complete. If the picker is still absent after a fresh sign-in, report
 that as a live UI/session-projection defect. Signup/grant setup,
 password reset, signed-out redirects, PWA refresh, Sheet-write, iPhone push,
 and the Rooms-board result were not reported individually. E2 remains open and
-blocked on account access plus the unreported checkpoints.
+blocked on Anthony's walkthrough results, not on owner recognition.
 
 **5. The current plan is
 `/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`.** Its Build
@@ -636,8 +639,8 @@ Study Rooms became the third module on August 1, 2026.)
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Current owner step | **E2 production walkthrough remains open.** Anthony's owner account is verified and the 509-song source is live. Duty assignments from the human `2026 Entry` tab are paused: 457 values are in the app window and 81 need explicit roster-name mapping before any assignment write. |
-| Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows plus the 16 app-created role columns I–X and the protected `_LVZION_META` tab. `2026 Entry` is untouched and stays the human grid |
+| Current owner step | **E2 production walkthrough remains open.** Anthony's owner account is verified and the 509-song source is live. The human `2026 Entry` tab has 457 in-window values; 376 exact matches are published, 81 remain held for explicit roster-name mapping, and the canonical hidden role cells still need an authorized Sheet write. |
+| Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows plus the 16 app-created role columns I–X and the protected `_LVZION_META` tab; its role cells are still blank because the connected Sheet account is read-only. `2026 Entry` is untouched and stays the human grid |
 | Worship 504 hang | **Found and fixed July 31 (evening):** signed-in `/worship` hung 300s → 504; concurrent DB fan-outs on the single-connection pool made sequential; page 200s and the 5-minute cron runs clean. Reasoning in `src/lib/db/connection.ts` |
 
 The launch lever for Companion is now an environment variable, not a code
