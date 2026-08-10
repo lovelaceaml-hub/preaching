@@ -1210,3 +1210,17 @@ step must know, and whether the step's sizing was right.*
   [https://lvzion.vercel.app/partner/manage?tab=access](https://lvzion.vercel.app/partner/manage?tab=access).
   E2 remains open and not passed; the remaining owner checkpoints are still
   unreported.
+
+- **2026-08-09 — Approved song import and assignment-source check.** The
+  approved local export was validated and imported without pruning: 509 catalog
+  songs, 110 setlists, 659 setlist items, 351 songs with history, and 1,016
+  history rows, plus 9 presiders and 9 aliases. Production also retains two
+  older non-imported setlists and three production-only history rows. The
+  `WORSHIP_SONG_PLANNER_ENABLED=true` flag was added to Vercel Production and
+  the confirmed published `8a3334a` build was redeployed; it is Ready and
+  aliased at [https://lvzion.vercel.app](https://lvzion.vercel.app).
+  The canonical `LV Zion Schedule` tab is still blank in its duty columns. The
+  human `2026 Entry` tab has 457 assignment values for services in the app's
+  July–December window, but 81 fail exact active-roster matching in the required
+  department. No assignment or roster mutation was made from that tab. E2
+  remains open and not passed.

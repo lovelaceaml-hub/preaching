@@ -826,8 +826,16 @@ secret would be a step backwards.
    `4abd45563c1008a0b8b65dfa5dd54385` on both sides — and the existing data was
    re-counted afterwards and is unchanged.
 
-2. **This is the one still outstanding.** Import the songs. The export is read-only and the import defaults to a dry
-   run, so the first two commands change nothing:
+2. ✅ **Done August 9, 2026.** The approved export was rehearsed and imported
+   into production without pruning. The source contained 509 catalog songs, 110
+   setlists, 659 ordered setlist items, 351 songs with history, 1,016 history
+   rows, 9 presiders, and 9 aliases. Production now contains that imported data;
+   two older non-imported setlists and three production-only history rows were
+   preserved because pruning was not requested. Trigger verification found zero
+   stats mismatches and zero orphaned stats rows.
+
+   The export is read-only and the import defaults to a dry run, so the first
+   two commands change nothing:
 
 ```bash
 cd /Users/anthony/Projects/preaching && npm run songs:export && npm run songs:rehearse
@@ -852,19 +860,23 @@ gitignored. Do not move it anywhere else.
 
 ## Section 8 — the song planner
 
-The presider's picker lives inside Worship Duty. It is built and **switched
-off**. Three conditions must all hold before the tab is even drawn, and the
-server decides all three:
+The presider's picker lives inside Worship Duty. It is built and **enabled in
+production** as of August 9, 2026. The published `8a3334a` build was redeployed
+after the production flag was added and reached Ready at
+[lvzion.vercel.app](https://lvzion.vercel.app/). Three conditions must all hold
+before the tab is drawn, and the server decides all three:
 
 1. `WORSHIP_SONG_PLANNER_ENABLED` is exactly `"true"` in Vercel Production. It
-   is set nowhere today, and it **fails closed** — the deliberate opposite of
+   is now set in Vercel Production and the planner still **fails closed** if the
+   flag is absent or any other value — the deliberate opposite of
    `LV_ZION_PUBLIC_DEMO`.
 2. Migration `030` is applied. It is.
-3. `worship_song_catalog` has at least one active row — that is, the Section 7
-   import above has run. Until then the planner reports itself unavailable in
-   plain words rather than opening onto an empty song book.
+3. `worship_song_catalog` has at least one active row. The Section 7 import has
+   run and the catalog contains 509 active source songs.
 
-So the order is: run the import, then set the switch.
+The order is complete: run the import, set the switch, redeploy, and verify the
+live Worship page. If the picker is absent after a fresh sign-in, record the
+exact screen and treat it as a production UI/session defect.
 
 ```bash
 vercel env add WORSHIP_SONG_PLANNER_ENABLED production

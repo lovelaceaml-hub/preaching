@@ -24,10 +24,11 @@ message because the remaining problem is UI/session projection, not ownership.
 
 ## Presider song selection is missing
 
-This is currently expected. The Presider planner stays hidden until the song
-catalog import has run and `WORSHIP_SONG_PLANNER_ENABLED` is exactly `true` in
-production. Restoring account access will not open the picker while that owner
-gate remains closed.
+The 509-song catalog is now imported and `WORSHIP_SONG_PLANNER_ENABLED=true`
+is active in production. Sign out and sign back in once, then open [Worship Duty](https://lvzion.vercel.app/worship).
+If the picker is still absent for the verified owner account, report the exact
+screen; that is now a live UI/session-projection defect, not an empty-catalog
+state.
 
 ## Worship Duty says “Not published yet”
 

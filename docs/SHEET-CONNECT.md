@@ -11,11 +11,14 @@ This is the one launch step that turned out to be a working session rather than 
 confirmation tap. It is written down so it can be picked up cleanly instead of
 being rediscovered.
 
-**Current state on August 9, 2026: THE CONNECTION IS COMPLETE.** The import
-applied cleanly — the database holds **134 services, all published, July 4
-through December 29, all five slots**, and the member Service Timeline shows
-the live published schedule. Step 5 rosters were loaded on August 6: **49
-entries across five departments; Media has no names in the Sheet.**
+**Current state on August 9, 2026: THE SERVICE CONNECTION IS COMPLETE.** The
+canonical import applied cleanly — the database holds **134 services, all
+published, July 4 through December 29, all five slots**, and the member Service
+Timeline shows the live published schedule. Step 5 rosters were loaded on
+August 6: **49 entries across five departments; Media has no names in the
+Sheet.** The song source was imported on August 9: 509 catalog songs, 110
+source setlists, 659 source setlist items, and 1,016 source history rows. The
+Presider planner is enabled in [production](https://lvzion.vercel.app/worship).
 
 | Step | State |
 |---|---|
@@ -25,6 +28,15 @@ entries across five departments; Media has no names in the Sheet.**
 | 4. Sixteen duty roles | **Done.** Created in the exact planned order; verified both in the database (16 rows, all mapped, Presider flag only on Presider) and in the live Sheet (headers I–X read back exactly Presider … Media Booth #2). The hidden `_LVZION_META` tab exists and is protected |
 | 5. Roster imports | **Done August 6.** 49 entries across five departments were loaded; Media remains empty because the Sheet lists no Media names |
 | 6. import-preview → import | **Done.** Preview read exactly 134 services / 0 assignments / 6 departments / 0 removals, clean; applied; database verified 134 published `source='sheet'` services spanning 2026-07-04 → 2026-12-29 |
+
+The zero-assignment result in step 6 describes the app-owned canonical tab, not
+the human grid. A fresh read on August 9 found **192 service rows and 1,100
+app-role name values** in `2026 Entry`. Of those, **457 values** belong to the
+134-service July–December window currently in LV Zion; **376 match** an active
+roster entry in the required department and **81 do not**. No assignment or
+roster mutation was made from that tab. Near-duplicate names require Anthony's
+explicit mapping before they can be imported safely, and the app's contract
+continues to forbid editing the human grid.
 
 The import surfaced one more code-level mismatch first: the plan builder
 validated Sheet row keys with the app's internal prefix+32-hex ID regex instead
@@ -104,24 +116,22 @@ hidden metadata tab is what ties a column to a role.
 
 ## What is actually in the live Sheet today
 
-`2026 Entry`, read July 31, 2026: **134 service rows**, Saturday July 4 through
-Tuesday December 29, 2026.
+`2026 Entry`, read August 9, 2026, has **192 service rows** in the human source
+grid. The app-owned window is the 134 services from Saturday July 4 through
+Tuesday December 29, 2026. Its current assignment-source totals are:
 
-Most of it is an empty calendar. Cells that actually carry a name:
-
-| Column | Rows filled (of 134) |
+| Source slice | Measured values |
 |---|---|
-| Presider, Sermon, Closing Prayer | 35 |
-| Usher Door / Front / Back, Usher #1 / #2, Lobby Security, Lobby Desk #1 / #2, Translation #1 | 16 |
-| Translation #2 | 12 |
-| Prayer of Thanks | 9 |
-| Choir Song | 4 |
-| Media Booth #1 and #2 | 0 |
+| Full `2026 Entry` app-role columns | 1,100 name values across 192 service rows |
+| 134-service LV Zion window | 457 assignment values |
+| Exact active-roster matches in that window | 376 |
+| Values needing explicit roster-name mapping | 81 |
 
-So the thing worth migrating is **the calendar**, not the assignments. About five
-Saturdays' worth of duties are filled in; those are quicker to re-enter in the app
-than to migrate, and doing so proves the app's own assignment flow at the same
-time.
+The 457 values are the assignment source Anthony approved for review. The 81
+non-matches are intentionally paused rather than guessed or silently added as
+new roster members. Once the names are mapped, assignments must be written
+through the app's canonical source-of-truth flow; the app never edits
+`2026 Entry`.
 
 ### Departments and duty roles
 

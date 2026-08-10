@@ -66,10 +66,12 @@ Preaching Companion release is parked for later.
   reported that sign-in succeeds but the tested account has no visible app data,
   duty schedule, Presider song-selection control, or admin controls. A read-only
   production check confirms the account is already active, verified, and an
-  app administrator. E2 is not passed: production has 134 published services
-  but zero assignments, no linked roster entries, and an empty song catalog;
-  direct admin-screen reachability and the remaining checkpoints still need
-  verification.
+  app administrator. On August 9 the 509-song source was imported and the
+  production planner gate was enabled on the published `8a3334a` build. E2 is
+  not passed: the app's canonical `LV Zion Schedule` tab still has zero duty
+  cells, while the human `2026 Entry` tab has 457 assignments in the app's
+  July–December window; 81 of those need explicit roster-name mapping before
+  they can be imported safely.
 - **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet
@@ -115,34 +117,33 @@ Preaching Companion release is parked for later.
   the ten-minute Supabase Cron job — copy-paste SQL in
   [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), and it sends nothing while the gate is
   shut. (Migration `029` is applied.)
-- **The song module has a home in LV Zion, and the move is rehearsed but not made
-  (August 7, 2026).** Migration `030` creates the tables the New Song system needs —
+- **The song module is imported into LV Zion (August 9, 2026).** Migration `030`
+  creates the tables the New Song system needs —
   the 509-song catalog, setlists with their songs in order, append-only sung history, a
   trigger-maintained times-sung/last-sung cache, presiders and the name-variant map.
-  The church's songs are still in Firebase, where they stay canonical until the Signal
-  robot is repointed. The whole import was rehearsed against a throwaway database built
+  The church's source remains in Firebase, where it stays canonical until the Signal
+  robot is retired. The whole import was rehearsed against a throwaway database built
   from every migration and the **real** 110 setlists, 351 songs with history and 1,016
-  sung entries: it matched exactly and re-running it changed nothing. Run it yourself
-  any time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
+  sung entries: it matched exactly. The approved import then populated production
+  without pruning; older production-only rows were preserved. Run the rehearsal any
+  time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
   live. **Migrations `029` and `030` are applied to production** (August 7, 2026;
   schema `1032`, verified object-by-object against a clean replay of all 33 migration
-  files). **The one owner step left is the import itself** — `npm run songs:import`,
-  copy-paste in [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md) — which changes nothing a
-  visitor can see. **One decision is Anthony's:** the
+  files). **One decision is Anthony's:** the
   imported history carries member names going back to January 2026, which is older than
   the app's own six-month retention rule — the function that would age those names out
   exists and is deliberately switched off, with both options written out in the setup
   guide.
-- **The presider's song planner is built and switched off (August 7, 2026).** The New
+- **The presider's song planner is built and enabled in production (August 9, 2026).** The New
   Song picker from the Firebase app now lives inside Worship Duty: a presider opens
   their own service, searches the 509-song book by title or number, sorts it by least
   sung or longest since sung, sees how many days ago each song was last used, orders
   the list, sets the Glory and Thanks songs, and marks the service sung — which is what
   updates every count. Coordinators can plan for anyone and record a song sung with no
   plan behind it. A Presider duty row carries a "Plan the songs for this service" link
-  straight into it. It stays dark until `WORSHIP_SONG_PLANNER_ENABLED=true` is set in
-  Vercel **and** the songs have been imported; with an empty catalog it says so instead
-  of opening onto a blank screen.
+  straight into it. The production flag is now true and the catalog is populated. If
+  the picker is absent after a fresh sign-in, record the exact screen for the live
+  UI/session check; do not create another account.
 - **The Signal song robot now writes to LV Zion too (August 7, 2026).** When somebody
   posts the hymn numbers in the worship Signal group after a service, that service is
   now recorded in LV Zion as well as in Firebase. Firebase stays the master copy until

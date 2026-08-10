@@ -132,17 +132,23 @@ account he identified is active and verified, has an active canonical
 sessions. E2 is **not passed**, but it is no longer an owner-record blocker and
 no replacement account or owner grant is needed.
 
-Production currently has 134 published Worship services, zero assignments, 49
-active imported roster entries with zero account links, and an empty song
-catalog. That explains the missing personal duty and Presider picker separately
-from the admin-control report. Admin controls should be checked directly at
-`/partner/manage?tab=access`; if they are still absent there, treat it as a
-live UI/session-projection defect. Access remains server-derived and must not be
-re-derived in the browser.
+Production has 134 published Worship services. The canonical `LV Zion Schedule`
+tab still has zero duty cells, while the human `2026 Entry` tab contains 457
+assignment values in the app's July–December window; 81 do not match an active
+roster entry in the required department, so no assignment write was made from
+that tab. The 49 active imported roster entries still have zero account links.
+The approved song export is now imported: 509 catalog songs, 110 source
+setlists, 659 source setlist items, and 1,016 source history rows. Two older
+non-imported setlists and their three production-only history rows remain
+because the import was run without pruning. `WORSHIP_SONG_PLANNER_ENABLED=true`
+is active on the published [production build](https://lvzion.vercel.app/).
+Admin controls should be checked directly at [Members & access](https://lvzion.vercel.app/partner/manage?tab=access);
+if they are still absent there, treat it as a live UI/session-projection defect.
+Access remains server-derived and must not be re-derived in the browser.
 
-The Presider planner is a separate known gate: the song catalog import has not
-run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is not
-expected yet even after account access is restored. Signup/grant setup,
+The Presider planner gate is now open: the catalog import and production flag
+are both complete. If the picker is still absent after a fresh sign-in, report
+that as a live UI/session-projection defect. Signup/grant setup,
 password reset, signed-out redirects, PWA refresh, Sheet-write, iPhone push,
 and the Rooms-board result were not reported individually. E2 remains open and
 blocked on account access plus the unreported checkpoints.
@@ -399,13 +405,13 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 > The route also stopped running its two jobs in a `Promise.all` — the pool is `max: 1`
 > and that is the exact shape that hung `/worship` for 300 seconds.
 
-**12. The song module has a schema and a proven importer. Migrations `029` and `030`
-ARE NOW APPLIED to production — the songs themselves are not imported yet (Section 7,
-schema applied August 7, 2026).** Production schema is **`1032`** after migrations
-`031` and `032`. The church's songs
-still live only in Firestore, where they remain canonical until Section 9's dual-write. What exists now is the destination and the road to it, both
-rehearsed end to end against the real 110 setlists, 351 song-stat documents and 1,016
-sung-history entries.
+**12. The song module is imported and the planner is open in production. Migrations
+`029` and `030` are applied, and the approved source import completed August 9,
+2026.** Production schema is **`1032`** after migrations `031` and `032`. The
+church's source still lives in Firestore, where it remains canonical until Section
+9's dual-write is retired. LV Zion now carries the imported 509-song catalog, 110
+source setlists, 659 ordered setlist items, and 1,016 sung-history entries; the
+import preserved older production-only rows because pruning was not requested.
 
 - **The setlist id is the Firestore document id, verbatim** — `serviceIdFor(date,
   serviceLabel)` = `YYYY-MM-DD_<slug>`. It is the primary key, so Section 9's dual-write
@@ -444,10 +450,10 @@ sung-history entries.
   constraints, indexes and function bodies, identical fingerprint on both sides**
   (`4abd45563c1008a0b8b65dfa5dd54385`). Nothing on the live site changed: `/`,
   `/demo/worship`, `/demo/preaching`, `/demo/rooms`, `/demo/rooms/tv` all still `200`.
-- ⚠️ **The remaining owner step is the import itself** — `npm run songs:import` — which
-  copies the Firestore setlists and history in. Until it runs, the song tables are
-  empty and the planner in fact 13 reports itself unavailable rather than opening onto
-  a blank catalog. The command is in `docs/SETUP-GUIDE.md`.
+- ✅ **The owner import is complete.** The approved export was rehearsed and imported
+  without pruning. Post-import trigger verification found zero stats mismatches and
+  zero orphaned stats rows. The repeatable rehearsal and import commands remain in
+  `docs/SETUP-GUIDE.md`.
 - ⚠️ **One decision is open and is Anthony's**: the imported history carries member
   names and reaches back to January 2026, which is older than the six-month retention
   rule migration 023 states. `worship_redact_song_identity()` exists to express that
@@ -466,17 +472,18 @@ sung-history entries.
 > counter agreed with its own history — zero drift — which is worth knowing before
 > Section 9 makes two systems write the same numbers.
 
-**13. The presider's song planner is built and switched OFF (Section 8, August 7,
-2026).** It is the New Song picker from the Firebase app, rebuilt inside Worship Duty
-on migration 030's tables. Nothing about the live site changed.
+**13. The presider's song planner is built and enabled in production (Section 8,
+updated August 9, 2026).** It is the New Song picker from the Firebase app, rebuilt
+inside Worship Duty on migration 030's tables. The approved 509-song source import
+is complete and the production flag is true on the published `8a3334a` build.
 
 - **Three independent conditions must all hold before the tab is even drawn**, and the
   server decides, not the browser: `WORSHIP_SONG_PLANNER_ENABLED` must be exactly
-  `"true"` (it is set nowhere, so the planner is off), migration `030` must be applied
-  (it is), and the song catalog must be non-empty (it is not, until the import runs).
-  The flag **fails closed**, the deliberate opposite of `isPublicDemoMode()` — a
-  planner opened onto an empty catalog is a broken screen with the church's name on it,
-  not a smaller feature.
+  `"true"` (it is now set in production), migration `030` must be applied (it is),
+  and the song catalog must be non-empty (it now contains 509 imported songs). The
+  flag **fails closed**, the deliberate opposite of `isPublicDemoMode()` — a planner
+  opened onto an empty catalog is a broken screen with the church's name on it, not a
+  smaller feature.
 - **The API refuses for itself.** `songPlannerRoute` in `src/lib/worship/http.ts`
   checks the switch inside every route. Section 4's review found the opposite shape:
   `proxy.ts` matches `/partner/:path*`, so a closed page still had a wide-open API
@@ -622,14 +629,14 @@ Study Rooms became the third module on August 1, 2026.)
 | Thing | State today |
 |---|---|
 | Production app | https://lvzion.vercel.app — the shared LV Zion app. `lv-preaching.vercel.app` stays on the same project and redirects |
-| Production schema | `1026` — 27 Partner migrations, including the active Rooms domain |
+| Production schema | `1032` — 33 Partner migrations, including module grants and the active Rooms domain |
 | Companion in production | **Live and open to every age group** since July 31, 2026 |
 | Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
 | Worship push processing | Supabase Cron, every 5 minutes, verified `200` — see below |
 | Launch branch | `codex/lv-zion-worship-duty`, merged to `main` in PR #1 |
 | Rollback | Vercel instant rollback to `lv-preaching-4w4s9d0cd-lvzion.vercel.app`, or `WORSHIP_ENABLED=false` |
 | Production environment | 22 variables. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` deliberately **unset** — see "Encrypted backups" |
-| Next planned step | **Section 2 of the current plan** — import the six roster CSVs and create the second administrator account. The old plan's Section 9 was closed out on August 6, 2026; see its Build log. The Sheet connection is COMPLETE (July 31 night): 134 published services imported and verified in the database and the live member timeline. Rosters — CSVs ready in `data/sheet-connect/` |
+| Current owner step | **E2 production walkthrough remains open.** Anthony's owner account is verified and the 509-song source is live. Duty assignments from the human `2026 Entry` tab are paused: 457 values are in the app window and 81 need explicit roster-name mapping before any assignment write. |
 | Production Sheet tab | **`LV Zion Schedule`**, holding all 134 verified service rows plus the 16 app-created role columns I–X and the protected `_LVZION_META` tab. `2026 Entry` is untouched and stays the human grid |
 | Worship 504 hang | **Found and fixed July 31 (evening):** signed-in `/worship` hung 300s → 504; concurrent DB fan-outs on the single-connection pool made sequential; page 200s and the 5-minute cron runs clean. Reasoning in `src/lib/db/connection.ts` |
 
@@ -890,10 +897,11 @@ its very first check, whatever the permissions are.
 
 Anthony decided on July 31 that **the app gets its own new tab inside the same
 Sheet**, beside `2026 Entry`, which the app maintains and nobody edits by hand.
-The full measured write-up — required column layout and validation rules, what is
-actually filled in today (134 services, assignments on only about five Saturdays,
-Media never used), the department and duty-role list, the slot and time mapping,
-and the step-by-step sequence — is in **`docs/SHEET-CONNECT.md`**.
+The full measured write-up — required column layout and validation rules, the
+current 192-row human source grid, the 134-service app window, 457 in-window
+assignment values, 81 unmatched names, the department and duty-role list, the
+slot and time mapping, and the step-by-step sequence — is in
+**`docs/SHEET-CONNECT.md`**.
 
 **Its preparation is finished (July 31, 2026).**
 `scripts/build-worship-sheet-rows.mjs` reads the live Sheet over its existing

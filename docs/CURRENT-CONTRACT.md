@@ -70,14 +70,17 @@ an active canonical `app_admin` appointment, an active administrator
 membership, and two usable sessions. **No owner grant or replacement account is
 needed.**
 
-The missing duty information is a separate production-data state: 134 Worship
-services are published, but there are currently zero assignments and all 49
-imported roster names remain unlinked to accounts. The Presider planner is a
-separate known owner gate: the song import has not run and
-`WORSHIP_SONG_PLANNER_ENABLED` remains off, so that control is not expected
-yet even for an authorized account. Admin controls should be reachable directly
-at [Members & access](https://lvzion.vercel.app/partner/manage?tab=access); if
-that screen still does not show, it is a live UI/session-projection defect to
+The missing duty information is now a source-data state: 134 Worship services
+are published, and the app's canonical `LV Zion Schedule` tab still contains
+zero duty cells. The human `2026 Entry` tab contains 457 assignment values for
+services in the app's July–December window, but 81 do not match an active roster
+entry in the required department; no assignment write was made from that tab.
+The 49 imported roster names remain unlinked to accounts, as designed. The
+509-song catalog, setlists, and sung history were imported from the approved
+export, and `WORSHIP_SONG_PLANNER_ENABLED=true` is now active on the
+published [production build](https://lvzion.vercel.app/). Admin controls should
+be reachable directly at [Members & access](https://lvzion.vercel.app/partner/manage?tab=access);
+if that screen still does not show, it is a live UI/session-projection defect to
 diagnose next. The other E2 checkpoints were not reported individually, so E2
 remains open and not passed.
 

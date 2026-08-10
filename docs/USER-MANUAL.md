@@ -45,9 +45,10 @@ administrator. Open [Members & access](https://lvzion.vercel.app/partner/manage?
 directly; if that panel is missing, report the exact result rather than creating
 another account.
 
-The Presider song picker has a separate owner gate. It stays hidden until the
-song catalog is imported and the planner is enabled, so missing song selection
-is not fixed by signing in again.
+The 509-song catalog is imported and the Presider planner is enabled in
+production. Sign out and back in once, then open [Worship Duty](https://lvzion.vercel.app/worship).
+If the picker is still missing for the owner account, report the exact screen;
+do not create another account.
 
 ## Future authenticated Study Rooms journey (not exposed in current page)
 
