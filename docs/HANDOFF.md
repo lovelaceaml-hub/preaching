@@ -126,14 +126,19 @@ sync the calendars without a new owner-approved release decision.
 sign-in succeeds, but the tested account shows no app information, no duty
 schedule, no Presider song-selection control, and no admin access to add or
 change anything. Anthony clarifies that he is the only account-holder and the
-intended app administrator. E2 is **not passed**. This is an admin-profile
-authorization mismatch until proven otherwise: the server recognizes an
-administrator from the signed-in profile's active canonical `app_admin`
-appointment, not from the person's real-world ownership. The exact
-username/email-to-profile mapping and appointment state were not independently
-queried, and access must not be re-derived in the browser. Do not create a
-second account or ask Anthony to grant himself access; verify or restore the
-correct admin profile server-side first.
+intended app administrator. A read-only production check confirms that the
+account he identified is active and verified, has an active canonical
+`app_admin` appointment, an active administrator membership, and two usable
+sessions. E2 is **not passed**, but it is no longer an owner-record blocker and
+no replacement account or owner grant is needed.
+
+Production currently has 134 published Worship services, zero assignments, 49
+active imported roster entries with zero account links, and an empty song
+catalog. That explains the missing personal duty and Presider picker separately
+from the admin-control report. Admin controls should be checked directly at
+`/partner/manage?tab=access`; if they are still absent there, treat it as a
+live UI/session-projection defect. Access remains server-derived and must not be
+re-derived in the browser.
 
 The Presider planner is a separate known gate: the song catalog import has not
 run and `WORSHIP_SONG_PLANNER_ENABLED` remains off, so its control is not

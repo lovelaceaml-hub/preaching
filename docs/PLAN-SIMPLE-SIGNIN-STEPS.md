@@ -1197,3 +1197,16 @@ step must know, and whether the step's sizing was right.*
   and the Rooms-board result were not reported individually. E2 remains open
   and not passed. Sizing was right: the owner report identified an
   authorization/setup blocker rather than a code change.
+
+- **2026-08-09 — Production owner/data check.** A read-only production query
+  confirmed that the account Anthony identified is active and verified, has an
+  active canonical `app_admin` appointment, an active administrator membership,
+  and two usable sessions. No owner grant, replacement account, or database
+  mutation was performed. Production has 134 published Worship services but
+  zero assignments; all 49 imported roster entries have no linked account, and
+  the song catalog is empty. Therefore the missing personal duty and Presider
+  picker are data/feature-gate findings, while missing Members & access remains
+  a direct UI/session-projection check at
+  [https://lvzion.vercel.app/partner/manage?tab=access](https://lvzion.vercel.app/partner/manage?tab=access).
+  E2 remains open and not passed; the remaining owner checkpoints are still
+  unreported.

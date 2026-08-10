@@ -64,21 +64,22 @@ booking test. Protected Rooms APIs remain the server-side permission boundary.
 
 On August 9, Anthony reported that sign-in succeeds, but the tested account has
 no visible app information, no duty schedule, no Presider song-selection
-control, and no admin controls to add or change anything. Anthony has clarified
-that he is the only account-holder and the intended app administrator. This is
-therefore an E2 admin-profile authorization blocker, not a confirmed
-grant-less-new-account case and not a pass.
+control, and no admin controls to add or change anything. A read-only production
+check now confirms that the account he identified is active and verified, has
+an active canonical `app_admin` appointment, an active administrator
+membership, and two usable sessions. **No owner grant or replacement account is
+needed.**
 
-The live server recognizes app-admin authority from the signed-in profile's
-active canonical `app_admin` appointment; it does not infer ownership from the
-person using the phone. The exact username/email-to-profile mapping and
-appointment state still need a server-side check. Do not create another account
-or try to grant access in the browser. Once the correct admin profile is
-verified or restored, rerun the affected walkthrough checks. The Presider
-planner is a separate known owner gate: the song import has not run and
+The missing duty information is a separate production-data state: 134 Worship
+services are published, but there are currently zero assignments and all 49
+imported roster names remain unlinked to accounts. The Presider planner is a
+separate known owner gate: the song import has not run and
 `WORSHIP_SONG_PLANNER_ENABLED` remains off, so that control is not expected
-yet even for an authorized account. The other E2 checkpoints were not reported
-individually, so E2 remains open and not passed.
+yet even for an authorized account. Admin controls should be reachable directly
+at [Members & access](https://lvzion.vercel.app/partner/manage?tab=access); if
+that screen still does not show, it is a live UI/session-projection defect to
+diagnose next. The other E2 checkpoints were not reported individually, so E2
+remains open and not passed.
 
 ## Documentation map
 

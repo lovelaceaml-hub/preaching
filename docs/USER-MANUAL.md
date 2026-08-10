@@ -40,9 +40,10 @@ Worship duty, the account must also be connected to its imported roster name
 through the Worship invitation process.
 
 If you are the only account-holder and the intended administrator, do not sign
-up again. The app must match the username or confirmed email you used to the
-administrator profile; a successful password sign-in alone does not grant admin
-authority.
+up again. Production already recognizes the owner account as an app
+administrator. Open [Members & access](https://lvzion.vercel.app/partner/manage?tab=access)
+directly; if that panel is missing, report the exact result rather than creating
+another account.
 
 The Presider song picker has a separate owner gate. It stays hidden until the
 song catalog is imported and the planner is enabled, so missing song selection

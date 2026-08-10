@@ -64,10 +64,12 @@ Preaching Companion release is parked for later.
   departments, and sixteen duty roles. Preaching Companion remains parked and
   closed. The E1 documentation work closed August 8. On August 9 Anthony
   reported that sign-in succeeds but the tested account has no visible app data,
-  duty schedule, Presider song-selection control, or admin controls. Anthony is
-  the only account-holder and intended administrator, so E2 is not passed and
-  remains blocked on verifying the signed-in profile's canonical admin record
-  and the remaining checkpoints.
+  duty schedule, Presider song-selection control, or admin controls. A read-only
+  production check confirms the account is already active, verified, and an
+  app administrator. E2 is not passed: production has 134 published services
+  but zero assignments, no linked roster entries, and an empty song catalog;
+  direct admin-screen reachability and the remaining checkpoints still need
+  verification.
 - **Rosters are loaded (August 6, 2026): 49 members across five departments** — Worship
   19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6. **Media is 0 on
   purpose**: the Sheet lists no Media Booth members yet. Every name matches the Sheet
