@@ -42,7 +42,7 @@ export default async function WorshipPreviewPage({
     support?: string;
   }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const query = await searchParams;
   const role = roles.includes(query.role as WorshipTimelineRole)
     ? (query.role as WorshipTimelineRole)

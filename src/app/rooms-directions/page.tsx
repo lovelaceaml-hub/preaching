@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RoomsDirectionsPage() {
-  assertPreviewRouteAvailable();
+export default async function RoomsDirectionsPage() {
+  await assertPreviewRouteAvailable();
   return <RoomsDirectionGallery />;
 }

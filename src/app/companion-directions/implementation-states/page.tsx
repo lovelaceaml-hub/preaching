@@ -35,7 +35,7 @@ export default async function ImplementationStatePage({
 }: {
   searchParams: Promise<{ state?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const { state } = await searchParams;
   const selected = states[state as keyof typeof states] ?? states.loading;
   return (

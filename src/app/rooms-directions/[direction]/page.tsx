@@ -38,7 +38,7 @@ export default async function RoomsDirectionPage({
   params: Promise<{ direction: string }>;
   searchParams: Promise<{ screen?: string; role?: string; capture?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const { direction } = await params;
   const { screen, role, capture } = await searchParams;
 

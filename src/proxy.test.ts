@@ -6,6 +6,8 @@ import { config, proxy } from "./proxy";
 const previousEnabled = process.env.PREACHING_COMPANION_ENABLED;
 const previousPublicDemo = process.env.LV_ZION_PUBLIC_DEMO;
 const previousLegacy = process.env.LEGACY_PRIME_TIME_ENABLED;
+const previousVercel = process.env.VERCEL;
+const previousVercelEnv = process.env.VERCEL_ENV;
 
 afterEach(() => {
   if (previousEnabled === undefined) delete process.env.PREACHING_COMPANION_ENABLED;
@@ -14,6 +16,93 @@ afterEach(() => {
   else process.env.LV_ZION_PUBLIC_DEMO = previousPublicDemo;
   if (previousLegacy === undefined) delete process.env.LEGACY_PRIME_TIME_ENABLED;
   else process.env.LEGACY_PRIME_TIME_ENABLED = previousLegacy;
+  if (previousVercel === undefined) delete process.env.VERCEL;
+  else process.env.VERCEL = previousVercel;
+  if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
+  else process.env.VERCEL_ENV = previousVercelEnv;
+});
+
+const PREVIEW_ROUTE_PATHS = [
+  "/companion-directions",
+  "/companion-directions/implementation-states",
+  "/companion-directions/sample-direction",
+  "/rooms-preview",
+  "/worship-test",
+  "/worship-directions",
+  "/worship-directions/sample-direction",
+  "/partner-preview",
+  "/rooms-directions",
+  "/rooms-directions/sample-direction",
+  "/worship-preview",
+] as const;
+
+function previewRequest(pathname: string, host = "lvzion.example"): NextRequest {
+  const request = new NextRequest(`https://${host}${pathname}`);
+  request.headers.set("host", host);
+  return request;
+}
+
+describe("non-production preview request boundary", () => {
+  it("matches every preview and direction route family", () => {
+    for (const url of PREVIEW_ROUTE_PATHS) {
+      expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
+    }
+  });
+
+  it("returns a private empty 404 for every remote preview request", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+
+    for (const path of PREVIEW_ROUTE_PATHS) {
+      const response = proxy(previewRequest(path));
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get("cache-control"), path).toBe(
+        "private, no-store, max-age=0",
+      );
+      expect(response.headers.get("location"), path).toBeNull();
+      expect(response.headers.get("x-middleware-next"), path).toBeNull();
+    }
+  });
+
+  it("ignores a spoofed forwarded loopback host", () => {
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+    const request = previewRequest("/worship-preview");
+    request.headers.set("x-forwarded-host", "127.0.0.1:3218");
+
+    const response = proxy(request);
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-store, max-age=0",
+    );
+  });
+
+  it("allows exact loopback Hosts outside Vercel", () => {
+    delete process.env.VERCEL;
+    delete process.env.VERCEL_ENV;
+
+    for (const host of ["localhost:3218", "127.0.0.1:3218", "[::1]:3218"]) {
+      const response = proxy(previewRequest("/worship-test", host));
+      expect(response.status, host).toBe(200);
+      expect(response.headers.get("x-middleware-next"), host).toBe("1");
+    }
+  });
+
+  it("denies loopback requests when Vercel marks the runtime", () => {
+    for (const environment of [
+      { VERCEL: "1" },
+      { VERCEL_ENV: "production" },
+    ]) {
+      process.env.VERCEL = environment.VERCEL ?? "";
+      process.env.VERCEL_ENV = environment.VERCEL_ENV ?? "";
+      const response = proxy(previewRequest("/worship-preview", "127.0.0.1:3218"));
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe(
+        "private, no-store, max-age=0",
+      );
+    }
+  });
 });
 
 describe("Preaching Companion route kill switch", () => {
