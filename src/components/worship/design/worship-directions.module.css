@@ -48,6 +48,29 @@
   cursor: pointer;
 }
 
+/* Semantic bridge for signed-in panels that use utility classes. Keeping the
+   mappings inside the Worship root lets follow-device dark mode cover dialogs
+   and readiness notices without changing the frozen public demo component. */
+.signedInTheme [class~="bg-[#f5efe4]"] { background-color: var(--bg); }
+.signedInTheme [class~="bg-[#fffaf1]"],
+.signedInTheme [class~="bg-[#fffaf1]/95"] { background-color: color-mix(in srgb, var(--surface) 95%, transparent); }
+.signedInTheme [class~="bg-[#243746]"] { background-color: var(--ink); }
+.signedInTheme [class~="bg-[#fff4d8]"] { background-color: color-mix(in srgb, #b98b52 18%, var(--surface)); }
+.signedInTheme [class~="bg-[#fff1ee]"] { background-color: color-mix(in srgb, #9c372c 14%, var(--surface)); }
+.signedInTheme [class~="text-[#202b36]"],
+.signedInTheme [class~="text-[#243746]"] { color: var(--ink); }
+.signedInTheme [class~="text-[#5e6670]"],
+.signedInTheme [class~="text-[#56616a]"],
+.signedInTheme [class~="text-[#4f5961]"] { color: var(--muted); }
+.signedInTheme [class~="text-[#6f2638]"] { color: var(--accent); }
+.signedInTheme [class~="text-[#8a6430]"],
+.signedInTheme [class~="text-[#624817]"] { color: color-mix(in srgb, #b98b52 72%, var(--ink)); }
+.signedInTheme [class~="text-[#862f22]"] { color: color-mix(in srgb, #efaaa5 72%, var(--ink)); }
+.signedInTheme [class~="border-[#d8cdbc]"],
+.signedInTheme [class~="border-[#cfc3b2]"],
+.signedInTheme [class~="border-[#e4dacb]"] { border-color: var(--line); }
+.signedInTheme [class~="border-[#b99656]"] { border-color: color-mix(in srgb, #b98b52 75%, var(--line)); }
+
 .testModeBanner {
   position: sticky;
   top: 0;
@@ -412,6 +435,59 @@
   --accent: #7b3438;
   --accent-ink: #fff;
   --focus: #7b3438;
+}
+
+@media (prefers-color-scheme: dark) {
+  .signedInTheme.theme_service_timeline {
+    --bg: #11171d;
+    --surface: #1b232b;
+    --ink: #f4eee7;
+    --muted: #c8beb7;
+    --line: #46515b;
+    --accent: #d58aa0;
+    --accent-ink: #171116;
+    --focus: #f0c36b;
+    color-scheme: dark;
+  }
+
+  .signedInTheme.theme_service_timeline .toolHeader > div > p,
+  .signedInTheme.theme_service_timeline .toolCard > p,
+  .signedInTheme.theme_service_timeline .notificationControl > div > p,
+  .signedInTheme.theme_service_timeline .timelineAside > p {
+    color: #e3bd8f;
+  }
+
+  .signedInTheme.theme_service_timeline .dangerButton,
+  .signedInTheme.theme_service_timeline .toolError,
+  .signedInTheme.theme_service_timeline .csvErrors,
+  .signedInTheme.theme_service_timeline .inlineError {
+    border-color: #92575a;
+    background: #321d21;
+    color: #f2bbb5;
+  }
+
+  .signedInTheme.theme_service_timeline .toolSuccess,
+  .signedInTheme.theme_service_timeline .inlineSuccess {
+    border-color: #4d785a;
+    background: #17291f;
+    color: #bde4c8;
+  }
+
+  .signedInTheme.theme_service_timeline .openCell {
+    background: repeating-linear-gradient(-45deg, #312919 0 7px, #272218 7px 14px);
+    color: #f2d58c;
+  }
+
+  .signedInTheme.theme_service_timeline .openCell span,
+  .signedInTheme.theme_service_timeline .songWarn {
+    color: #f2c67d;
+  }
+
+  .signedInTheme.theme_service_timeline .selectedRoster,
+  .signedInTheme.theme_service_timeline .sheetChecks {
+    background: #292719;
+    color: #f1d58d;
+  }
 }
 
 .theme_department_desk {

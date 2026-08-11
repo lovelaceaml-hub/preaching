@@ -74,7 +74,8 @@ test("walks the approved coordinator service-to-publish journey", async ({ page 
 test("opens the next service, My Duties, Seen, confirmation, and change request", async ({
   page,
 }) => {
-  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.goto("/worship-preview?role=member&screen=schedule&name=Alexandria%20Montgomery-Washington%20the%20Third");
+  await expect(page.getByText("Alexandria Montgomery-Washington the Third")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
   await expect(page.getByText("Next church service")).toBeVisible();
   const laterDuty = page.getByRole("button", { name: /Your next duty is later/ });
@@ -87,6 +88,124 @@ test("opens the next service, My Duties, Seen, confirmation, and change request"
   await expect(page.getByLabel("Reason")).toBeVisible();
   await expect(page.getByLabel(/Private note/)).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
+});
+
+test("follows device dark mode and reflows at the 320px boundary", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto("/worship-preview?role=member&screen=schedule");
+
+  const memberTheme = await page.locator("#worship-member-content").evaluate((main) => {
+    const root = main.parentElement;
+    if (!root) return null;
+    const style = getComputedStyle(root);
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      colorScheme: style.colorScheme,
+    };
+  });
+  expect(memberTheme).toEqual({
+    background: "rgb(17, 23, 29)",
+    color: "rgb(243, 238, 231)",
+    colorScheme: "dark",
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= 320)).toBe(true);
+  await expectNoCriticalAccessibilityIssues(page);
+  await page.screenshot({ path: testInfo.outputPath("member-dark-320.png"), fullPage: true });
+  await page.getByRole("button", { name: "Support", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Message support" })).toBeVisible();
+  await expectNoCriticalAccessibilityIssues(page);
+  await page.getByRole("button", { name: "Close support" }).click();
+
+  await page.goto("/worship-preview?role=coordinator&screen=schedule");
+  const coordinatorTheme = await page.locator("[data-worship-role='coordinator']").evaluate((main) => {
+    const root = main.closest("[data-public-schedule]") ?? main.closest("div");
+    const canvas = main.closest("div[class]");
+    const themed = canvas?.parentElement ?? root;
+    const style = getComputedStyle(themed ?? main);
+    return {
+      backgroundToken: style.getPropertyValue("--bg").trim(),
+      colorScheme: style.colorScheme,
+    };
+  });
+  expect(coordinatorTheme).toEqual({
+    backgroundToken: "#11171d",
+    colorScheme: "dark",
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= 320)).toBe(true);
+  await expectNoCriticalAccessibilityIssues(page);
+  await page.screenshot({ path: testInfo.outputPath("coordinator-dark-320.png"), fullPage: true });
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/worship-preview?role=member&screen=schedule");
+  await expect.poll(
+    () => page.evaluate(() => {
+      document.documentElement.style.setProperty("font-size", "200%", "important");
+      return getComputedStyle(document.documentElement).fontSize;
+    }),
+  ).toBe("32px");
+  const dutiesButton = page.getByRole("button", { name: "My Duties" });
+  await dutiesButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "My Duties" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+  ).toBe(true);
+});
+
+test("Reset preview data clears member, Songs, and coordinator workspace state", async ({ page }) => {
+  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.evaluate(() => {
+    window.localStorage.setItem("lvzion:worship-preview:songs-workspace:v1", "saved songs");
+    window.localStorage.setItem("lv-zion-worship-test:authenticated-coordinator", "saved workspace");
+    window.localStorage.setItem("unrelated:key", "keep me");
+  });
+  await page.getByRole("button", { name: "Reset preview data" }).click();
+  await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
+  expect(await page.evaluate(() => ({
+    songs: window.localStorage.getItem("lvzion:worship-preview:songs-workspace:v1"),
+    workspace: window.localStorage.getItem("lv-zion-worship-test:authenticated-coordinator"),
+    unrelated: window.localStorage.getItem("unrelated:key"),
+  }))).toEqual({ songs: null, workspace: null, unrelated: "keep me" });
+});
+
+test("keeps Worship support error and success states accessible in dark mode", async ({ page }) => {
+  let shouldFail = true;
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.route("**/api/partner/support", async (route) => {
+    if (route.request().method() !== "POST") return fulfillJson(route, { reports: [] });
+    if (shouldFail) {
+      return fulfillJson(route, { error: { message: "Please try again." } }, 500);
+    }
+    return fulfillJson(route, { report: { id: "support-preview" } }, 201);
+  });
+  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.getByRole("button", { name: "Support", exact: true }).click();
+  await page.getByLabel("Message", { exact: true }).fill("The schedule label is unclear.");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Please try again.", { exact: true })).toBeVisible();
+  await expectNoCriticalAccessibilityIssues(page);
+
+  shouldFail = false;
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Your message was sent.")).toBeVisible();
+  await expectNoCriticalAccessibilityIssues(page);
+});
+
+test("renders every coordinator state without color-only meaning", async ({ page }) => {
+  for (const state of ["empty", "loading", "error", "success"] as const) {
+    await page.goto(`/worship-preview?role=coordinator&screen=${state}`);
+    await expect(page.locator(`[data-worship-state='${state}']`)).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await expectNoCriticalAccessibilityIssues(page);
+  }
 });
 
 test("uses one recoverable, mutation-isolated Songs preview workspace", async ({ page }) => {

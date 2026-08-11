@@ -25,6 +25,7 @@ describe("clearWorshipPreviewStorage", () => {
       "lvzion:worship-preview:workspace:coordinator",
       "lvzion:worship-preview:songs-workspace:v1",
       "lvzion:worship-preview:songs-draft:v1:2030-08-10_afternoon",
+      "lv-zion-worship-test:authenticated-coordinator",
       "lvzion:worship:songs-draft:v1:real-service",
       "unrelated:preference",
     ]);

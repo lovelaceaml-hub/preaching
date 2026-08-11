@@ -286,6 +286,7 @@ function TimelineHeader({
   canCoordinate,
   displayName,
   preview,
+  testMode,
   publicDemo,
   lockCoordinatorMode,
   menuOpen,
@@ -297,6 +298,7 @@ function TimelineHeader({
   canCoordinate: boolean;
   displayName: string;
   preview: boolean;
+  testMode: boolean;
   publicDemo: boolean;
   lockCoordinatorMode: boolean;
   menuOpen: boolean;
@@ -308,16 +310,16 @@ function TimelineHeader({
     <header className={styles.prototypeHeader} inert={inert}>
       <div className={styles.brandBlock}>
         <Link
-          href={publicDemo ? "/" : preview ? "/worship-directions" : "/"}
+          href={publicDemo ? "/" : testMode ? "/worship-test" : preview ? "/worship-directions" : "/"}
           className={styles.backLink}
-          aria-label={publicDemo ? "Back to LV Zion home" : preview ? "Back to all Worship Duty design directions" : "Back to LV Zion"}
+          aria-label={publicDemo ? "Back to LV Zion home" : testMode ? "Back to member Worship Duty" : preview ? "Back to all Worship Duty design directions" : "Back to LV Zion"}
         >
           <ArrowLeft aria-hidden="true" />
-          <span>{publicDemo ? "Home" : preview ? "Directions" : "LV Zion"}</span>
+          <span>{publicDemo ? "Home" : testMode ? "Worship Duty" : preview ? "Directions" : "LV Zion"}</span>
         </Link>
         <div>
           <p>LV Zion · Worship Duty</p>
-          <h1>{publicDemo || preview ? "Service Timeline" : "Worship Duty"}</h1>
+          <h1>{publicDemo || (preview && !testMode) ? "Service Timeline" : "Worship Duty"}</h1>
         </div>
       </div>
       <p className={styles.directionDescription}>
@@ -359,7 +361,7 @@ function TimelineHeader({
         onClick={onMenu}
       >
         {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
-        <span>{publicDemo ? "Schedule" : preview ? "Preview screens" : "Menu"}</span>
+        <span>{publicDemo ? "Schedule" : preview && !testMode ? "Preview screens" : "Menu"}</span>
       </button>
     </header>
   );
@@ -2380,7 +2382,7 @@ export function WorshipTimelineApp({
 
   return (
     <div
-      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${publicDemo || sharedChrome ? styles.chromeOffsetCanvas : ""}`}
+      className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${!publicDemo ? styles.signedInTheme : ""} ${publicDemo || sharedChrome ? styles.chromeOffsetCanvas : ""}`}
       data-public-schedule={publicDemo || undefined}
     >
       {testMode ? (
@@ -2411,6 +2413,7 @@ export function WorshipTimelineApp({
         canCoordinate={canCoordinate}
         displayName={displayName}
         preview={preview}
+        testMode={testMode}
         publicDemo={publicDemo}
         lockCoordinatorMode={lockCoordinatorMode}
         menuOpen={menuOpen}

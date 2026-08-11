@@ -25,7 +25,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function WorshipTestPage() {
+export default async function WorshipTestPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   assertPreviewRouteAvailable();
   const cookieStore = await cookies();
   const token =
@@ -34,6 +38,7 @@ export default async function WorshipTestPage() {
   const actor = await actorFromSessionToken(token).catch(() => null);
   if (!actor) redirect("/signin?returnTo=/worship-test");
   if (!actor.modules.worship) notFound();
+  const query = await searchParams;
 
   // Real schedule data is read once on the server. The client receives no
   // production mutation path while testMode/preview is active.
@@ -81,6 +86,7 @@ export default async function WorshipTestPage() {
       songPlannerAvailable={true}
       songAccess={{ canView: true, canEdit: true }}
       songLocalOnly={true}
+      manage={query.view === "manage"}
     />
   );
 }

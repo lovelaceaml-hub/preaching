@@ -38,6 +38,7 @@ export default async function WorshipPreviewPage({
     live?: string;
     admin?: string;
     multi?: string;
+    name?: string;
   }>;
 }) {
   assertPreviewRouteAvailable();
@@ -49,6 +50,7 @@ export default async function WorshipPreviewPage({
     ? (query.screen as WorshipTimelineScreen)
     : "schedule";
   const liveChrome = query.live === "1";
+  const displayName = query.name?.trim().slice(0, 120) || "Alexis Reed";
   const baseSnapshot =
     query.admin === "1"
       ? {
@@ -92,7 +94,7 @@ export default async function WorshipPreviewPage({
     return (
       <MemberWorshipDutyApp
         snapshot={screen === "empty" ? { ...snapshot, services: [] } : snapshot}
-        displayName="Alexis Reed"
+        displayName={displayName}
         testMode
         songPlannerAvailable
         songAccess={{ canView: true, canEdit: true }}
@@ -104,7 +106,7 @@ export default async function WorshipPreviewPage({
   return (
     <WorshipTimelineApp
       snapshot={snapshot}
-      displayName="Alexis Reed"
+      displayName={displayName}
       preview={!liveChrome}
       initialRole={role}
       initialScreen={screen}

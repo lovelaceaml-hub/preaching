@@ -22,6 +22,7 @@ import { SupportButton } from "@/components/partner/SupportButton";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
 import { WorshipNotificationControl } from "@/components/worship/WorshipNotificationControl";
+import memberStyles from "@/components/worship/design/worship-member.module.css";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
 import type {
@@ -253,7 +254,7 @@ export function MemberWorshipDutyApp({
     : [];
 
   return (
-    <div className={`min-h-dvh bg-[#f5efe4] text-[#202b36] ${sharedChrome ? "pt-16" : ""}`}>
+    <div className={`${memberStyles.memberRoot} min-h-dvh bg-[#f5efe4] text-[#202b36] ${sharedChrome ? "pt-16" : ""}`}>
       {testMode ? (
         <aside className="sticky top-0 z-50 flex min-h-11 items-center justify-between gap-3 bg-[#243746] px-4 py-2 text-sm text-white" role="status">
           <span><strong>Test mode</strong> · changes stay in this browser</span>
@@ -279,7 +280,7 @@ export function MemberWorshipDutyApp({
         </div>
       </header>
 
-      <main id="worship-member-content" className="mx-auto max-w-3xl px-4 pb-28 pt-5 sm:px-6">
+      <main id="worship-member-content" data-design-ready className="mx-auto max-w-3xl px-4 pb-28 pt-5 sm:px-6">
         {unavailable ? (
           <p role="alert" className="rounded-2xl border border-[#d6a89d] bg-[#fff5f1] p-4 text-sm font-medium text-[#782f2b]">
             The secure schedule is temporarily unavailable. Nothing was changed.
@@ -431,7 +432,7 @@ export function MemberWorshipDutyApp({
             ...(canOpenSongs ? [["songs", "Songs", Music2] as const] : []),
             ["more", "More", MoreHorizontal],
           ] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setDestination(id); setDetail(null); }} aria-current={destination === id ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${destination === id ? "bg-[#6f2638] text-white" : "text-[#4f5961]"}`}><Icon className="size-5" aria-hidden="true" />{label}</button>)}
-          {canManage ? <a href="/worship?view=manage" className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}
+          {canManage ? <a href={testMode ? "/worship-test?view=manage" : "/worship?view=manage"} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}
         </div>
       </nav>
     </div>
