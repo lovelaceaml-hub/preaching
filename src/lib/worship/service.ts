@@ -45,6 +45,7 @@ import {
   WorshipDataError,
   type WorshipAssignmentDefault,
   type WorshipAutoAssignStrategy,
+  type WorshipChangeRequestCategory,
 } from "./types";
 import worshipSongCatalog from "./song-catalog.json";
 
@@ -3054,6 +3055,123 @@ export async function listWorshipUnavailability(
   });
 }
 
+export async function revealWorshipSensitiveDetail(
+  actor: PartnerActor,
+  input: Record<string, unknown>,
+  db: PartnerSql = getPartnerDb(),
+) {
+  const detailType = text(input.detailType, "Detail type", 2, 40);
+  if (!["accommodation", "unavailability", "change_request"].includes(detailType)) {
+    throw new WorshipDataError(
+      "invalid_request",
+      "This scheduling detail type cannot be revealed.",
+      400,
+    );
+  }
+  const detailId = id(input.detailId, "scheduling detail");
+  const purpose = text(input.purpose, "Access purpose", 2, 200);
+
+  return db.transaction(async (tx) => {
+    let row: Row | undefined;
+    let context = "";
+    if (detailType === "accommodation") {
+      row = await tx.get<Row>(
+        `SELECT accommodation.*, COALESCE(
+                  accommodation.department_id,
+                  roster.department_id
+                ) AS authorization_department_id
+           FROM worship_accommodations accommodation
+           LEFT JOIN worship_roster_entries roster
+             ON roster.id = accommodation.roster_entry_id
+          WHERE accommodation.id = ? AND accommodation.archived_at IS NULL
+          FOR UPDATE OF accommodation`,
+        [detailId],
+      );
+      if (row) {
+        context = `accommodation:${detailId}:v${Number(row.version)}`;
+      }
+    } else if (detailType === "unavailability") {
+      row = await tx.get<Row>(
+        `SELECT unavailable.*,
+                unavailable.department_id AS authorization_department_id
+           FROM worship_unavailability unavailable
+          WHERE unavailable.id = ? AND unavailable.revoked_at IS NULL
+          FOR UPDATE`,
+        [detailId],
+      );
+      context = `unavailability:${detailId}`;
+    } else {
+      row = await tx.get<Row>(
+        `SELECT request.*,
+                role.department_id AS authorization_department_id
+           FROM worship_change_requests request
+           JOIN worship_assignments assignment
+             ON assignment.id = request.assignment_id
+           JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
+          WHERE request.id = ?
+          FOR UPDATE`,
+        [detailId],
+      );
+      context = row?.private_note_payload
+        ? `change-request-private:${detailId}`
+        : `change-request:${detailId}`;
+    }
+    if (!row || !row.authorization_department_id) {
+      throw new WorshipDataError(
+        "sensitive_detail_not_found",
+        "The scheduling detail was not found.",
+        404,
+      );
+    }
+    const departmentId = String(row.authorization_department_id);
+    await requireCoordinator(actor, departmentId, tx);
+
+    const usePrivateNote = detailType === "change_request" && row.private_note_payload;
+    const payloadColumn = usePrivateNote ? "private_note_payload" : "encrypted_payload";
+    const ivColumn = usePrivateNote ? "private_note_iv" : "encryption_iv";
+    const authTagColumn = usePrivateNote
+      ? "private_note_auth_tag"
+      : "encryption_auth_tag";
+    const keyVersionColumn = usePrivateNote
+      ? "private_note_key_version"
+      : "encryption_key_version";
+    const encryptedPayload = row[payloadColumn];
+    const payload = encryptedPayload
+      ? decryptWorshipPayload(
+          {
+            ciphertext: Buffer.from(encryptedPayload as Uint8Array),
+            iv: Buffer.from(row[ivColumn] as Uint8Array),
+            authTag: Buffer.from(row[authTagColumn] as Uint8Array),
+            keyVersion: Number(row[keyVersionColumn]),
+          },
+          context,
+        )
+      : {};
+    const accessId = newId("wsda");
+    await tx.run(
+      `INSERT INTO worship_sensitive_detail_access
+        (id, department_id, detail_type, detail_id, accessed_by_user_id,
+         purpose, accessed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        accessId,
+        departmentId,
+        detailType,
+        detailId,
+        actor.user.id,
+        purpose,
+        new Date().toISOString(),
+      ],
+    );
+    return {
+      detailType,
+      detailId,
+      payload,
+      accessRecorded: true,
+    };
+  });
+}
+
 export async function createWorshipUnavailability(
   actor: PartnerActor,
   input: Record<string, unknown>,
@@ -5015,7 +5133,17 @@ export async function submitWorshipChangeRequest(
   db: PartnerSql = getPartnerDb(),
 ) {
   id(assignmentId, "assignment");
-  const reason = text(input.reason, "Change request", 2, 2_000);
+  const category = String(input.category ?? "other") as WorshipChangeRequestCategory;
+  if (!["unavailable", "schedule_conflict", "emergency", "other"].includes(category)) {
+    throw new WorshipDataError("invalid_request", "Choose a change-request category.", 400);
+  }
+  // `reason` is the compatibility input used by the current member screen.
+  // The redesigned screen sends `privateNote`; neither is returned in lists.
+  const privateNote = optionalText(
+    input.privateNote ?? input.reason,
+    "Private note",
+    2_000,
+  );
   return db.transaction(async (tx) => {
     const assignment = await tx.get<Row>(
       `SELECT assignment.*, roster.user_id, role.department_id
@@ -5054,23 +5182,37 @@ export async function submitWorshipChangeRequest(
     const requestId = newId("wcrq");
     const now = new Date().toISOString();
     const encrypted = encryptWorshipPayload(
-      { memberRequest: reason },
+      { category },
       `change-request:${requestId}`,
     );
+    const encryptedPrivateNote = privateNote
+      ? encryptWorshipPayload(
+          { privateNote },
+          `change-request-private:${requestId}`,
+        )
+      : null;
     await tx.run(
       `INSERT INTO worship_change_requests
-        (id, assignment_id, requested_by_user_id, state, encrypted_payload,
+        (id, assignment_id, requested_by_user_id, state, category, workflow_state,
+         encrypted_payload,
          encryption_iv, encryption_auth_tag, encryption_key_version,
+         private_note_payload, private_note_iv, private_note_auth_tag,
+         private_note_key_version,
          requested_at)
-       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, 'pending', ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         requestId,
         assignmentId,
         actor.user.id,
+        category,
         encrypted.ciphertext,
         encrypted.iv,
         encrypted.authTag,
         encrypted.keyVersion,
+        encryptedPrivateNote?.ciphertext ?? null,
+        encryptedPrivateNote?.iv ?? null,
+        encryptedPrivateNote?.authTag ?? null,
+        encryptedPrivateNote?.keyVersion ?? null,
         now,
       ],
     );
@@ -5084,7 +5226,7 @@ export async function submitWorshipChangeRequest(
       action: "assignment_change_requested",
       resourceType: "change_request",
       resourceId: requestId,
-      after: { assignmentId },
+      after: { assignmentId, category, privateNoteProvided: privateNote !== null },
     });
     return { id: requestId, assignmentId, state: "pending", requestedAt: now };
   });
@@ -5146,10 +5288,20 @@ export async function approveWorshipChangeRequest(
     const now = new Date().toISOString();
     await tx.run(
       `UPDATE worship_change_requests
-          SET state = 'approved', replacement_assignment_id = ?,
+          SET state = 'approved', workflow_state = 'replacement_prepared',
+              replacement_assignment_id = ?,
+              replacement_prepared_by_user_id = ?, replacement_prepared_at = ?,
+              member_visible_reason = 'replacement_being_arranged',
               reviewed_by_user_id = ?, reviewed_at = ?
         WHERE id = ?`,
-      [replacementAssignmentId, actor.user.id, now, requestId],
+      [
+        replacementAssignmentId,
+        actor.user.id,
+        now,
+        actor.user.id,
+        now,
+        requestId,
+      ],
     );
     await tx.run(
       `UPDATE worship_assignments
@@ -5192,21 +5344,6 @@ export async function approveWorshipChangeRequest(
   });
 }
 
-function changeRequestReason(row: Row): string {
-  const payload = decryptWorshipPayload(
-    {
-      ciphertext: Buffer.from(row.encrypted_payload as Uint8Array),
-      iv: Buffer.from(row.encryption_iv as Uint8Array),
-      authTag: Buffer.from(row.encryption_auth_tag as Uint8Array),
-      keyVersion: Number(row.encryption_key_version),
-    },
-    `change-request:${String(row.id)}`,
-  );
-  return typeof payload.memberRequest === "string"
-    ? payload.memberRequest
-    : "";
-}
-
 export async function listWorshipChangeRequests(
   actor: PartnerActor,
   departmentId: string,
@@ -5236,7 +5373,10 @@ export async function listWorshipChangeRequests(
       ? String(row.replacement_assignment_id)
       : null,
     state: String(row.state),
-    reason: changeRequestReason(row),
+    category: String(row.category ?? "other"),
+    reason: String(row.category ?? "other").replaceAll("_", " "),
+    privateNoteAvailable: Boolean(row.private_note_payload),
+    workflowState: String(row.workflow_state ?? row.state),
     memberDisplayName: String(row.member_display_name),
     serviceId: String(row.service_id),
     serviceDate: dateOnly(row.service_date),
@@ -5277,7 +5417,9 @@ export async function declineWorshipChangeRequest(
     const now = new Date().toISOString();
     await tx.run(
       `UPDATE worship_change_requests
-          SET state = 'declined', reviewed_by_user_id = ?, reviewed_at = ?
+          SET state = 'declined', workflow_state = 'declined',
+              member_visible_reason = 'request_not_approved',
+              reviewed_by_user_id = ?, reviewed_at = ?
         WHERE id = ?`,
       [actor.user.id, now, requestId],
     );
@@ -5344,7 +5486,8 @@ export async function cancelWorshipChangeRequest(
     const now = new Date().toISOString();
     await tx.run(
       `UPDATE worship_change_requests
-          SET state = 'cancelled', reviewed_at = ?
+          SET state = 'cancelled', workflow_state = 'cancelled',
+              member_visible_reason = 'request_cancelled', reviewed_at = ?
         WHERE id = ?`,
       [now, requestId],
     );

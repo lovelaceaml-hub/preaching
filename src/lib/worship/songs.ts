@@ -30,6 +30,7 @@ import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
 
 import { getWorshipCapabilities, recordWorshipAuditEvent } from "./db";
+import { canEditSongPlan, canViewSavedSongDrafts } from "./authorization";
 import {
   applyBackfill,
   applySung,
@@ -328,9 +329,35 @@ export async function resolveSongPlannerAccess(
   db: PartnerSql = getPartnerDb(),
 ): Promise<SongPlannerAccess> {
   const capabilities = await getWorshipCapabilities(actor.user.id, db);
-  const canAdminister =
-    capabilities.canManageOrganization ||
-    capabilities.coordinatedDepartmentIds.length > 0;
+  const worshipDepartment = await db.get<Row>(
+    `SELECT id FROM worship_departments
+      WHERE slug = 'worship' AND archived_at IS NULL
+      ORDER BY sort_order, id LIMIT 1`,
+    [],
+  );
+  if (!worshipDepartment) {
+    throw unavailable("The Worship department has not been configured yet.");
+  }
+  const worshipDepartmentId = String(worshipDepartment.id);
+  const designMigration = await db.get<Row>(
+    "SELECT version FROM partner_schema_migrations WHERE version = ?",
+    [1033],
+  );
+  const viewerDepartmentRows = designMigration
+    ? await db.all<Row>(
+        `SELECT department_id FROM worship_song_viewer_departments
+          WHERE revoked_at IS NULL ORDER BY department_id`,
+        [],
+      )
+    : [];
+  const viewerDepartmentAllowlist = viewerDepartmentRows.map((row) =>
+    String(row.department_id),
+  );
+  const canAdminister = canEditSongPlan(
+    capabilities,
+    worshipDepartmentId,
+    null,
+  );
 
   const duties = await db.all<Row>(
     `SELECT service.id AS service_id, service.service_date
@@ -355,15 +382,17 @@ export async function resolveSongPlannerAccess(
     actor.user.displayName,
     db,
   );
+  const canViewSavedDrafts = canViewSavedSongDrafts(
+    capabilities,
+    worshipDepartmentId,
+    viewerDepartmentAllowlist,
+  );
 
   return {
     userId: actor.user.id,
     displayName: actor.user.displayName,
-    canView:
-      capabilities.canViewPublishedSchedule ||
-      canAdminister ||
-      presiderServiceIds.size > 0,
-    canEdit: canAdminister || presiderServiceIds.size > 0 || presiderName !== null,
+    canView: canViewSavedDrafts || presiderServiceIds.size > 0,
+    canEdit: canAdminister || presiderServiceIds.size > 0,
     canAdminister,
     presiderName,
     presiderServiceIds,

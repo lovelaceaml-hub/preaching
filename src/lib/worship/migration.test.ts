@@ -83,6 +83,14 @@ beforeAll(async () => {
     "utf8",
   );
   await db.exec(integrityMigration);
+  const revisedDesignMigration = await readFile(
+    join(
+      process.cwd(),
+      "migrations/partner/033_worship_design_function.sql",
+    ),
+    "utf8",
+  );
+  await db.exec(revisedDesignMigration);
 }, 60_000);
 
 afterAll(async () => {
@@ -197,6 +205,27 @@ describe("Worship Duty migration", () => {
     expect(snapshot.departments.map((department) => department.id)).toContain(
       "wdep_test",
     );
+  });
+
+  it("locks only the accommodation row when its optional roster link is joined", async () => {
+    await db.exec(`
+      INSERT INTO worship_accommodations
+        (id, roster_entry_id, department_id, encrypted_payload, encryption_iv,
+         encryption_auth_tag, encryption_key_version, updated_by_user_id)
+      VALUES
+        ('wacc_lock_test', 'wrost_one', 'wdep_test', decode('00', 'hex'),
+         decode('000000000000000000000000', 'hex'),
+         decode('00000000000000000000000000000000', 'hex'), 1, 'usr_admin');
+    `);
+    const result = await db.query<{ id: string }>(`
+      SELECT accommodation.id
+        FROM worship_accommodations accommodation
+        LEFT JOIN worship_roster_entries roster
+          ON roster.id = accommodation.roster_entry_id
+       WHERE accommodation.id = 'wacc_lock_test'
+       FOR UPDATE OF accommodation
+    `);
+    expect(result.rows).toEqual([{ id: "wacc_lock_test" }]);
   });
 
   it("blocks unconfirmed unavailable assignments and incompatible double duty", async () => {
@@ -318,5 +347,107 @@ describe("Worship Duty migration", () => {
     await expect(
       db.exec("DELETE FROM worship_audit_events WHERE id = 'waud_test'"),
     ).rejects.toThrow(/append-only/i);
+  });
+
+  it("adds version-aware responses and resets them after a material service change", async () => {
+    await db.exec(`
+      UPDATE worship_assignments
+         SET seen_at = CURRENT_TIMESTAMP,
+             seen_by_user_id = 'usr_admin',
+             seen_version = assignment_version,
+             confirmed_at = CURRENT_TIMESTAMP,
+             confirmed_by_user_id = 'usr_admin',
+             confirmed_version = assignment_version
+       WHERE id = 'wasn_one';
+      UPDATE worship_services
+         SET local_start_time = '10:15'
+       WHERE id = 'wsvc_test';
+    `);
+    const response = await db.query<{
+      assignment_version: number;
+      seen_at: string | null;
+      confirmed_at: string | null;
+    }>(`
+      SELECT assignment_version, seen_at, confirmed_at
+        FROM worship_assignments
+       WHERE id = 'wasn_one'
+    `);
+    expect(Number(response.rows[0]?.assignment_version)).toBe(2);
+    expect(response.rows[0]?.seen_at).toBeNull();
+    expect(response.rows[0]?.confirmed_at).toBeNull();
+  });
+
+  it("requires bounded weekly availability and exact 24-hour request claims", async () => {
+    await expect(db.exec(`
+      INSERT INTO worship_unavailability
+        (id, roster_entry_id, department_id, starts_at, ends_at,
+         recurrence, created_by_user_id)
+      VALUES
+        ('wun_unbounded', 'wrost_one', 'wdep_test',
+         '2026-08-10T16:00:00Z', '2026-08-10T18:00:00Z',
+         'weekly', 'usr_admin');
+    `)).rejects.toThrow();
+
+    await db.exec(`
+      INSERT INTO worship_unavailability
+        (id, roster_entry_id, department_id, starts_at, ends_at,
+         recurrence, recurrence_ends_on, created_by_user_id)
+      VALUES
+        ('wun_bounded', 'wrost_one', 'wdep_test',
+         '2026-08-10T16:00:00Z', '2026-08-10T18:00:00Z',
+         'weekly', '2026-10-01', 'usr_admin');
+      INSERT INTO worship_change_requests
+        (id, assignment_id, requested_by_user_id, encrypted_payload,
+         encryption_iv, encryption_auth_tag, encryption_key_version,
+         workflow_state, claimed_by_user_id, claimed_at, claim_expires_at)
+      VALUES
+        ('wcr_claim', 'wasn_one', 'usr_admin', decode('00', 'hex'),
+         decode('000000000000000000000000', 'hex'),
+         decode('00000000000000000000000000000000', 'hex'), 1,
+         'claimed', 'usr_admin', '2026-08-10T12:00:00Z',
+         '2026-08-11T12:00:00Z');
+    `);
+    await expect(db.exec(`
+      UPDATE worship_change_requests
+         SET claim_expires_at = '2026-08-12T12:00:00Z'
+       WHERE id = 'wcr_claim';
+    `)).rejects.toThrow();
+  });
+
+  it("protects new settings, calendar, usage, and sensitive-access tables", async () => {
+    const expected = [
+      "worship_organization_settings",
+      "worship_department_feature_settings",
+      "worship_member_preferences",
+      "worship_calendar_feeds",
+      "worship_song_viewer_departments",
+      "worship_usage_daily",
+      "worship_sensitive_detail_access",
+    ];
+    const protectedTables = await db.query<{ relname: string }>(`
+      SELECT class.relname
+        FROM pg_class class
+        JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+       WHERE namespace.nspname = 'public'
+         AND class.relname = ANY($1)
+         AND class.relrowsecurity
+       ORDER BY class.relname
+    `, [expected]);
+    expect(protectedTables.rows.map((row) => row.relname).sort()).toEqual(
+      expected.sort(),
+    );
+
+    await db.exec(`
+      INSERT INTO worship_sensitive_detail_access
+        (id, department_id, detail_type, detail_id, accessed_by_user_id, purpose)
+      VALUES
+        ('wsda_test', 'wdep_test', 'unavailability', 'wun_bounded',
+         'usr_admin', 'Prepare the department schedule');
+    `);
+    await expect(db.exec(`
+      UPDATE worship_sensitive_detail_access
+         SET purpose = 'Changed purpose'
+       WHERE id = 'wsda_test';
+    `)).rejects.toThrow(/append-only/i);
   });
 });

@@ -4,8 +4,11 @@ import {
   canCoordinateDepartment,
   canViewDepartmentSensitiveData,
   deriveWorshipCapabilities,
+  canEditSongPlan,
+  canViewSavedSongDrafts,
   requireDepartmentCoordinator,
   requirePublishedScheduleAccess,
+  requireSelfOrWorshipAdmin,
 } from "./authorization";
 import type { WorshipAuthorizationSnapshot } from "./types";
 
@@ -121,5 +124,53 @@ describe("Worship Duty authorization", () => {
     }), at);
     expect(ended.departmentIds).toEqual([]);
     expect(ended.canViewPublishedSchedule).toBe(false);
+  });
+
+  it("separates saved-song viewing from Presider/coordinator editing", () => {
+    const member = deriveWorshipCapabilities(snapshot(), at);
+    expect(
+      canViewSavedSongDrafts(member, "wdep_worship", []),
+    ).toBe(true);
+    expect(
+      canEditSongPlan(member, "wdep_worship", "usr_member"),
+    ).toBe(true);
+    expect(
+      canEditSongPlan(member, "wdep_worship", "usr_other"),
+    ).toBe(false);
+
+    const allowlistedViewer = deriveWorshipCapabilities(snapshot({
+      memberships: [{
+        ...snapshot().memberships[0],
+        departmentId: "wdep_audio",
+      }],
+    }), at);
+    expect(
+      canViewSavedSongDrafts(
+        allowlistedViewer,
+        "wdep_worship",
+        ["wdep_audio"],
+      ),
+    ).toBe(true);
+    expect(
+      canEditSongPlan(allowlistedViewer, "wdep_worship", null),
+    ).toBe(false);
+  });
+
+  it("keeps member preferences self-only while administrators can assist", () => {
+    const member = deriveWorshipCapabilities(snapshot(), at);
+    expect(() =>
+      requireSelfOrWorshipAdmin(member, "usr_member"),
+    ).not.toThrow();
+    expect(() =>
+      requireSelfOrWorshipAdmin(member, "usr_other"),
+    ).toThrowError(/only your own/i);
+
+    const admin = deriveWorshipCapabilities(
+      snapshot({ isAppAdmin: true, memberships: [] }),
+      at,
+    );
+    expect(() =>
+      requireSelfOrWorshipAdmin(admin, "usr_other"),
+    ).not.toThrow();
   });
 });

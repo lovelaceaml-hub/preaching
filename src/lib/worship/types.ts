@@ -73,6 +73,35 @@ export type WorshipSongSuggestionMode = "manual" | "rules" | "ai";
 export type WorshipSongPlanState = "draft" | "finalized";
 export type WorshipVisibilitySubject = "department" | "duty_role" | "user";
 
+export const WORSHIP_CHANGE_REQUEST_CATEGORIES = [
+  "unavailable",
+  "schedule_conflict",
+  "emergency",
+  "other",
+] as const;
+export type WorshipChangeRequestCategory =
+  (typeof WORSHIP_CHANGE_REQUEST_CATEGORIES)[number];
+
+export const WORSHIP_CHANGE_REQUEST_WORKFLOW_STATES = [
+  "pending",
+  "claimed",
+  "replacement_prepared",
+  "resolved",
+  "declined",
+  "cancelled",
+] as const;
+export type WorshipChangeRequestWorkflowState =
+  (typeof WORSHIP_CHANGE_REQUEST_WORKFLOW_STATES)[number];
+
+export type WorshipChangeRequestMemberReason =
+  | "replacement_being_arranged"
+  | "replacement_published"
+  | "please_contact_coordinator"
+  | "request_not_approved"
+  | "request_cancelled";
+
+export type WorshipUnavailabilityRecurrence = "none" | "weekly";
+
 export interface WorshipDepartmentMembershipGrant {
   id: string;
   departmentId: string;
@@ -168,8 +197,108 @@ export interface WorshipAssignment {
   source: WorshipAssignmentSource;
   publishBatchId: string | null;
   acknowledgedAt: string | null;
+  /** New response contract; optional until migration 1033 is applied. */
+  assignmentVersion?: number;
+  seenAt?: string | null;
+  seenVersion?: number | null;
+  confirmedAt?: string | null;
+  confirmedVersion?: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface WorshipChangeRequest {
+  id: string;
+  assignmentId: string;
+  category: WorshipChangeRequestCategory;
+  workflowState: WorshipChangeRequestWorkflowState;
+  requestedAt: string;
+  claimedByUserId: string | null;
+  claimedAt: string | null;
+  claimExpiresAt: string | null;
+  replacementAssignmentId: string | null;
+  replacementPreparedAt: string | null;
+  resolvedPublishBatchId: string | null;
+  memberVisibleReason: WorshipChangeRequestMemberReason | null;
+  memberVisibleNote: string | null;
+  /** The private note is returned only from an audited authorized reveal. */
+  privateNoteAvailable: boolean;
+}
+
+export interface WorshipOrganizationSettings {
+  alertsEnabled: boolean;
+  calendarEnabled: boolean;
+  fullTeamExpansionEnabled: boolean;
+  songsEnabled: boolean;
+  memberHistoryEnabled: boolean;
+  availabilityEnabled: boolean;
+  aggregateUsageEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface WorshipDepartmentFeatureSettings {
+  departmentId: string;
+  changeRequestsEnabled: boolean;
+  autoAssignEnabled: boolean;
+  memberResponsesEnabled: boolean;
+  roleGuidanceEnabled: boolean;
+  requestClaimingEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface WorshipMemberPreferences {
+  alertsEnabled: boolean;
+  assignmentAlertsEnabled: boolean;
+  timedRemindersEnabled: boolean;
+  changeRequestUpdatesEnabled: boolean;
+  reminderOffsetsMinutes: number[];
+  calendarAlarmOffsetsMinutes: number[];
+  offlineOwnDutiesEnabled: boolean;
+  calendarFeedActive: boolean;
+  updatedAt: string | null;
+}
+
+/** Privacy-safe calendar feed history. Secrets and hashes never enter app payloads. */
+export interface WorshipCalendarFeedMetadata {
+  id: string;
+  userId: string;
+  createdAt: string;
+  revokedAt: string | null;
+  replacedByFeedId: string | null;
+  lastDownloadedAt: string | null;
+  active: boolean;
+}
+
+export interface WorshipCalendarFeedHistory {
+  activeFeed: WorshipCalendarFeedMetadata | null;
+  feeds: readonly WorshipCalendarFeedMetadata[];
+}
+
+export interface WorshipRoleGuidance {
+  roleId: string;
+  guidance: string | null;
+  resource: { id: string; label: string; url: string } | null;
+  updatedAt: string | null;
+}
+
+export interface WorshipUnavailabilityRule {
+  id: string;
+  rosterEntryId: string;
+  departmentId: string;
+  startsAt: string;
+  endsAt: string;
+  allDay: boolean;
+  recurrence: WorshipUnavailabilityRecurrence;
+  recurrenceEndsOn: string | null;
+}
+
+export interface WorshipUsageDay {
+  date: string;
+  opens: number;
+  uniqueSignedInUsers: number;
+  confirmations: number;
+  calendarSetups: number;
+  changeRequests: number;
 }
 
 export interface WorshipScheduleAssignment extends WorshipAssignment {
@@ -232,6 +361,9 @@ export interface WorshipSensitivePayload {
   details?: string;
   limitations?: string[];
   coordinatorNotes?: string;
+  category?: WorshipChangeRequestCategory;
+  privateNote?: string;
+  /** Legacy request payload retained only for backward-compatible decryption. */
   memberRequest?: string;
   note?: string;
 }

@@ -47,7 +47,9 @@ import {
 const ADMIN_ID = "usr_aaaa1111111111111111111111111111";
 const PRESIDER_ID = "usr_bbbb2222222222222222222222222222";
 const OTHER_ID = "usr_cccc3333333333333333333333333333";
+const OTHER_COORDINATOR_ID = "usr_dddd3333333333333333333333333333";
 const DEPARTMENT = "wdep_dddd444444444444444444444444dddd";
+const OTHER_DEPARTMENT = "wdep_aaaa444444444444444444444444aaaa";
 const PRESIDER_ROLE = "wrol_eeee555555555555555555555555eeee";
 const SERVICE_ID = "svc_section_eight_primary";
 const OTHER_SERVICE_ID = "svc_section_eight_other";
@@ -121,6 +123,10 @@ function actorFor(
 const admin = actorFor(ADMIN_ID, "Section Eight Admin");
 const presider = actorFor(PRESIDER_ID, "B. Section Eight");
 const other = actorFor(OTHER_ID, "S. Somebody Else");
+const otherCoordinator = actorFor(
+  OTHER_COORDINATOR_ID,
+  "Other Department Coordinator",
+);
 
 /**
  * `last_sung` is read back through `to_char` rather than the driver's Date, so
@@ -175,6 +181,9 @@ beforeAll(async () => {
       ('${ADMIN_ID}', 'Section Eight Admin', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
       ('${PRESIDER_ID}', 'B. Section Eight', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
       ('${OTHER_ID}', 'S. Somebody Else', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+    INSERT INTO partner_profiles (id, display_name, active, created_at, updated_at)
+    VALUES ('${OTHER_COORDINATOR_ID}', 'Other Department Coordinator', 1,
+            CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
     INSERT INTO partner_global_role_appointments
       (id, user_id, role, started_at, appointed_by_user_id, created_at)
@@ -189,6 +198,8 @@ beforeAll(async () => {
 
     INSERT INTO worship_departments (id, name, slug, sort_order, created_by_user_id)
     VALUES ('${DEPARTMENT}', 'Worship', 'worship', 0, '${ADMIN_ID}');
+    INSERT INTO worship_departments (id, name, slug, sort_order, created_by_user_id)
+    VALUES ('${OTHER_DEPARTMENT}', 'Media', 'media', 1, '${ADMIN_ID}');
 
     INSERT INTO worship_duty_roles
       (id, department_id, name, stable_key, sheet_column_key, sheet_header,
@@ -212,6 +223,12 @@ beforeAll(async () => {
        'member', CURRENT_TIMESTAMP, '${ADMIN_ID}', CURRENT_TIMESTAMP),
       ('wdm_s8_other', '${DEPARTMENT}', '${OTHER_ID}', 'wros_s8_other',
        'member', CURRENT_TIMESTAMP, '${ADMIN_ID}', CURRENT_TIMESTAMP);
+    INSERT INTO worship_department_memberships
+      (id, department_id, user_id, membership_role, started_at,
+       invited_by_user_id, created_at)
+    VALUES ('wdm_s8_other_coordinator', '${OTHER_DEPARTMENT}',
+            '${OTHER_COORDINATOR_ID}', 'coordinator', CURRENT_TIMESTAMP,
+            '${ADMIN_ID}', CURRENT_TIMESTAMP);
 
     INSERT INTO worship_services
       (id, service_date, service_slot, name, local_start_time, timezone, state,
@@ -520,5 +537,11 @@ describe("Section 8 — what a coordinator and a bystander each see", () => {
     );
     expect(setlist).toBeDefined();
     expect(setlist?.canEdit).toBe(false);
+  });
+
+  it("does not grant Songs authority to a coordinator from another department", async () => {
+    await expect(getSongPlannerSnapshot(otherCoordinator)).rejects.toMatchObject({
+      code: "forbidden",
+    });
   });
 });

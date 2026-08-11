@@ -102,3 +102,43 @@ export function requireWorshipAdmin(
     );
   }
 }
+
+export function canViewSavedSongDrafts(
+  capabilities: WorshipCapabilities,
+  worshipDepartmentId: string,
+  viewerDepartmentAllowlist: readonly string[],
+): boolean {
+  if (capabilities.canManageOrganization) return true;
+  if (capabilities.departmentIds.includes(worshipDepartmentId)) return true;
+  return capabilities.departmentIds.some((departmentId) =>
+    viewerDepartmentAllowlist.includes(departmentId),
+  );
+}
+
+export function canEditSongPlan(
+  capabilities: WorshipCapabilities,
+  worshipDepartmentId: string,
+  assignedPresiderUserId: string | null,
+): boolean {
+  return (
+    capabilities.canManageOrganization ||
+    capabilities.coordinatedDepartmentIds.includes(worshipDepartmentId) ||
+    assignedPresiderUserId === capabilities.userId
+  );
+}
+
+export function requireSelfOrWorshipAdmin(
+  capabilities: WorshipCapabilities,
+  targetUserId: string,
+): void {
+  if (
+    targetUserId !== capabilities.userId &&
+    !capabilities.canManageOrganization
+  ) {
+    throw new WorshipDataError(
+      "forbidden",
+      "You can change only your own Worship settings.",
+      403,
+    );
+  }
+}
