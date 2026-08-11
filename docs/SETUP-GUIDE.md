@@ -205,12 +205,16 @@ a username plus password.
   plus password. A confirmed email address can be used as the identifier and is
   required for password-reset recovery. The old passkey/PIN address-move
   procedure is historical and no longer applies.
-- Current Worship Firebase app: preserve as the rollback system. This launch
-  deliberately does **not** retire https://lv-zion-duties.web.app and does
-  **not** rewire the Signal song-ingest daemon that its song sub-app feeds.
+- Current Worship Firebase app: preserve it unchanged until Anthony approves
+  the complete revised Worship preview and every critical release gate passes.
+  After the approved LV Zion release, disable legacy writes, notifications, and
+  Sheet sync; show the legacy warning for one complete published schedule cycle;
+  then redirect to https://lvzion.vercel.app/worship. It is recovery history,
+  not a runtime UI fallback.
 - Worship design record: `/worship-directions` and `/worship-preview` are
-  fictional design references, not production routes. Anthony selected Service
-  Timeline for the live Worship implementation.
+  fictional local design references. Authenticated local `/worship-test` reads
+  the real schedule but keeps every mutation in browser-local Test mode.
+  Anthony selected Service Timeline for the live Worship implementation.
 - Legacy fallback: the former Prime Time route is closed in production and is
   preserved only as historical data and rollback evidence.
 - Protected Companion direction gallery: https://lv-preaching-git-codex-preaching-companion-lvzion.vercel.app/companion-directions — fictional data only, behind Vercel authentication.
@@ -556,8 +560,11 @@ corrected notification constraint, and final release-integrity indexes/RLS.
 Migration `026` adds the complete server-only Study Rooms domain and exact
 per-unit conflict constraints. Migrations `027`–`031` add email-auth, front-door,
 reminder, song, and signup-rate-limit support. Migration `032` adds per-account
-Worship and Rooms grants. All remain additive; do not remove or rename previous
-migrations.
+Worship and Rooms grants. Pending revised-Worship migrations `033`–`038` add
+versioned responses/requests/settings, member landing and Support routing,
+delivery/calendar/freshness contracts, privacy-preserving exact daily usage,
+version-checked unified Songs, and the promised twelve-month identifiable member
+schedule window. All remain additive; do not remove or rename previous migrations.
 
 Run them against production only inside the launch sequence below, after a fresh
 verified backup schema. **Use the Supabase session pooler on port `5432` for the
@@ -926,13 +933,13 @@ step-up ceremony in the current sign-in flow.
 app's `postgres` driver failed against it with `bind message supplies 1
 parameters, but prepared statement "" requires 0`. Use a real Postgres.
 
-### An open decision, not a defect: names and the six-month rule
+### An open decision, not a defect: song names and their separate retention rule
 
-Migration 023 states LV Zion's retention rule — identifiable worship data does
-not survive past six months — and `worship_song_usage_history` was built with no
-presider, roster, assignment or account id precisely so song facts could outlive
-that window. The imported song history reaches back to January 2026 and carries
-names.
+Migration `038` preserves twelve months of identifiable member schedule history.
+The separate imported song-history tables still carry an older, currently manual
+six-month identity-redaction option, while `worship_song_usage_history` contains no
+presider, roster, assignment, or account id so song facts can outlive either
+window. The imported song history reaches back to January 2026 and carries names.
 
 Migration `030` therefore defines `worship_redact_song_identity(cutoff)`, which
 removes the names and keeps the song facts. **It is not wired into the

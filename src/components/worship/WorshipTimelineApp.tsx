@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
 import { WorshipAdminPanel } from "@/components/worship/WorshipAdminPanel";
+import { WorshipTestManagePanel } from "@/components/worship/WorshipTestManagePanel";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
 import { WorshipNotificationControl } from "@/components/worship/WorshipNotificationControl";
@@ -372,6 +373,7 @@ function TimelineNavigation({
   canManageOrganization,
   screen,
   preview,
+  testMode,
   publicDemo,
   menuOpen,
   activePanel,
@@ -388,6 +390,7 @@ function TimelineNavigation({
   canManageOrganization: boolean;
   screen: WorshipTimelineScreen;
   preview: boolean;
+  testMode: boolean;
   publicDemo: boolean;
   menuOpen: boolean;
   activePanel: WorshipPanel | null;
@@ -428,7 +431,7 @@ function TimelineNavigation({
           ))}
         </ol>
       </div>
-      {preview && !publicDemo ? (
+      {preview && !publicDemo && !testMode ? (
         <div className={styles.stateNav}>
           <p>Important states</p>
           {stateScreens.map((state) => (
@@ -1837,6 +1840,7 @@ export function WorshipTimelineApp({
   songAccess,
   songLocalOnly = false,
   testMode = false,
+  testPersona,
   lockCoordinatorMode = false,
   initialReadinessOpen = true,
 }: {
@@ -1857,10 +1861,11 @@ export function WorshipTimelineApp({
    * song data has not been imported yet.
    */
   songPlannerAvailable?: boolean;
-  songAccess?: { canView: boolean; canEdit: boolean };
+  songAccess?: { canView: boolean; canEdit: boolean; canAdminister?: boolean };
   songLocalOnly?: boolean;
   /** Authenticated non-production preview. All mutations stay browser-local. */
   testMode?: boolean;
+  testPersona?: "member" | "presider" | "coordinator" | "administrator";
   /** Manage is a destination, not a Coordinator/Member mode switch. */
   lockCoordinatorMode?: boolean;
   initialReadinessOpen?: boolean;
@@ -2389,8 +2394,14 @@ export function WorshipTimelineApp({
         <aside className={styles.testModeBanner} role="status">
           <span>
             <strong>Test mode</strong>
-            Real schedule read-only · changes stay in this browser
+            Real schedule read-only · changes stay in this browser · {testPersona ?? "member"} view
           </span>
+          <nav aria-label="Test personas" className="flex flex-wrap gap-2 text-xs">
+            <a href="/worship-test?persona=member">Member</a>
+            <a href="/worship-test?persona=presider">Presider</a>
+            <a href="/worship-test?persona=coordinator&view=manage">Coordinator</a>
+            <a href="/worship-test?persona=administrator&view=manage">Administrator</a>
+          </nav>
           <button
             type="button"
             onClick={() => {
@@ -2433,6 +2444,7 @@ export function WorshipTimelineApp({
           canManageOrganization={snapshot.capabilities.canManageOrganization}
           screen={screen}
           preview={preview}
+          testMode={testMode}
           publicDemo={publicDemo}
           menuOpen={menuOpen}
           activePanel={activePanel}
@@ -2466,10 +2478,18 @@ export function WorshipTimelineApp({
             <WorshipNewSongPanel
               initialServiceId={songPlannerServiceId}
               localOnly={songLocalOnly || testMode || preview}
+              localCanEdit={Boolean(songAccess?.canEdit)}
+              localCanAdminister={Boolean(songAccess?.canAdminister)}
               onClose={() => {
                 setActivePanel(null);
                 setSongPlannerServiceId(null);
               }}
+            />
+          ) : testMode && role === "coordinator" && activePanel && activePanel !== "availability" ? (
+            <WorshipTestManagePanel
+              key={activePanel}
+              panel={activePanel === "songs" ? "settings" : activePanel}
+              onClose={() => setActivePanel(null)}
             />
           ) : role === "coordinator" && activePanel === "admin" ? (
             <WorshipAdminPanel

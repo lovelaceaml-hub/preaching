@@ -81,13 +81,17 @@ type Snapshot = {
 type SortKey = "number" | "times" | "last" | "duration";
 const PREVIEW_SONGS_KEY = "lvzion:worship-preview:songs-workspace:v1";
 
-function previewSongsSnapshot(serviceId?: string | null): Snapshot {
+function previewSongsSnapshot(
+  serviceId: string | null | undefined,
+  canEdit: boolean,
+  canAdminister: boolean,
+): Snapshot {
   const linkedServiceId = serviceId ?? "wsvc_sample_songs";
   return {
     available: true,
     unavailableReason: null,
-    canEdit: true,
-    canAdminister: true,
+    canEdit,
+    canAdminister,
     presiderName: "Sample Member A",
     displayName: "Sample Member A",
     recentWarnDays: 28,
@@ -114,7 +118,7 @@ function previewSongsSnapshot(serviceId?: string | null): Snapshot {
       updatedBy: "Sample Member A",
       updatedAt: "2030-08-01T12:00:00.000Z",
       version: 1,
-      canEdit: true,
+      canEdit,
       isOwnDuty: true,
     }],
     duties: [{ serviceId: linkedServiceId, serviceDate: "2030-08-10", serviceName: "Sample Sabbath Service", slot: "saturday_afternoon", localStartTime: "14:30", assignmentState: "published", suggestedLabel: "Afternoon", setlistId: "2030-08-10_afternoon" }],
@@ -175,11 +179,15 @@ export function WorshipNewSongPanel({
   initialSetlistId,
   initialServiceId,
   localOnly = false,
+  localCanEdit = true,
+  localCanAdminister = localCanEdit,
   onClose,
 }: {
   initialSetlistId?: string | null;
   initialServiceId?: string | null;
   localOnly?: boolean;
+  localCanEdit?: boolean;
+  localCanAdminister?: boolean;
   onClose: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -187,6 +195,16 @@ export function WorshipNewSongPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  const applyLocalPermission = useCallback((value: Snapshot): Snapshot => ({
+    ...value,
+    canEdit: localCanEdit,
+    canAdminister: localCanAdminister,
+    setlists: value.setlists.map((setlist) => ({
+      ...setlist,
+      canEdit: localCanEdit,
+    })),
+  }), [localCanAdminister, localCanEdit]);
 
   const [openId, setOpenId] = useState<string | null>(initialSetlistId ?? null);
   const [songs, setSongs] = useState<string[]>([]);
@@ -206,8 +224,9 @@ export function WorshipNewSongPanel({
   const [backfillDate, setBackfillDate] = useState("");
 
   function storeLocalSnapshot(next: Snapshot) {
-    setSnapshot(next);
-    window.localStorage.setItem(PREVIEW_SONGS_KEY, JSON.stringify(next));
+    const permitted = applyLocalPermission(next);
+    setSnapshot(permitted);
+    window.localStorage.setItem(PREVIEW_SONGS_KEY, JSON.stringify(permitted));
   }
   const draftKey = useCallback((setlistId: string) => localOnly
     ? `lvzion:worship-preview:songs-draft:v1:${setlistId}`
@@ -220,7 +239,11 @@ export function WorshipNewSongPanel({
     try {
       if (localOnly) {
         const raw = window.localStorage.getItem(PREVIEW_SONGS_KEY);
-        setSnapshot(raw ? JSON.parse(raw) as Snapshot : previewSongsSnapshot(initialServiceId));
+        setSnapshot(applyLocalPermission(
+          raw
+            ? JSON.parse(raw) as Snapshot
+            : previewSongsSnapshot(initialServiceId, localCanEdit, localCanAdminister),
+        ));
         setError("");
         return;
       }
@@ -236,7 +259,7 @@ export function WorshipNewSongPanel({
     } finally {
       setLoading(false);
     }
-  }, [initialServiceId, localOnly]);
+  }, [applyLocalPermission, initialServiceId, localCanAdminister, localCanEdit, localOnly]);
 
   // The repo's established first-load shape (see WorshipAccessPanel): the state
   // updates live in promise callbacks, not in the effect body, and the `active`
@@ -247,7 +270,11 @@ export function WorshipNewSongPanel({
       queueMicrotask(() => {
         if (!active) return;
         const raw = window.localStorage.getItem(PREVIEW_SONGS_KEY);
-        setSnapshot(raw ? JSON.parse(raw) as Snapshot : previewSongsSnapshot(initialServiceId));
+        setSnapshot(applyLocalPermission(
+          raw
+            ? JSON.parse(raw) as Snapshot
+            : previewSongsSnapshot(initialServiceId, localCanEdit, localCanAdminister),
+        ));
         setLoading(false);
       });
       return () => { active = false; };
@@ -270,7 +297,7 @@ export function WorshipNewSongPanel({
     return () => {
       active = false;
     };
-  }, [initialServiceId, localOnly]);
+  }, [applyLocalPermission, initialServiceId, localCanAdminister, localCanEdit, localOnly]);
 
   const setlists = useMemo(() => snapshot?.setlists ?? [], [snapshot]);
   // A deep link names a SERVICE; the plan for it may not exist yet. Resolving it
@@ -478,6 +505,7 @@ export function WorshipNewSongPanel({
   }
 
   async function startPlan(duty: Duty) {
+    if (localOnly && !localCanEdit) return;
     setBusy(true);
     setError("");
     setMessage("");
@@ -500,7 +528,7 @@ export function WorshipNewSongPanel({
           updatedBy: snapshot.displayName,
           updatedAt: new Date().toISOString(),
           version: 1,
-          canEdit: true,
+          canEdit: localCanEdit,
           isOwnDuty: true,
         };
         storeLocalSnapshot({

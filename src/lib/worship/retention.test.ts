@@ -157,6 +157,93 @@ describe("LV Zion retention contracts", () => {
     });
   }, 30_000);
 
+  it("keeps twelve months of member history and rejects a shorter cutoff", async () => {
+    await database.exec(`
+      INSERT INTO worship_services (
+        id, service_date, service_slot, name, local_start_time, state, source,
+        published_at, published_by_user_id, created_by_user_id,
+        created_at, updated_at
+      ) VALUES
+        (
+          'wsvc_retention_7m', (CURRENT_DATE - INTERVAL '7 months')::DATE,
+          'saturday_morning', 'Seven-month service', '10:00', 'published',
+          'generated', CURRENT_TIMESTAMP - INTERVAL '7 months',
+          'usr_retention', 'usr_retention',
+          CURRENT_TIMESTAMP - INTERVAL '7 months',
+          CURRENT_TIMESTAMP - INTERVAL '7 months'
+        ),
+        (
+          'wsvc_retention_13m', (CURRENT_DATE - INTERVAL '13 months')::DATE,
+          'saturday_afternoon', 'Thirteen-month service', '16:00', 'published',
+          'generated', CURRENT_TIMESTAMP - INTERVAL '13 months',
+          'usr_retention', 'usr_retention',
+          CURRENT_TIMESTAMP - INTERVAL '13 months',
+          CURRENT_TIMESTAMP - INTERVAL '13 months'
+        );
+      INSERT INTO worship_publish_batches (
+        id, department_id, service_id, state, expected_sheet_revision,
+        observed_sheet_revision, requested_by_user_id, verified_by_user_id,
+        requested_at, verified_at
+      ) VALUES
+        (
+          'wpub_retention_7m', 'wdep_retention', 'wsvc_retention_7m',
+          'verified', 'revision-7m', 'revision-7m', 'usr_retention',
+          'usr_retention', CURRENT_TIMESTAMP - INTERVAL '7 months',
+          CURRENT_TIMESTAMP - INTERVAL '7 months'
+        ),
+        (
+          'wpub_retention_13m', 'wdep_retention', 'wsvc_retention_13m',
+          'verified', 'revision-13m', 'revision-13m', 'usr_retention',
+          'usr_retention', CURRENT_TIMESTAMP - INTERVAL '13 months',
+          CURRENT_TIMESTAMP - INTERVAL '13 months'
+        );
+      INSERT INTO worship_assignments (
+        id, service_id, duty_role_id, roster_entry_id, state, source,
+        publish_batch_id, created_by_user_id, updated_by_user_id,
+        created_at, updated_at
+      ) VALUES
+        (
+          'wasn_retention_7m', 'wsvc_retention_7m', 'wrol_retention',
+          'wrst_retention', 'published', 'manual', 'wpub_retention_7m',
+          'usr_retention', 'usr_retention',
+          CURRENT_TIMESTAMP - INTERVAL '7 months',
+          CURRENT_TIMESTAMP - INTERVAL '7 months'
+        ),
+        (
+          'wasn_retention_13m', 'wsvc_retention_13m', 'wrol_retention',
+          'wrst_retention', 'published', 'manual', 'wpub_retention_13m',
+          'usr_retention', 'usr_retention',
+          CURRENT_TIMESTAMP - INTERVAL '13 months',
+          CURRENT_TIMESTAMP - INTERVAL '13 months'
+        );
+    `);
+
+    await expect(
+      database.query(`
+        SELECT worship_purge_expired_history(
+          (CURRENT_DATE - INTERVAL '7 months')::DATE
+        )
+      `),
+    ).rejects.toThrow(/cannot be newer than one year/);
+
+    const purge = await database.query<{ purged: number }>(`
+      SELECT worship_purge_expired_history() AS purged
+    `);
+    const remaining = await database.query<{ seven_months: number; thirteen_months: number }>(`
+      SELECT
+        (SELECT COUNT(*)::INTEGER FROM worship_services
+          WHERE id = 'wsvc_retention_7m') AS seven_months,
+        (SELECT COUNT(*)::INTEGER FROM worship_services
+          WHERE id = 'wsvc_retention_13m') AS thirteen_months
+    `);
+
+    expect(Number(purge.rows[0]?.purged)).toBe(1);
+    expect(remaining.rows[0]).toEqual({
+      seven_months: 1,
+      thirteen_months: 0,
+    });
+  }, 30_000);
+
   it("requires the trusted worker phase before erasing a DNC contact", async () => {
     await database.exec(`
       INSERT INTO partner_age_groups (

@@ -36,6 +36,66 @@ async function openWorkspaceTool(
   await button.click();
 }
 
+test("keeps the authenticated Test-mode member, coordinator, and administrator preview local", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "One authenticated administrator preview is sufficient.");
+  test.setTimeout(60_000);
+  const apiMutations: string[] = [];
+  let enforcePreviewIsolation = false;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      enforcePreviewIsolation &&
+      url.pathname.startsWith("/api/") &&
+      request.method() !== "GET"
+    ) {
+      apiMutations.push(`${request.method()} ${url.pathname}`);
+    }
+  });
+
+  await page.goto("/signin");
+  await page.waitForLoadState("networkidle");
+  await page.locator("details").evaluate((details: HTMLDetailsElement) => {
+    details.open = true;
+  });
+  await page.getByLabel("Your full name").fill("Worship Preview Administrator");
+  await page.getByLabel("Choose username").fill("worship.preview.admin");
+  await page.getByLabel("One-time administrator passcode").fill("local-worship-e2e-only-passcode");
+  await page.getByLabel("Choose password", { exact: true }).fill("worship preview lamp");
+  await page.getByLabel("Confirm password").fill("worship preview lamp");
+  await page.getByRole("button", { name: "Set up administrator" }).click();
+  await expect(page).toHaveURL(/\/$|\/worship$/, { timeout: 20_000 });
+  enforcePreviewIsolation = true;
+
+  await page.goto("/worship-test?persona=member");
+  await expect(page.getByText(/member view/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Manage" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Support" }).click();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Preview support check");
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(page.getByText("Test message saved in this browser.")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Songs", exact: true }).click();
+  await page.getByRole("button", { name: "Open plan" }).click();
+  await expect(page.getByText(/Read-only:/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save plan" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Presider", exact: true }).click();
+  await expect(page.getByText(/presider view/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Songs", exact: true })).toBeVisible();
+
+  await page.goto("/worship-test?persona=coordinator&view=manage");
+  await expect(page.getByText(/coordinator view/)).toBeVisible();
+  await openWorkspaceTool(page, "Roster");
+  await page.getByRole("button", { name: "Add sample member" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "browser-local roster" })).toBeVisible();
+
+  await page.goto("/worship-test?persona=administrator&view=manage");
+  await expect(page.getByText(/administrator view/)).toBeVisible();
+  await openWorkspaceTool(page, "Administration");
+  await page.getByRole("button", { name: "Create sample receipt" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "SHA-256 preview-only" })).toBeVisible();
+  expect(apiMutations).toEqual([]);
+});
+
 test("walks the approved coordinator service-to-publish journey", async ({ page }) => {
   await page.goto("/worship-preview?role=coordinator&screen=schedule");
 
@@ -173,25 +233,19 @@ test("Reset preview data clears member, Songs, and coordinator workspace state",
 });
 
 test("keeps Worship support error and success states accessible in dark mode", async ({ page }) => {
-  let shouldFail = true;
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route("**/api/partner/support", async (route) => {
-    if (route.request().method() !== "POST") return fulfillJson(route, { reports: [] });
-    if (shouldFail) {
-      return fulfillJson(route, { error: { message: "Please try again." } }, 500);
-    }
-    return fulfillJson(route, { report: { id: "support-preview" } }, 201);
-  });
-  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.goto("/worship-preview?role=member&screen=schedule&support=error");
   await page.getByRole("button", { name: "Support", exact: true }).click();
   await page.getByLabel("Message", { exact: true }).fill("The schedule label is unclear.");
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByText("Please try again.", { exact: true })).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
 
-  shouldFail = false;
+  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.getByRole("button", { name: "Support", exact: true }).click();
+  await page.getByLabel("Message", { exact: true }).fill("The schedule label is unclear.");
   await page.getByRole("button", { name: "Send message" }).click();
-  await expect(page.getByText("Your message was sent.")).toBeVisible();
+  await expect(page.getByText("Test message saved in this browser.")).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
 });
 

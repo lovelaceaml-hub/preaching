@@ -1,6 +1,6 @@
 # LV Zion — User Manual
 
-Last updated: August 9, 2026
+Last updated: August 10, 2026
 
 Worship Duty and Study Rooms are the live member modules in the shared LV Zion
 app. Preaching Companion is parked for a later release. Study Rooms is at
@@ -107,36 +107,66 @@ display visible through a brief connection loss and refreshes after reconnect.
 
 ## Open Worship Duty
 
+> **Revised Worship preview — not live yet:** the Schedule, My Duties,
+> availability, requests, unified Songs, redesigned Manage, alerts/calendar,
+> offline copy, dark mode, roster merge, backup, and aggregate-usage steps below
+> describe the authenticated Test-mode release candidate. The current production
+> Worship page remains unchanged until Anthony approves the preview and every
+> critical release gate passes. Review locally at
+> http://127.0.0.1:3218/worship-test while the preview server is running.
+
 ### Sign in to Worship Duty
 
 Open https://lvzion.vercel.app/signin when prompted. Enter your username or
 email address and your password. A signed-out visitor who opens
 https://lvzion.vercel.app/worship is sent to that same sign-in form.
 
-1. Choose **Worship Duty** from the home screen.
-2. A member opens directly to **Schedule**.
-3. If no schedule has been published, the page says **Not published yet**.
-4. When a schedule is available, every published duty is visible and your own
-   duties are highlighted.
+1. Choose **Worship Duty** from the home screen. The signed-in page opens the
+   next church service, not simply the next service where you are assigned.
+2. A later-duty notice appears when your next personal assignment is on a later
+   service. Choose it to open **My Duties**.
+3. Expand **Service team** to see the published departments. Your department
+   opens first when you serve in that service. Open duty slots never appear to
+   members.
+4. Use the phone navigation for **Schedule**, **My Duties**, authorized
+   **Songs** or **Manage**, and **More**. The app follows the device's light or
+   dark appearance setting.
+5. If no schedule has been published, the page says **Not published yet**.
+
+### Use My Duties
+
+- **My Duties** lists every upcoming personal assignment in time order and the
+  prior 12 months of your own history.
+- Opening a duty records **Seen** for that exact assignment version. This does
+  not confirm that you can serve.
+- Choose **Confirm I can serve** explicitly. A material assignment change clears
+  the old confirmation and asks again.
+- Duty detail may include short role guidance and one coordinator-provided
+  resource link.
 
 ## Record unavailable dates
 
-1. Open **Availability** from the member menu.
-2. Choose the department when your account belongs to more than one.
-3. Enter when the unavailable time starts and ends in **Las Vegas time**. The
-   optional private note is encrypted even when you are traveling.
-4. If a coordinator asks you to cover a duty during that time, confirm only
-   the exact service, role, and position shown under **Unavailable-duty
-   exceptions**. The coordinator must retry the assignment after you confirm.
+1. Open **More**, then **Unavailable dates**.
+2. Choose one date or a date range. It is all day unless you add start and end
+   times.
+3. To repeat it weekly, choose weekly repetition and enter the required end
+   date. Times are interpreted in Las Vegas time, including daylight-saving
+   changes.
+4. If the new unavailability overlaps a published duty, it still saves. The
+   duty remains active and the app immediately offers a change request linked
+   to that duty.
 
-## Acknowledge or request a change
+## Confirm or request a change
 
-1. Open your highlighted duty.
-2. Choose **Acknowledge** to tell the coordinator you received it.
-3. Choose **Request change** when a replacement is needed.
-4. A request is approved only after the coordinator saves the replacement.
-5. You may cancel your pending request before it is reviewed. A coordinator
-   may approve it after saving the exact replacement, or decline it.
+1. Open your duty and choose **Request a change**.
+2. Select **Unavailable**, **Schedule conflict**, **Emergency**, or **Other**.
+   The optional note is private to authorized coordinators and administrators.
+3. The original assignment remains active while the request is pending.
+4. Coordinators may claim the request for 24 hours, prepare a replacement, and
+   then republish. It becomes **Resolved** only after the replacement is
+   verified in the canonical Sheet and republished.
+5. If a request is declined, the member sees a preset reason and any optional
+   member-visible note; private scheduling notes are never exposed.
 
 ## Coordinator roster setup
 
@@ -151,28 +181,28 @@ https://lvzion.vercel.app/worship is sent to that same sign-in form.
 6. An accommodation may block selected roles from Auto Assign. Manual
    assignment remains possible only through explicit coordinator review.
 
-The coordinator workspace also provides:
-
-- **Invites & requests** for roster-linked member invitations and replacement
-  approvals.
-- **Song plans** for save, finalize, reopen, and audience controls.
-- **Settings** for the opening assignment mode, Auto Assign strategy,
-  encrypted instructions, compatible same-service roles, and stored-only
-  department Google links.
-- A **Department** selector when the coordinator serves more than one
-  department. Each selection loads only that department’s workspace.
+The coordinator starts with a combined readiness view across every managed
+department. Each department/service is labeled **Requests waiting**, **Needs
+assignments**, **Draft changes**, **Ready to publish**, or **Published**. Open
+**Manage** for People, Requests, Songs, Department settings, and (for
+administrators) System tools. A department selector never grants access to an
+unmanaged department.
 
 ## Assign Worship duties
 
-1. Manual assignment opens by default. A department may choose Auto Assign as
-   its opening mode in Settings.
-2. Auto Assign supports **Balanced**, **Fixed order**, and **Cast lots**. It
-   always creates an unpublished draft.
-3. Unavailable members remain blocked unless that member confirms an override.
-4. Same-service double duty remains blocked across every department linked to
-   the same account unless the role pair is compatible or the coordinator
-   records an override reason.
-5. Review every draft before publishing.
+1. Choose either **Assign manually** or **Create automatic draft**; neither is
+   hidden behind the other.
+2. Manual assignment supports several row changes followed by one **Save
+   draft**. Unsaved work remains in that browser and offers **Resume** or
+   **Discard** after a reload.
+3. Auto Assign supports **Balanced**, **Fixed order**, and auditable **Cast
+   lots**. Select the exact incomplete services first. It fills open duties only
+   and never replaces an existing assignment.
+4. Unavailable members remain blocked unless the exact exception is confirmed.
+   Same-service double duty remains blocked unless the pair is compatible or an
+   authorized exception is recorded.
+5. Encrypted scheduling details require a deliberate reveal. The audit records
+   who viewed which record, never the private text.
 
 Manual assignment is not a bypass: the server also enforces unavailable-member
 confirmation and same-service double-duty rules. Auto Assign never publishes.
@@ -185,9 +215,12 @@ confirmation and same-service double-duty rules. Auto Assign never publishes.
    stale or changed draft cannot publish; refresh it to review the new facts.
 3. Publishing writes the owned columns, reads them back, and succeeds only when
    they match.
-4. Editing or cancelling a published duty keeps the current published duty
-   visible to members until the replacement or cancellation is republished.
-5. If the Sheet write succeeds but database finalization fails, the app
+4. Gaps, response counts, and unlinked roster names are visible. Gaps and
+   unlinked names require an explicit warning acknowledgement but do not block
+   publishing; invitations are offered for unlinked assignees.
+5. Editing a published duty keeps the current published duty visible until the
+   verified replacement is republished.
+6. If the Sheet write succeeds but database finalization fails, the app
    restores the prior cells when the Sheet revision is still exact. Otherwise
    it stops and requires administrator reconciliation.
 
@@ -207,15 +240,35 @@ confirmation and same-service double-duty rules. Auto Assign never publishes.
 
 ## Prepare a Presider song plan
 
-1. The assigned Presider opens the service’s saved song plan.
-2. Choose songs manually or ask the rule engine for least-used choices from
-   the preserved 509-song catalog.
-3. Save and reopen without losing the draft. A stale browser cannot overwrite a
-   newer plan.
-4. Finalize when ready. Authorized coordinator or administrator help requires a
-   recorded reason.
-5. AI assistance is optional and currently falls back to the same privacy-safe
-   rules when no AI provider is configured. Manual selection always works.
+1. Open **Songs** from navigation or directly from an assigned Presider duty.
+2. Use the one workspace for **Service plan**, **Runsheet**, **Library**, and
+   **History & insights**.
+3. Choose songs manually from the preserved catalog and select **Save plan**.
+   Unsaved edits survive a reload in that browser.
+4. If someone else saved a newer version, the stale save is rejected without
+   deleting the Presider's local work.
+5. Assigned Presiders, Worship coordinators, and administrators may edit.
+   Worship members and departments on the administrator's viewer allowlist may
+   read saved drafts; other allowed departments remain read-only.
+
+## Alerts, calendar, offline copy, and support
+
+- In **More**, members control assignment alerts, timed duty reminders, and
+  change-request updates separately. Turning alerts on initially selects all
+  three and 24-hour plus 2-hour reminders. **Send test alert** is rate-limited
+  and can notify only the signed-in member.
+- Notification previews are generic; names, duties, and private notes appear
+  only after opening the signed-in app.
+- A member may create one private calendar subscription, replace or revoke it,
+  or download an authenticated `.ics` file. Events contain only the service
+  label, time, and that member's role. Treat the subscription URL like a
+  password.
+- Optional offline storage contains only a bounded copy of the member's own next
+  duties and is cleared on sign-out. It excludes team names, notes, resources,
+  requests, accommodations, and coordinator data.
+- **Support** sends Worship scheduling/app reports to administrators and the
+  relevant coordinators. Account, privacy, and security reports go only to
+  administrators.
 
 ## Worship invitation structure
 
@@ -242,11 +295,30 @@ confirmation and same-service double-duty rules. Auto Assign never publishes.
 5. Keep the protected metadata tab intact because it maps stable role IDs to
    Sheet columns through later renames.
 
+### Merge a duplicate roster entry
+
+1. In **Manage → System tools**, choose exactly two entries from the same
+   department.
+2. Review both entries' assignments, history, account links, and canonical
+   Sheet cells. Choose the survivor and enter an audit reason.
+3. The app patches the canonical Sheet first, verifies the observed revision,
+   and only then merges database references. It does not fuzzy-match names or
+   merge automatically.
+
+### Backup and aggregate usage
+
+- **Create verified backup now** runs the encrypted backup pipeline and shows
+  completion time, SHA-256 integrity hash, and destination status. It never
+  offers raw private JSON in the browser.
+- Aggregate Worship usage shows daily opens, unique signed-in users,
+  confirmations, calendar setups, and change requests for one year. There is no
+  member drill-down or retained cross-day visitor identity.
+
 ## Notifications
 
-Members may enable browser notifications from Schedule. Lock-screen messages
-are generic and never include a person, duty, schedule, or private note. Open
-the authenticated app to see the details.
+Members configure browser notifications in **More**. Lock-screen messages are
+generic and never include a person, duty, schedule, or private note. Open the
+authenticated app to see the details.
 
 ## Preaching Companion
 

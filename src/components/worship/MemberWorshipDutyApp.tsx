@@ -75,22 +75,26 @@ export function MemberWorshipDutyApp({
   unavailable = false,
   sharedChrome = false,
   testMode = false,
+  testPersona,
   connected = false,
   canManage = false,
   songPlannerAvailable = false,
   songAccess,
   songLocalOnly = false,
+  supportPreviewOutcome = "success",
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
   unavailable?: boolean;
   sharedChrome?: boolean;
   testMode?: boolean;
+  testPersona?: "member" | "presider" | "coordinator" | "administrator";
   connected?: boolean;
   canManage?: boolean;
   songPlannerAvailable?: boolean;
-  songAccess?: { canView: boolean; canEdit: boolean };
+  songAccess?: { canView: boolean; canEdit: boolean; canAdminister?: boolean };
   songLocalOnly?: boolean;
+  supportPreviewOutcome?: "success" | "error";
 }) {
   const router = useRouter();
   const revisionRef = useRef<string | null>(null);
@@ -257,7 +261,13 @@ export function MemberWorshipDutyApp({
     <div className={`${memberStyles.memberRoot} min-h-dvh bg-[#f5efe4] text-[#202b36] ${sharedChrome ? "pt-16" : ""}`}>
       {testMode ? (
         <aside className="sticky top-0 z-50 flex min-h-11 items-center justify-between gap-3 bg-[#243746] px-4 py-2 text-sm text-white" role="status">
-          <span><strong>Test mode</strong> · changes stay in this browser</span>
+          <span><strong>Test mode</strong> · changes stay in this browser · {testPersona ?? "member"} view</span>
+          <nav aria-label="Test personas" className="flex flex-wrap gap-2 text-xs">
+            <a href="/worship-test?persona=member">Member</a>
+            <a href="/worship-test?persona=presider">Presider</a>
+            <a href="/worship-test?persona=coordinator&view=manage">Coordinator</a>
+            <a href="/worship-test?persona=administrator&view=manage">Administrator</a>
+          </nav>
           <button type="button" onClick={() => {
             clearWorshipPreviewStorage(window.localStorage);
             window.location.reload();
@@ -397,6 +407,8 @@ export function MemberWorshipDutyApp({
           <WorshipNewSongPanel
             initialServiceId={songPlannerServiceId}
             localOnly={songLocalOnly || testMode}
+            localCanEdit={Boolean(songAccess?.canEdit)}
+            localCanAdminister={Boolean(songAccess?.canAdminister)}
             onClose={() => {
               setSongPlannerServiceId(null);
               setDestination("duties");
@@ -423,7 +435,7 @@ export function MemberWorshipDutyApp({
       ) : null}
 
       {availabilityOpen ? <WorshipAvailabilityPanel rosterEntries={snapshot.ownRosterEntries} overrideOptions={snapshot.unavailabilityOverrideOptions} localOnly={testMode} onClose={() => setAvailabilityOpen(false)} /> : null}
-      <SupportButton context="worship" />
+      <SupportButton context="worship" localOnly={testMode} localOutcome={supportPreviewOutcome} />
       <nav aria-label="Worship Duty" className="fixed inset-x-0 bottom-0 z-50 border-t border-[#d5cab9] bg-[#fffaf1]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
         <div className={`mx-auto grid max-w-md ${canManage && canOpenSongs ? "grid-cols-5" : canManage || canOpenSongs ? "grid-cols-4" : "grid-cols-3"} gap-1`}>
           {([
@@ -432,7 +444,7 @@ export function MemberWorshipDutyApp({
             ...(canOpenSongs ? [["songs", "Songs", Music2] as const] : []),
             ["more", "More", MoreHorizontal],
           ] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setDestination(id); setDetail(null); }} aria-current={destination === id ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${destination === id ? "bg-[#6f2638] text-white" : "text-[#4f5961]"}`}><Icon className="size-5" aria-hidden="true" />{label}</button>)}
-          {canManage ? <a href={testMode ? "/worship-test?view=manage" : "/worship?view=manage"} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}
+          {canManage ? <a href={testMode ? `/worship-test?view=manage&persona=${testPersona ?? "coordinator"}` : "/worship?view=manage"} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}
         </div>
       </nav>
     </div>

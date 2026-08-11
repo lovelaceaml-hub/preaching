@@ -191,7 +191,10 @@ Preaching Companion release is parked for later.
   is the approved August 1 full-day phone timeline; its exact phone reference
   is frozen at approval revision 3.
 - **Protected Worship review:** https://lv-preaching-git-codex-lv-zion-worship-duty-lvzion.vercel.app/worship-directions keeps all three fictional design records. The implemented fictional journey is `/worship-preview`; the branch preview must redeploy before that route reflects the latest commit.
-- **Approved shared-app plan:** [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md).
+- **Current revised Worship plan:** [Worship design and function plan](docs/PLAN-WORSHIP-DESIGN-FUNCTION.md)
+  is implemented through Section 8 on a non-production branch. Anthony must approve
+  authenticated `/worship-test` before backup, migration, merge, or legacy retirement.
+  [Worship implementation plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) is the older launch record.
 - **Production address:** https://lvzion.vercel.app, added as an additional
   domain on July 30, 2026. The Vercel project was never renamed, because
   renaming would release `lv-preaching.vercel.app` to strangers; the old address

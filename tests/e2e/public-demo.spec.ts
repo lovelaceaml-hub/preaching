@@ -98,6 +98,21 @@ test("the live schedules keep their established Vercel interfaces and Preaching 
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
+test("the frozen public Worship demo remains unchanged and accessible", async ({ page }) => {
+  await page.goto("/demo/worship");
+  await expect(page.locator('[data-public-schedule="true"]')).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Service Timeline" })).toBeVisible();
+  await expect(page.getByText("Live schedule", { exact: true })).toBeVisible();
+  await expect(page.getByText("Live Firebase schedule · read-only", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Fictional names and schedules", { exact: true })).toHaveCount(0);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(
+    results.violations.filter((violation) =>
+      ["critical", "serious"].includes(violation.impact ?? ""),
+    ),
+  ).toEqual([]);
+});
+
 test("every public page a stranger can reach is free of serious accessibility violations", async ({ page }) => {
   // These are the pages the congregation is looking at today, and the only
   // pages most of them will ever see. Section 5 rebuilt the chrome on all of

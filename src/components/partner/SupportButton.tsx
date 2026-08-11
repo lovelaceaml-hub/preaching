@@ -6,7 +6,7 @@ import { partnerFetch } from "@/lib/partner/client-http";
 
 const fieldClass = "mt-2 min-h-12 w-full rounded-xl border border-[#cfc7bd] bg-white px-4 text-base outline-none focus:border-[#9b472f] focus:ring-2 focus:ring-[#9b472f]/20";
 
-export function SupportButton({ context = "partner" }: { context?: "partner" | "worship" } = {}) {
+export function SupportButton({ context = "partner", localOnly = false, localOutcome = "success" }: { context?: "partner" | "worship"; localOnly?: boolean; localOutcome?: "success" | "error" } = {}) {
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState("suggestion");
   const [message, setMessage] = useState("");
@@ -21,19 +21,24 @@ export function SupportButton({ context = "partner" }: { context?: "partner" | "
     setBusy(true);
     setError("");
     try {
-      await partnerFetch("/api/partner/support", {
-        method: "POST",
-        body: JSON.stringify({
-          category,
-          message,
-          replyContact,
-          moduleContext: context,
-          worshipReportScope: context === "worship" ? worshipReportScope : null,
-        }),
-      }, {
-        fallbackMessage: "Your message could not be sent.",
-        redirectForStepUp: false,
-      });
+      if (localOnly && localOutcome === "error") {
+        throw new Error("Please try again.");
+      }
+      if (!localOnly) {
+        await partnerFetch("/api/partner/support", {
+          method: "POST",
+          body: JSON.stringify({
+            category,
+            message,
+            replyContact,
+            moduleContext: context,
+            worshipReportScope: context === "worship" ? worshipReportScope : null,
+          }),
+        }, {
+          fallbackMessage: "Your message could not be sent.",
+          redirectForStepUp: false,
+        });
+      }
       setSent(true);
       setMessage("");
       setReplyContact("");
@@ -49,7 +54,7 @@ export function SupportButton({ context = "partner" }: { context?: "partner" | "
     {open && <div className="fixed inset-0 z-[110] grid place-items-end bg-black/35 p-3 sm:place-items-center sm:p-6" role="dialog" aria-modal="true" aria-labelledby="support-title">
       <section className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-5 shadow-2xl sm:p-7">
         <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold text-[#9b472f]">Support</p><h2 id="support-title" className="mt-1 text-2xl font-semibold">Message support</h2><p className="mt-2 text-sm leading-6 text-[#716b63]">Send a suggestion, report an error, or ask for account help.</p></div><button type="button" onClick={() => setOpen(false)} className="grid size-11 shrink-0 place-items-center rounded-xl border border-[#ddd6ce] bg-white" aria-label="Close support"><X className="size-5" /></button></div>
-        {sent ? <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><p className="font-semibold text-emerald-950">Your message was sent.</p><p className="mt-2 text-sm leading-6 text-emerald-900">An administrator can track it in the private support inbox.</p><button type="button" onClick={() => setOpen(false)} className="mt-4 min-h-12 rounded-xl bg-[#303941] px-5 font-semibold text-white">Done</button></div> : <form onSubmit={submit} className="mt-6 space-y-4">
+        {sent ? <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5"><p className="font-semibold text-emerald-950">{localOnly ? "Test message saved in this browser." : "Your message was sent."}</p><p className="mt-2 text-sm leading-6 text-emerald-900">{localOnly ? "No coordinator, administrator, or support inbox was contacted." : "An administrator can track it in the private support inbox."}</p><button type="button" onClick={() => setOpen(false)} className="mt-4 min-h-12 rounded-xl bg-[#303941] px-5 font-semibold text-white">Done</button></div> : <form onSubmit={submit} className="mt-6 space-y-4">
           {context === "worship" && <label className="block text-sm font-semibold">Who should receive this?<select value={worshipReportScope} onChange={(event) => setWorshipReportScope(event.target.value)} className={fieldClass}><option value="scheduling_ui">Worship scheduling or app help</option><option value="account_privacy_security">Account, privacy, or security</option></select><span className="mt-2 block font-normal text-[#716b63]">Scheduling and app reports go to administrators and your department coordinators. Account, privacy, and security reports go only to administrators.</span></label>}
           <label className="block text-sm font-semibold">Type<select value={category} onChange={(event) => setCategory(event.target.value)} className={fieldClass}><option value="suggestion">Suggestion</option><option value="error">Error</option><option value="account_help">Account help</option><option value="other">Other</option></select></label>
           <label className="block text-sm font-semibold">Message<textarea required minLength={3} maxLength={4000} rows={5} value={message} onChange={(event) => setMessage(event.target.value)} className={`${fieldClass} py-3`} /></label>

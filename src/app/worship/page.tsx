@@ -141,7 +141,7 @@ export default async function WorshipPage({
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}
       songPlannerAvailable={songPlannerAvailable}
-      songAccess={songAccess ? { canView: songAccess.canView, canEdit: songAccess.canEdit } : undefined}
+      songAccess={songAccess ? { canView: songAccess.canView, canEdit: songAccess.canEdit, canAdminister: songAccess.canAdminister } : undefined}
       connected={query.connected === "1"}
       manage={query.view === "manage"}
       initialReadinessOpen={!query.department}

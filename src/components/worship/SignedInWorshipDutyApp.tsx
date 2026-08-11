@@ -24,6 +24,7 @@ export function SignedInWorshipDutyApp(props: SignedInWorshipDutyAppProps) {
         unavailable={props.unavailable}
         sharedChrome={props.sharedChrome}
         testMode={props.testMode}
+        testPersona={props.testPersona}
         connected={props.connected}
         canManage={canCoordinate}
         songPlannerAvailable={props.songPlannerAvailable}

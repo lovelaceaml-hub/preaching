@@ -15,6 +15,7 @@ import {
   worshipPreviewSnapshot,
   worshipPreviewWorkspace,
 } from "@/lib/worship/preview-fixture";
+import { applyWorshipPreviewPersona } from "@/lib/worship/preview-persona";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
 export default async function WorshipTestPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; persona?: string }>;
 }) {
   assertPreviewRouteAvailable();
   const cookieStore = await cookies();
@@ -43,7 +44,7 @@ export default async function WorshipTestPage({
   // Real schedule data is read once on the server. The client receives no
   // production mutation path while testMode/preview is active.
   const realSnapshot = await getWorshipSnapshot(actor.user.id).catch(() => null);
-  const snapshot =
+  const baseSnapshot =
     realSnapshot && realSnapshot.services.length > 0
       ? realSnapshot
       : {
@@ -51,8 +52,13 @@ export default async function WorshipTestPage({
           capabilities: {
             ...worshipPreviewSnapshot.capabilities,
             userId: actor.user.id,
+            accountRole: actor.isAppAdmin ? ("admin" as const) : ("member" as const),
+            coordinatedDepartmentIds: [],
+            canManageOrganization: actor.isAppAdmin,
           },
         };
+  const previewPersona = applyWorshipPreviewPersona(baseSnapshot, query.persona);
+  const snapshot = previewPersona.snapshot;
 
   const departmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -84,9 +90,10 @@ export default async function WorshipTestPage({
       preview
       testMode
       songPlannerAvailable={true}
-      songAccess={{ canView: true, canEdit: true }}
+      songAccess={previewPersona.songAccess}
       songLocalOnly={true}
       manage={query.view === "manage"}
+      testPersona={previewPersona.persona}
     />
   );
 }

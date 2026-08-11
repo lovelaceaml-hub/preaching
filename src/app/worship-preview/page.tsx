@@ -39,6 +39,7 @@ export default async function WorshipPreviewPage({
     admin?: string;
     multi?: string;
     name?: string;
+    support?: string;
   }>;
 }) {
   assertPreviewRouteAvailable();
@@ -99,6 +100,7 @@ export default async function WorshipPreviewPage({
         songPlannerAvailable
         songAccess={{ canView: true, canEdit: true }}
         songLocalOnly
+        supportPreviewOutcome={query.support === "error" ? "error" : "success"}
       />
     );
   }

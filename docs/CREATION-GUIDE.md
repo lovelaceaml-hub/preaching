@@ -81,7 +81,7 @@ Worship Duty uses the shared identity tables and adds:
 5. A canonical Google Sheet contract with stable role IDs, owned columns,
    revision checks, reread verification, and append-only audits.
 6. Member acknowledgement/change requests and versioned Presider song plans.
-7. Generic Web Push, six-month schedule retention, and encrypted daily backups.
+7. Generic Web Push, twelve-month identifiable schedule retention, and encrypted daily backups.
 
 Study Rooms is the third module. It reuses the shared account and adds an
 authenticated booking workspace at `/rooms`, a privacy-filtered public lobby at
@@ -115,8 +115,9 @@ Other age groups were neither visible nor matchable under that retired boundary.
 - **Next.js 16.2.11 and React 19** provide the website and server APIs.
 - **Supabase Postgres** is authoritative in production; SQLite is for local work
   and the isolated fictional pilot only.
-- Checked SQL migrations through Partner `032_module_grants.sql` create and
-  upgrade the production schema, currently schema `1032`.
+- Checked SQL migrations extend through Partner
+  `038_worship_twelve_month_history.sql`. Production remains at schema `1032`
+  until Anthony approves the revised Worship release and its verified backup.
 - Passwords use Node's built-in `scrypt` with per-account salts and a server-side
   pepper. The legacy `PARTNER_PIN_PEPPER` name may remain as a fallback secret;
   it is not a member credential. Legacy PIN/passkey tables remain for history but
@@ -257,6 +258,22 @@ The full application starts with the ordered legacy base in `migrations/legacy/`
   allocations, coordinator appointments, versioned encrypted private notes,
   immutable audits, server-only RLS/revokes, and per-unit Postgres exclusion
   constraints over each active exact `[start, end)` range.
+- `027`–`032` add email/password authentication, front-door/recovery support,
+  reminders, the song catalog/setlists, signup throttling, and per-account
+  module grants.
+- `033` adds version-bound Worship responses, structured request claims,
+  scoped settings, role guidance/resources, recurrence, calendar-secret
+  history, private-detail audits, song audiences, and aggregate usage.
+- `034` adds invitation-aware member landing and contextual Support routing.
+- `035` adds alert categories/timing, reminder idempotency, calendar feeds,
+  revision checks, and bounded recurrence safeguards.
+- `036` stores exact daily Worship unique-user counts with day-scoped
+  server-keyed tokens deleted after the Las Vegas day closes.
+- `037` adds optimistic song-plan versions and bridges legacy plans into
+  deterministic separate unified setlists without hybridizing existing plans.
+- `038` changes the maintenance entry point to preserve twelve months of
+  identifiable member schedule history while retaining the existing anonymous
+  aggregation and six-month audit-detail redaction.
 
 Each migration runner uses its own ledger and SHA-256 checksums. Every file runs in a short transaction. The rehearsal starts from an actually empty database, applies the legacy base and all Partner migrations, and separately upgrades the exact documented production boundary through every remaining migration.
 
@@ -300,12 +317,40 @@ compatible-role pair or a recorded reason. Department scheduling locks,
 database triggers, and publish-time state updates keep those rules in force
 when requests arrive concurrently or bypass the browser.
 
-The real `/worship` module follows Anthony’s approved **Service Timeline**:
-a month navigator, a date rail scoped to one calendar month, one continuous
-service sequence, and a single review/publish path. The coordinator navigation
-can switch departments without merging their workspaces. Member Schedule uses
-the same previous/next month control, shows the complete published service, and
-highlights only the signed-in member’s duties.
+The real `/worship` module uses the approved cream, burgundy, navy, and gold
+**Service Timeline** direction with separate signed-in member and coordinator
+components. Member Schedule opens the next church service, expands the
+published team by department, and links to chronological My Duties. Coordinator
+Manage begins with multi-department readiness and loads one authorized
+department workspace without merging department data. Phone primary navigation
+is Schedule, My Duties, authorized Songs/Manage, and More; there is no
+member/coordinator mode switch.
+
+Seen and Can serve are separate, version-bound responses. A material assignment
+change increments the version and clears prior confirmation. Change requests
+move Pending → Claimed → Replacement prepared → Resolved only after the
+replacement is verified and republished. Claims expire after 24 hours. Private
+request/scheduling text is encrypted; deliberate reveals audit actor and record
+without copying the text into the audit.
+
+Manual and automatic assignment are equal entry paths. Browser-local drafts
+recover after reload; Auto Assign requires an explicit service checklist and
+fills open slots only. Publishing remains a verified department Sheet batch.
+Gaps and unlinked accounts require acknowledgement but do not block, while
+authorization, compatibility, conflict, revision, and audit safeguards remain
+server enforced.
+
+Songs is one workspace over service plan, runsheet, catalog, and anonymous
+history/insights. The server derives viewing/editing from administrator,
+Worship-coordinator/member, assigned-Presider, and administrator-allowlist
+facts. Every explicit save supplies the loaded version; a stale save returns a
+conflict and leaves the browser draft intact.
+
+Follow-device dark mode is scoped to signed-in Worship through semantic tokens.
+The frozen `/demo/worship` component remains outside the signed-in boundary and
+does not receive those tokens. Authenticated `/worship-test` reads the real
+schedule server-side while all preview mutations stay in browser storage; Reset
+removes member, Songs, and coordinator preview records.
 
 ## Scheduling design
 
