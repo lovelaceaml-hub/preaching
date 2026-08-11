@@ -174,7 +174,7 @@ Owner steps to surface to Anthony (not yours to do): the Vercel model-training o
 | `/Users/anthony/.claude/skills/anthony-projects-map/SKILL.md` | Project map skill (regenerate via `/Users/anthony/.claude/scripts/generate-projects-map.py`) |
 | `/Users/anthony/.claude/skills/steps/SKILL.md` | Steps-mode rules |
 | `/Users/anthony/.claude/skills/finish-and-verify/SKILL.md` | Completion/verification rules |
-| `/Users/anthony/.claude/skills/codex-handoff/SKILL.md` | This skill — its "Picking up a handoff" section is your protocol |
+| `/Users/anthony/.claude/skills/steps/SKILL.md` | Current cross-runtime handoff and section protocol; the superseded source is preserved at `/Users/anthony/.claude/skills-archive/codex-handoff/SKILL.md` |
 | Secrets | macOS Keychain service `lv-zion-app` (account = env-var name) and Vercel encrypted env. Never echo values |
 
 ## Boundaries
