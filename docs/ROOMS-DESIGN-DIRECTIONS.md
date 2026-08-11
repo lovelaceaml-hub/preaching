@@ -136,3 +136,22 @@ each unit and for how long, open half-hours, compact full-width service rows,
 horizontal resource tabs, and a one-line availability heading. Approval
 revision 3 freezes the exact protected-preview phone screen; revisions 1 and 2
 remain in Git history as prior records.
+
+## August 10 unified scheduler revision — visual approval recorded; package verification pending
+
+Section 1 adds a separate local-only review route, `/rooms-unification-preview`,
+that evolves Open Span into the requested unified scheduler journey. It keeps the
+three direction routes and protected approval references intact. The revision
+includes public Open/Reserved privacy, access request, member booking with
+explicit confirmation and unlimited reservations, priority override
+alternatives/request/displacement/recovery, priority waitlist, My Reservations
+actions and history, and a coordinator full-day operations map. Whiteboard
+features are explicit in the fictional fixture: 1–3 Large, 4–5 Vertical, with
+matching podiums. Anthony explicitly approved the complete phone and desktop
+prototype on August 10, 2026. Anthony explicitly waived Opus review with “No
+opus needed”; Sol’s independent correction verification remains APPROVED.
+The separate Revision 4 approval package is captured at
+`tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
+SHA-256 manifest. Freeze remains pending until the controller commits and reruns
+integrity verification. Section 1 remains in progress, Sections 2–9 are
+unstarted, and no production behavior changed.

@@ -1,0 +1,324 @@
+# LV Zion Study Rooms — Unified Scheduler and Priority Overrides
+
+## Summary
+
+LV Zion becomes the only Study Rooms scheduler. The old Firebase app remains authoritative until every approved feature is built behind disabled flags, tested, migrated, and enabled in one controlled cutover.
+
+The revised app will:
+
+- Evolve the approved Open Span design into one full-day vertical schedule with sticky headers.
+- Restore actual booking, My Reservations, history, cancellation, End Early, coordinator management, and the lobby display.
+- Add priority overrides, priority waitlists, optional check-in, extensions, transfers, calendar export, reminders, resource descriptions, and issue reporting.
+- Show unsigned visitors only generic **Open/Reserved** information.
+- Update all boards automatically within 10 seconds.
+- Remove the four-reservations-per-day cap.
+
+Durable plan target: [PLAN-ROOMS-UNIFICATION.md](/Users/anthony/Projects/preaching/docs/PLAN-ROOMS-UNIFICATION.md).
+
+## Decisions Locked
+
+### Normal scheduling
+
+- Eligible dates remain the next Tuesday and Saturday.
+- Operating hours remain 10:00 AM–11:00 PM in 30-minute increments.
+- Service blocks, closures, inactive resources, and actual unit conflicts remain absolute.
+- Members may create unlimited reservations.
+- Each reservation covers one resource: Study Room, Whiteboard, or TV.
+- The booking flow will not suggest bundling or “Add another.”
+- Unit selection defaults to any available unit, with optional numbered-unit preference.
+- The app may offer an alternative unit but never silently substitute the requested unit.
+- Concise resource features determine equivalence; restore Large/Vertical whiteboard and matching-podium information.
+- Rooms-approved accounts book; other signed-in users receive a one-tap Rooms access-request path.
+
+### Priority ladder
+
+| Priority | Purposes |
+| --- | --- |
+| 1 — Highest | Contact |
+| 2 | New Member |
+| 3 | Meeting |
+| 4 | Group Study, Study Member, Other |
+
+- A routine Meeting may displace a Group Study or Study Member reservation.
+- Priority applies only to confirmed member reservations—not services, closures, maintenance/safety holds, inactive units, or operating rules.
+
+### Override workflow
+
+- Show equivalent units and nearby times before opening the override form.
+- Members request for themselves; coordinators may request on behalf of another approved member.
+- Require category, short operational reason, why the exact slot matters, and confirmation that alternatives do not work.
+- Prohibit contact names, phone numbers, study details, and other sensitive information in override reasons.
+- The existing reservation remains confirmed until a coordinator approves a specific resolution.
+- Any coordinator may decide, but nobody may approve an override that benefits themselves.
+- Coordinators may correct a mistaken priority with a written reason; preserve both classifications and notify the requester.
+- Compare all active requests for the same capacity before deciding.
+- Higher priority normally leads. Equal-priority displacement requires an exceptional need and written justification.
+- Use the least-disruptive resolution: truly equivalent unit, useful shortening, then full cancellation.
+- An equivalent same-time move can take effect immediately with notice.
+- A non-equivalent replacement requires owner acceptance, but refusal or silence does not veto an audited shortening or cancellation.
+- There is no cutoff. Overrides may occur up to the start time.
+- Overrides within two hours show a strong warning and send push plus in-app alerts.
+- Failed/unavailable push delivery does not block the override; prominently flag the failure to coordinators.
+- The displaced member sees the priority category and requester’s abbreviated name, but not private reasons.
+- Recovery offers equivalent resources and nearby times with the original purpose prefilled.
+- If the winning requester cancels, offer the original slot to the displaced member for 15 minutes or until start time.
+- One administrator appeal is available with new information. The administrator cannot benefit from the outcome, and the original decision remains effective unless a conflict-safe reversal is possible.
+- Only administrators may temporarily suspend override-request privileges for repeated misuse; ordinary booking remains available.
+- Provide a private operations summary without public or named leaderboards.
+
+### Day-of and convenience behavior
+
+- Optional **I’m here** check-in; after 15 minutes, coordinators see “not checked in,” but nothing is cancelled.
+- No no-show tracking, penalties, or inferred attendance history.
+- Owners may extend in 30-minute increments if the same unit remains open.
+- Opt-in push reminders default to 30 minutes before the reservation.
+- Privacy-safe Add to Calendar includes time/resource; purpose is included only by explicit choice.
+- Reservation transfer requires acceptance by another Rooms-approved member.
+- Members may submit text-only resource problems. Coordinators may acknowledge them, but issue reports do not change availability; existing manual coordinator holds remain separate.
+- No recurring reservations or saved booking templates.
+- My Reservations shows upcoming items plus collapsed recent 90-day history.
+- Member Home shows two abbreviated recent activity updates.
+
+### Priority waitlist
+
+- Members may join a priority waitlist instead of requesting displacement.
+- Use the same four-level priority mapping.
+- Highest priority receives the first offer; ties use earliest waitlist-request time.
+- Each offer holds the opening for 15 minutes or until start time, then advances automatically.
+- Restoration owed to a previously displaced member takes precedence over the waitlist.
+- Joining a waitlist does not create a reservation or count against anything.
+- Push failure does not freeze the queue.
+
+## Interfaces and Data Contract
+
+- Add `RoomsAppMode = "public" | "access-request" | "member" | "coordinator"`.
+- Add server-derived `RoomPriorityLevel = 1 | 2 | 3 | 4`; clients never submit arbitrary numeric priority.
+- New reservations accept one `resourceType` and optional `preferredUnitId`. Preserve imported legacy bundles as history, but never create new bundles.
+- Remove the member reservation-count guard while retaining dates, hours, service blocks, and unit-conflict enforcement.
+- Add additive migrations after migration 026; never rewrite migration 026.
+- Persist access requests, override requests/decisions/appeals, waitlist entries/offers, transfers, check-ins, issue reports, resource feature tags, notification outcomes, and restoration holds.
+- Keep audits append-only. Sensitive coordinator reasons stay server-only and out of public snapshots, URLs, push payloads, logs, and calendar exports.
+- Public snapshot returns only dates, units, services/closures, and generic Open/Reserved occupancy.
+- Signed-in shared snapshots use abbreviated names and safe purpose labels. Owners and coordinators receive their authorized detail.
+- Add conflict-checked endpoints for override submission/decision/appeal, waitlist join/claim/withdrawal, check-in, extension, transfer, issue reporting, access requests, and full coordinator edits.
+- Reuse the existing app push infrastructure with generic lock-screen copy such as “Your Study Rooms reservation changed.”
+- Add separate disabled production flags for member booking, priority workflows, and day-of enhancements. All three enable together at cutover.
+- Preserve the username/email plus password sign-in. Remove all stale passkey/step-up wording.
+
+## Implementation Sections
+
+### Section 1 — Persist the Contract and Approve the Revised Open Span Journeys
+
+Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol (Opus waived by Anthony)<br>
+Claude: Opus 5 · high — waived by Anthony: “No opus needed”<br>
+Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Save this plan, decisions log, and empty Build log.
+- Produce clickable phone and desktop journeys for public, access request, booking, override, displacement/recovery, waitlist, My Reservations, and coordinator operations.
+- Use the existing LV Zion visual language and approved Open Span direction.
+- Show one full-day vertical timeline with sticky resource/time headers and remove duplicate internal/global chrome.
+- Preserve old approved references; freeze the new work as a numbered revision only after Anthony approves it.
+- Update design, user-journey, and quality-contract documentation.
+- Acceptance: every visible action works in the prototype, privacy states are accurate, and Anthony approves the complete phone/desktop journey.
+
+## Frozen design targets
+
+Status: **APPROVED VISUAL TARGET — PACKAGE CAPTURED; FREEZE COMMIT PENDING**.
+The target becomes a committed frozen reference only after the controller
+verifies the approval package and creates its dedicated reference commit.
+
+- **Target ID / direction:** `open-span-unified-scheduler-revision-4`, the
+  approved Open Span evolution; rationale and visual rules live in
+  [DESIGN.md](DESIGN.md) and [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md).
+- **Owner approval:** Anthony, 2026-08-10, `approvalRevision: 4`. Anthony
+  explicitly waived Opus review with “No opus needed”; Sol’s independent
+  correction verification remains APPROVED.
+- **Clickable source:** local-only
+  `http://127.0.0.1:3021/rooms-unification-preview`, guarded by
+  `assertPreviewRouteAvailable()`, with a deterministic fictional fixture using
+  the eligible Tuesday/August 11 and Saturday/August 15 states. It covers
+  availability, public Open/Reserved, access request, booking, override,
+  displacement/recovery, waitlist, My Reservations, coordinator operations, and
+  empty/loading/error/success states without production data or writes.
+- **Fidelity contract:**
+  [rooms-unification-design-fidelity.config.mjs](../rooms-unification-design-fidelity.config.mjs)
+  captures canonical 390 × 844 phone and 1440 × 900 desktop cases, all required
+  primary/decisive/empty/loading/error/success roles, and no masks. The separate
+  `/rooms-preview?...` targets are deterministic future implementation mappings;
+  they must never be replaced with the source route to hide a mismatch.
+- **Approval package:**
+  `tests/rooms-unification-design-fidelity/approved/manifest.json` and its PNG
+  references (15 cases, each with a SHA-256 hash), generated only by
+  `npm run design:rooms:unification:approve`. The dedicated reference commit is
+  **pending controller ownership**; `design:rooms:unification:verify` and
+  `design:rooms:unification:review` currently fail closed only because those
+  files are not yet tracked. The controller must commit them unchanged, then
+  rerun both commands.
+- **Allowed deviations:** accessibility-only corrections may improve keyboard
+  focus, screen-reader names, contrast, reduced motion, and zoom behavior when
+  they preserve the approved Open Span hierarchy, privacy states, timeline
+  geometry, labels, and action order. Record each such correction in the Build
+  log; any visual-direction or workflow change requires Anthony re-review.
+- **Revision rule:** keep Revision 3 Open Span/Quiet Ledger/Service-Day
+  references intact. Any material change to this target requires Anthony to
+  re-review, a new approval note/revision, and a new package; this Section 1
+  target does not authorize production implementation.
+
+### Section 2 — Access, Resource, and Scheduling Foundations
+
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
+Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Add module-access requests and administrator review.
+- Add resource feature metadata and restore known Whiteboard/Podium traits.
+- Convert new writes to one resource per reservation with optional numbered-unit preference.
+- Remove the four-per-day limit.
+- Add privacy-specific public/member/owner/coordinator projections.
+- Preserve Postgres race protection and serialize server database reads because the pool maximum is one.
+- Add feature flags, immutable audits, and safe activity/history projections.
+- Acceptance: access boundaries, unlimited counts, date/hour/service rules, optional-unit behavior, and privacy projections pass integration tests.
+
+### Section 3 — Public and Member Scheduler
+
+Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
+Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Replace the dead-loop “Sign in to book” behavior with public, access-request, and authenticated member modes.
+- Implement the approved full-day schedule, two eligible dates, service bands, resource features, and optional preferred-unit booking.
+- Add exact ending, purpose/details, confirmation, success, two recent updates, My Reservations, history, cancellation, and End Early.
+- Make unsigned boards Open/Reserved only and signed-in shared boards abbreviated.
+- Acceptance: complete desktop and phone journeys work without misleading actions or hidden booking dead ends.
+
+### Section 4 — Priority Override Engine
+
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
+Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Implement the locked priority mapping, alternative search, request form, competing-request comparison, coordinator decisions, reclassification, and self-approval prohibition.
+- Apply equivalent move, shortening, cancellation, recovery, restoration, and expiry rules transactionally.
+- Add equal-priority exceptional-need handling, one administrator appeal, misuse flags/suspensions, and permanent audit evidence.
+- Ensure concurrent decisions cannot allocate the same resource or displace the wrong version of a reservation.
+- Acceptance: every higher/equal/lower-priority scenario, self-interest case, last-minute decision, push-failure state, appeal, and cancellation restoration behaves exactly as locked.
+
+### Section 5 — Day-of Reservation Tools
+
+Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
+Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Add optional check-in and coordinator-only unchecked status without no-show history.
+- Add conflict-safe one-tap extension.
+- Add opt-in reminders, privacy-safe calendar export, and accepted ownership transfer.
+- Add text-only resource issue reporting and coordinator acknowledgement; do not connect reports to availability.
+- Acceptance: tools work on phone/desktop, never expose private details, and never alter bookings based on missing check-in or issue reports.
+
+### Section 6 — Priority Waitlist, Push, and Live Updates
+
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
+Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Implement priority/FIFO waitlist order, 15-minute claims, automatic advancement, withdrawal, expiry, and restoration precedence.
+- Reuse privacy-safe Web Push for overrides, waitlist offers, restoration, transfers, and optional reminders.
+- Update public, member, lobby, and coordinator boards within 10 seconds.
+- Show last-updated and stale/offline states; never claim stale data is live.
+- Acceptance: concurrent openings produce one valid offer, push failures advance correctly, and boards converge within 10 seconds.
+
+### Section 7 — Coordinator Operations Console
+
+Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
+Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer; no fan-out.
+
+- Build the full-day operational map and queues for access, overrides, appeals, waitlists, transfers, issues, and push failures.
+- Allow audited edits to time, numbered unit, owner, purpose, encrypted private note, holds, and coordinator appointments.
+- Add the private operations summary: queue age, outcomes by category, last-minute changes, push failures, restorations, and misuse flags.
+- Keep issue acknowledgement separate from manual resource holds.
+- Acceptance: coordinators can resolve every operational state without exposing private data or bypassing hard scheduling boundaries.
+
+### Section 8 — Old Scheduler Retirement and Migration Rehearsal
+
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
+Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` as the bounded single writer across explicitly assigned files; no fan-out.
+
+- Work in both [preaching](/Users/anthony/Projects/preaching) and [study-room-scheduler](/Users/anthony/Projects/study-room-scheduler); add project instructions to the old repository before editing it.
+- Add a server-enforced Firebase write kill switch, retirement shell, service-worker cache-version retirement, and redirect plan.
+- Rehearse freeze/export/import/reconciliation repeatedly with checksums, counts, conflict reports, owner linking, unclaimed history, and encrypted backups.
+- Verify cached old clients cannot continue creating Firebase reservations after the kill switch.
+- Keep production flags disabled and old writes authoritative during rehearsal.
+- Acceptance: rehearsal is idempotent, every source row is accounted for, stale clients cannot write after freeze, and rollback steps are proven.
+
+### Section 9 — Controlled Cutover, Verification, and Handoff
+
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
+Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
+Agents: `executor_luna` for bounded corrections only; controller owns cutover and verification.
+
+- Reconcile the active Worship/auth work first and protect all unrelated dirty files.
+- Create the Rooms implementation branch/worktree from the then-current verified main.
+- Freeze old Firebase writes, take final backups, run the final import/reconciliation, enable all Rooms flags together, and redirect the old URL.
+- Verify production as unsigned visitor, access requester, member, displaced member, coordinator, administrator, lobby display, installed PWA, and stale old client.
+- Roll back by disabling LV Zion write flags while preserving data. Re-enable old writes only after proving LV Zion accepted no conflicting writes.
+- Update README, USER-MANUAL, SETUP-GUIDE, HANDOFF, release runbook, project map, live links, migration evidence, and Build log.
+- Acceptance: the LV Zion scheduler is the single source of truth, the old URL safely retires, production passes all gates, backups are verified, and no split-brain write path remains.
+
+## Test Plan
+
+- Unit tests for priority mapping, privacy projections, date/time policy, unlimited counts, equivalent-resource matching, expiry, waitlist order, and recovery precedence.
+- Database integration tests for concurrent booking, override, extension, restoration, transfer, waitlist claims, append-only audits, encryption, authorization, and version conflicts.
+- API tests for every role, feature-flag state, malformed/sensitive request content, self-approval, appeals, suspensions, and generic push payloads.
+- Playwright journeys on phone and desktop for public viewing, access request, booking, override, displacement, restoration, waitlist, check-in, extension, transfer, issues, calendar, and coordinator operations.
+- Design fidelity against Anthony-approved frozen references; WCAG 2.2 AA keyboard, focus, contrast, zoom, motion, and screen-reader checks.
+- Live-update tests proving convergence within 10 seconds and honest stale/offline behavior.
+- Migration tests covering all old records, legacy bundles, owner linking, unclaimed history, conflict handling, retries, checksums, and cached Firebase clients.
+- Full TypeScript, ESLint, Vitest, production build, database migration verification, dependency audit, performance checks, and independent Sol + Opus review before cutover.
+
+## Accepted Risks and Deliberate Exclusions
+
+- Last-minute overrides may take effect even when push fails.
+- Coordinators may displace equal-priority bookings using documented judgment.
+- Meetings outrank Group Study and Study Member reservations.
+- Issue reports do not close a known-broken resource; coordinators must create a separate manual hold.
+- There is no no-show tracking or automatic release.
+- There are no reservation-count limits, recurring series, saved templates, resource bundles, or “Add another” shortcut.
+- Public visitors receive no names or purposes.
+- Full functionality is required before cutover, knowingly extending the dual-system period.
+- The old approved design references remain preserved; revised references cannot be substituted merely to hide implementation mismatches.
+
+## Build Log
+
+Implementation mode: **Steps**—one numbered section per fresh Codex task.
+
+- **Section 1 — IN PROGRESS (2026-08-10):** the durable contract, fictional privacy-safe prototype, direct-query preview route, design candidate manifest, focused contract config, and focused Playwright spec are present. The correction pass now includes actor-boundary clamping, real alternative preselection, service-aware extension behavior, conflict-checked coordinator edits, recoverable-day switching, pressed-state accessibility semantics, and a resource-complete coordinator map for rooms, whiteboards, and TVs.
+- **Validation status (final current evidence after the focus fix):** TypeScript, targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack production build (31 pages) PASS; design contract PASS; Playwright 28/28 desktop+phone PASS, including multi-surface Axe, keyboard, 320px, and resource-map coverage; final screenshots inspected; fresh Sol correction verification APPROVED. Anthony explicitly approved the complete phone/desktop unified Rooms prototype on August 10, 2026 and waived Opus review with “No opus needed.” `npm run design:rooms:unification:approve` PASS captured 15 Revision 4 references and a SHA-256 manifest. `npm run design:rooms:unification:verify` and `...:review` each exit 1 with `Approved references must be committed to Git before design:verify.` Section 1 remains IN PROGRESS until the controller commits the package and reruns integrity verification; no production changes; do not claim completion.
+- **Protected work:** unrelated Worship changes, existing Open Span/Quiet Ledger/Service-Day references, production `/rooms` pages/APIs/services/types/policies, auth/sign-in, migrations, and Firebase/Vercel configuration remain untouched.
+- **Sections 2–9:** not started. Old Firebase remains authoritative; no production flags, migration, retirement, or cutover work has begun.
+
+## Next Action
+
+The controller commits the captured `tests/rooms-unification-design-fidelity/`
+package unchanged, reruns `npm run design:rooms:unification:verify` and
+`npm run design:rooms:unification:review`, and records their exact results.
+Sections 2–9 remain unstarted and Section 2 begins only in a fresh task.

@@ -221,6 +221,30 @@ Automated Chromium and simulated viewports cannot close these gates:
 
 The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Sunday pilot week is also required before the old tracker is changed to its read-only retirement notice.
 
+## August 10 unified scheduler design review — Section 1 in progress
+
+The controller-approved [Rooms unification plan](PLAN-ROOMS-UNIFICATION.md) now
+has a separate fictional, local-only review route at
+`/rooms-unification-preview`, a design contract config, a seven-category asset
+manifest, and a focused Playwright contract. The route evolves Open Span with a
+sticky full-day timeline, generic public occupancy, abbreviated shared data,
+priority override/waitlist and recovery states, and a coordinator operations map.
+The candidate decision uses existing Instrument Sans and Lucide only; no external
+assets or production data are present. Final current evidence is: TypeScript,
+targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack
+production build (31 pages) PASS; design contract PASS; Playwright 28/28
+desktop+phone PASS including multi-surface Axe, keyboard, 320px, and resource-map
+coverage; final screenshots inspected; and fresh Sol correction verification
+APPROVED. Anthony explicitly approved the complete phone/desktop prototype on
+August 10, 2026 and waived Opus review with “No opus needed.” The separate
+Revision 4 approval package is captured at
+`tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
+SHA-256 manifest. Section 1 remains IN PROGRESS while the controller commits the
+package and reruns integrity verification; the current verify/review commands
+fail closed only because those references are not yet tracked. This record is
+**not** a production quality pass. Existing approved references and the live
+`/rooms` behavior are unchanged.
+
 ## July 31 Study Rooms direction-stage evidence
 
 This evidence covers the three clickable design candidates and Anthony's July 31 selection of **Open Span**. It does not claim that production Study Rooms is complete.

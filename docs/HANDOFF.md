@@ -1279,3 +1279,20 @@ If a serious issue occurs, stop new invitations, publications, reminders, and af
 - Vercel project: `lv-preaching`
 - Supabase project: `lv-preaching`
 - Twilio: Anthony-owned account; provider secrets are not stored in this repository
+
+## Rooms unification design review — August 10, 2026
+
+Section 1 of [PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md) is in progress.
+The local-only fictional review route is
+`http://127.0.0.1:3021/rooms-unification-preview`; it is guarded by
+`assertPreviewRouteAvailable()` and has no production data or writes. The approved
+Open Span, Quiet Ledger, and Service-Day references remain preserved. Anthony
+explicitly approved the complete phone/desktop unified Rooms prototype on August
+10, 2026. Anthony waived Opus review with “No opus needed”; Sol’s independent
+correction verification remains APPROVED. The separate Revision 4 approval
+package is captured at
+`tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
+SHA-256 manifest. Freeze remains pending until the controller commits and reruns
+integrity verification. Sections 2–9 are unstarted; no production changes have
+been made. Do not describe the live `/rooms` board as booking-enabled or
+synchronized.

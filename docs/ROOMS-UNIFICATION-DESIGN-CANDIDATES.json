@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "project": "LV Zion Study Rooms unified scheduler",
+  "decision": "No new external assets are needed. The prototype uses the existing licensed Instrument Sans font and Lucide icon family.",
+  "categories": [
+    { "id": "layout-templates", "relevant": false, "reason": "The Open Span schedule is an original responsive composition, not a purchased template." },
+    { "id": "components", "relevant": false, "reason": "Existing LV Zion primitives and local CSS are sufficient for the fictional review journey." },
+    { "id": "icons", "relevant": false, "reason": "Lucide is already licensed and established across the LV Zion application." },
+    { "id": "typography", "relevant": false, "reason": "Instrument Sans is already self-hosted and approved for the Rooms direction." },
+    { "id": "photography", "relevant": false, "reason": "Photography would add decoration without improving schedule comprehension." },
+    { "id": "illustration", "relevant": false, "reason": "Illustration is not needed for a precise, privacy-safe booking schedule." },
+    { "id": "motion", "relevant": false, "reason": "Open Span uses a static continuous range; transitions remain reduced-motion safe." }
+  ]
+}

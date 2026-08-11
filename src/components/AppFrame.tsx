@@ -38,6 +38,7 @@ export function AppFrame({
     pathname.startsWith("/rooms/") ||
     pathname.startsWith("/rooms-directions") ||
     pathname.startsWith("/rooms-preview") ||
+    pathname.startsWith("/rooms-unification-preview") ||
     pathname.startsWith("/worship") ||
     pathname.startsWith("/worship-directions");
 

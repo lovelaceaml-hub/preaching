@@ -242,6 +242,26 @@ and 2 remain in Git history as prior design records.
 
 The rationale and tradeoffs are recorded in [ROOMS-DESIGN-DIRECTIONS.md](ROOMS-DESIGN-DIRECTIONS.md). Machine-readable candidates are recorded in [ROOMS-DESIGN-CANDIDATES.json](ROOMS-DESIGN-CANDIDATES.json).
 
+### Study Rooms unified scheduler review — Section 1
+
+The next Rooms revision evolves the selected Open Span direction rather than
+replacing its history. A local-only fictional preview at
+`/rooms-unification-preview` provides one full-day vertical timeline with sticky
+time/resource headers on phone and desktop, cool paper, evergreen ink, mineral
+teal range cues, concise resource features, and no additional external assets.
+Unsigned visitors see only generic Open/Reserved occupancy. Signed-in fixture data
+uses abbreviated names; owner/coordinator detail is represented only inside the
+fictional review states. The current production `/rooms` route and the approved
+fidelity package are unchanged. Anthony explicitly approved the complete phone
+and desktop unified Rooms prototype on August 10, 2026. Anthony explicitly
+waived Opus review with “No opus needed”; Sol’s independent correction
+verification remains APPROVED. The separate Revision 4 approval package is now
+captured at `tests/rooms-unification-design-fidelity/approved/` with 15 PNG
+references and a SHA-256 manifest. Freeze remains pending until the controller
+commits that package and reruns integrity verification. No production behavior
+or approved revision 3 reference changes are authorized. Section 1 remains in
+progress; Sections 2–9 are unstarted.
+
 ## Hierarchy and content
 
 - **Leader desktop:** sticky age-group/dynamic-group scope and week rail; center day schedule; right exception rail and pair inspector.

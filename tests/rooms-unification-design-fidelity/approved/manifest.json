@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "direction": {
+    "id": "open-span-unified-scheduler",
+    "status": "approved",
+    "approvedBy": "Anthony",
+    "approvedOn": "2026-08-10",
+    "approvalRevision": 4,
+    "approvalNote": "Anthony explicitly approved the complete phone and desktop unified Rooms prototype on 2026-08-10 after reviewing the public, access-request, booking, override, displacement/recovery, waitlist, My Reservations, and coordinator journeys. Revision 4 remains separate from protected Revision 3 references. Anthony waived Opus review with \"No opus needed\"; Sol's independent correction verification is approved."
+  },
+  "approvedAt": "2026-08-11T07:11:38.244Z",
+  "maxDiffPixelRatio": 0.01,
+  "pixelThreshold": 0.2,
+  "cases": [
+    {
+      "id": "availability-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "availability-phone.png",
+      "sha256": "cf60406a86dc1b87a8b4955230e6db7e555bb8658160d4900d23f7bd7181db7b",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=availability&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "f92f790d95acf3081c6c502e4df8b35646fd9c363873f6cc441669e3c349704a"
+    },
+    {
+      "id": "availability-desktop",
+      "role": "primary",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "availability-desktop.png",
+      "sha256": "8d773424c5605aab4a6d48f83e0e00dcabd39fde459b3af01db2ef8683bf580c",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=availability&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "f92f790d95acf3081c6c502e4df8b35646fd9c363873f6cc441669e3c349704a"
+    },
+    {
+      "id": "public-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "public-phone.png",
+      "sha256": "00f517e347c61d9465f0bbbfbe955d33d57acef63255e44b4e6aa00461241179",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=public&state=availability&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability&journey=public"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "d09894a4f88523f686a84999bca89d095f0f3b4d769d560da69c3ab704ec1dc9"
+    },
+    {
+      "id": "access-request-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "access-request-phone.png",
+      "sha256": "3322d26860c199733a481fb393359f443491f97c4aebf1fc63dcb9dbbbb8e9e0",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=access-request&state=access-request&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability&journey=access-request"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "11e3aed3f8c5f08547400e35815960dd525807d27cf20e470639bfc10471fb2d"
+    },
+    {
+      "id": "ending-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "ending-phone.png",
+      "sha256": "ed3ca6ad4fb940f86d8d6533ee07f96073fc6c8b98379d2a4dcbc0383a95f392",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=ending&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=end-time"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "7c19bf6ef3b837d05fb165ddd505220e6172d0c1dcc11d483a65c2a4c9db684a"
+    },
+    {
+      "id": "details-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "details-desktop.png",
+      "sha256": "18a8851c661d1c4530f67d65b5cd07acb7c02c19e681e526756b645ede8cac87",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=details&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=details"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "4fbaefa5443e090da9fa11944601c22358817ccb98850943b25c790ee0697e04"
+    },
+    {
+      "id": "override-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "override-phone.png",
+      "sha256": "faf30cc2affab89ecacb8bcb885956e3c995e72de426f026d8e99a2403985169",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=override-request&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=details&journey=override"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "7782211c7589a920d53fdb98ca3f3dd3a84ca331ebb90c0e477ec1911a4d6358"
+    },
+    {
+      "id": "displacement-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "displacement-phone.png",
+      "sha256": "c0ded0d08cf5f9cc7d7bb1eb7cd4ab342eb839701d776a38b2e38f0762dca82c",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=displaced&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=mine&journey=displaced"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "89907fa7ddd139705d26ac4c20f13af53b3f8ccea39381df746c72fbc64d8ee8"
+    },
+    {
+      "id": "waitlist-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "waitlist-desktop.png",
+      "sha256": "0f1ce03d4bd1841d10e761277cd7b9f36ca524d525e670acf47e24731c6e264e",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=waitlist&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=availability&journey=waitlist"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "fd315cd7dc31ab9325052d5df5996400ba840189d8fc8482a471d7443a751ec3"
+    },
+    {
+      "id": "reservations-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "reservations-phone.png",
+      "sha256": "3144362275c6ef6e371707f1f2ff957ee85b9d38a71ffb8a2f6e363fe512996a",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=mine&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=mine"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "ad1130400559c537429612bcd6e76afceb3deb42974af2616e0c617836cd92a5"
+    },
+    {
+      "id": "manage-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "manage-desktop.png",
+      "sha256": "8403e19d4e3e1691f42603b6c1cce78d639948e56044270e23335ac82cd120d2",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=coordinator&state=coordinator-queue&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/rooms-preview?role=coordinator&screen=manage&journey=operations"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "d0df8fadf4a9149e1130512fd6dda74dc46be9e400a02b73e6c4806ad1374dae"
+    },
+    {
+      "id": "empty-phone",
+      "role": "empty",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "empty-phone.png",
+      "sha256": "1ab6c87d45fce6188ae687c22148fa67d108e5429c93dc7b5d0870682e248afb",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=empty&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "empty",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=empty"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "e4d5e2bf96d83455dd472a3df84b7adecf6d5ae0b87eaab40dd3753b224cad32"
+    },
+    {
+      "id": "loading-phone",
+      "role": "loading",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "loading-phone.png",
+      "sha256": "80f91107c8eca20c33e806b37777d18be9765e7e3576f18b5fa3de8072449db5",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=loading&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "loading",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=loading"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "85c4c045001eac2402869e02dece6d3a18a544831a773216d3b9f7a025ce00fd"
+    },
+    {
+      "id": "error-phone",
+      "role": "error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "error-phone.png",
+      "sha256": "498317a38029cdaa0ddd6ebf7290772f99071637c12467385d8bdc1d79a8f930",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=error&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "error",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=error"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "c3a1906c33b34b43334a4582aee5af581c00cace85368ae5de401699054508af"
+    },
+    {
+      "id": "success-phone",
+      "role": "success",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "success-phone.png",
+      "sha256": "f2bb36facfdd5fe66e11c5de1bd752b23d3be817e2a4ccc3800d59052700beea",
+      "source": {
+        "type": "route",
+        "path": "/rooms-unification-preview?mode=member&state=success&capture=1"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "success",
+        "target": {
+          "path": "/rooms-preview?role=member&screen=success"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "992918df77aaa053acfeec3dfde17e7e9164417d9aba828a749181e1609528df"
+    }
+  ]
+}

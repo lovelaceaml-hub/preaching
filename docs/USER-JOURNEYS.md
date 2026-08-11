@@ -268,6 +268,24 @@ Last updated: August 10, 2026
 
 ## Study Rooms public board and protected API boundary
 
+### Planned unified scheduler review (Section 1)
+
+The local-only fictional route `/rooms-unification-preview` exercises the next
+Rooms journey without changing the live public board. It covers generic public
+Open/Reserved occupancy; one-tap Rooms access request and submitted success;
+member availability → exact ending → purpose/details → explicit confirmation →
+success → My Reservations; two abbreviated recent updates; collapsed 90-day
+history; check-in, extension, cancellation, End Early, calendar, transfer, issue,
+and reminder actions; priority alternatives/request/submitted notice; displaced
+member recovery; priority waitlist offer/claim; and the coordinator day map with
+access, override, appeal, waitlist, transfer, issue, and push-failure queues.
+Public fixture content has no names or purposes, shared names are abbreviated, and
+override text explicitly excludes sensitive details. Anthony approved the
+complete phone/desktop prototype on August 10, 2026; the separate Revision 4
+fidelity package is captured with 15 references and a SHA-256 manifest, pending
+controller commit and integrity verification. This is not a claim that
+production booking is enabled.
+
 - **Start:** Anyone opens [Study Rooms](https://lvzion.vercel.app/rooms) without
   a session.
 - **Journey:** Read the redacted day board. The current page does not offer a
