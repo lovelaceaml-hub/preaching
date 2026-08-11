@@ -10,6 +10,7 @@ import {
 import type { WorshipMemberPreferences } from "./types";
 import { WorshipDataError } from "./types";
 import { lasVegasLocalDateTimeToInstant } from "./service-calendar";
+import { incrementWorshipUsage } from "./administration";
 
 type Row = Record<string, unknown>;
 
@@ -201,6 +202,7 @@ export async function createWorshipCalendarFeed(
         [feedId, prior.id],
       );
     }
+    await incrementWorshipUsage(tx, "calendar_setups");
   });
   return { path: `/api/worship/calendar-feed/${token}`, createdAt: now };
 }

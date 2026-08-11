@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  backupIntegrityHash,
   decryptBackupEnvelope,
   encryptBackupPayload,
   rehearseBackupRestore,
@@ -33,6 +34,8 @@ describe("encrypted LV Zion backups", () => {
       tableCount: 1,
       rowCount: 1,
     });
+    expect(backupIntegrityHash(envelope)).toMatch(/^[a-f0-9]{64}$/);
+    expect(backupIntegrityHash(envelope)).toBe(backupIntegrityHash(envelope));
   });
 
   it("fails closed when ciphertext is changed", () => {

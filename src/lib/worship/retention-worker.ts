@@ -69,6 +69,7 @@ export interface LvZionMaintenanceResult {
   skipped: boolean;
   worshipServicesPurged: number;
   worshipUsageRowsPurged: number;
+  worshipUsageVisitorRowsPurged: number;
   contactWarningsCreated: number;
   contactJobsClaimed: number;
   contactJobsPrepared: number;
@@ -85,6 +86,7 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
       skipped: true,
       worshipServicesPurged: 0,
       worshipUsageRowsPurged: 0,
+      worshipUsageVisitorRowsPurged: 0,
       contactWarningsCreated: 0,
       contactJobsClaimed: 0,
       contactJobsPrepared: 0,
@@ -100,6 +102,9 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
   );
   const worshipUsage = await db.get<Row>(
     "SELECT worship_prune_usage_daily_retention() AS count",
+  );
+  const worshipUsageVisitors = await db.get<Row>(
+    "SELECT worship_prune_usage_daily_visitors() AS count",
   );
   const warnings = await db.get<Row>(
     "SELECT partner_prepare_contact_retention_notices() AS count",
@@ -136,6 +141,7 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
     skipped: false,
     worshipServicesPurged: Number(worship?.count ?? 0),
     worshipUsageRowsPurged: Number(worshipUsage?.count ?? 0),
+    worshipUsageVisitorRowsPurged: Number(worshipUsageVisitors?.count ?? 0),
     contactWarningsCreated: Number(warnings?.count ?? 0),
     contactJobsClaimed: contactJobs.claimed,
     contactJobsPrepared: contactJobs.prepared,

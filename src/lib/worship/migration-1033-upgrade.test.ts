@@ -116,6 +116,15 @@ beforeAll(async () => {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      join(
+        process.cwd(),
+        "migrations/partner/036_worship_usage_privacy.sql",
+      ),
+      "utf8",
+    ),
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -230,6 +239,10 @@ describe("Worship migration 1033 upgrade", () => {
       INSERT INTO worship_usage_daily(usage_date, opens)
       VALUES (CURRENT_DATE - INTERVAL '2 years', 1);
       ALTER TABLE worship_usage_daily ENABLE TRIGGER trg_worship_prune_usage_daily;
+      ALTER TABLE worship_usage_daily_visitors DISABLE TRIGGER trg_worship_prune_usage_daily_visitors;
+      INSERT INTO worship_usage_daily_visitors(usage_date, visitor_token)
+      VALUES ((CURRENT_TIMESTAMP AT TIME ZONE 'America/Los_Angeles')::DATE - INTERVAL '1 day', decode('aabb', 'hex'));
+      ALTER TABLE worship_usage_daily_visitors ENABLE TRIGGER trg_worship_prune_usage_daily_visitors;
     `);
     const beforeScheduledRun = await db.query<{ count: number }>(
       "SELECT COUNT(*)::INTEGER AS count FROM worship_usage_daily",
@@ -243,6 +256,14 @@ describe("Worship migration 1033 upgrade", () => {
       "SELECT usage_date::TEXT FROM worship_usage_daily ORDER BY usage_date",
     );
     expect(usage.rows).toHaveLength(1);
+    const prunedVisitors = await db.query<{ count: number }>(
+      "SELECT worship_prune_usage_daily_visitors() AS count",
+    );
+    expect(Number(prunedVisitors.rows[0]?.count)).toBe(1);
+    const visitors = await db.query<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM worship_usage_daily_visitors",
+    );
+    expect(Number(visitors.rows[0]?.count)).toBe(0);
 
     await expect(db.exec(`
       UPDATE worship_calendar_feeds SET revoked_at = CURRENT_TIMESTAMP

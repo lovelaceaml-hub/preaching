@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { JWT } from "google-auth-library";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import {
@@ -236,5 +236,34 @@ export async function runDailyCriticalBackup(): Promise<{
     fileId: uploaded.fileId,
     deletedExpiredBackups: pruned.deleted,
     tableCount: rehearsal.tableCount,
+  };
+}
+
+export function backupIntegrityHash(envelope: EncryptedBackupEnvelope): string {
+  return createHash("sha256").update(JSON.stringify(envelope)).digest("hex");
+}
+
+export async function runVerifiedCriticalBackupNow(): Promise<{
+  completedAt: string;
+  integrityHash: string;
+  destinationStatus: "google_drive_verified";
+  tableCount: number;
+  rowCount: number;
+}> {
+  if (!isDriveBackupConfigured()) {
+    throw new Error("The encrypted Google Drive backup destination is not configured.");
+  }
+  const payload = await collectCriticalBackup();
+  const envelope = encryptBackupPayload(payload);
+  const rehearsal = rehearseBackupRestore(envelope);
+  const integrityHash = backupIntegrityHash(envelope);
+  await uploadEncryptedBackup(envelope);
+  await pruneExpiredBackups();
+  return {
+    completedAt: new Date().toISOString(),
+    integrityHash,
+    destinationStatus: "google_drive_verified",
+    tableCount: rehearsal.tableCount,
+    rowCount: rehearsal.rowCount,
   };
 }

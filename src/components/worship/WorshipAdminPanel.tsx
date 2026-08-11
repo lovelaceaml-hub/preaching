@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   CheckCircle2,
   Columns3,
+  DatabaseBackup,
   FileCheck2,
   LoaderCircle,
   Plus,
@@ -12,6 +13,7 @@ import {
   Save,
   Settings2,
   Trash2,
+  Activity,
 } from "lucide-react";
 import { FormEvent, useMemo, useState } from "react";
 
@@ -61,6 +63,33 @@ type CanonicalImportPreview = {
   removedServiceCount: number;
   errors: Array<{ code: string; rowKey?: string; message: string }>;
   canApply: boolean;
+};
+
+type UsageDay = {
+  usageDate: string;
+  opens: number;
+  uniqueSignedInUsers: number;
+  confirmations: number;
+  calendarSetups: number;
+  changeRequests: number;
+};
+
+type BackupReceipt = {
+  completedAt: string;
+  integrityHash: string;
+  destinationStatus: "google_drive_verified";
+  tableCount: number;
+  rowCount: number;
+};
+
+type MergeRosterEntry = { id: string; displayName: string; userId: string | null; active: boolean };
+type MergePreview = {
+  departmentId: string;
+  expectedRevision: string;
+  previewToken: string;
+  survivor: { id: string; displayName: string; accountLinked: boolean; assignmentCount: number; pastAssignmentCount: number };
+  duplicate: { id: string; displayName: string; accountLinked: boolean; assignmentCount: number; pastAssignmentCount: number };
+  sheetCells: Array<{ serviceDate: string; serviceName: string; beforeValue: string; afterValue: string }>;
 };
 
 function dateInput(value: Date): string {
@@ -117,6 +146,14 @@ export function WorshipAdminPanel({
     useState<ServiceSheetPreview | null>(null);
   const [importPreview, setImportPreview] =
     useState<CanonicalImportPreview | null>(null);
+  const [usage, setUsage] = useState<UsageDay[]>([]);
+  const [backupReceipt, setBackupReceipt] = useState<BackupReceipt | null>(null);
+  const [mergeDepartmentId, setMergeDepartmentId] = useState(departments[0]?.id ?? "");
+  const [mergeRoster, setMergeRoster] = useState<MergeRosterEntry[]>([]);
+  const [mergeSurvivorId, setMergeSurvivorId] = useState("");
+  const [mergeDuplicateId, setMergeDuplicateId] = useState("");
+  const [mergeReason, setMergeReason] = useState("");
+  const [mergePreview, setMergePreview] = useState<MergePreview | null>(null);
 
   function begin(actionMessage = "") {
     setBusy(true);
@@ -126,6 +163,96 @@ export function WorshipAdminPanel({
 
   function fail(reason: unknown, fallback: string) {
     setError(reason instanceof Error ? reason.message : fallback);
+  }
+
+  async function loadUsage() {
+    begin();
+    try {
+      setUsage(await partnerFetch<UsageDay[]>("/api/worship/administration/usage"));
+      setMessage("Anonymous Worship usage totals loaded.");
+    } catch (reason) {
+      fail(reason, "Usage totals could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createVerifiedBackup() {
+    begin("Creating and verifying the encrypted backup…");
+    setBackupReceipt(null);
+    try {
+      setBackupReceipt(await partnerFetch<BackupReceipt>("/api/worship/administration/backup", {
+        method: "POST",
+      }));
+      setMessage("Encrypted backup completed and verified at its configured destination.");
+    } catch (reason) {
+      fail(reason, "The verified backup did not complete.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadMergeRoster() {
+    if (!mergeDepartmentId) return;
+    begin();
+    setMergePreview(null);
+    try {
+      const roster = await partnerFetch<MergeRosterEntry[]>(
+        `/api/worship/departments/${encodeURIComponent(mergeDepartmentId)}/roster`,
+      );
+      setMergeRoster(roster.filter((entry) => entry.active));
+      setMergeSurvivorId(roster.find((entry) => entry.active)?.id ?? "");
+      setMergeDuplicateId(roster.filter((entry) => entry.active)[1]?.id ?? "");
+      setMessage("Roster loaded. Choose the survivor and duplicate carefully.");
+    } catch (reason) {
+      fail(reason, "The roster could not be loaded for merge review.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function previewRosterMerge() {
+    begin();
+    setMergePreview(null);
+    try {
+      setMergePreview(await partnerFetch<MergePreview>(
+        "/api/worship/administration/roster-merge/preview",
+        {
+          method: "POST",
+          body: JSON.stringify({ survivorId: mergeSurvivorId, duplicateId: mergeDuplicateId }),
+        },
+      ));
+      setMessage("Merge preview is ready. Review account links, history, assignments, and every Sheet cell.");
+    } catch (reason) {
+      fail(reason, "The roster merge could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function applyRosterMerge() {
+    if (!mergePreview) return;
+    begin();
+    try {
+      await partnerFetch("/api/worship/administration/roster-merge", {
+        method: "POST",
+        body: JSON.stringify({
+          survivorId: mergeSurvivorId,
+          duplicateId: mergeDuplicateId,
+          reason: mergeReason,
+          expectedRevision: mergePreview.expectedRevision,
+          previewToken: mergePreview.previewToken,
+        }),
+      });
+      setMergePreview(null);
+      setMergeReason("");
+      await loadMergeRoster();
+      setMessage("Roster entries merged after the canonical Sheet revision was verified.");
+    } catch (reason) {
+      fail(reason, "The guarded roster merge did not complete.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function createDepartment(event: FormEvent<HTMLFormElement>) {
@@ -905,6 +1032,115 @@ export function WorshipAdminPanel({
                 </li>
               ))}
             </ul>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Guarded roster merge</p>
+          <h3>Patch the canonical Sheet before combining two entries</h3>
+          <div className={styles.inlineFields}>
+            <label>
+              Department
+              <select value={mergeDepartmentId} onChange={(event) => {
+                setMergeDepartmentId(event.target.value);
+                setMergeRoster([]);
+                setMergePreview(null);
+              }}>
+                {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={busy || !mergeDepartmentId} onClick={() => void loadMergeRoster()}>
+              Load department roster
+            </button>
+          </div>
+          {mergeRoster.length ? (
+            <div className={styles.toolForm}>
+              <label>
+                Survivor
+                <select value={mergeSurvivorId} onChange={(event) => { setMergeSurvivorId(event.target.value); setMergePreview(null); }}>
+                  {mergeRoster.map((entry) => <option key={entry.id} value={entry.id}>{entry.displayName}{entry.userId ? " · linked" : ""}</option>)}
+                </select>
+              </label>
+              <label>
+                Duplicate to archive
+                <select value={mergeDuplicateId} onChange={(event) => { setMergeDuplicateId(event.target.value); setMergePreview(null); }}>
+                  {mergeRoster.map((entry) => <option key={entry.id} value={entry.id}>{entry.displayName}{entry.userId ? " · linked" : ""}</option>)}
+                </select>
+              </label>
+              <button type="button" disabled={busy || !mergeSurvivorId || !mergeDuplicateId || mergeSurvivorId === mergeDuplicateId} onClick={() => void previewRosterMerge()}>
+                Preview assignments, history, links, and Sheet cells
+              </button>
+            </div>
+          ) : null}
+          {mergePreview ? (
+            <div className={styles.toolForm}>
+              <div className={styles.reviewFacts}>
+                <span>Keep {mergePreview.survivor.displayName} · {mergePreview.survivor.assignmentCount} assignments · {mergePreview.survivor.pastAssignmentCount} past · {mergePreview.survivor.accountLinked ? "linked" : "unlinked"}</span>
+                <span>Archive {mergePreview.duplicate.displayName} · {mergePreview.duplicate.assignmentCount} assignments · {mergePreview.duplicate.pastAssignmentCount} past · {mergePreview.duplicate.accountLinked ? "linked" : "unlinked"}</span>
+                <span>{mergePreview.sheetCells.length} canonical Sheet cells change</span>
+              </div>
+              {mergePreview.sheetCells.map((cell) => (
+                <div key={`${cell.serviceDate}:${cell.beforeValue}`} className={styles.reviewLedger}>
+                  <span>{cell.serviceDate} · {cell.serviceName}</span>
+                  <span>{cell.beforeValue} → {cell.afterValue}</span>
+                </div>
+              ))}
+              <label>
+                Required merge reason
+                <textarea required minLength={4} maxLength={500} value={mergeReason} onChange={(event) => setMergeReason(event.target.value)} />
+              </label>
+              <button type="button" className={styles.dangerButton} disabled={busy || mergeReason.trim().length < 4} onClick={() => void applyRosterMerge()}>
+                Confirm Sheet-first roster merge
+              </button>
+            </div>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Verified recovery preparation</p>
+          <h3>Create encrypted backup now</h3>
+          <p className={styles.securityNote}>
+            This uses the existing encrypted backup and restore-rehearsal pipeline.
+            Raw private JSON is never returned to this screen.
+          </p>
+          <button type="button" disabled={busy} onClick={() => void createVerifiedBackup()}>
+            <DatabaseBackup aria-hidden="true" />
+            Create verified backup now
+          </button>
+          {backupReceipt ? (
+            <div className={styles.reviewFacts} role="status">
+              <span>Completed {new Date(backupReceipt.completedAt).toLocaleString()}</span>
+              <span>Google Drive verified</span>
+              <span>{backupReceipt.tableCount} tables · {backupReceipt.rowCount} rows</span>
+              <span>SHA-256 {backupReceipt.integrityHash}</span>
+            </div>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Anonymous aggregate usage</p>
+          <h3>Daily Worship activity · one year</h3>
+          <p className={styles.securityNote}>
+            Totals have no member names, member keys, or drill-down.
+          </p>
+          <button type="button" disabled={busy} onClick={() => void loadUsage()}>
+            <Activity aria-hidden="true" />
+            Load aggregate usage
+          </button>
+          {usage.length ? (
+            <div className={styles.rosterEditorList}>
+              {usage.map((day) => (
+                <article key={day.usageDate}>
+                  <span>{day.usageDate.slice(5)}</span>
+                  <div>
+                    <strong>{day.usageDate}</strong>
+                    <small>
+                      {day.opens} opens · {day.uniqueSignedInUsers} unique signed-in users · {day.confirmations} confirmations · {day.calendarSetups} calendar setups · {day.changeRequests} change requests
+                    </small>
+                  </div>
+                </article>
+              ))}
+            </div>
           ) : null}
         </section>
       </div>

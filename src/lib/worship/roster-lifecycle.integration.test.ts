@@ -31,6 +31,7 @@ import type { PartnerActor } from "@/lib/partner/types";
 
 import { confirmWorshipRoster, getWorshipSnapshot } from "./db";
 import { getWorshipCoordinatorReadiness } from "./coordinator-readiness";
+import { listWorshipUsageDaily, recordWorshipOpen } from "./administration";
 import {
   createWorshipCalendarFeed,
   getWorshipMemberPreferences,
@@ -53,11 +54,14 @@ import {
   listWorshipChangeRequests,
   listWorshipRoster,
   markWorshipAssignmentSeen,
+  mergeWorshipRosterEntries,
+  previewWorshipRosterMerge,
   previewWorshipRosterCsv,
   requestWorshipUnavailabilityOverride,
   saveWorshipAssignmentDraft,
   submitWorshipChangeRequest,
 } from "./service";
+import type { WorshipGoogleSheetsGateway } from "./google-sheets";
 
 const ADMIN_ID = "usr_1111111111111111111111111111aaaa";
 const MEMBER_ID = "usr_2222222222222222222222222222bbbb";
@@ -151,6 +155,47 @@ function nameRowCount(csv: string): number {
     .split(/\r?\n/)
     .slice(1)
     .filter((line) => line.trim().length > 0).length;
+}
+
+function mergeSheetGateway(state: { schedule: Array<Array<string | number | boolean>>; metadata: Array<Array<string | number | boolean>> }) {
+  const columnNumber = (label: string) => label.split("").reduce(
+    (total, character) => total * 26 + character.charCodeAt(0) - 64,
+    0,
+  );
+  const exact = (range: string) => {
+    const match = /!([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(range);
+    if (!match) return [];
+    const startColumn = columnNumber(match[1]!);
+    const startRow = Number(match[2]);
+    const endColumn = match[3] ? columnNumber(match[3]) : startColumn;
+    const endRow = match[4] ? Number(match[4]) : startRow;
+    return Array.from({ length: endRow - startRow + 1 }, (_, offset) =>
+      (state.schedule[startRow + offset - 1] ?? []).slice(startColumn - 1, endColumn),
+    );
+  };
+  return {
+    async readRanges(ranges: string[]) {
+      if (ranges.length === 2 && ranges[0]?.includes("!A1:")) {
+        return [
+          { range: ranges[0]!, values: state.schedule },
+          { range: ranges[1]!, values: state.metadata },
+        ];
+      }
+      return ranges.map((range) => ({ range, values: exact(range) }));
+    },
+    async writeRanges(data: Array<{ range: string; values: Array<Array<string | number | boolean>> }>) {
+      for (const entry of data) {
+        const match = /!([A-Z]+)(\d+)/.exec(entry.range);
+        if (!match) continue;
+        const startColumn = columnNumber(match[1]!);
+        const startRow = Number(match[2]);
+        entry.values.forEach((row, rowOffset) => row.forEach((value, columnOffset) => {
+          state.schedule[startRow + rowOffset - 1] ??= [];
+          state.schedule[startRow + rowOffset - 1]![startColumn + columnOffset - 1] = value;
+        }));
+      }
+    },
+  } as unknown as WorshipGoogleSheetsGateway;
 }
 
 beforeAll(async () => {
@@ -884,5 +929,110 @@ describe("Section 4 — member delivery privacy and timing", () => {
           AND created_at >= CURRENT_TIMESTAMP - INTERVAL '1 minute'`,
     );
     expect(autoAudits).toHaveLength(1);
+  });
+
+  it("counts exact daily signed-in users without retaining member identifiers", async () => {
+    const sql = adapter(db);
+    const before = await sql.get<{
+      opens: number;
+      unique_signed_in_users: number;
+    }>(
+      `SELECT opens, unique_signed_in_users FROM worship_usage_daily
+        WHERE usage_date = CURRENT_DATE`,
+    );
+    await recordWorshipOpen(actorFor(ADMIN_ID), {}, sql);
+    await recordWorshipOpen(actorFor(ADMIN_ID), {}, sql);
+    await recordWorshipOpen(actorFor(MEMBER_ID), {}, sql);
+    const daily = await listWorshipUsageDaily(actorFor(ADMIN_ID), sql);
+    expect(daily[0]).toMatchObject({
+      opens: Number(before?.opens ?? 0) + 3,
+      uniqueSignedInUsers: Number(before?.unique_signed_in_users ?? 0) + 2,
+    });
+    const visitorRows = await sql.all<Record<string, unknown>>(
+      `SELECT usage_date, visitor_token FROM worship_usage_daily_visitors`,
+    );
+    expect(visitorRows).toHaveLength(2);
+    expect(JSON.stringify(visitorRows)).not.toContain(ADMIN_ID);
+    expect(JSON.stringify(visitorRows)).not.toContain(MEMBER_ID);
+  });
+
+  it("merges duplicate roster entries only after a verified canonical Sheet patch", async () => {
+    const survivorId = "wros_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const duplicateId = "wros_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const roleId = "wrol_cccccccccccccccccccccccccccccccc";
+    const serviceId = "service_merge_rehearsal";
+    await db.query(`
+      INSERT INTO worship_roster_entries
+        (id, department_id, display_name, created_by_user_id)
+      VALUES
+        ($1, $3, 'Survivor Name', $4),
+        ($2, $3, 'Duplicate Name', $4)
+    `, [survivorId, duplicateId, WORSHIP_DEPARTMENT, ADMIN_ID]);
+    await db.query(`
+      INSERT INTO worship_duty_roles
+        (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+         positions_per_service, sort_order, created_by_user_id)
+      VALUES ($1, $2, 'Merge Role', 'merge_role', $1, 'Merge Role', 1, 90, $3)
+    `, [roleId, WORSHIP_DEPARTMENT, ADMIN_ID]);
+    await db.query(`
+      INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, timezone, state,
+         source, sheet_row_key, created_by_user_id)
+      VALUES ($1, DATE '2030-10-05', 'special', 'Merge Rehearsal', TIME '10:00',
+              'America/Los_Angeles', 'draft', 'sheet', $1, $2)
+    `, [serviceId, ADMIN_ID]);
+    await db.query(`
+      INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, position, state, source,
+         created_by_user_id, updated_by_user_id)
+      VALUES ('wasg_dddddddddddddddddddddddddddddddd', $1, $2, $3, 1, 'draft',
+              'manual', $4, $4)
+    `, [serviceId, roleId, duplicateId, ADMIN_ID]);
+    const state = {
+      schedule: [
+        ["Service ID", "Service Date", "Service Slot", "Service Name", "Local Start Time", "Timezone", "Service State", "Revision", "Merge Role"],
+        [serviceId, "2030-10-05", "special", "Merge Rehearsal", "10:00", "America/Los_Angeles", "draft", 1, "Duplicate Name"],
+      ],
+      metadata: [
+        ["role_id", "department_id", "column_label", "display_name", "status", "updated_at"],
+        [roleId, WORSHIP_DEPARTMENT, "I", "Merge Role", "active", "2030-01-01T00:00:00.000Z"],
+      ],
+    };
+    const gateway = mergeSheetGateway(state);
+    const previousTab = process.env.WORSHIP_GOOGLE_SHEET_TAB;
+    process.env.WORSHIP_GOOGLE_SHEET_TAB = "Schedule";
+    try {
+      const preview = await previewWorshipRosterMerge(actorFor(ADMIN_ID), {
+        survivorId,
+        duplicateId,
+      }, { db: adapter(db), gateway });
+      expect(preview).toMatchObject({
+        survivor: { displayName: "Survivor Name" },
+        duplicate: { displayName: "Duplicate Name" },
+        sheetCells: [{ beforeValue: "Duplicate Name", afterValue: "Survivor Name" }],
+      });
+      await mergeWorshipRosterEntries(actorFor(ADMIN_ID), {
+        survivorId,
+        duplicateId,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        reason: "Confirmed duplicate roster entry",
+      }, { db: adapter(db), gateway });
+      expect(state.schedule[1]?.[8]).toBe("Survivor Name");
+      const merged = await adapter(db).get<{ roster_entry_id: string }>(
+        `SELECT roster_entry_id FROM worship_assignments WHERE id = ?`,
+        ["wasg_dddddddddddddddddddddddddddddddd"],
+      );
+      expect(merged?.roster_entry_id).toBe(survivorId);
+      const archived = await adapter(db).get<{ active: boolean; archived_at: Date | null }>(
+        `SELECT active, archived_at FROM worship_roster_entries WHERE id = ?`,
+        [duplicateId],
+      );
+      expect(archived?.active).toBe(false);
+      expect(archived?.archived_at).not.toBeNull();
+    } finally {
+      if (previousTab === undefined) delete process.env.WORSHIP_GOOGLE_SHEET_TAB;
+      else process.env.WORSHIP_GOOGLE_SHEET_TAB = previousTab;
+    }
   });
 });

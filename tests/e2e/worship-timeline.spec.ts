@@ -647,6 +647,68 @@ test("previews and creates a protected duty-role Sheet column", async ({ page })
   await expectNoCriticalAccessibilityIssues(page);
 });
 
+test("reviews the guarded roster merge, verified backup, and anonymous usage", async ({ page }) => {
+  let mergeBody: Record<string, unknown> | null = null;
+  await page.route("**/api/worship/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/roster") && request.method() === "GET") {
+      return fulfillJson(route, [
+        { id: "wros_survivor", displayName: "Sample Member A", userId: "usr_sample", active: true },
+        { id: "wros_duplicate", displayName: "Sample Member A duplicate", userId: null, active: true },
+      ]);
+    }
+    if (path.endsWith("/roster-merge/preview")) {
+      return fulfillJson(route, {
+        departmentId: "wdep_preview",
+        expectedRevision: "sha256:reviewed",
+        previewToken: "preview-token-for-reviewed-merge",
+        survivor: { id: "wros_survivor", displayName: "Sample Member A", accountLinked: true, assignmentCount: 4, pastAssignmentCount: 3 },
+        duplicate: { id: "wros_duplicate", displayName: "Sample Member A duplicate", accountLinked: false, assignmentCount: 1, pastAssignmentCount: 0 },
+        sheetCells: [{ serviceDate: "2026-08-15", serviceName: "Sabbath service", beforeValue: "Sample Member A duplicate", afterValue: "Sample Member A" }],
+      });
+    }
+    if (path.endsWith("/roster-merge") && request.method() === "POST") {
+      mergeBody = request.postDataJSON() as Record<string, unknown>;
+      return fulfillJson(route, { survivorId: "wros_survivor", archivedDuplicateId: "wros_duplicate", observedRevision: "sha256:merged" });
+    }
+    if (path.endsWith("/administration/backup")) {
+      return fulfillJson(route, {
+        completedAt: "2026-08-10T20:00:00.000Z",
+        integrityHash: "a".repeat(64),
+        destinationStatus: "google_drive_verified",
+        tableCount: 24,
+        rowCount: 120,
+      });
+    }
+    if (path.endsWith("/administration/usage")) {
+      return fulfillJson(route, [{ usageDate: "2026-08-10", opens: 12, uniqueSignedInUsers: 5, confirmations: 3, calendarSetups: 2, changeRequests: 1 }]);
+    }
+    return fulfillJson(route, {});
+  });
+
+  await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1&admin=1");
+  await openWorkspaceTool(page, "Administration");
+  await page.getByRole("button", { name: "Load department roster" }).click();
+  await page.getByRole("button", { name: "Preview assignments, history, links, and Sheet cells" }).click();
+  await expect(page.getByText("Sample Member A duplicate → Sample Member A")).toBeVisible();
+  await page.getByLabel("Required merge reason").fill("Confirmed duplicate roster entry");
+  await page.getByRole("button", { name: "Confirm Sheet-first roster merge" }).click();
+  expect(mergeBody).toMatchObject({
+    survivorId: "wros_survivor",
+    duplicateId: "wros_duplicate",
+    expectedRevision: "sha256:reviewed",
+    previewToken: "preview-token-for-reviewed-merge",
+    reason: "Confirmed duplicate roster entry",
+  });
+
+  await page.getByRole("button", { name: "Create verified backup now" }).click();
+  await expect(page.getByText("Google Drive verified")).toBeVisible();
+  await page.getByRole("button", { name: "Load aggregate usage" }).click();
+  await expect(page.getByText(/12 opens · 5 unique signed-in users/)).toBeVisible();
+  await expectNoCriticalAccessibilityIssues(page);
+});
+
 test("reviews generated services and a canonical Sheet import", async ({ page }) => {
   let generatedBody: Record<string, unknown> | null = null;
   let writeBody: Record<string, unknown> | null = null;

@@ -464,6 +464,7 @@ function TimelineNavigation({
               </select>
             </label>
           ) : null}
+          <p>People</p>
           <button
             type="button"
             aria-current={activePanel === "roster" ? "page" : undefined}
@@ -471,6 +472,7 @@ function TimelineNavigation({
           >
             Roster
           </button>
+          <p>Requests</p>
           <button
             type="button"
             aria-current={activePanel === "access" ? "page" : undefined}
@@ -478,6 +480,7 @@ function TimelineNavigation({
           >
             Invites & requests
           </button>
+          <p>Songs</p>
           <button
             type="button"
             aria-current={activePanel === "songs" ? "page" : undefined}
@@ -494,6 +497,7 @@ function TimelineNavigation({
               New Song
             </button>
           ) : null}
+          <p>Department settings</p>
           <button
             type="button"
             aria-current={activePanel === "settings" ? "page" : undefined}
@@ -502,6 +506,8 @@ function TimelineNavigation({
             Settings
           </button>
           {canManageOrganization ? (
+            <>
+            <p>System tools</p>
             <button
               type="button"
               aria-current={activePanel === "admin" ? "page" : undefined}
@@ -509,6 +515,7 @@ function TimelineNavigation({
             >
               Administration
             </button>
+            </>
           ) : null}
         </div>
       ) : !publicDemo ? (

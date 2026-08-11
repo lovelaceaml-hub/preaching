@@ -48,6 +48,7 @@ import {
   type WorshipChangeRequestCategory,
 } from "./types";
 import worshipSongCatalog from "./song-catalog.json";
+import { incrementWorshipUsage } from "./administration";
 
 type Row = Record<string, unknown>;
 
@@ -5405,6 +5406,7 @@ export async function confirmWorshipAssignment(
       resourceId: assignmentId,
       after: { confirmedAt: now, assignmentVersion },
     });
+    await incrementWorshipUsage(tx, "confirmations");
     return {
       id: assignmentId,
       confirmedAt: now,
@@ -5542,6 +5544,7 @@ export async function submitWorshipChangeRequest(
       resourceId: requestId,
       after: { assignmentId, category, privateNoteProvided: privateNote !== null },
     });
+    await incrementWorshipUsage(tx, "change_requests");
     return { id: requestId, assignmentId, state: "pending", requestedAt: now };
   });
 }
@@ -6678,6 +6681,324 @@ export async function setWorshipSongPlanVisibility(
     grants: normalized,
     version: Number(plan.version) + 1,
   };
+}
+
+async function rosterMergeManifest(
+  db: PartnerSql,
+  survivorId: string,
+  duplicateId: string,
+  snapshot: CanonicalWorshipSheetSnapshot,
+) {
+  const entries = await db.all<Row>(
+    `SELECT id, department_id, display_name, user_id, active, archived_at
+       FROM worship_roster_entries
+      WHERE id = ANY(?::TEXT[])
+      ORDER BY id`,
+    [[survivorId, duplicateId]],
+  );
+  const survivor = entries.find((entry) => String(entry.id) === survivorId);
+  const duplicate = entries.find((entry) => String(entry.id) === duplicateId);
+  if (!survivor || !duplicate || survivorId === duplicateId) {
+    throw new WorshipDataError("merge_entries_not_found", "Choose two different roster entries.", 404);
+  }
+  if (
+    String(survivor.department_id) !== String(duplicate.department_id) ||
+    !truthy(survivor.active) || !truthy(duplicate.active) ||
+    survivor.archived_at || duplicate.archived_at
+  ) {
+    throw new WorshipDataError(
+      "merge_scope_mismatch",
+      "Roster entries must be active and belong to the same department.",
+      409,
+    );
+  }
+  if (
+    survivor.user_id && duplicate.user_id &&
+    String(survivor.user_id) !== String(duplicate.user_id)
+  ) {
+    throw new WorshipDataError(
+      "merge_account_conflict",
+      "These entries are linked to different accounts and cannot be merged.",
+      409,
+    );
+  }
+  const departmentId = String(survivor.department_id);
+  const assignmentRows = await db.all<Row>(
+    `SELECT assignment.id, assignment.roster_entry_id, assignment.service_id,
+            assignment.duty_role_id, assignment.position, assignment.state,
+            service.service_date, service.name AS service_name,
+            service.sheet_row_key, role.sheet_column_key,
+            roster.display_name
+       FROM worship_assignments assignment
+       JOIN worship_services service ON service.id = assignment.service_id
+       JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
+       JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+      WHERE role.department_id = ?
+        AND (
+          assignment.roster_entry_id = ANY(?::TEXT[])
+          OR (assignment.service_id, assignment.duty_role_id) IN (
+            SELECT affected.service_id, affected.duty_role_id
+              FROM worship_assignments affected
+             WHERE affected.roster_entry_id = ?
+               AND affected.state NOT IN ('replaced', 'cancelled')
+          )
+        )
+      ORDER BY service.service_date, service.local_start_time,
+               role.sort_order, assignment.position, assignment.id`,
+    [departmentId, [survivorId, duplicateId], duplicateId],
+  );
+  const affectedKeys = new Set(
+    assignmentRows
+      .filter((row) => String(row.roster_entry_id) === duplicateId &&
+        !["replaced", "cancelled"].includes(String(row.state)))
+      .map((row) => `${String(row.service_id)}|${String(row.duty_role_id)}`),
+  );
+  const sheetCells = [...affectedKeys].flatMap((key) => {
+    const rows = assignmentRows.filter((row) =>
+      `${String(row.service_id)}|${String(row.duty_role_id)}` === key &&
+      !["replaced", "cancelled"].includes(String(row.state)),
+    );
+    const first = rows[0];
+    const rowKey = first?.sheet_row_key ? String(first.sheet_row_key) : "";
+    const columnKey = first?.sheet_column_key ? String(first.sheet_column_key) : "";
+    if (!rowKey || !columnKey || !snapshot.rowNumberByKey.has(rowKey)) return [];
+    const sheetValue = snapshot.rows.find((row) => row.rowKey === rowKey)
+      ?.values[columnKey];
+    const beforeValue = sheetValue === null || sheetValue === undefined
+      ? ""
+      : String(sheetValue);
+    const databaseValue = rows.map((row) => String(row.display_name)).join(" / ");
+    if (beforeValue !== databaseValue) {
+      throw new WorshipDataError(
+        "merge_sheet_db_mismatch",
+        "The Sheet and app assignments differ. Reconcile them before merging roster entries.",
+        409,
+      );
+    }
+    return [{
+      serviceId: String(first.service_id),
+      serviceDate: dateOnly(first.service_date),
+      serviceName: String(first.service_name),
+      rowKey,
+      columnKey,
+      beforeValue,
+      afterValue: rows.map((row) =>
+        String(row.roster_entry_id) === duplicateId
+          ? String(survivor.display_name)
+          : String(row.display_name),
+      ).join(" / "),
+    }];
+  });
+  const history = (entryId: string) => assignmentRows.filter((row) =>
+    String(row.roster_entry_id) === entryId,
+  );
+  const facts = {
+    departmentId,
+    survivor: {
+      id: survivorId,
+      displayName: String(survivor.display_name),
+      accountLinked: Boolean(survivor.user_id),
+      assignmentCount: history(survivorId).length,
+      pastAssignmentCount: history(survivorId).filter((row) =>
+        dateOnly(row.service_date) < lasVegasDate(new Date()),
+      ).length,
+    },
+    duplicate: {
+      id: duplicateId,
+      displayName: String(duplicate.display_name),
+      accountLinked: Boolean(duplicate.user_id),
+      assignmentCount: history(duplicateId).length,
+      pastAssignmentCount: history(duplicateId).filter((row) =>
+        dateOnly(row.service_date) < lasVegasDate(new Date()),
+      ).length,
+    },
+    sheetCells,
+  };
+  return {
+    ...facts,
+    previewToken: createHash("sha256")
+      .update(JSON.stringify({ revision: snapshot.revision, ...facts }))
+      .digest("base64url"),
+    expectedRevision: snapshot.revision,
+    survivorRow: survivor,
+    duplicateRow: duplicate,
+  };
+}
+
+export async function previewWorshipRosterMerge(
+  actor: PartnerActor,
+  input: Record<string, unknown>,
+  options: { db?: PartnerSql; gateway?: WorshipGoogleSheetsGateway } = {},
+) {
+  const db = options.db ?? getPartnerDb();
+  await requireAdmin(actor, db);
+  const survivorId = id(input.survivorId, "survivor roster entry");
+  const duplicateId = id(input.duplicateId, "duplicate roster entry");
+  const snapshot = await readCanonicalWorshipSheet({
+    gateway: options.gateway ?? defaultGateway(),
+    scheduleSheetTitle: scheduleSheetTitle(),
+  });
+  const manifest = await rosterMergeManifest(db, survivorId, duplicateId, snapshot);
+  return {
+    departmentId: manifest.departmentId,
+    survivor: manifest.survivor,
+    duplicate: manifest.duplicate,
+    sheetCells: manifest.sheetCells,
+    previewToken: manifest.previewToken,
+    expectedRevision: manifest.expectedRevision,
+  };
+}
+
+export async function mergeWorshipRosterEntries(
+  actor: PartnerActor,
+  input: Record<string, unknown>,
+  options: { db?: PartnerSql; gateway?: WorshipGoogleSheetsGateway } = {},
+) {
+  const db = options.db ?? getPartnerDb();
+  await requireAdmin(actor, db);
+  const survivorId = id(input.survivorId, "survivor roster entry");
+  const duplicateId = id(input.duplicateId, "duplicate roster entry");
+  const expectedRevision = text(input.expectedRevision, "expected Sheet revision", 10, 200);
+  const previewToken = text(input.previewToken, "merge preview", 20, 200);
+  const reason = text(input.reason, "merge reason", 4, 500);
+  const gateway = options.gateway ?? defaultGateway();
+  const snapshot = await readCanonicalWorshipSheet({ gateway, scheduleSheetTitle: scheduleSheetTitle() });
+  if (snapshot.revision !== expectedRevision) {
+    throw new WorshipDataError("sheet_revision_conflict", "The Sheet changed. Preview the merge again.", 409);
+  }
+  let appliedRevision: string | null = null;
+  let reverseChanges: WorshipSheetCellPatch[] = [];
+  let mergeDepartmentId: string | null = null;
+  try {
+    return await db.transaction(async (tx) => {
+      if (tx.dialect === "postgres") {
+        await tx.all<Row>(
+          `SELECT id FROM worship_roster_entries
+            WHERE id = ANY(?::TEXT[]) ORDER BY id FOR UPDATE`,
+          [[survivorId, duplicateId]],
+        );
+      }
+      const manifest = await rosterMergeManifest(tx, survivorId, duplicateId, snapshot);
+      mergeDepartmentId = manifest.departmentId;
+      if (manifest.previewToken !== previewToken) {
+        throw new WorshipDataError("merge_preview_stale", "Roster or assignments changed. Preview the merge again.", 409);
+      }
+      const conflict = await tx.get<Row>(
+        `SELECT loser.id
+           FROM worship_assignments loser
+           JOIN worship_assignments survivor
+             ON survivor.roster_entry_id = ?
+            AND survivor.service_id = loser.service_id
+           LEFT JOIN worship_compatible_role_pairs pair
+             ON (pair.first_role_id = loser.duty_role_id AND pair.second_role_id = survivor.duty_role_id)
+             OR (pair.second_role_id = loser.duty_role_id AND pair.first_role_id = survivor.duty_role_id)
+          WHERE loser.roster_entry_id = ?
+            AND loser.state NOT IN ('replaced', 'cancelled')
+            AND survivor.state NOT IN ('replaced', 'cancelled')
+            AND pair.first_role_id IS NULL
+          LIMIT 1`,
+        [survivorId, duplicateId],
+      );
+      if (conflict) {
+        throw new WorshipDataError(
+          "merge_assignment_conflict",
+          "The entries have incompatible duties in the same service. Resolve those duties before merging.",
+          409,
+        );
+      }
+      const accommodationConflict = await tx.get<Row>(
+        `SELECT department_id FROM worship_accommodations
+          WHERE roster_entry_id = ANY(?::TEXT[]) AND archived_at IS NULL
+          GROUP BY department_id HAVING COUNT(*) > 1 LIMIT 1`,
+        [[survivorId, duplicateId]],
+      );
+      if (accommodationConflict) {
+        throw new WorshipDataError(
+          "merge_accommodation_conflict",
+          "Both entries have active scheduling accommodations. Consolidate them before merging.",
+          409,
+        );
+      }
+      const changes = manifest.sheetCells.map((cell) => ({
+        rowKey: cell.rowKey,
+        columnKey: cell.columnKey,
+        value: cell.afterValue,
+      }));
+      reverseChanges = manifest.sheetCells.map((cell) => ({
+        rowKey: cell.rowKey,
+        columnKey: cell.columnKey,
+        value: cell.beforeValue,
+      }));
+      if (changes.length) {
+        const write = await applyDepartmentOwnedWorshipSheetPatch({
+          gateway,
+          scheduleSheetTitle: scheduleSheetTitle(),
+          departmentId: manifest.departmentId,
+          patch: { baseRevision: expectedRevision, changes },
+        });
+        appliedRevision = write.observedRevision;
+      } else {
+        appliedRevision = expectedRevision;
+      }
+      const linkedUserId = manifest.survivorRow.user_id ?? manifest.duplicateRow.user_id ?? null;
+      const now = new Date().toISOString();
+      await tx.run(
+        `UPDATE worship_roster_entries
+            SET user_id = NULL, active = FALSE, archived_at = ?, archived_by_user_id = ?, updated_at = ?
+          WHERE id = ?`,
+        [now, actor.user.id, now, duplicateId],
+      );
+      await tx.run(
+        `UPDATE worship_roster_entries SET user_id = ?, updated_at = ? WHERE id = ?`,
+        [linkedUserId, now, survivorId],
+      );
+      for (const table of [
+        "worship_department_memberships",
+        "worship_accommodations",
+        "worship_unavailability",
+        "worship_invitations",
+        "worship_unavailability_override_confirmations",
+        "worship_unavailability_override_requests",
+        "worship_assignments",
+      ]) {
+        await tx.run(`UPDATE ${table} SET roster_entry_id = ? WHERE roster_entry_id = ?`, [survivorId, duplicateId]);
+      }
+      await audit(tx, {
+        actorUserId: actor.user.id,
+        departmentId: manifest.departmentId,
+        action: "roster_entries_merged",
+        resourceType: "roster_entry",
+        resourceId: survivorId,
+        before: { survivorId, duplicateId },
+        after: { survivorId, archivedDuplicateId: duplicateId, observedSheetRevision: appliedRevision },
+        reason,
+      });
+      return {
+        survivorId,
+        archivedDuplicateId: duplicateId,
+        observedRevision: appliedRevision,
+        mergedAt: now,
+      };
+    });
+  } catch (error) {
+    if (appliedRevision && appliedRevision !== expectedRevision && reverseChanges.length && mergeDepartmentId) {
+      try {
+        await applyDepartmentOwnedWorshipSheetPatch({
+          gateway,
+          scheduleSheetTitle: scheduleSheetTitle(),
+          departmentId: mergeDepartmentId,
+          patch: { baseRevision: appliedRevision, changes: reverseChanges },
+        });
+      } catch {
+        throw new WorshipDataError(
+          "merge_sheet_recovery_required",
+          "The roster merge stopped after the Sheet changed. An administrator must compare the Sheet and app before continuing.",
+          500,
+        );
+      }
+    }
+    throw error;
+  }
 }
 
 export function publishPreviewToken(

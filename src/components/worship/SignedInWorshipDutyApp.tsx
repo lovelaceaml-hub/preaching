@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 
 import { WorshipTimelineApp } from "@/components/worship/WorshipTimelineApp";
 import { MemberWorshipDutyApp } from "@/components/worship/MemberWorshipDutyApp";
+import { WorshipUsageOpen } from "@/components/worship/WorshipUsageOpen";
 
 export type SignedInWorshipDutyAppProps = Omit<
   ComponentProps<typeof WorshipTimelineApp>,
@@ -15,6 +16,8 @@ export function SignedInWorshipDutyApp(props: SignedInWorshipDutyAppProps) {
     props.snapshot.capabilities.coordinatedDepartmentIds.length > 0;
   if (!props.manage || !canCoordinate) {
     return (
+      <>
+      <WorshipUsageOpen disabled={props.testMode} />
       <MemberWorshipDutyApp
         snapshot={props.snapshot}
         displayName={props.displayName}
@@ -25,14 +28,18 @@ export function SignedInWorshipDutyApp(props: SignedInWorshipDutyAppProps) {
         canManage={canCoordinate}
         songPlannerAvailable={props.songPlannerAvailable}
       />
+      </>
     );
   }
   return (
+    <>
+    <WorshipUsageOpen disabled={props.testMode} />
     <WorshipTimelineApp
       {...props}
       publicDemo={false}
       initialRole="coordinator"
       lockCoordinatorMode
     />
+    </>
   );
 }
