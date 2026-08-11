@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { NextRequest } from "next/server";
 import { notFound, redirect } from "next/navigation";
 
 import { SignedInWorshipDutyApp } from "@/components/worship/SignedInWorshipDutyApp";
@@ -9,6 +10,7 @@ import {
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
+import { privatePilotActorForRequest } from "@/lib/partner/private-pilot";
 import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 import { getWorshipSnapshot } from "@/lib/worship/db";
 import {
@@ -36,7 +38,20 @@ export default async function WorshipTestPage({
   const token =
     cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||
     cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
-  const actor = await actorFromSessionToken(token).catch(() => null);
+  let actor = await actorFromSessionToken(token).catch(() => null);
+  if (!actor) {
+    const requestHeaders = await headers();
+    const host = requestHeaders.get("host") ?? "127.0.0.1";
+    const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
+    const localRequest = new NextRequest(`${protocol}://${host}/worship-test`, {
+      headers: requestHeaders,
+    });
+    // This helper is fail-closed unless the request is loopback, SQLite is in
+    // use, the explicit private-pilot switch is on, and Vercel is absent. It
+    // gives Anthony a local preview identity without copying production
+    // credentials or accepting a real LV Zion password on the Mac.
+    actor = await privatePilotActorForRequest(localRequest).catch(() => null);
+  }
   if (!actor) redirect("/signin?returnTo=/worship-test");
   if (!actor.modules.worship) notFound();
   const query = await searchParams;
