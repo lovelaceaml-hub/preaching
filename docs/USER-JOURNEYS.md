@@ -282,9 +282,12 @@ access, override, appeal, waitlist, transfer, issue, and push-failure queues.
 Public fixture content has no names or purposes, shared names are abbreviated, and
 override text explicitly excludes sensitive details. Anthony approved the
 complete phone/desktop prototype on August 10, 2026; the separate Revision 4
-fidelity package is captured with 15 references and a SHA-256 manifest, pending
-controller commit and integrity verification. This is not a claim that
-production booking is enabled.
+fidelity package is frozen with 15 references and a SHA-256 manifest in commit
+`8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
+passes all 15 hashes and `design:review` report generation passes. The deliberate
+legacy `/rooms-preview?...` comparison differs by 3.173%–17.229%; that is the
+open Sections 2–7 implementation target, not a Section 1 failure. This is not a
+claim that production booking is enabled.
 
 - **Start:** Anyone opens [Study Rooms](https://lvzion.vercel.app/rooms) without
   a session.

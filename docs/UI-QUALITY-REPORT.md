@@ -221,14 +221,15 @@ Automated Chromium and simulated viewports cannot close these gates:
 
 The required shared-app no-instructions study (5–8 representative first-time users) has not happened. Record completion time, wrong turns, hesitation, false completion, errors, and confidence before calling the Companion pilot ready. One successful real Monday–Sunday pilot week is also required before the old tracker is changed to its read-only retirement notice.
 
-## August 10 unified scheduler design review — Section 1 in progress
+## August 10 unified scheduler design review — Section 1 complete; implementation gap recorded
 
 The controller-approved [Rooms unification plan](PLAN-ROOMS-UNIFICATION.md) now
 has a separate fictional, local-only review route at
-`/rooms-unification-preview`, a design contract config, a seven-category asset
-manifest, and a focused Playwright contract. The route evolves Open Span with a
-sticky full-day timeline, generic public occupancy, abbreviated shared data,
-priority override/waitlist and recovery states, and a coordinator operations map.
+`/rooms-unification-preview`, a design contract config, a 15-case Revision 4
+fidelity manifest, and a focused Playwright contract. The route evolves Open
+Span with a sticky full-day timeline, generic public occupancy, abbreviated
+shared data, priority override/waitlist and recovery states, and a coordinator
+operations map.
 The candidate decision uses existing Instrument Sans and Lucide only; no external
 assets or production data are present. Final current evidence is: TypeScript,
 targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack
@@ -237,13 +238,16 @@ desktop+phone PASS including multi-surface Axe, keyboard, 320px, and resource-ma
 coverage; final screenshots inspected; and fresh Sol correction verification
 APPROVED. Anthony explicitly approved the complete phone/desktop prototype on
 August 10, 2026 and waived Opus review with “No opus needed.” The separate
-Revision 4 approval package is captured at
+Revision 4 approval package is frozen at
 `tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
-SHA-256 manifest. Section 1 remains IN PROGRESS while the controller commits the
-package and reruns integrity verification; the current verify/review commands
-fail closed only because those references are not yet tracked. This record is
-**not** a production quality pass. Existing approved references and the live
-`/rooms` behavior are unchanged.
+SHA-256 manifest in reference commit
+`8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
+passes all 15 hashes, and `design:review` report generation passes. The
+deliberate legacy `/rooms-preview?...` comparison differs by 3.173%–17.229%;
+that is the open Sections 2–7 implementation target, not a Section 1 failure.
+Section 1 is COMPLETE; Sections 2–9 remain unstarted. This record is **not** a
+production quality pass. Existing approved references and the live `/rooms`
+behavior are unchanged.
 
 ## July 31 Study Rooms direction-stage evidence
 

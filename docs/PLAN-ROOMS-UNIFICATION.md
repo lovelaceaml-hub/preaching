@@ -125,9 +125,8 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ## Frozen design targets
 
-Status: **APPROVED VISUAL TARGET — PACKAGE CAPTURED; FREEZE COMMIT PENDING**.
-The target becomes a committed frozen reference only after the controller
-verifies the approval package and creates its dedicated reference commit.
+Status: **COMPLETE — APPROVED VISUAL TARGET AND FROZEN REVISION 4**.
+Reference commit: `8c775fbc97812f63d6ba6faefe287f606574cb56`.
 
 - **Target ID / direction:** `open-span-unified-scheduler-revision-4`, the
   approved Open Span evolution; rationale and visual rules live in
@@ -151,11 +150,12 @@ verifies the approval package and creates its dedicated reference commit.
 - **Approval package:**
   `tests/rooms-unification-design-fidelity/approved/manifest.json` and its PNG
   references (15 cases, each with a SHA-256 hash), generated only by
-  `npm run design:rooms:unification:approve`. The dedicated reference commit is
-  **pending controller ownership**; `design:rooms:unification:verify` and
-  `design:rooms:unification:review` currently fail closed only because those
-  files are not yet tracked. The controller must commit them unchanged, then
-  rerun both commands.
+  `npm run design:rooms:unification:approve`. Post-commit integrity verification
+  passes all 15 manifest/reference hashes at commit
+  `8c775fbc97812f63d6ba6faefe287f606574cb56`; `design:review` report generation
+  also passes. The deliberately separate legacy `/rooms-preview?...` targets
+  currently differ by 3.173%–17.229%; this is the open Sections 2–7
+  implementation target, not a Section 1 failure.
 - **Allowed deviations:** accessibility-only corrections may improve keyboard
   focus, screen-reader names, contrast, reduced motion, and zoom behavior when
   they preserve the approved Open Span hierarchy, privacy states, timeline
@@ -311,14 +311,13 @@ Agents: `executor_luna` for bounded corrections only; controller owns cutover an
 
 Implementation mode: **Steps**—one numbered section per fresh Codex task.
 
-- **Section 1 — IN PROGRESS (2026-08-10):** the durable contract, fictional privacy-safe prototype, direct-query preview route, design candidate manifest, focused contract config, and focused Playwright spec are present. The correction pass now includes actor-boundary clamping, real alternative preselection, service-aware extension behavior, conflict-checked coordinator edits, recoverable-day switching, pressed-state accessibility semantics, and a resource-complete coordinator map for rooms, whiteboards, and TVs.
-- **Validation status (final current evidence after the focus fix):** TypeScript, targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack production build (31 pages) PASS; design contract PASS; Playwright 28/28 desktop+phone PASS, including multi-surface Axe, keyboard, 320px, and resource-map coverage; final screenshots inspected; fresh Sol correction verification APPROVED. Anthony explicitly approved the complete phone/desktop unified Rooms prototype on August 10, 2026 and waived Opus review with “No opus needed.” `npm run design:rooms:unification:approve` PASS captured 15 Revision 4 references and a SHA-256 manifest. `npm run design:rooms:unification:verify` and `...:review` each exit 1 with `Approved references must be committed to Git before design:verify.` Section 1 remains IN PROGRESS until the controller commits the package and reruns integrity verification; no production changes; do not claim completion.
+- **Section 1 — COMPLETE (2026-08-11):** the durable contract, fictional privacy-safe prototype, direct-query preview route, design candidate manifest, focused contract config, focused Playwright spec, and frozen Revision 4 approval package are present. The correction pass includes actor-boundary clamping, real alternative preselection, service-aware extension behavior, conflict-checked coordinator edits, recoverable-day switching, pressed-state accessibility semantics, and a resource-complete coordinator map for rooms, whiteboards, and TVs. The frozen package is committed at `8c775fbc97812f63d6ba6faefe287f606574cb56`.
+- **Validation status (final current evidence after the focus fix):** TypeScript, targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack production build (31 pages) PASS; design contract PASS; Playwright 28/28 desktop+phone PASS, including multi-surface Axe, keyboard, 320px, and resource-map coverage; final screenshots inspected; fresh Sol correction verification APPROVED. Anthony explicitly approved the complete phone/desktop unified Rooms prototype on August 10, 2026 and waived Opus review with “No opus needed.” Post-commit integrity verification passes all 15 manifest/reference hashes; the deliberate legacy `/rooms-preview?...` implementation comparison is expected to differ by 3.173%–17.229%, and `design:review` report generation PASS. Those mismatches are the open Sections 2–7 implementation target, not a Section 1 failure. No production changes were made.
 - **Protected work:** unrelated Worship changes, existing Open Span/Quiet Ledger/Service-Day references, production `/rooms` pages/APIs/services/types/policies, auth/sign-in, migrations, and Firebase/Vercel configuration remain untouched.
 - **Sections 2–9:** not started. Old Firebase remains authoritative; no production flags, migration, retirement, or cutover work has begun.
 
 ## Next Action
 
-The controller commits the captured `tests/rooms-unification-design-fidelity/`
-package unchanged, reruns `npm run design:rooms:unification:verify` and
-`npm run design:rooms:unification:review`, and records their exact results.
-Sections 2–9 remain unstarted and Section 2 begins only in a fresh task.
+Begin Section 2 — Access, Resource, and Scheduling Foundations — only in a fresh
+task. Sections 3–9 remain unstarted; old Firebase remains authoritative, and no
+production/API/Firebase/migration work has begun.

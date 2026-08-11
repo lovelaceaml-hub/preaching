@@ -53,9 +53,12 @@ Preaching Companion release is parked for later.
   clickable review route at `http://127.0.0.1:3021/rooms-unification-preview` are
   Section 1 work only. They do not change the live `/rooms` board or booking APIs.
   Anthony approved the complete phone/desktop revision on August 10, 2026; the
-  separate Revision 4 fidelity package is captured with 15 references and a
-  SHA-256 manifest, pending controller commit and integrity verification before
-  production work.
+  separate Revision 4 fidelity package is frozen with 15 references and a
+  SHA-256 manifest in commit
+  `8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
+  passes all 15 hashes; the deliberate legacy `/rooms-preview?...` comparison
+  differs by 3.173%–17.229% and remains the open Sections 2–7 implementation
+  target before production work.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is

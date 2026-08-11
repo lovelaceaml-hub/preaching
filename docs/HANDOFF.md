@@ -1282,7 +1282,7 @@ If a serious issue occurs, stop new invitations, publications, reminders, and af
 
 ## Rooms unification design review — August 10, 2026
 
-Section 1 of [PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md) is in progress.
+Section 1 of [PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md) is complete.
 The local-only fictional review route is
 `http://127.0.0.1:3021/rooms-unification-preview`; it is guarded by
 `assertPreviewRouteAvailable()` and has no production data or writes. The approved
@@ -1290,9 +1290,12 @@ Open Span, Quiet Ledger, and Service-Day references remain preserved. Anthony
 explicitly approved the complete phone/desktop unified Rooms prototype on August
 10, 2026. Anthony waived Opus review with “No opus needed”; Sol’s independent
 correction verification remains APPROVED. The separate Revision 4 approval
-package is captured at
+package is frozen at
 `tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
-SHA-256 manifest. Freeze remains pending until the controller commits and reruns
-integrity verification. Sections 2–9 are unstarted; no production changes have
-been made. Do not describe the live `/rooms` board as booking-enabled or
-synchronized.
+SHA-256 manifest in reference commit
+`8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
+passes all 15 hashes, and `design:review` report generation passes. The
+deliberate legacy `/rooms-preview?...` comparison differs by 3.173%–17.229%;
+that is the open Sections 2–7 implementation target, not a Section 1 failure.
+Sections 2–9 are unstarted; no production changes have been made. Do not
+describe the live `/rooms` board as booking-enabled or synchronized.
