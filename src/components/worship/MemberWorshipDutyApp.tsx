@@ -8,6 +8,7 @@ import {
   Clock3,
   ExternalLink,
   ListChecks,
+  Music2,
   MoreHorizontal,
   UserRound,
   UsersRound,
@@ -20,6 +21,8 @@ import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
 import { SupportButton } from "@/components/partner/SupportButton";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNotificationControl } from "@/components/worship/WorshipNotificationControl";
+import { WorshipSongPlansPanel } from "@/components/worship/WorshipCoordinatorTools";
+import { memberPresiderWorkspace } from "@/components/worship/WorshipTimelineApp";
 import { partnerFetch } from "@/lib/partner/client-http";
 import type {
   WorshipAppSnapshot,
@@ -27,7 +30,7 @@ import type {
   WorshipScheduleAssignment,
 } from "@/lib/worship/types";
 
-type Destination = "schedule" | "duties" | "more";
+type Destination = "schedule" | "duties" | "songs" | "more";
 
 export function worshipServiceChronologyKey(
   service: Pick<WorshipPublishedService, "serviceDate" | "localStartTime">,
@@ -73,6 +76,7 @@ export function MemberWorshipDutyApp({
   testMode = false,
   connected = false,
   canManage = false,
+  songPlannerAvailable = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -81,10 +85,12 @@ export function MemberWorshipDutyApp({
   testMode?: boolean;
   connected?: boolean;
   canManage?: boolean;
+  songPlannerAvailable?: boolean;
 }) {
   const router = useRouter();
   const revisionRef = useRef<string | null>(null);
   const today = todayInLasVegas();
+  const presiderWorkspace = useMemo(() => memberPresiderWorkspace(snapshot), [snapshot]);
   const upcomingServices = useMemo(
     () =>
       snapshot.services
@@ -384,6 +390,14 @@ export function MemberWorshipDutyApp({
             <section className="rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] p-4"><div className="mb-3 flex items-center gap-2 font-semibold"><Bell className="size-5 text-[#6f2638]" />Alerts, calendar, and offline</div><WorshipNotificationControl localOnly={testMode} offlineDuties={offlineDuties} /></section>
           </div>
         ) : null}
+        {destination === "songs" && presiderWorkspace ? (
+          <WorshipSongPlansPanel
+            workspace={presiderWorkspace}
+            canManageOrganization={false}
+            isCoordinator={false}
+            onClose={() => setDestination("duties")}
+          />
+        ) : null}
       </main>
 
       {detail ? (
@@ -393,6 +407,11 @@ export function MemberWorshipDutyApp({
             <div className="mt-5 grid gap-3 rounded-2xl bg-white/80 p-4 text-sm"><span className="flex items-center gap-2"><CalendarDays className="size-4" />{serviceDate(detail.service.serviceDate, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</span><span className="flex items-center gap-2"><Clock3 className="size-4" />{displayTime(detail.service.localStartTime)}</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4" />{detail.assignment.seenAt || seenIds.has(detail.assignment.id) ? "Seen" : "Recording Seen…"}</span></div>
             {detail.assignment.guidance ? <div className="mt-4 rounded-2xl border border-[#dfd2bf] p-4"><h3 className="font-semibold">Guidance</h3><p className="mt-2 text-sm leading-6 text-[#4f5961]">{detail.assignment.guidance}</p></div> : null}
             {detail.assignment.resource ? <a href={detail.assignment.resource.url} target="_blank" rel="noreferrer" className="mt-4 flex min-h-12 items-center justify-between rounded-xl border border-[#b99656] bg-[#fff4d8] px-4 font-semibold text-[#624817]">{detail.assignment.resource.label}<ExternalLink className="size-4" /></a> : null}
+            {detail.assignment.isPresider && songPlannerAvailable && presiderWorkspace ? (
+              <button type="button" onClick={() => { setDetail(null); setDestination("songs"); }} className="mt-4 flex min-h-12 w-full items-center justify-between rounded-xl bg-[#243746] px-4 font-semibold text-white">
+                Open Songs <Music2 className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
             <MemberDutyActions assignmentId={detail.assignment.id} acknowledgedAt={detail.assignment.acknowledgedAt} confirmedAt={detail.assignment.confirmedAt} state={detail.assignment.state} changeRequestedByMember={detail.assignment.changeRequestedByMember} localOnly={testMode} />
           </section>
         </div>
@@ -401,10 +420,11 @@ export function MemberWorshipDutyApp({
       {availabilityOpen ? <WorshipAvailabilityPanel rosterEntries={snapshot.ownRosterEntries} overrideOptions={snapshot.unavailabilityOverrideOptions} localOnly={testMode} onClose={() => setAvailabilityOpen(false)} /> : null}
       <SupportButton context="worship" />
       <nav aria-label="Worship Duty" className="fixed inset-x-0 bottom-0 z-50 border-t border-[#d5cab9] bg-[#fffaf1]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
-        <div className={`mx-auto grid max-w-md ${canManage ? "grid-cols-4" : "grid-cols-3"} gap-1`}>
+        <div className={`mx-auto grid max-w-md ${canManage || (songPlannerAvailable && presiderWorkspace) ? "grid-cols-4" : "grid-cols-3"} gap-1`}>
           {([
             ["schedule", "Schedule", CalendarDays],
             ["duties", "My Duties", ListChecks],
+            ...(songPlannerAvailable && presiderWorkspace ? [["songs", "Songs", Music2] as const] : []),
             ["more", "More", MoreHorizontal],
           ] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setDestination(id); setDetail(null); }} aria-current={destination === id ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${destination === id ? "bg-[#6f2638] text-white" : "text-[#4f5961]"}`}><Icon className="size-5" aria-hidden="true" />{label}</button>)}
           {canManage ? <a href="/worship?view=manage" className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}

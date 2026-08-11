@@ -94,6 +94,7 @@ export default async function WorshipPreviewPage({
         snapshot={screen === "empty" ? { ...snapshot, services: [] } : snapshot}
         displayName="Alexis Reed"
         testMode
+        songPlannerAvailable
       />
     );
   }

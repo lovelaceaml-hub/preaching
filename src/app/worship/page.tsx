@@ -68,7 +68,7 @@ function unavailableSnapshot(userId: string): WorshipAppSnapshot {
 export default async function WorshipPage({
   searchParams,
 }: {
-  searchParams: Promise<{ connected?: string; view?: string }>;
+  searchParams: Promise<{ connected?: string; view?: string; department?: string }>;
 }) {
   if (isWorshipDisabled()) notFound();
   const cookieStore = await cookies();
@@ -101,8 +101,14 @@ export default async function WorshipPage({
     snapshot = unavailableSnapshot(actor.user.id);
   }
 
+  const query = await searchParams;
+  const requestedDepartment = query.department;
+  const allowedRequestedDepartment = requestedDepartment && (
+    snapshot.capabilities.canManageOrganization ||
+    snapshot.capabilities.coordinatedDepartmentIds.includes(requestedDepartment)
+  ) ? requestedDepartment : undefined;
   const departmentId =
-    snapshot.capabilities.coordinatedDepartmentIds[0] ??
+    allowedRequestedDepartment ?? snapshot.capabilities.coordinatedDepartmentIds[0] ??
     (snapshot.capabilities.canManageOrganization
       ? snapshot.departments[0]?.id
       : undefined);
@@ -123,7 +129,6 @@ export default async function WorshipPage({
     ? await isSongPlannerAvailable()
     : false;
 
-  const query = await searchParams;
   return (
     <SignedInWorshipDutyApp
       snapshot={snapshot}
@@ -135,6 +140,7 @@ export default async function WorshipPage({
       songPlannerAvailable={songPlannerAvailable}
       connected={query.connected === "1"}
       manage={query.view === "manage"}
+      initialReadinessOpen={!query.department}
     />
   );
 }

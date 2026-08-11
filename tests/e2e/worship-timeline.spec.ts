@@ -128,7 +128,7 @@ test("keeps the real coordinator roster workspace usable at phone and desktop wi
   }
 });
 
-test("creates an unpublished one-month Auto Assign draft", async ({ page }) => {
+test("creates an unpublished Auto Assign draft from an explicit service checklist", async ({ page }) => {
   let assignmentBody: Record<string, unknown> | null = null;
   await page.route("**/api/worship/**", async (route) => {
     const request = route.request();
@@ -147,8 +147,11 @@ test("creates an unpublished one-month Auto Assign draft", async ({ page }) => {
   await page.getByRole("button", { name: "Assign", exact: true }).click();
   await page.getByRole("button", { name: "Auto Assign" }).click();
   await expect(page.getByText("Balanced rotation", { exact: true })).toBeVisible();
-  await expect(page.getByText(/over the next month/)).toBeVisible();
-  await page.getByRole("button", { name: "Generate unpublished draft" }).click();
+  await expect(page.getByText(/Select each incomplete service/)).toBeVisible();
+  const serviceChoices = page.getByRole("checkbox");
+  await expect(serviceChoices.first()).toBeChecked();
+  await serviceChoices.last().uncheck();
+  await page.getByRole("button", { name: "Create automatic draft" }).click();
 
   await expect(
     page.getByRole("heading", { name: "Read the service once more" }),
@@ -156,8 +159,77 @@ test("creates an unpublished one-month Auto Assign draft", async ({ page }) => {
   expect(assignmentBody).toMatchObject({
     departmentId: worshipPreviewWorkspace.department.id,
     mode: "auto_balanced",
-    serviceIds: worshipPreviewWorkspace.services.slice(1).map((service) => service.id),
+    serviceIds: ["wsvc_sat_am", "wsvc_sat_pm"],
   });
+});
+
+test("recovers the automatic service checklist after reload", async ({ page }) => {
+  await page.route("**/api/worship/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/workspace") && request.method() === "GET") {
+      return fulfillJson(route, worshipPreviewWorkspace);
+    }
+    return fulfillJson(route, {});
+  });
+  await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1");
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await page.getByRole("button", { name: "Auto Assign" }).click();
+  const choices = page.getByRole("checkbox");
+  await choices.last().uncheck();
+  await expect.poll(() => page.evaluate(() =>
+    [...Array(window.localStorage.length)].map((_, index) => window.localStorage.key(index))
+      .some((key) => key?.startsWith("lv-zion-worship-assignment-draft:")),
+  )).toBe(true);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(page.getByText("Unsaved assignment choices recovered")).toBeVisible();
+  await expect(page.getByRole("checkbox").last()).not.toBeChecked();
+  await page.getByRole("button", { name: "Resume" }).click();
+});
+
+test("offers a preselected invitation for each unlinked publish assignee", async ({ page }) => {
+  await page.route("**/api/worship/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/workspace") && request.method() === "GET") {
+      return fulfillJson(route, worshipPreviewWorkspace);
+    }
+    if (path.endsWith("/publish-preview") && request.method() === "GET") {
+      return fulfillJson(route, {
+        departmentId: "wdep_preview",
+        expectedRevision: "preview-revision-18",
+        previewToken: "preview-token-with-enough-characters",
+        assignmentCount: 4,
+        serviceCount: 1,
+        affectedServices: [{
+          id: "wsvc_sat_pm",
+          serviceDate: "2026-08-15",
+          name: "Afternoon service",
+          localStartTime: "14:30:00",
+        }],
+        gapCount: 1,
+        unlinkedCount: 1,
+        unlinkedAssignees: [{ rosterEntryId: "wros_jordan", displayName: "Jordan Ellis" }],
+        warningsRequireAcknowledgement: true,
+        changes: [],
+      });
+    }
+    if (path === "/api/worship/invitations") return fulfillJson(route, { invitations: [] });
+    if (path.endsWith("/change-requests")) return fulfillJson(route, []);
+    if (path === "/api/worship/access-requests") return fulfillJson(route, { requests: [] });
+    return fulfillJson(route, {});
+  });
+
+  await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1");
+  await page.getByRole("button", { name: "Preview review" }).click();
+  await expect(page.getByText("Jordan Ellis has no linked account")).toBeVisible();
+  await page.getByRole("button", { name: "Create invitation" }).click();
+  await expect(page.getByRole("heading", { name: "Invite the roster, then close every request." })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create invitation" }).locator("..").getByRole("combobox"),
+  ).toHaveValue("wros_jordan");
 });
 
 test("edits the exact duty slot selected by the coordinator", async ({ page }) => {
@@ -187,7 +259,7 @@ test("edits the exact duty slot selected by the coordinator", async ({ page }) =
   await page
     .getByRole("radio", { name: /Jordan Ellis/ })
     .check();
-  await page.getByRole("button", { name: "Save and review" }).click();
+  await page.getByRole("button", { name: /Save draft/ }).click();
 
   expect(assignmentBody).toMatchObject({
     departmentId: "wdep_preview",
@@ -432,7 +504,7 @@ test("creates a roster-linked invite and approves a saved replacement", async ({
   });
 
   await page.getByLabel("Replacement").selectOption("wros_morgan");
-  await page.getByRole("button", { name: "Save + approve" }).click();
+  await page.getByRole("button", { name: "Prepare replacement" }).click();
   await expect(
     page.getByText(/Replacement saved and approved as a draft/),
   ).toBeVisible();
@@ -449,7 +521,10 @@ test("creates a roster-linked invite and approves a saved replacement", async ({
       },
     ],
   });
-  expect(approvedBody).toEqual({ replacementAssignmentId: "wasg_replacement" });
+  expect(approvedBody).toEqual({
+    replacementAssignmentId: "wasg_replacement",
+    expectedRosterEntryId: "wros_morgan",
+  });
   await expectNoCriticalAccessibilityIssues(page);
 });
 
@@ -890,7 +965,7 @@ test("lets the assigned member Presider use real rule-based song suggestions", a
   });
 
   await page.goto("/worship-preview?role=member&screen=schedule&live=1");
-  await openWorkspaceTool(page, "Song plans");
+  await page.getByRole("button", { name: "Songs", exact: true }).click();
   await page.getByRole("button", { name: "Open song plan" }).click();
   await expect(
     page.getByLabel("Coordinator assistance reason"),

@@ -56,6 +56,13 @@ type ChangeRequest = {
   position: number;
   requestedAt: string;
   reviewedAt: string | null;
+  workflowState: string;
+  claimedByUserId: string | null;
+  claimedAt: string | null;
+  claimExpiresAt: string | null;
+  claimExpired: boolean;
+  replacementPreparedAt: string | null;
+  privateNoteAvailable: boolean;
 };
 
 function shortDate(value: string): string {
@@ -72,11 +79,13 @@ export function WorshipAccessPanel({
   canManageOrganization,
   onClose,
   onWorkspaceChanged,
+  initialRosterEntryId,
 }: {
   workspace: WorshipDepartmentWorkspace;
   canManageOrganization: boolean;
   onClose: () => void;
   onWorkspaceChanged: () => Promise<void>;
+  initialRosterEntryId?: string | null;
 }) {
   const eligibleRoster = useMemo(
     () => workspace.roster.filter((entry) => entry.active && !entry.userId),
@@ -84,7 +93,9 @@ export function WorshipAccessPanel({
   );
   const [role, setRole] = useState<"coordinator" | "member">("member");
   const [rosterEntryId, setRosterEntryId] = useState(
-    eligibleRoster[0]?.id ?? "",
+    initialRosterEntryId && eligibleRoster.some((entry) => entry.id === initialRosterEntryId)
+      ? initialRosterEntryId
+      : eligibleRoster[0]?.id ?? "",
   );
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [requests, setRequests] = useState<ChangeRequest[]>([]);
@@ -98,6 +109,8 @@ export function WorshipAccessPanel({
   const [declineNoteByRequest, setDeclineNoteByRequest] = useState<
     Record<string, string>
   >({});
+  const [declineReasonByRequest, setDeclineReasonByRequest] = useState<Record<string, string>>({});
+  const [privateNoteByRequest, setPrivateNoteByRequest] = useState<Record<string, string>>({});
   const [newInviteUrl, setNewInviteUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -307,6 +320,7 @@ export function WorshipAccessPanel({
         {
           method: "POST",
           body: JSON.stringify({
+            memberVisibleReason: declineReasonByRequest[requestId] ?? "request_not_approved",
             memberVisibleNote: declineNoteByRequest[requestId] || null,
           }),
         },
@@ -320,6 +334,45 @@ export function WorshipAccessPanel({
           ? reason.message
           : "The request could not be declined.",
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claim(requestId: string) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await partnerFetch(`/api/worship/change-requests/${encodeURIComponent(requestId)}/claim`, {
+        method: "POST",
+      });
+      await load();
+      setMessage("Request claimed for 24 hours. Another coordinator can still take over.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The request could not be claimed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revealPrivateNote(requestId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await partnerFetch<{ payload: { privateNote?: string } }>(
+        `/api/worship/sensitive-details/change_request/${encodeURIComponent(requestId)}`,
+        {
+          method: "POST",
+          body: JSON.stringify({ purpose: "Review a member change request" }),
+        },
+      );
+      setPrivateNoteByRequest((current) => ({
+        ...current,
+        [requestId]: result.payload.privateNote ?? "No private note was saved.",
+      }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The private note could not be opened.");
     } finally {
       setBusy(false);
     }
@@ -359,7 +412,10 @@ export function WorshipAccessPanel({
         `/api/worship/change-requests/${encodeURIComponent(request.id)}/approve`,
         {
           method: "POST",
-          body: JSON.stringify({ replacementAssignmentId }),
+          body: JSON.stringify({
+            replacementAssignmentId,
+            expectedRosterEntryId: replacementRosterEntryId,
+          }),
         },
       );
       await load();
@@ -378,7 +434,9 @@ export function WorshipAccessPanel({
     }
   }
 
-  const pendingRequests = requests.filter((request) => request.state === "pending");
+  const pendingRequests = requests.filter((request) =>
+    !["resolved", "declined", "cancelled"].includes(request.workflowState),
+  );
 
   return (
     <div className={styles.toolWorkspace}>
@@ -622,55 +680,91 @@ export function WorshipAccessPanel({
                   <small>
                     {request.serviceDate} · {request.reason}
                   </small>
-                  <label>
-                    Replacement
-                    <select
-                      value={replacementByRequest[request.id] ?? ""}
-                      onChange={(event) =>
-                        setReplacementByRequest((current) => ({
-                          ...current,
-                          [request.id]: event.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Select a roster member</option>
-                      {workspace.roster
-                        .filter((entry) => entry.active)
-                        .map((entry) => (
-                          <option key={entry.id} value={entry.id}>
-                            {entry.displayName}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label>
-                    Note the member can see if declined (optional)
-                    <input
-                      value={declineNoteByRequest[request.id] ?? ""}
-                      maxLength={500}
-                      onChange={(event) =>
-                        setDeclineNoteByRequest((current) => ({
-                          ...current,
-                          [request.id]: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
+                  <small>
+                    {request.workflowState === "claimed" && !request.claimExpired
+                      ? `Claimed until ${shortDate(request.claimExpiresAt!)}`
+                      : request.replacementPreparedAt
+                        ? "Replacement prepared · republish to resolve"
+                        : "Waiting for a coordinator"}
+                  </small>
+                  {request.privateNoteAvailable ? (
+                    privateNoteByRequest[request.id] ? (
+                      <p>{privateNoteByRequest[request.id]}</p>
+                    ) : (
+                      <button type="button" disabled={busy} onClick={() => void revealPrivateNote(request.id)}>
+                        Reveal private note (audited)
+                      </button>
+                    )
+                  ) : null}
+                  {request.workflowState !== "replacement_prepared" ? (
+                    <>
+                      <label>
+                        Replacement
+                        <select
+                          value={replacementByRequest[request.id] ?? ""}
+                          onChange={(event) =>
+                            setReplacementByRequest((current) => ({
+                              ...current,
+                              [request.id]: event.target.value,
+                            }))
+                          }
+                        >
+                          <option value="">Select a roster member</option>
+                          {workspace.roster
+                            .filter((entry) => entry.active)
+                            .map((entry) => (
+                              <option key={entry.id} value={entry.id}>
+                                {entry.displayName}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label>
+                        Decline reason shown to member
+                        <select
+                          value={declineReasonByRequest[request.id] ?? "request_not_approved"}
+                          onChange={(event) => setDeclineReasonByRequest((current) => ({
+                            ...current,
+                            [request.id]: event.target.value,
+                          }))}
+                        >
+                          <option value="request_not_approved">Request not approved</option>
+                          <option value="please_contact_coordinator">Please contact a coordinator</option>
+                        </select>
+                      </label>
+                      <label>
+                        Optional note shown to member
+                        <input
+                          value={declineNoteByRequest[request.id] ?? ""}
+                          maxLength={500}
+                          onChange={(event) =>
+                            setDeclineNoteByRequest((current) => ({
+                              ...current,
+                              [request.id]: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                    </>
+                  ) : <p>The original assignment remains active until the replacement is verified and republished.</p>}
                 </div>
-                <button
-                  type="button"
-                  disabled={busy || !replacementByRequest[request.id]}
-                  onClick={() => void replaceAndApprove(request)}
-                >
-                  Save + approve
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decline(request.id)}
-                >
-                  Decline
-                </button>
+                {request.workflowState !== "replacement_prepared" ? (
+                  <>
+                    <button type="button" disabled={busy} onClick={() => void claim(request.id)}>
+                      {request.workflowState === "claimed" && !request.claimExpired ? "Take over claim" : "Claim 24h"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy || !replacementByRequest[request.id]}
+                      onClick={() => void replaceAndApprove(request)}
+                    >
+                      Prepare replacement
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => void decline(request.id)}>
+                      Decline
+                    </button>
+                  </>
+                ) : null}
               </article>
             ))}
           </div>

@@ -152,6 +152,8 @@ export interface CreateWorshipAssignmentDraftInput {
   members: WorshipMember[];
   mode?: WorshipAssignmentMode;
   manualAssignments?: AssignmentSelectionInput[];
+  /** Existing duties seed same-service compatibility without being emitted in the new draft. */
+  existingAssignments?: AssignmentSelectionInput[];
   unavailability?: WorshipUnavailability[];
   compatibleRolePairs?: CompatibleRolePair[];
   /**
@@ -393,6 +395,10 @@ export function createWorshipAssignmentDraft(
   const fixedCursorByRole = new Map<string, number>();
 
   for (const assignment of assignments) {
+    const key = `${assignment.serviceId}|${assignment.memberId}`;
+    assignedRoles.set(key, [...(assignedRoles.get(key) ?? []), assignment.roleId]);
+  }
+  for (const assignment of input.existingAssignments ?? []) {
     const key = `${assignment.serviceId}|${assignment.memberId}`;
     assignedRoles.set(key, [...(assignedRoles.get(key) ?? []), assignment.roleId]);
   }

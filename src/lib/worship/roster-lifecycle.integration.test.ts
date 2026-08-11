@@ -29,7 +29,8 @@ import {
 } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
 
-import { getWorshipSnapshot } from "./db";
+import { confirmWorshipRoster, getWorshipSnapshot } from "./db";
+import { getWorshipCoordinatorReadiness } from "./coordinator-readiness";
 import {
   createWorshipCalendarFeed,
   getWorshipMemberPreferences,
@@ -45,6 +46,7 @@ import {
 } from "./invitations";
 import {
   approveWorshipChangeRequest,
+  claimWorshipChangeRequest,
   confirmWorshipAssignment,
   createWorshipUnavailability,
   importWorshipRosterCsv,
@@ -53,11 +55,13 @@ import {
   markWorshipAssignmentSeen,
   previewWorshipRosterCsv,
   requestWorshipUnavailabilityOverride,
+  saveWorshipAssignmentDraft,
   submitWorshipChangeRequest,
 } from "./service";
 
 const ADMIN_ID = "usr_1111111111111111111111111111aaaa";
 const MEMBER_ID = "usr_2222222222222222222222222222bbbb";
+const COORDINATOR_TWO_ID = "usr_2222222222222222222222222222cccc";
 const WORSHIP_DEPARTMENT = "wdep_3333333333333333333333333333cccc";
 const PRESIDER_ROLE = "wrol_4444444444444444444444444444dddd";
 const SERMON_ROLE = "wrol_5555555555555555555555555555eeee";
@@ -196,7 +200,8 @@ beforeAll(async () => {
     INSERT INTO partner_profiles (id, display_name, active, created_at, updated_at)
     VALUES
       ('${ADMIN_ID}', 'Section Two Admin', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-      ('${MEMBER_ID}', 'Section Two Member', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+      ('${MEMBER_ID}', 'Section Two Member', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('${COORDINATOR_TWO_ID}', 'Second Coordinator', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
     INSERT INTO partner_global_role_appointments
       (id, user_id, role, started_at, appointed_by_user_id, created_at)
@@ -216,6 +221,8 @@ beforeAll(async () => {
     INSERT INTO worship_department_memberships
       (id, department_id, user_id, membership_role, invited_by_user_id)
     VALUES ('wdpm_section_two_admin', '${WORSHIP_DEPARTMENT}', '${ADMIN_ID}',
+            'coordinator', '${ADMIN_ID}'),
+           ('wdpm_section_two_second', '${WORSHIP_DEPARTMENT}', '${COORDINATOR_TWO_ID}',
             'coordinator', '${ADMIN_ID}');
 
     INSERT INTO worship_duty_roles
@@ -441,6 +448,7 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
 
     await approveWorshipChangeRequest(actorFor(ADMIN_ID), request.id, {
       replacementAssignmentId: replacementId,
+      expectedRosterEntryId: spareEntryId,
     });
 
     const resolved = await db.query<{ state: string; replacement_assignment_id: string }>(
@@ -635,9 +643,9 @@ describe("Section 4 — member delivery privacy and timing", () => {
         (id, service_date, service_slot, name, local_start_time, duration_minutes,
          timezone, state, source, created_by_user_id, published_at, published_by_user_id)
        VALUES
-        ('svc_dst_0830', DATE '2026-11-01', 'special', 'DST 8:30', TIME '08:30', 30,
+        ('wsvc_11111111111111111111111111111111', DATE '2026-11-01', 'special', 'DST 8:30', TIME '08:30', 30,
          'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1),
-        ('svc_dst_0930', DATE '2026-11-01', 'special', 'DST 9:30', TIME '09:30', 30,
+        ('wsvc_22222222222222222222222222222222', DATE '2026-11-01', 'special', 'DST 9:30', TIME '09:30', 30,
          'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
       [ADMIN_ID],
     );
@@ -646,9 +654,9 @@ describe("Section 4 — member delivery privacy and timing", () => {
         (id, service_id, duty_role_id, roster_entry_id, position, state,
          publish_batch_id, created_by_user_id, updated_by_user_id)
        VALUES
-        ('wasg_dst_0830', 'svc_dst_0830', $1, $2, 1, 'published',
+        ('wasg_11111111111111111111111111111111', 'wsvc_11111111111111111111111111111111', $1, $2, 1, 'published',
          'wpub_6666666666666666666666666666ffff', $3, $3),
-        ('wasg_dst_0930', 'svc_dst_0930', $1, $2, 1, 'published',
+        ('wasg_22222222222222222222222222222222', 'wsvc_22222222222222222222222222222222', $1, $2, 1, 'published',
          'wpub_6666666666666666666666666666ffff', $3, $3)`,
       [SERMON_ROLE, roster!.id, ADMIN_ID],
     );
@@ -662,7 +670,7 @@ describe("Section 4 — member delivery privacy and timing", () => {
       recurrenceEndsOn: "2026-11-01",
     });
     expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toEqual([
-      "wasg_dst_0930",
+      "wasg_22222222222222222222222222222222",
     ]);
   });
 
@@ -675,7 +683,7 @@ describe("Section 4 — member delivery privacy and timing", () => {
       `INSERT INTO worship_services
         (id, service_date, service_slot, name, local_start_time, duration_minutes,
          timezone, state, source, created_by_user_id, published_at, published_by_user_id)
-       VALUES ('svc_dst_late', DATE '2026-11-01', 'special', 'DST Late',
+       VALUES ('wsvc_33333333333333333333333333333333', DATE '2026-11-01', 'special', 'DST Late',
                TIME '23:15', 15, 'America/Los_Angeles', 'published',
                'generated', $1, CURRENT_TIMESTAMP, $1)`,
       [ADMIN_ID],
@@ -684,7 +692,7 @@ describe("Section 4 — member delivery privacy and timing", () => {
       `INSERT INTO worship_assignments
         (id, service_id, duty_role_id, roster_entry_id, position, state,
          publish_batch_id, created_by_user_id, updated_by_user_id)
-       VALUES ('wasg_dst_late', 'svc_dst_late', $1, $2, 1, 'published',
+       VALUES ('wasg_33333333333333333333333333333333', 'wsvc_33333333333333333333333333333333', $1, $2, 1, 'published',
                'wpub_6666666666666666666666666666ffff', $3, $3)`,
       [SERMON_ROLE, roster!.id, ADMIN_ID],
     );
@@ -698,7 +706,7 @@ describe("Section 4 — member delivery privacy and timing", () => {
       recurrenceEndsOn: "2026-11-01",
     });
     expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toContain(
-      "wasg_dst_late",
+      "wasg_33333333333333333333333333333333",
     );
   });
 
@@ -729,5 +737,152 @@ describe("Section 4 — member delivery privacy and timing", () => {
       },
     });
     expect(result.claimed).toBe(0);
+  });
+
+  it("shows readiness across managed departments and supports visible 24-hour claim takeover", async () => {
+    const request = await submitWorshipChangeRequest(
+      actorFor(MEMBER_ID),
+      "wasg_11111111111111111111111111111111",
+      { category: "schedule_conflict" },
+    );
+    const first = await claimWorshipChangeRequest(actorFor(ADMIN_ID), request.id);
+    expect(Date.parse(first.claimExpiresAt) - Date.parse(first.claimedAt)).toBe(24 * 60 * 60_000);
+    const takeover = await claimWorshipChangeRequest(
+      actorFor(COORDINATOR_TWO_ID),
+      request.id,
+    );
+    expect(takeover.claimedByUserId).toBe(COORDINATOR_TWO_ID);
+
+    const readiness = await getWorshipCoordinatorReadiness(
+      actorFor(COORDINATOR_TWO_ID),
+    );
+    expect(readiness.departments).toEqual([
+      expect.objectContaining({
+        departmentId: WORSHIP_DEPARTMENT,
+        status: "requests_waiting",
+      }),
+    ]);
+    const requests = await listWorshipChangeRequests(
+      actorFor(ADMIN_ID),
+      WORSHIP_DEPARTMENT,
+    );
+    expect(requests.find((item) => item.id === request.id)).toMatchObject({
+      workflowState: "claimed",
+      claimedByUserId: COORDINATOR_TWO_ID,
+      claimExpired: false,
+    });
+  });
+
+  it("auto assign fills only open positions and preserves an existing assignment", async () => {
+    await db.query(
+      `UPDATE worship_duty_roles SET positions_per_service = 2 WHERE id = $1`,
+      [SERMON_ROLE],
+    );
+    const department = await adapter(db).get<{ roster_revision: number }>(
+      `SELECT roster_revision FROM worship_departments WHERE id = ?`,
+      [WORSHIP_DEPARTMENT],
+    );
+    await confirmWorshipRoster(
+      ADMIN_ID,
+      WORSHIP_DEPARTMENT,
+      department!.roster_revision,
+      adapter(db),
+    );
+    const before = await adapter(db).get<{ id: string; roster_entry_id: string }>(
+      `SELECT id, roster_entry_id FROM worship_assignments
+        WHERE service_id = ? AND duty_role_id = ? AND position = 1`,
+      ["wsvc_11111111111111111111111111111111", SERMON_ROLE],
+    );
+    const saved = await saveWorshipAssignmentDraft(actorFor(ADMIN_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      mode: "auto_balanced",
+      serviceIds: ["wsvc_11111111111111111111111111111111"],
+    });
+    expect(saved.assignmentIds).toHaveLength(2);
+    const after = await adapter(db).all<{
+      id: string;
+      roster_entry_id: string;
+      position: number;
+      state: string;
+    }>(
+      `SELECT id, roster_entry_id, position, state FROM worship_assignments
+        WHERE service_id = ? AND duty_role_id = ?
+          AND state NOT IN ('cancelled', 'replaced')
+        ORDER BY position`,
+      ["wsvc_11111111111111111111111111111111", SERMON_ROLE],
+    );
+    expect(after).toHaveLength(2);
+    expect(after[0]).toMatchObject({
+      id: before!.id,
+      roster_entry_id: before!.roster_entry_id,
+      position: 1,
+    });
+    expect(after[1]).toMatchObject({ position: 2, state: "draft" });
+    expect(after[1]?.roster_entry_id).not.toBe(before!.roster_entry_id);
+  });
+
+  it("rolls back Auto Assign when another coordinator fills a selected slot", async () => {
+    const serviceId = "wsvc_44444444444444444444444444444444";
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, duration_minutes,
+         timezone, state, source, created_by_user_id, version)
+       VALUES ($1, DATE '2030-09-01', 'special', 'Auto race', TIME '10:00', 60,
+               'America/Los_Angeles', 'draft', 'generated', $2, 1)`,
+      [serviceId, ADMIN_ID],
+    );
+    await db.query(`UPDATE worship_duty_roles SET positions_per_service = 1 WHERE id = $1`, [SERMON_ROLE]);
+    const department = await adapter(db).get<{ roster_revision: number }>(
+      `SELECT roster_revision FROM worship_departments WHERE id = ?`,
+      [WORSHIP_DEPARTMENT],
+    );
+    await confirmWorshipRoster(ADMIN_ID, WORSHIP_DEPARTMENT, department!.roster_revision, adapter(db));
+    const competingRoster = await adapter(db).get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries
+        WHERE department_id = ? AND active = TRUE AND archived_at IS NULL
+        ORDER BY id LIMIT 1`,
+      [WORSHIP_DEPARTMENT],
+    );
+    const base = adapter(db);
+    let injected = false;
+    const racingDb: PartnerSql = {
+      ...base,
+      async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
+        if (!injected) {
+          injected = true;
+          await base.run(
+            `INSERT INTO worship_assignments
+              (id, service_id, duty_role_id, roster_entry_id, position, state,
+               created_by_user_id, updated_by_user_id)
+             VALUES (?, ?, ?, ?, 1, 'draft', ?, ?)`,
+            [
+              "wasg_44444444444444444444444444444444",
+              serviceId,
+              PRESIDER_ROLE,
+              competingRoster!.id,
+              COORDINATOR_TWO_ID,
+              COORDINATOR_TWO_ID,
+            ],
+          );
+        }
+        return base.transaction(work);
+      },
+    };
+    await expect(saveWorshipAssignmentDraft(actorFor(ADMIN_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      mode: "auto_balanced",
+      serviceIds: [serviceId],
+    }, racingDb)).rejects.toMatchObject({ code: "assignment_conflict", status: 409 });
+    const service = await adapter(db).get<{ state: string; version: number }>(
+      `SELECT state, version FROM worship_services WHERE id = ?`,
+      [serviceId],
+    );
+    expect(service).toEqual({ state: "draft", version: 1 });
+    const autoAudits = await adapter(db).all<{ id: string }>(
+      `SELECT id FROM worship_audit_events
+        WHERE resource_type = 'assignment_draft' AND resource_id IS NOT NULL
+          AND created_at >= CURRENT_TIMESTAMP - INTERVAL '1 minute'`,
+    );
+    expect(autoAudits).toHaveLength(1);
   });
 });

@@ -25,6 +25,7 @@ import { WorshipAdminPanel } from "@/components/worship/WorshipAdminPanel";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
 import { WorshipNotificationControl } from "@/components/worship/WorshipNotificationControl";
+import { WorshipCoordinatorReadiness } from "@/components/worship/WorshipCoordinatorReadiness";
 import {
   type WorshipToolPanel,
   WorshipCoordinatorTools,
@@ -139,6 +140,11 @@ type PublishPreview = {
   previewToken: string;
   assignmentCount: number;
   serviceCount: number;
+  affectedServices: Array<{ id: string; serviceDate: string; name: string; localStartTime: string }>;
+  gapCount: number;
+  unlinkedCount: number;
+  unlinkedAssignees: Array<{ rosterEntryId: string; displayName: string }>;
+  warningsRequireAcknowledgement: boolean;
   changes: Array<{
     rowKey: string;
     columnKey: string;
@@ -752,11 +758,12 @@ function CoordinatorTimeline({
   publishPreview,
   onSelectScreen,
   onRequireRoster,
-  onSaveAssignment,
+  onSaveAssignments,
   onRequestException,
   onAutoAssign,
   onLoadReview,
   onPublish,
+  onInviteUnlinked,
 }: {
   workspace: WorshipDepartmentWorkspace;
   screen: WorshipTimelineScreen;
@@ -766,13 +773,13 @@ function CoordinatorTimeline({
   publishPreview: PublishPreview | null;
   onSelectScreen: (screen: WorshipTimelineScreen) => void;
   onRequireRoster: () => void;
-  onSaveAssignment: (input: {
+  onSaveAssignments: (input: Array<{
     serviceId: string;
     dutyRoleId: string;
     rosterEntryId: string;
     position: number;
     doubleDutyOverrideReason?: string;
-  }) => void;
+  }>) => Promise<boolean>;
   onRequestException: (input: {
     serviceId: string;
     dutyRoleId: string;
@@ -785,7 +792,8 @@ function CoordinatorTimeline({
     seed?: string,
   ) => void;
   onLoadReview: () => void;
-  onPublish: () => void;
+  onPublish: (warningAcknowledged: boolean) => void;
+  onInviteUnlinked: (rosterEntryId: string) => void;
 }) {
   const months = useMemo(
     () => groupServicesByMonth(workspace.services),
@@ -814,11 +822,44 @@ function CoordinatorTimeline({
       : workspace.roster.find((entry) => entry.active)
     )?.id ?? "",
   );
+  const recoveryKey = `lv-zion-worship-assignment-draft:${workspace.department.id}`;
+  const recoveredDraft = useMemo(() => {
+    if (typeof window === "undefined" || preview) return null;
+    try {
+      const value = window.localStorage.getItem(recoveryKey);
+      if (!value) return null;
+      const parsed = JSON.parse(value) as {
+        manualSelections?: Record<string, string>;
+        assignmentMode?: "manual" | "auto";
+        selectedAutoServiceIds?: string[];
+        castLotsSeed?: string;
+      };
+      return parsed;
+    } catch {
+      window.localStorage.removeItem(recoveryKey);
+      return null;
+    }
+  }, [preview, recoveryKey]);
+  const defaultAssignmentMode = preview
+    ? "manual"
+    : workspace.department.defaultAssignmentMode === "auto" ? "auto" : "manual";
   const [assignmentMode, setAssignmentMode] = useState<"manual" | "auto">(
-    preview ? "manual" : workspace.department.defaultAssignmentMode === "auto" ? "auto" : "manual",
+    recoveredDraft?.assignmentMode ?? defaultAssignmentMode,
   );
-  const [castLotsSeed, setCastLotsSeed] = useState("");
+  const [castLotsSeed, setCastLotsSeed] = useState(recoveredDraft?.castLotsSeed ?? "");
   const [doubleDutyOverrideReason, setDoubleDutyOverrideReason] = useState("");
+  const [publishWarningAcknowledged, setPublishWarningAcknowledged] = useState(false);
+  const [manualSelections, setManualSelections] = useState<Record<string, string>>(() => {
+    if (recoveredDraft?.manualSelections) return recoveredDraft.manualSelections;
+    // Backward-compatible recovery for the Section 4 preview/manual-only shape.
+    if (recoveredDraft && !recoveredDraft.assignmentMode) {
+      return recoveredDraft as Record<string, string>;
+    }
+    return {};
+  });
+  const [recoveryNotice, setRecoveryNotice] = useState(() =>
+    typeof window !== "undefined" && !preview && Boolean(window.localStorage.getItem(recoveryKey)),
+  );
   const assignments = useMemo(() => {
     if (!selectedService) return [];
     return workspace.assignments.filter(
@@ -870,12 +911,53 @@ function CoordinatorTimeline({
   const selectedDate = selectedService
     ? Date.parse(`${selectedService.serviceDate}T12:00:00Z`)
     : 0;
-  const autoServiceIds = workspace.services
-    .filter((service) => {
-      const value = Date.parse(`${service.serviceDate}T12:00:00Z`);
-      return value >= selectedDate && value <= selectedDate + 31 * 24 * 60 * 60_000;
-    })
-    .map((service) => service.id);
+  const autoEligibleServices = workspace.services.filter((service) => {
+    const value = Date.parse(`${service.serviceDate}T12:00:00Z`);
+    if (value < selectedDate || value > selectedDate + 31 * 24 * 60 * 60_000) return false;
+    return workspace.roles.some((role) =>
+      Array.from({ length: role.positionsPerService }, (_, index) => index + 1).some(
+        (position) => !workspace.assignments.some((assignment) =>
+          assignment.serviceId === service.id &&
+          assignment.dutyRoleId === role.id &&
+          assignment.position === position &&
+          !["cancelled", "replaced"].includes(assignment.state),
+        ),
+      ),
+    );
+  });
+  const [selectedAutoServiceIds, setSelectedAutoServiceIds] = useState<string[]>(() =>
+    recoveredDraft?.selectedAutoServiceIds?.filter((serviceId) =>
+      autoEligibleServices.some((service) => service.id === serviceId),
+    ) ?? autoEligibleServices.map((service) => service.id),
+  );
+  const defaultAutoServiceIds = autoEligibleServices.map((service) => service.id);
+  useEffect(() => {
+    if (preview) return;
+    const hasRecoverableChanges =
+      Object.keys(manualSelections).length > 0 ||
+      assignmentMode !== defaultAssignmentMode ||
+      castLotsSeed.length > 0 ||
+      JSON.stringify(selectedAutoServiceIds) !== JSON.stringify(defaultAutoServiceIds);
+    if (hasRecoverableChanges) {
+      window.localStorage.setItem(recoveryKey, JSON.stringify({
+        manualSelections,
+        assignmentMode,
+        selectedAutoServiceIds,
+        castLotsSeed,
+      }));
+    } else {
+      window.localStorage.removeItem(recoveryKey);
+    }
+  }, [
+    assignmentMode,
+    castLotsSeed,
+    defaultAssignmentMode,
+    defaultAutoServiceIds,
+    manualSelections,
+    preview,
+    recoveryKey,
+    selectedAutoServiceIds,
+  ]);
   const details =
     screen === "assign"
       ? "assignment"
@@ -911,6 +993,13 @@ function CoordinatorTimeline({
     );
     return roster?.displayName ?? "Not assigned";
   };
+  const manualBatch = Object.entries(manualSelections).flatMap(([key, rosterEntryId]) => {
+    const [serviceId, dutyRoleId, positionText] = key.split(":");
+    const position = Number(positionText);
+    return serviceId && dutyRoleId && Number.isInteger(position)
+      ? [{ serviceId, dutyRoleId, rosterEntryId, position }]
+      : [];
+  });
 
   return (
     <div className={styles.timelineWorkspace}>
@@ -1038,6 +1127,22 @@ function CoordinatorTimeline({
                   >
                     {slot.assignment ? "Edit" : "Assign"}
                   </button>
+                ) : details === "assignment" && assignmentMode === "manual" ? (
+                  <button
+                    type="button"
+                    aria-pressed={
+                      slot.role.id === selectedSlot?.role.id && slot.position === selectedSlot.position
+                    }
+                    onClick={() => {
+                      const key = `${selectedService.id}:${slot.role.id}:${slot.position}`;
+                      setSelectedSlotKey(`${slot.role.id}:${slot.position}`);
+                      setSelectedRosterId(
+                        manualSelections[key] ?? slot.assignment?.rosterEntryId ?? "",
+                      );
+                    }}
+                  >
+                    Edit row
+                  </button>
                 ) : null}
               </article>
             ))}
@@ -1067,15 +1172,45 @@ function CoordinatorTimeline({
                   </button>
                 </div>
               ) : null}
+              {recoveryNotice ? (
+                <div className={styles.autoAssignSummary} role="status">
+                  <strong>Unsaved assignment choices recovered</strong>
+                  <p>Resume the batch or discard the browser copy.</p>
+                  <div className={styles.assignmentModeSwitch}>
+                    <button type="button" onClick={() => setRecoveryNotice(false)}>Resume</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.localStorage.removeItem(recoveryKey);
+                        setManualSelections({});
+                        setAssignmentMode(defaultAssignmentMode);
+                        setSelectedAutoServiceIds(defaultAutoServiceIds);
+                        setCastLotsSeed("");
+                        setRecoveryNotice(false);
+                      }}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               {assignmentMode === "manual" ? (
                 previewRoster.slice(0, 12).map((entry, index) => (
                     <label key={entry.id}>
                       <input
                         type="radio"
                         name="worship-roster-member"
-                        checked={selectedRosterId === entry.id}
+                        checked={
+                          (manualSelections[
+                            `${selectedService.id}:${selectedSlot.role.id}:${selectedSlot.position}`
+                          ] ?? selectedRosterId) === entry.id
+                        }
                         onChange={() => {
                           setSelectedRosterId(entry.id);
+                          setManualSelections((current) => ({
+                            ...current,
+                            [`${selectedService.id}:${selectedSlot.role.id}:${selectedSlot.position}`]: entry.id,
+                          }));
                           setDoubleDutyOverrideReason("");
                         }}
                       />
@@ -1102,11 +1237,21 @@ function CoordinatorTimeline({
                         ? "Fixed roster order"
                         : "Balanced rotation"}
                   </strong>
-                  <p>
-                    Creates an unpublished draft for {autoServiceIds.length} service
-                    {autoServiceIds.length === 1 ? "" : "s"} over the next month.
-                    Unavailability remains a hard block.
-                  </p>
+                  <p>Select each incomplete service to include. Existing assignments are preserved and only open duties are filled.</p>
+                  {autoEligibleServices.map((service) => (
+                    <label key={service.id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedAutoServiceIds.includes(service.id)}
+                        onChange={(event) => setSelectedAutoServiceIds((current) =>
+                          event.target.checked
+                            ? [...new Set([...current, service.id])]
+                            : current.filter((id) => id !== service.id),
+                        )}
+                      />
+                      <span><strong>{service.serviceDate}</strong><small>{service.name}</small></span>
+                    </label>
+                  ))}
                   {autoMode === "auto_cast_lots" ? (
                     <label>
                       Cast Lots record
@@ -1140,21 +1285,25 @@ function CoordinatorTimeline({
                   busy ||
                   (assignmentMode === "manual" && !selectedRosterId) ||
                   (assignmentMode === "auto" &&
-                    (autoServiceIds.length === 0 ||
+                    (selectedAutoServiceIds.length === 0 ||
                       (autoMode === "auto_cast_lots" && castLotsSeed.trim().length === 0)))
                 }
                 onClick={() => {
                   if (assignmentMode === "auto") {
-                    onAutoAssign(autoMode, autoServiceIds, castLotsSeed.trim() || undefined);
+                    onAutoAssign(autoMode, selectedAutoServiceIds, castLotsSeed.trim() || undefined);
                     return;
                   }
-                  onSaveAssignment({
+                  const fallback = {
                     serviceId: selectedService.id,
                     dutyRoleId: selectedSlot.role.id,
                     rosterEntryId: selectedRosterId,
                     position: selectedSlot.position,
-                    doubleDutyOverrideReason:
-                      doubleDutyOverrideReason.trim() || undefined,
+                    doubleDutyOverrideReason: doubleDutyOverrideReason.trim() || undefined,
+                  };
+                  void onSaveAssignments(manualBatch.length ? manualBatch : [fallback]).then((saved) => {
+                    if (!saved) return;
+                    window.localStorage.removeItem(recoveryKey);
+                    setManualSelections({});
                   });
                 }}
               >
@@ -1162,8 +1311,8 @@ function CoordinatorTimeline({
                 {preview
                   ? "Continue to review"
                   : assignmentMode === "auto"
-                    ? "Generate unpublished draft"
-                    : "Save and review"}
+                    ? "Create automatic draft"
+                    : `Save draft${manualBatch.length > 1 ? ` (${manualBatch.length} rows)` : ""}`}
                 <ArrowRight aria-hidden="true" />
               </button>
               {!preview && assignmentMode === "manual" && error.toLowerCase().includes("unavailable") ? (
@@ -1211,6 +1360,37 @@ function CoordinatorTimeline({
                     : "Preview required before publish"}
                 </span>
               </div>
+              {publishPreview ? (
+                <div className={styles.autoAssignSummary}>
+                  <strong>Affected services</strong>
+                  {publishPreview.affectedServices.map((service) => (
+                    <p key={service.id}>{service.serviceDate} · {service.name}</p>
+                  ))}
+                  {publishPreview.warningsRequireAcknowledgement ? (
+                    <>
+                    {publishPreview.unlinkedAssignees.map((assignee) => (
+                      <div key={assignee.rosterEntryId} className={styles.reviewLedger}>
+                        <span>{assignee.displayName} has no linked account</span>
+                        <button type="button" onClick={() => onInviteUnlinked(assignee.rosterEntryId)}>
+                          Create invitation
+                        </button>
+                      </div>
+                    ))}
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={publishWarningAcknowledged}
+                        onChange={(event) => setPublishWarningAcknowledged(event.target.checked)}
+                      />
+                      <span>
+                        <strong>Publish with {publishPreview.gapCount} open duties and {publishPreview.unlinkedCount} unlinked names</strong>
+                        <small>These warnings do not block publication. Invitations can be sent after review.</small>
+                      </span>
+                    </label>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
               {error ? <p role="alert" className={styles.inlineError}>{error}</p> : null}
               {preview ? (
                 <button
@@ -1225,8 +1405,8 @@ function CoordinatorTimeline({
                 <button
                   type="button"
                   className={styles.primaryButton}
-                  disabled={busy}
-                  onClick={onPublish}
+                  disabled={busy || (publishPreview.warningsRequireAcknowledgement && !publishWarningAcknowledged)}
+                  onClick={() => onPublish(publishWarningAcknowledged)}
                 >
                   {busy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : null}
                   Publish {workspace.department.name}
@@ -1581,7 +1761,7 @@ function MemberTimeline({
   );
 }
 
-function memberPresiderWorkspace(
+export function memberPresiderWorkspace(
   snapshot: WorshipAppSnapshot,
 ): WorshipDepartmentWorkspace | null {
   const assignments = snapshot.services.flatMap((service) =>
@@ -1667,6 +1847,7 @@ export function WorshipTimelineApp({
   songPlannerAvailable = false,
   testMode = false,
   lockCoordinatorMode = false,
+  initialReadinessOpen = true,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1689,6 +1870,7 @@ export function WorshipTimelineApp({
   testMode?: boolean;
   /** Manage is a destination, not a Coordinator/Member mode switch. */
   lockCoordinatorMode?: boolean;
+  initialReadinessOpen?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -1722,12 +1904,16 @@ export function WorshipTimelineApp({
   const [songPlannerServiceId, setSongPlannerServiceId] = useState<string | null>(
     null,
   );
+  const [inviteRosterEntryId, setInviteRosterEntryId] = useState<string | null>(null);
   const previewStorageKey = testMode
     ? `lv-zion-worship-test:${snapshot.capabilities.userId}`
     : null;
   const [previewReady, setPreviewReady] = useState(!testMode);
   const revisionRef = useRef<string | null>(null);
   const [workspaceUpdateAvailable, setWorkspaceUpdateAvailable] = useState(false);
+  const [showReadiness, setShowReadiness] = useState(
+    lockCoordinatorMode && initialReadinessOpen,
+  );
 
   const initialDepartmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -1944,50 +2130,47 @@ export function WorshipTimelineApp({
     selectScreen("assign");
   }
 
-  async function saveAssignment(input: {
+  async function saveAssignments(input: Array<{
     serviceId: string;
     dutyRoleId: string;
     rosterEntryId: string;
     position: number;
     doubleDutyOverrideReason?: string;
-  }) {
+  }>): Promise<boolean> {
     if (!workspace || preview) {
       if (workspace && testMode) {
-        const existing = workspace.assignments.find(
-          (assignment) =>
-            assignment.serviceId === input.serviceId &&
-            assignment.dutyRoleId === input.dutyRoleId &&
-            assignment.position === input.position,
-        );
-        const localAssignment: WorkspaceAssignment = {
-          id:
-            existing?.id ??
-            `preview-${input.serviceId}-${input.dutyRoleId}-${input.position}`,
-          serviceId: input.serviceId,
-          dutyRoleId: input.dutyRoleId,
-          rosterEntryId: input.rosterEntryId,
-          position: input.position,
-          state: "draft",
-          source: "manual",
-          acknowledgedAt: null,
-        };
+        const changedKeys = new Set(input.map((item) =>
+          `${item.serviceId}:${item.dutyRoleId}:${item.position}`,
+        ));
+        const localAssignments: WorkspaceAssignment[] = input.map((item) => {
+          const existing = workspace.assignments.find((assignment) =>
+            assignment.serviceId === item.serviceId &&
+            assignment.dutyRoleId === item.dutyRoleId &&
+            assignment.position === item.position,
+          );
+          return {
+            id: existing?.id ?? `preview-${item.serviceId}-${item.dutyRoleId}-${item.position}`,
+            serviceId: item.serviceId,
+            dutyRoleId: item.dutyRoleId,
+            rosterEntryId: item.rosterEntryId,
+            position: item.position,
+            state: "draft",
+            source: "manual",
+            acknowledgedAt: null,
+          };
+        });
         setWorkspace({
           ...workspace,
           assignments: [
-            ...workspace.assignments.filter(
-              (assignment) =>
-                !(
-                  assignment.serviceId === input.serviceId &&
-                  assignment.dutyRoleId === input.dutyRoleId &&
-                  assignment.position === input.position
-                ),
+            ...workspace.assignments.filter((assignment) =>
+              !changedKeys.has(`${assignment.serviceId}:${assignment.dutyRoleId}:${assignment.position}`),
             ),
-            localAssignment,
+            ...localAssignments,
           ],
         });
       }
       selectScreen("review");
-      return;
+      return true;
     }
     setBusy(true);
     setError("");
@@ -1999,19 +2182,21 @@ export function WorshipTimelineApp({
           body: JSON.stringify({
             departmentId: workspace.department.id,
             mode: "manual",
-            assignments: [input],
+            assignments: input,
           }),
         },
         { fallbackMessage: "The assignment draft could not be saved." },
       );
       await loadWorkspace();
       setScreen("review");
+      return true;
     } catch (reason) {
       setError(
         reason instanceof Error
           ? reason.message
           : "The assignment draft could not be saved.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -2147,7 +2332,7 @@ export function WorshipTimelineApp({
     }
   }
 
-  async function publish() {
+  async function publish(warningAcknowledged: boolean) {
     if (!workspace || !publishPreview || preview) {
       if (workspace && testMode) {
         setWorkspace({
@@ -2171,6 +2356,7 @@ export function WorshipTimelineApp({
           body: JSON.stringify({
             expectedRevision: publishPreview.expectedRevision,
             previewToken: publishPreview.previewToken,
+            warningAcknowledged,
           }),
         },
         { fallbackMessage: "The schedule could not be published." },
@@ -2225,6 +2411,8 @@ export function WorshipTimelineApp({
         </aside>
       ) : null}
       {workspaceUpdateAvailable ? <aside role="status" className="sticky top-0 z-[80] flex flex-wrap items-center justify-between gap-3 bg-[#fff4d8] px-4 py-3 text-sm text-[#624817]"><span><strong>Schedule update available.</strong> Your current workspace and unsaved edits are unchanged.</span><button type="button" disabled={workspaceLoading} onClick={() => void loadWorkspace()} className="min-h-10 rounded-lg border border-[#b99656] bg-white px-4 font-semibold">Review update</button></aside> : null}
+      {lockCoordinatorMode && !showReadiness && !preview && !publicDemo ? <button type="button" onClick={() => setShowReadiness(true)} className="fixed bottom-5 right-5 z-[85] min-h-11 rounded-xl bg-[#243746] px-4 font-semibold text-white shadow-lg">All departments</button> : null}
+      {showReadiness && lockCoordinatorMode && !preview && !publicDemo ? <WorshipCoordinatorReadiness onClose={() => setShowReadiness(false)} /> : null}
       <a className={styles.skipLink} href="#worship-content">
         Skip to Worship Duty
       </a>
@@ -2301,6 +2489,7 @@ export function WorshipTimelineApp({
               canManageOrganization={snapshot.capabilities.canManageOrganization}
               onClose={() => setActivePanel(null)}
               onWorkspaceChanged={loadWorkspace}
+              initialInviteRosterEntryId={inviteRosterEntryId}
             />
           ) : role === "member" && activePanel === "songs" && presiderWorkspace ? (
             <WorshipSongPlansPanel
@@ -2338,7 +2527,7 @@ export function WorshipTimelineApp({
               publishPreview={publishPreview}
               onSelectScreen={selectScreen}
               onRequireRoster={requireRoster}
-              onSaveAssignment={(input) => void saveAssignment(input)}
+              onSaveAssignments={saveAssignments}
               onRequestException={(input) =>
                 void requestUnavailableDutyException(input)
               }
@@ -2346,7 +2535,11 @@ export function WorshipTimelineApp({
                 void autoAssign(mode, serviceIds, seed)
               }
               onLoadReview={() => void loadReview()}
-              onPublish={() => void publish()}
+              onPublish={(warningAcknowledged) => void publish(warningAcknowledged)}
+              onInviteUnlinked={(rosterEntryId) => {
+                setInviteRosterEntryId(rosterEntryId);
+                setActivePanel("access");
+              }}
             />
           ) : (
             <MemberTimeline

@@ -23,6 +23,7 @@ export function SignedInWorshipDutyApp(props: SignedInWorshipDutyAppProps) {
         testMode={props.testMode}
         connected={props.connected}
         canManage={canCoordinate}
+        songPlannerAvailable={props.songPlannerAvailable}
       />
     );
   }

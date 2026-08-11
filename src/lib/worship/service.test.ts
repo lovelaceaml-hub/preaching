@@ -99,6 +99,7 @@ class WorshipChangeRequestFakeDb extends WorshipServiceFakeDb {
             state: "draft",
             service_id: "wsvc_66666666666666666666666666666666",
             duty_role_id: "wrol_77777777777777777777777777777777",
+            roster_entry_id: "wros_88888888888888888888888888888888",
             position: 1,
           } as unknown as T)
         : undefined;
@@ -354,6 +355,7 @@ describe("worship service authorization and gateway seams", () => {
         {
           replacementAssignmentId:
             "wasn_55555555555555555555555555555555",
+          expectedRosterEntryId: "wros_88888888888888888888888888888888",
         },
         missing,
       ),
@@ -372,6 +374,7 @@ describe("worship service authorization and gateway seams", () => {
         {
           replacementAssignmentId:
             "wasn_55555555555555555555555555555555",
+          expectedRosterEntryId: "wros_88888888888888888888888888888888",
         },
         saved,
       ),
@@ -387,6 +390,22 @@ describe("worship service authorization and gateway seams", () => {
     ).toBe(true);
   });
 
+  it("rejects approval when another coordinator changed the replacement member", async () => {
+    const db = new WorshipChangeRequestFakeDb(true);
+    await expect(
+      approveWorshipChangeRequest(
+        adminActor,
+        "wcrq_33333333333333333333333333333333",
+        {
+          replacementAssignmentId: "wasn_55555555555555555555555555555555",
+          expectedRosterEntryId: "wros_99999999999999999999999999999999",
+        },
+        db,
+      ),
+    ).rejects.toMatchObject({ code: "replacement_required", status: 409 });
+    expect(db.runs.some((run) => run.query.includes("UPDATE worship_change_requests"))).toBe(false);
+  });
+
   it("saves a preset decline reason with an optional member-visible note", async () => {
     const db = new WorshipChangeRequestFakeDb(true);
     await declineWorshipChangeRequest(
@@ -398,7 +417,8 @@ describe("worship service authorization and gateway seams", () => {
     const update = db.runs.find((run) =>
       run.query.includes("UPDATE worship_change_requests"),
     );
-    expect(update?.query).toContain("member_visible_reason = 'request_not_approved'");
+    expect(update?.query).toContain("member_visible_reason = ?");
+    expect(update?.params).toContain("request_not_approved");
     expect(update?.params).toContain(
       "Please contact us if your circumstances change.",
     );

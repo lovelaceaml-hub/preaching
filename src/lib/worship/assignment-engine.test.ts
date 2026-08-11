@@ -151,6 +151,31 @@ describe("worship assignment engine", () => {
     expect(validation).toMatchObject({ valid: true, publishable: true });
   });
 
+  it("chooses the next member when an existing same-service role is incompatible", () => {
+    const draft = createWorshipAssignmentDraft({
+      services: [{
+        ...services[0],
+        requiredRoles: [{ id: "wrole_prayer", label: "Prayer" }],
+      }],
+      members: [
+        { ...members[1], totalAssignmentCount: 0 },
+        { ...members[2], totalAssignmentCount: 2 },
+      ],
+      existingAssignments: [{
+        serviceId: "wsvc_tuesday",
+        roleId: "wrole_presider",
+        memberId: "wmbr_ben",
+      }],
+      mode: "auto_balanced",
+    });
+
+    expect(draft.assignments[0]?.memberId).toBe("wmbr_cora");
+    expect(draft.audit.decisions[0]?.excluded).toContainEqual({
+      memberId: "wmbr_ben",
+      reason: "incompatible_double_duty",
+    });
+  });
+
   it("keeps fixed-roster assignment inside the configured order", () => {
     const oneRoleService = [{
       ...services[0],

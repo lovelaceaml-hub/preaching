@@ -1666,12 +1666,14 @@ export function WorshipCoordinatorTools({
   canManageOrganization,
   onClose,
   onWorkspaceChanged,
+  initialInviteRosterEntryId,
 }: {
   panel: WorshipToolPanel;
   workspace: WorshipDepartmentWorkspace;
   canManageOrganization: boolean;
   onClose: () => void;
   onWorkspaceChanged: () => Promise<void>;
+  initialInviteRosterEntryId?: string | null;
 }) {
   if (panel === "roster") {
     return (
@@ -1698,6 +1700,7 @@ export function WorshipCoordinatorTools({
         canManageOrganization={canManageOrganization}
         onClose={onClose}
         onWorkspaceChanged={onWorkspaceChanged}
+        initialRosterEntryId={initialInviteRosterEntryId}
       />
     );
   }
