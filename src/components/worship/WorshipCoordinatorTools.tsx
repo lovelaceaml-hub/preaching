@@ -20,7 +20,7 @@ import { partnerFetch } from "@/lib/partner/client-http";
 import { lasVegasLocalDateTimeToInstant } from "@/lib/worship/service-calendar";
 import styles from "@/components/worship/design/worship-directions.module.css";
 
-export type WorshipToolPanel = "roster" | "access" | "songs" | "settings";
+export type WorshipToolPanel = "roster" | "access" | "settings";
 
 type DepartmentSettings = {
   departmentId: string;
@@ -1704,11 +1704,5 @@ export function WorshipCoordinatorTools({
       />
     );
   }
-  return (
-    <WorshipSongPlansPanel
-      workspace={workspace}
-      canManageOrganization={canManageOrganization}
-      onClose={onClose}
-    />
-  );
+  return null;
 }

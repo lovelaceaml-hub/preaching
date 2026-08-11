@@ -271,6 +271,22 @@ afterAll(async () => {
 });
 
 describe("Section 8 — the planner refuses to open on an empty catalog", () => {
+  it("stays unavailable until the versioned-save migration is recorded", async () => {
+    await db.exec("DELETE FROM partner_schema_migrations WHERE version = 1037");
+    resetSongSchemaCacheForTests();
+
+    expect(await isSongPlannerAvailable()).toBe(false);
+    const snapshot = await getSongPlannerSnapshot(presider);
+    expect(snapshot.available).toBe(false);
+    expect(snapshot.unavailableReason).toMatch(/database tables/i);
+
+    await db.exec(`
+      INSERT INTO partner_schema_migrations(version, applied_at)
+      VALUES (1037, CURRENT_TIMESTAMP::TEXT)
+    `);
+    resetSongSchemaCacheForTests();
+  });
+
   it("reports itself unavailable before the song data is imported", async () => {
     expect(await isSongPlannerAvailable()).toBe(false);
     const snapshot = await getSongPlannerSnapshot(presider);
@@ -405,6 +421,29 @@ describe("Section 8 — saving the plan", () => {
     await expect(
       saveSongSetlist(other, setlistId(), { songs: ["1"] }),
     ).rejects.toMatchObject({ code: "forbidden" });
+  });
+
+  it("rejects a stale concurrent save without replacing the newer plan", async () => {
+    const before = await getSongPlannerSnapshot(presider);
+    const current = before.setlists.find((setlist) => setlist.id === setlistId())!;
+    const newer = await saveSongSetlist(presider, setlistId(), {
+      songs: [...current.songs],
+      glorySong: current.glorySong,
+      thanksSong: current.thanksSong,
+      notes: "Newer coordinator-reviewed note.",
+      worshipType: current.worshipType,
+      expectedVersion: current.version,
+    });
+    expect(newer.version).toBe(current.version + 1);
+    await expect(saveSongSetlist(presider, setlistId(), {
+      songs: [...current.songs],
+      notes: "Stale note that must not win.",
+      worshipType: current.worshipType,
+      expectedVersion: current.version,
+    })).rejects.toMatchObject({ code: "stale_song_plan", status: 409 });
+    const after = await getSongPlannerSnapshot(presider);
+    expect(after.setlists.find((setlist) => setlist.id === setlistId())?.notes)
+      .toBe("Newer coordinator-reviewed note.");
   });
 
 });
@@ -543,5 +582,67 @@ describe("Section 8 — what a coordinator and a bystander each see", () => {
     await expect(getSongPlannerSnapshot(otherCoordinator)).rejects.toMatchObject({
       code: "forbidden",
     });
+  });
+
+  it("lets an administrator-allowlisted department view drafts but never edit them", async () => {
+    await db.query(
+      `INSERT INTO worship_song_viewer_departments
+        (department_id, granted_by_user_id)
+       VALUES ($1, $2)`,
+      [OTHER_DEPARTMENT, ADMIN_ID],
+    );
+    const snapshot = await getSongPlannerSnapshot(otherCoordinator);
+    expect(snapshot.setlists.length).toBeGreaterThan(0);
+    expect(snapshot.canEdit).toBe(false);
+    expect(snapshot.setlists.every((setlist) => !setlist.canEdit)).toBe(true);
+  });
+
+  it("lets a Worship coordinator edit any assigned Presider service", async () => {
+    await db.query(
+      `UPDATE worship_department_memberships SET membership_role = 'coordinator'
+        WHERE id = 'wdm_s8_other'`,
+    );
+    try {
+      const snapshot = await getSongPlannerSnapshot(other);
+      expect(snapshot.canAdminister).toBe(true);
+      expect(snapshot.duties.map((duty) => duty.serviceId)).toEqual(
+        expect.arrayContaining([SERVICE_ID, OTHER_SERVICE_ID]),
+      );
+      const current = snapshot.setlists.find(
+        (setlist) => setlist.id === serviceIdFor(SERVICE_DATE, "Morning"),
+      )!;
+      await expect(saveSongSetlist(other, current.id, {
+        songs: [...current.songs],
+        glorySong: current.glorySong,
+        thanksSong: current.thanksSong,
+        notes: "Coordinator-reviewed plan.",
+        worshipType: current.worshipType,
+        expectedVersion: current.version,
+      })).resolves.toMatchObject({ notes: "Coordinator-reviewed plan." });
+    } finally {
+      await db.query(
+        `UPDATE worship_department_memberships SET membership_role = 'member'
+          WHERE id = 'wdm_s8_other'`,
+      );
+    }
+  });
+
+  it("does not let a Presider claim an unrelated unlinked plan by date alone", async () => {
+    const unrelatedId = serviceIdFor(SERVICE_DATE, "Evening");
+    await db.query(
+      `INSERT INTO worship_song_setlists
+        (id, service_date, service_label, worship_type, notes, status, source,
+         created_at, updated_at)
+       VALUES ($1, $2, 'Evening', 'Special Service', '', 'planned', 'signal',
+               CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [unrelatedId, SERVICE_DATE],
+    );
+    const snapshot = await getSongPlannerSnapshot(presider);
+    expect(snapshot.setlists.find((setlist) => setlist.id === unrelatedId)?.canEdit)
+      .toBe(false);
+    await expect(saveSongSetlist(presider, unrelatedId, {
+      songs: [],
+      worshipType: "Special Service",
+    })).rejects.toMatchObject({ code: "forbidden" });
   });
 });

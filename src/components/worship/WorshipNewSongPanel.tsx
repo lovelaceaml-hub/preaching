@@ -47,6 +47,7 @@ type Setlist = {
   serviceId: string | null;
   updatedBy: string | null;
   updatedAt: string | null;
+  version: number;
   canEdit: boolean;
   isOwnDuty: boolean;
 };
@@ -78,6 +79,47 @@ type Snapshot = {
 };
 
 type SortKey = "number" | "times" | "last" | "duration";
+const PREVIEW_SONGS_KEY = "lvzion:worship-preview:songs-workspace:v1";
+
+function previewSongsSnapshot(serviceId?: string | null): Snapshot {
+  const linkedServiceId = serviceId ?? "wsvc_sample_songs";
+  return {
+    available: true,
+    unavailableReason: null,
+    canEdit: true,
+    canAdminister: true,
+    presiderName: "Sample Member A",
+    displayName: "Sample Member A",
+    recentWarnDays: 28,
+    serviceLabels: ["Early Morning", "Morning", "Afternoon", "Evening", "Commemoration"],
+    worshipTypes: ["Sabbath Day", "Special Service"],
+    catalog: [
+      { id: "sample-001", number: "001", category: "Praise", title: "Sample Opening Song", durationSec: 180, isAppendix: false, timesSung: 4, lastSung: "2026-07-20" },
+      { id: "sample-002", number: "002", category: "Praise", title: "Sample Closing Song", durationSec: 205, isAppendix: false, timesSung: 1, lastSung: null },
+    ],
+    setlists: [{
+      id: "2030-08-10_afternoon",
+      date: "2030-08-10",
+      serviceLabel: "Afternoon",
+      worshipType: "Sabbath Day",
+      presider: "Sample Member A",
+      notes: "",
+      status: "planned",
+      sungAt: null,
+      songs: ["sample-001"],
+      glorySong: null,
+      thanksSong: null,
+      source: "schedule",
+      serviceId: linkedServiceId,
+      updatedBy: "Sample Member A",
+      updatedAt: "2030-08-01T12:00:00.000Z",
+      version: 1,
+      canEdit: true,
+      isOwnDuty: true,
+    }],
+    duties: [{ serviceId: linkedServiceId, serviceDate: "2030-08-10", serviceName: "Sample Sabbath Service", slot: "saturday_afternoon", localStartTime: "14:30", assignmentState: "published", suggestedLabel: "Afternoon", setlistId: "2030-08-10_afternoon" }],
+  };
+}
 
 /** Ported from `fmtDur` in song-app.js. */
 function formatDuration(seconds: number): string {
@@ -132,10 +174,12 @@ function lastSungLabel(entry: CatalogEntry): string {
 export function WorshipNewSongPanel({
   initialSetlistId,
   initialServiceId,
+  localOnly = false,
   onClose,
 }: {
   initialSetlistId?: string | null;
   initialServiceId?: string | null;
+  localOnly?: boolean;
   onClose: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -151,6 +195,8 @@ export function WorshipNewSongPanel({
   const [notes, setNotes] = useState("");
   const [worshipType, setWorshipType] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [recoveredDraft, setRecoveredDraft] = useState(false);
+  const [editBaseVersion, setEditBaseVersion] = useState<number | null>(null);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -159,11 +205,25 @@ export function WorshipNewSongPanel({
   const [backfillSong, setBackfillSong] = useState("");
   const [backfillDate, setBackfillDate] = useState("");
 
+  function storeLocalSnapshot(next: Snapshot) {
+    setSnapshot(next);
+    window.localStorage.setItem(PREVIEW_SONGS_KEY, JSON.stringify(next));
+  }
+  const draftKey = useCallback((setlistId: string) => localOnly
+    ? `lvzion:worship-preview:songs-draft:v1:${setlistId}`
+    : `lvzion:worship:songs-draft:v1:${setlistId}`, [localOnly]);
+
   // No setState before the first await, deliberately: `loading` starts true and
   // this is also the refresh called after every write, where `busy` is already
   // the thing showing progress.
   const load = useCallback(async () => {
     try {
+      if (localOnly) {
+        const raw = window.localStorage.getItem(PREVIEW_SONGS_KEY);
+        setSnapshot(raw ? JSON.parse(raw) as Snapshot : previewSongsSnapshot(initialServiceId));
+        setError("");
+        return;
+      }
       const result = await partnerFetch<Snapshot>("/api/worship/songs");
       setSnapshot(result);
       setError("");
@@ -176,13 +236,22 @@ export function WorshipNewSongPanel({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initialServiceId, localOnly]);
 
   // The repo's established first-load shape (see WorshipAccessPanel): the state
   // updates live in promise callbacks, not in the effect body, and the `active`
   // flag stops a slow response from writing into an unmounted panel.
   useEffect(() => {
     let active = true;
+    if (localOnly) {
+      queueMicrotask(() => {
+        if (!active) return;
+        const raw = window.localStorage.getItem(PREVIEW_SONGS_KEY);
+        setSnapshot(raw ? JSON.parse(raw) as Snapshot : previewSongsSnapshot(initialServiceId));
+        setLoading(false);
+      });
+      return () => { active = false; };
+    }
     partnerFetch<Snapshot>("/api/worship/songs")
       .then((result) => {
         if (active) setSnapshot(result);
@@ -201,7 +270,7 @@ export function WorshipNewSongPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialServiceId, localOnly]);
 
   const setlists = useMemo(() => snapshot?.setlists ?? [], [snapshot]);
   // A deep link names a SERVICE; the plan for it may not exist yet. Resolving it
@@ -254,8 +323,60 @@ export function WorshipNewSongPanel({
     setThanksSong(open.thanksSong);
     setNotes(open.notes);
     setWorshipType(open.worshipType);
+    setEditBaseVersion(open.version);
     setDirty(false);
   }
+
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+    let active = true;
+    try {
+      const raw = window.localStorage.getItem(draftKey(open.id));
+      if (!raw) {
+        queueMicrotask(() => {
+          if (active) setRecoveredDraft(false);
+        });
+        return () => { active = false; };
+      }
+      const draft = JSON.parse(raw) as {
+        songs?: unknown;
+        glorySong?: unknown;
+        thanksSong?: unknown;
+        notes?: unknown;
+        worshipType?: unknown;
+        baseVersion?: unknown;
+      };
+      if (!Array.isArray(draft.songs) || draft.songs.some((song) => typeof song !== "string")) {
+        return () => { active = false; };
+      }
+      queueMicrotask(() => {
+        if (!active) return;
+        setSongs(draft.songs as string[]);
+        setGlorySong(typeof draft.glorySong === "string" ? draft.glorySong : null);
+        setThanksSong(typeof draft.thanksSong === "string" ? draft.thanksSong : null);
+        setNotes(typeof draft.notes === "string" ? draft.notes : "");
+        setWorshipType(typeof draft.worshipType === "string" ? draft.worshipType : "");
+        setEditBaseVersion(
+          Number.isInteger(Number(draft.baseVersion)) && Number(draft.baseVersion) > 0
+            ? Number(draft.baseVersion)
+            : null,
+        );
+        setDirty(true);
+        setRecoveredDraft(true);
+      });
+    } catch {
+      // A malformed browser draft is ignored; the signed-in server copy remains authoritative.
+    }
+    return () => { active = false; };
+  }, [draftKey, editorSignature, open]);
+
+  useEffect(() => {
+    if (!open || !dirty || typeof window === "undefined") return;
+    window.localStorage.setItem(
+      draftKey(open.id),
+      JSON.stringify({ songs, glorySong, thanksSong, notes, worshipType, baseVersion: editBaseVersion }),
+    );
+  }, [dirty, draftKey, editBaseVersion, glorySong, notes, open, songs, thanksSong, worshipType]);
 
   const categories = useMemo(() => {
     const found = new Set<string>();
@@ -361,6 +482,38 @@ export function WorshipNewSongPanel({
     setError("");
     setMessage("");
     try {
+      if (localOnly && snapshot) {
+        const created: Setlist = {
+          id: `${duty.serviceDate}_${duty.suggestedLabel.toLowerCase().replace(/\s+/g, "-")}`,
+          date: duty.serviceDate,
+          serviceLabel: duty.suggestedLabel,
+          worshipType: "Sabbath Day",
+          presider: snapshot.displayName,
+          notes: "",
+          status: "planned",
+          sungAt: null,
+          songs: [],
+          glorySong: null,
+          thanksSong: null,
+          source: "schedule",
+          serviceId: duty.serviceId,
+          updatedBy: snapshot.displayName,
+          updatedAt: new Date().toISOString(),
+          version: 1,
+          canEdit: true,
+          isOwnDuty: true,
+        };
+        storeLocalSnapshot({
+          ...snapshot,
+          setlists: [created, ...snapshot.setlists],
+          duties: snapshot.duties.map((item) => item.serviceId === duty.serviceId
+            ? { ...item, setlistId: created.id }
+            : item),
+        });
+        setOpenId(created.id);
+        setMessage(`Preview plan opened for ${formatDate(created.date)}.`);
+        return;
+      }
       const created = await partnerFetch<Setlist>("/api/worship/songs/setlists", {
         method: "POST",
         body: JSON.stringify({
@@ -388,6 +541,20 @@ export function WorshipNewSongPanel({
     setError("");
     setMessage("");
     try {
+      if (localOnly && snapshot) {
+        const savedAt = new Date().toISOString();
+        const saved = { ...open, songs, glorySong, thanksSong, notes, worshipType, version: open.version + 1, updatedAt: savedAt };
+        storeLocalSnapshot({
+          ...snapshot,
+          setlists: snapshot.setlists.map((setlist) => setlist.id === open.id ? saved : setlist),
+        });
+        window.localStorage.removeItem(draftKey(open.id));
+        setEditBaseVersion(saved.version);
+        setDirty(false);
+        setRecoveredDraft(false);
+        setMessage("Preview song plan saved in this browser.");
+        return;
+      }
       await partnerFetch<Setlist>(
         `/api/worship/songs/setlists/${encodeURIComponent(open.id)}`,
         {
@@ -398,11 +565,14 @@ export function WorshipNewSongPanel({
             thanksSong,
             notes,
             worshipType,
+            expectedVersion: editBaseVersion,
           }),
         },
       );
       await load();
+      window.localStorage.removeItem(draftKey(open.id));
       setDirty(false);
+      setRecoveredDraft(false);
       setMessage("Song plan saved.");
     } catch (reason) {
       setError(
@@ -419,6 +589,21 @@ export function WorshipNewSongPanel({
     setError("");
     setMessage("");
     try {
+      if (localOnly && snapshot) {
+        const changed = {
+          ...open,
+          status: sung ? "sung" as const : "planned" as const,
+          sungAt: sung ? new Date().toISOString() : null,
+          version: open.version + 1,
+          updatedAt: new Date().toISOString(),
+        };
+        storeLocalSnapshot({
+          ...snapshot,
+          setlists: snapshot.setlists.map((setlist) => setlist.id === open.id ? changed : setlist),
+        });
+        setMessage(sung ? "Preview plan marked sung in this browser." : "Preview mark-sung undone in this browser.");
+        return;
+      }
       await partnerFetch<Setlist>(
         `/api/worship/songs/setlists/${encodeURIComponent(open.id)}/sung`,
         { method: sung ? "POST" : "DELETE" },
@@ -445,6 +630,12 @@ export function WorshipNewSongPanel({
     setError("");
     setMessage("");
     try {
+      if (localOnly) {
+        setMessage("Preview history recorded in this browser.");
+        setBackfillSong("");
+        setBackfillDate("");
+        return;
+      }
       const result = await partnerFetch<{ recorded: boolean }>(
         "/api/worship/songs/backfill",
         {
@@ -472,8 +663,8 @@ export function WorshipNewSongPanel({
   const header = (
     <ToolHeader
       icon={Music2}
-      eyebrow="New Song"
-      title="Plan the songs for your service."
+      eyebrow="Songs"
+      title="Plan, run, and learn from every service."
       body={
         snapshot?.canAdminister
           ? "Every song carries how often it has been sung and how long ago, so the congregation is not given the same five hymns each month."
@@ -518,6 +709,13 @@ export function WorshipNewSongPanel({
       {header}
       <Feedback message={message} error={error} />
 
+      <nav className={styles.toolActions} aria-label="Songs workspace sections">
+        <a href="#songs-plan">Service plan</a>
+        <a href="#songs-runsheet">Runsheet</a>
+        <a href="#songs-library">Library</a>
+        <a href="#songs-history">History &amp; insights</a>
+      </nav>
+
       {snapshot.duties.length ? (
         <section className={`${styles.toolCard} ${styles.settingsCard}`}>
           <h3>Your presider duties</h3>
@@ -557,7 +755,8 @@ export function WorshipNewSongPanel({
         </section>
       ) : null}
 
-      <section className={`${styles.toolCard} ${styles.settingsCard}`}>
+      <section id="songs-plan" className={`${styles.toolCard} ${styles.settingsCard}`}>
+        <p>Service plan</p>
         <div className={styles.toolForm}>
           <label>
             Service
@@ -584,7 +783,8 @@ export function WorshipNewSongPanel({
 
       {open ? (
         <>
-          <section className={`${styles.toolCard} ${styles.settingsCard}`}>
+          <section id="songs-runsheet" className={`${styles.toolCard} ${styles.settingsCard}`}>
+            <p>Runsheet</p>
             <p>{open.id}</p>
             <h3>
               {formatDate(open.date)} · {open.serviceLabel}
@@ -597,6 +797,11 @@ export function WorshipNewSongPanel({
                   ? "Yours to plan."
                   : "Read-only: you are not the presider for this service."}
             </p>
+            {recoveredDraft ? (
+              <p className={styles.securityNote} role="status">
+                Unsaved song-plan edits were recovered from this browser. Save when ready.
+              </p>
+            ) : null}
 
             <div className={styles.songTotals}>
               <span>
@@ -748,7 +953,7 @@ export function WorshipNewSongPanel({
 
             <div className={styles.toolActions}>
               {canEditOpen ? (
-                <button type="button" disabled={busy || !dirty} onClick={() => void save()}>
+                <button type="button" disabled={busy || !dirty || editBaseVersion === null} onClick={() => void save()}>
                   {busy ? (
                     <LoaderCircle className={styles.spinner} aria-hidden="true" />
                   ) : (
@@ -781,8 +986,9 @@ export function WorshipNewSongPanel({
             ) : null}
           </section>
 
-          <section className={`${styles.toolCard} ${styles.settingsCard}`}>
-            <h3>The song book</h3>
+          <section id="songs-library" className={`${styles.toolCard} ${styles.settingsCard}`}>
+            <p>Library</p>
+            <h3>The song book and rotation insights</h3>
             <div className={styles.songFilters}>
               <label>
                 <Search aria-hidden="true" />
@@ -882,6 +1088,24 @@ export function WorshipNewSongPanel({
           </p>
         </section>
       )}
+
+      <section id="songs-history" className={`${styles.toolCard} ${styles.settingsCard}`}>
+        <p>History &amp; insights</p>
+        <h3>Recent service plans</h3>
+        <div className={styles.rosterEditorList}>
+          {setlists.slice(0, 8).map((setlist) => (
+            <article key={setlist.id}>
+              <span>{setlist.status === "sung" ? "S" : "P"}</span>
+              <div>
+                <strong>{formatDate(setlist.date)} · {setlist.serviceLabel}</strong>
+                <small>{setlist.songs.length} songs · {setlist.status === "sung" ? "sung" : "saved draft"}</small>
+              </div>
+              <button type="button" onClick={() => setOpenId(setlist.id)}>Open</button>
+            </article>
+          ))}
+          {!setlists.length ? <p className={styles.securityNote}>No saved service plans yet.</p> : null}
+        </div>
+      </section>
 
       {snapshot.canAdminister ? (
         <section className={`${styles.toolCard} ${styles.settingsCard}`}>

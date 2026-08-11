@@ -209,7 +209,82 @@ await upgrade.exec(`
     CURRENT_TIMESTAMP::TEXT
   );
 `);
-await applyMigrations(upgrade, migrations.slice(firstBranchMigration));
+const unifiedSongsMigration = migrations.findIndex(
+  (migration) => migration.filename === "037_worship_song_plan_concurrency.sql",
+);
+if (unifiedSongsMigration < firstBranchMigration) {
+  throw new Error("The unified Songs migration is unavailable.");
+}
+await applyMigrations(upgrade, migrations.slice(firstBranchMigration, unifiedSongsMigration));
+await upgrade.exec(`
+  INSERT INTO worship_departments(id, name, slug, created_by_user_id)
+  VALUES ('wdep_bridge', 'Worship bridge', 'worship-bridge', 'usr_existing');
+  INSERT INTO worship_roster_entries
+    (id, department_id, user_id, display_name, created_by_user_id)
+  VALUES ('wros_bridge', 'wdep_bridge', 'usr_existing', 'Existing Administrator', 'usr_existing');
+  INSERT INTO worship_duty_roles
+    (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+     is_presider, created_by_user_id)
+  VALUES ('wrol_bridge', 'wdep_bridge', 'Presider', 'bridge_presider',
+          'wrol_bridge', 'Presider', TRUE, 'usr_existing');
+  INSERT INTO worship_services
+    (id, service_date, service_slot, name, local_start_time, state, source,
+     created_by_user_id)
+  VALUES ('wsvc_bridge', DATE '2030-08-10', 'saturday_morning', 'Bridge service',
+          TIME '10:00', 'draft', 'generated', 'usr_existing');
+  INSERT INTO worship_assignments
+    (id, service_id, duty_role_id, roster_entry_id, state, source,
+     created_by_user_id, updated_by_user_id)
+  VALUES ('wasg_bridge', 'wsvc_bridge', 'wrol_bridge', 'wros_bridge', 'draft',
+          'manual', 'usr_existing', 'usr_existing');
+  INSERT INTO worship_song_plans
+    (id, service_id, presider_assignment_id, state, suggestion_mode,
+     created_by_user_id)
+  VALUES ('wsng_bridge', 'wsvc_bridge', 'wasg_bridge', 'draft', 'manual',
+          'usr_existing');
+  INSERT INTO worship_song_plan_items
+    (id, song_plan_id, position, song_key, song_title, selection_source)
+  VALUES ('wsni_bridge', 'wsng_bridge', 1, 'legacy-bridge-song',
+          'Legacy Bridge Song', 'manual');
+  INSERT INTO worship_song_catalog
+    (song_key, song_number, category, title, duration_sec)
+  VALUES ('existing-unified-song', 'EXIST-1', 'Test', 'Existing Unified Song', 120);
+  INSERT INTO worship_song_setlists
+    (id, service_date, service_label, worship_type, notes, status, source,
+     service_id, created_at, updated_at)
+  VALUES ('2030-08-10_morning', DATE '2030-08-10', 'Morning', 'Bridge service',
+          '', 'planned', 'schedule', 'wsvc_bridge', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+  INSERT INTO worship_song_setlist_items(setlist_id, position, song_key)
+  VALUES ('2030-08-10_morning', 1, 'existing-unified-song');
+`);
+await applyMigrations(upgrade, migrations.slice(unifiedSongsMigration));
+const bridgedSongPlan = await upgrade.query(`
+  SELECT setlist.service_id, setlist.version, item.song_key, catalog.title
+    FROM worship_song_setlists setlist
+    JOIN worship_song_setlist_items item ON item.setlist_id = setlist.id
+    JOIN worship_song_catalog catalog ON catalog.song_key = item.song_key
+   WHERE setlist.id LIKE '2030-08-10_legacy-%'
+`);
+if (
+  bridgedSongPlan.rows.length !== 1 ||
+  bridgedSongPlan.rows[0]?.song_key !== "legacy-bridge-song" ||
+  bridgedSongPlan.rows[0]?.title !== "Legacy Bridge Song" ||
+  Number(bridgedSongPlan.rows[0]?.version) !== 1
+) {
+  throw new Error("Unified Songs migration did not preserve the former saved plan.");
+}
+const existingUnifiedPlan = await upgrade.query(`
+  SELECT item.song_key
+    FROM worship_song_setlist_items item
+   WHERE item.setlist_id = '2030-08-10_morning'
+   ORDER BY item.position
+`);
+if (
+  existingUnifiedPlan.rows.length !== 1 ||
+  existingUnifiedPlan.rows[0]?.song_key !== "existing-unified-song"
+) {
+  throw new Error("Unified Songs migration hybridized an existing setlist.");
+}
 const preserved = await upgrade.query(`
   SELECT
     (SELECT display_name FROM partner_profiles WHERE id = 'usr_existing') AS display_name,

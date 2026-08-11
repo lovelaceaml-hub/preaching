@@ -1,6 +1,8 @@
 -- Exact daily Worship user counts without retaining member-level usage history.
 -- The token is a server-keyed, day-scoped HMAC. It cannot be joined across days
 -- and is deleted after the day closes; only aggregate totals remain for a year.
+BEGIN;
+
 CREATE TABLE IF NOT EXISTS worship_usage_daily_visitors (
   usage_date DATE NOT NULL DEFAULT CURRENT_DATE,
   visitor_token BYTEA NOT NULL,
@@ -73,3 +75,5 @@ BEGIN
   END IF;
 END;
 $$;
+
+COMMIT;

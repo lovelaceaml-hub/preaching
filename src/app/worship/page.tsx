@@ -17,7 +17,7 @@ import {
 } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
 import { lasVegasDate } from "@/lib/worship/service-calendar";
-import { isSongPlannerAvailable } from "@/lib/worship/songs";
+import { isSongPlannerAvailable, resolveSongPlannerAccess } from "@/lib/worship/songs";
 import { WorshipDataError } from "@/lib/worship/types";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
@@ -128,6 +128,9 @@ export default async function WorshipPage({
   const songPlannerAvailable = isSongPlannerEnabled()
     ? await isSongPlannerAvailable()
     : false;
+  const songAccess = songPlannerAvailable
+    ? await resolveSongPlannerAccess(actor)
+    : null;
 
   return (
     <SignedInWorshipDutyApp
@@ -138,6 +141,7 @@ export default async function WorshipPage({
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}
       songPlannerAvailable={songPlannerAvailable}
+      songAccess={songAccess ? { canView: songAccess.canView, canEdit: songAccess.canEdit } : undefined}
       connected={query.connected === "1"}
       manage={query.view === "manage"}
       initialReadinessOpen={!query.department}

@@ -1,6 +1,8 @@
 -- Worship Duty Section 4: member-controlled delivery categories and timed reminders.
 -- Backward compatible: existing rows remain valid and no preference is enabled silently.
 
+BEGIN;
+
 ALTER TABLE worship_notifications
   DROP CONSTRAINT IF EXISTS worship_notifications_notification_type_check;
 ALTER TABLE worship_notifications
@@ -32,3 +34,5 @@ ALTER TABLE worship_unavailability
 INSERT INTO partner_schema_migrations(version, applied_at)
 VALUES (1035, CURRENT_TIMESTAMP::TEXT)
 ON CONFLICT (version) DO NOTHING;
+
+COMMIT;

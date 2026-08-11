@@ -95,6 +95,8 @@ export default async function WorshipPreviewPage({
         displayName="Alexis Reed"
         testMode
         songPlannerAvailable
+        songAccess={{ canView: true, canEdit: true }}
+        songLocalOnly
       />
     );
   }
@@ -107,6 +109,9 @@ export default async function WorshipPreviewPage({
       initialRole={role}
       initialScreen={screen}
       initialWorkspace={worshipPreviewWorkspace}
+      songPlannerAvailable
+      songAccess={{ canView: true, canEdit: true }}
+      songLocalOnly
     />
   );
 }

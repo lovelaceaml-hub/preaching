@@ -78,6 +78,9 @@ export default async function WorshipTestPage() {
       }
       preview
       testMode
+      songPlannerAvailable={true}
+      songAccess={{ canView: true, canEdit: true }}
+      songLocalOnly={true}
     />
   );
 }

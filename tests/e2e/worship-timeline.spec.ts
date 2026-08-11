@@ -24,7 +24,7 @@ async function openWorkspaceTool(
   name:
     | "Roster"
     | "Invites & requests"
-    | "Song plans"
+    | "Songs"
     | "Settings"
     | "Administration"
     | "Availability",
@@ -86,6 +86,39 @@ test("opens the next service, My Duties, Seen, confirmation, and change request"
   await page.getByRole("button", { name: "Request a change" }).click();
   await expect(page.getByLabel("Reason")).toBeVisible();
   await expect(page.getByLabel(/Private note/)).toBeVisible();
+  await expectNoCriticalAccessibilityIssues(page);
+});
+
+test("uses one recoverable, mutation-isolated Songs preview workspace", async ({ page }) => {
+  const mutationPaths: string[] = [];
+  await page.route("**/api/worship/songs**", async (route) => {
+    const request = route.request();
+    if (request.method() !== "GET") mutationPaths.push(new URL(request.url()).pathname);
+    return fulfillJson(route, { error: { message: "Preview must not call this route." } }, 500);
+  });
+  await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1&admin=1");
+  await openWorkspaceTool(page, "Songs");
+  await expect(page.getByRole("heading", { name: "Plan, run, and learn from every service." })).toBeVisible();
+  await page.getByLabel("Service").selectOption("2030-08-10_afternoon");
+  await page.getByRole("button", { name: "Add Sample Closing Song to the plan" }).click();
+  await page.getByLabel("Note for the worship team").fill("Media begins the track after the welcome.");
+  const browserDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem("lvzion:worship-preview:songs-draft:v1:2030-08-10_afternoon") ?? "null"));
+  expect(browserDraft).toMatchObject({ baseVersion: 1 });
+  await page.reload();
+  await openWorkspaceTool(page, "Songs");
+  await page.getByLabel("Service").selectOption("2030-08-10_afternoon");
+  await expect(page.getByText("Unsaved song-plan edits were recovered from this browser.")).toBeVisible();
+  await expect(page.getByLabel("Note for the worship team")).toHaveValue("Media begins the track after the welcome.");
+  await page.getByRole("button", { name: "Save plan" }).click();
+  await expect(page.getByText("Preview song plan saved in this browser.")).toBeVisible();
+  const local = await page.evaluate(() => JSON.parse(window.localStorage.getItem("lvzion:worship-preview:songs-workspace:v1") ?? "null"));
+  expect(local.setlists[0]).toMatchObject({
+    songs: ["sample-001", "sample-002"],
+    notes: "Media begins the track after the welcome.",
+    version: 2,
+  });
+  expect(mutationPaths).toEqual([]);
+  await expect(page.getByRole("navigation", { name: "Songs workspace sections" })).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
 });
 
@@ -850,205 +883,5 @@ test("reviews generated services and a canonical Sheet import", async ({ page })
     ],
   });
   expect(importBody).toEqual({ expectedRevision: "sheet-revision-45" });
-  await expectNoCriticalAccessibilityIssues(page);
-});
-
-test("saves, finalizes, and reopens the Presider song plan", async ({ page }) => {
-  let savedPlanBody: Record<string, unknown> | null = null;
-  let visibilityBody: Record<string, unknown> | null = null;
-  let finalized = false;
-  let reopened = false;
-  await page.route("**/api/worship/**", async (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname;
-    if (
-      path === "/api/worship/song-plans/wsvc_sat_pm" &&
-      request.method() === "GET"
-    ) {
-      return fulfillJson(route, null);
-    }
-    if (
-      path === "/api/worship/song-plans/wsvc_sat_pm" &&
-      request.method() === "PUT"
-    ) {
-      savedPlanBody = request.postDataJSON() as Record<string, unknown>;
-      return fulfillJson(route, {
-        id: "wsng_11111111111111111111111111111111",
-        serviceId: "wsvc_sat_pm",
-        presiderAssignmentId: "wasg_presider",
-        state: "draft",
-        suggestionMode: "manual",
-        visibilityMode: "worship_team",
-        version: 1,
-        finalizedAt: null,
-        visibility: [],
-        items: [
-          {
-            id: "wsni_11111111111111111111111111111111",
-            position: 1,
-            songKey: "song-1-opening-song",
-            songTitle: "Opening Song",
-            selectionSource: "manual",
-          },
-          {
-            id: "wsni_22222222222222222222222222222222",
-            position: 2,
-            songKey: "song-2-closing-song",
-            songTitle: "Closing Song",
-            selectionSource: "manual",
-          },
-        ],
-      });
-    }
-    if (path.endsWith("/finalize") && request.method() === "POST") {
-      finalized = true;
-      return fulfillJson(route, {
-        id: "wsng_11111111111111111111111111111111",
-        serviceId: "wsvc_sat_pm",
-        state: "finalized",
-        version: 2,
-      });
-    }
-    if (path.endsWith("/reopen") && request.method() === "POST") {
-      reopened = true;
-      return fulfillJson(route, {
-        id: "wsng_11111111111111111111111111111111",
-        serviceId: "wsvc_sat_pm",
-        state: "draft",
-        version: 3,
-      });
-    }
-    if (path.endsWith("/visibility") && request.method() === "PUT") {
-      visibilityBody = request.postDataJSON() as Record<string, unknown>;
-      return fulfillJson(route, {
-        id: "wsng_11111111111111111111111111111111",
-        visibilityMode: "custom",
-        grants: visibilityBody.grants,
-        version: 4,
-      });
-    }
-    return fulfillJson(route, {});
-  });
-
-  await page.goto(
-    "/worship-preview?role=coordinator&screen=schedule&live=1&admin=1",
-  );
-  await openWorkspaceTool(page, "Song plans");
-  await page.getByLabel("Service").selectOption("wsvc_sat_pm");
-  await page.getByRole("button", { name: "Open song plan" }).click();
-  await page.getByLabel("Songs, one per line").fill("Opening Song\nClosing Song");
-  await page
-    .getByLabel("Coordinator assistance reason")
-    .fill("Assisting the assigned Presider with the requested selections.");
-  await page.getByRole("button", { name: "Save draft" }).click();
-  await expect(page.getByText("Song plan draft saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Finalize plan" }).click();
-  await expect(page.getByText("Song plan finalized.")).toBeVisible();
-  await page.getByRole("button", { name: "Reopen plan" }).click();
-  await expect(page.getByText("Song plan reopened for editing.")).toBeVisible();
-  await page.getByRole("radio", { name: /Selected access/ }).check();
-  await page
-    .getByRole("checkbox", { name: "Worship department" })
-    .check();
-  await page.getByRole("button", { name: "Save visibility" }).click();
-  await expect(page.getByText("Song-plan visibility saved.")).toBeVisible();
-
-  expect(savedPlanBody).toMatchObject({
-    presiderAssignmentId: "wasg_presider",
-    suggestionMode: "manual",
-    correctionReason:
-      "Assisting the assigned Presider with the requested selections.",
-  });
-  expect(finalized).toBe(true);
-  expect(reopened).toBe(true);
-  expect(visibilityBody).toEqual({
-    visibilityMode: "custom",
-    grants: [{ subjectType: "department", subjectId: "wdep_preview" }],
-  });
-});
-
-test("lets the assigned member Presider use real rule-based song suggestions", async ({
-  page,
-}) => {
-  let savedPlanBody: Record<string, unknown> | null = null;
-  await page.route("**/api/worship/**", async (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname;
-    if (
-      path === "/api/worship/song-plans/wsvc_sat_pm" &&
-      request.method() === "GET"
-    ) {
-      return fulfillJson(route, null);
-    }
-    if (
-      path.endsWith("/song-plans/wsvc_sat_pm/suggestions") &&
-      request.method() === "POST"
-    ) {
-      return fulfillJson(route, {
-        requestedMode: "rules",
-        modeUsed: "rules",
-        available: true,
-        message: "Suggestions favor songs used least often in retained history.",
-        suggestions: [
-          {
-            songKey: "001",
-            songTitle: "001 · Holy and Honorable Day",
-            category: "Festival",
-            reason: "Not used in retained song history",
-          },
-          {
-            songKey: "002",
-            songTitle: "002 · Blessings on the Sabbath",
-            category: "Festival",
-            reason: "Not used in retained song history",
-          },
-        ],
-      });
-    }
-    if (
-      path === "/api/worship/song-plans/wsvc_sat_pm" &&
-      request.method() === "PUT"
-    ) {
-      savedPlanBody = request.postDataJSON() as Record<string, unknown>;
-      return fulfillJson(route, {
-        id: "wsng_member",
-        serviceId: "wsvc_sat_pm",
-        presiderAssignmentId: "wasg_member_presider",
-        state: "draft",
-        suggestionMode: "rules",
-        visibilityMode: "worship_team",
-        version: 1,
-        finalizedAt: null,
-        visibility: [],
-        items: [],
-      });
-    }
-    return fulfillJson(route, {});
-  });
-
-  await page.goto("/worship-preview?role=member&screen=schedule&live=1");
-  await page.getByRole("button", { name: "Songs", exact: true }).click();
-  await page.getByRole("button", { name: "Open song plan" }).click();
-  await expect(
-    page.getByLabel("Coordinator assistance reason"),
-  ).toHaveCount(0);
-  await page.getByLabel("Selection source").selectOption("rules");
-  await page
-    .getByRole("button", { name: "Suggest least-used songs" })
-    .click();
-  await expect(page.getByLabel("Songs, one per line")).toHaveValue(
-    "001 · Holy and Honorable Day\n002 · Blessings on the Sabbath",
-  );
-  await page.getByRole("button", { name: "Save draft" }).click();
-
-  expect(savedPlanBody).toMatchObject({
-    presiderAssignmentId: "wasg_member_presider",
-    suggestionMode: "rules",
-    items: [
-      expect.objectContaining({ songKey: "001", selectionSource: "rules" }),
-      expect.objectContaining({ songKey: "002", selectionSource: "rules" }),
-    ],
-  });
-  expect(savedPlanBody).not.toHaveProperty("correctionReason");
   await expectNoCriticalAccessibilityIssues(page);
 });

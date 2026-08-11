@@ -41,11 +41,11 @@ import {
   type SongHistoryEntry,
   type SongStatsDoc,
   type SongStatsMap,
-  SONG_MODULE_SCHEMA_VERSION,
 } from "./song-lib";
 import { WorshipDataError } from "./types";
 
 type Row = Record<string, unknown>;
+const SONG_WORKSPACE_SCHEMA_VERSION = 1037;
 
 /**
  * The five time-of-day labels the Firestore app has always used. They are part
@@ -129,6 +129,7 @@ export interface SongPlannerSetlist {
   readonly serviceId: string | null;
   readonly updatedBy: string | null;
   readonly updatedAt: string | null;
+  readonly version: number;
   /** True when this account may change it. Computed, never trusted from a client. */
   readonly canEdit: boolean;
   /** True when it belongs to one of this account's own Presider duties. */
@@ -216,9 +217,10 @@ function text(value: unknown): string | null {
 }
 
 /**
- * Migration 030 creates every table below. The app-wide startup gate in `db.ts`
+ * Migration 030 creates the module and migration 037 adds the version required
+ * by every unified-workspace save. The app-wide startup gate in `db.ts`
  * stays at 1025 on purpose — raising it takes the live site down for the window
- * between a deploy and the migration — so the planner reports itself unavailable
+ * between a deploy and a migration — so the planner reports itself unavailable
  * rather than throwing "relation does not exist" at a presider.
  */
 let songSchemaReady = false;
@@ -233,7 +235,7 @@ async function songSchemaApplied(db: PartnerSql): Promise<boolean> {
   if (songSchemaReady) return true;
   const applied = await db.get<Row>(
     "SELECT version FROM partner_schema_migrations WHERE version = ?",
-    [SONG_MODULE_SCHEMA_VERSION],
+    [SONG_WORKSPACE_SCHEMA_VERSION],
   );
   if (!applied) return false;
   songSchemaReady = true;
@@ -292,7 +294,6 @@ export interface SongPlannerAccess {
   readonly canAdminister: boolean;
   readonly presiderName: string | null;
   readonly presiderServiceIds: ReadonlySet<string>;
-  readonly presiderServiceDates: ReadonlySet<string>;
 }
 
 /**
@@ -376,7 +377,6 @@ export async function resolveSongPlannerAccess(
   );
 
   const presiderServiceIds = new Set(duties.map((row) => String(row.service_id)));
-  const presiderServiceDates = new Set(duties.map((row) => dateOnly(row.service_date)));
   const presiderName = await resolvePresiderName(
     actor.user.id,
     actor.user.displayName,
@@ -396,7 +396,6 @@ export async function resolveSongPlannerAccess(
     canAdminister,
     presiderName,
     presiderServiceIds,
-    presiderServiceDates,
   };
 }
 
@@ -406,9 +405,9 @@ function setlistOwnedBy(row: Row, access: SongPlannerAccess): boolean {
   if (text(row.presider_user_id) === access.userId) return true;
   const presider = text(row.presider_name);
   if (presider && access.presiderName && presider === access.presiderName) return true;
-  // An unclaimed setlist on a day this account presides: the Signal robot files
-  // setlists with no presider recorded, and 18 imported ones have none either.
-  return !presider && access.presiderServiceDates.has(dateOnly(row.service_date));
+  // Unclaimed imported/Signal plans are deliberately coordinator-only. A date
+  // match is not enough: LV Zion may hold several services on the same day.
+  return false;
 }
 
 function mapSetlist(
@@ -433,6 +432,7 @@ function mapSetlist(
     serviceId: text(row.service_id),
     updatedBy: text(row.updated_by),
     updatedAt: nullableIso(row.updated_at),
+    version: Number(row.version ?? 1),
     canEdit: access.canAdminister || isOwnDuty,
     isOwnDuty,
   };
@@ -591,12 +591,12 @@ export async function getSongPlannerSnapshot(
          ON role.id = assignment.duty_role_id
        JOIN worship_services service
          ON service.id = assignment.service_id
-      WHERE roster.user_id = ?
-        AND role.is_presider = TRUE
+      WHERE role.is_presider = TRUE
+        AND (? OR roster.user_id = ?)
         AND assignment.state NOT IN ('replaced', 'cancelled')
         AND service.service_date >= ?
       ORDER BY service.service_date, service.local_start_time`,
-    [actor.user.id, shiftDays(-PRESIDER_WINDOW_DAYS)],
+    [access.canAdminister, actor.user.id, shiftDays(-PRESIDER_WINDOW_DAYS)],
   );
 
   const setlistByServiceId = new Map<string, string>();
@@ -780,11 +780,14 @@ export async function createSongSetlist(
     // Link it to the LV Zion service if it was not linked before; that link is
     // what makes the deep link from a duty row exact next time.
     if (serviceId && !existing.service_id) {
+      const now = at();
       await db.run(
-        "UPDATE worship_song_setlists SET service_id = ?, updated_at = ? WHERE id = ?",
-        [serviceId, at(), id],
+        "UPDATE worship_song_setlists SET service_id = ?, version = version + 1, updated_at = ? WHERE id = ?",
+        [serviceId, now, id],
       );
       existing.service_id = serviceId;
+      existing.version = Number(existing.version ?? 1) + 1;
+      existing.updated_at = now;
     }
     const songs = await loadSetlistSongs([id], db);
     return mapSetlist(existing, songs.get(id) ?? [], access);
@@ -834,6 +837,7 @@ export interface SaveSetlistInput {
   readonly notes?: unknown;
   readonly worshipType?: unknown;
   readonly serviceId?: unknown;
+  readonly expectedVersion?: unknown;
 }
 
 /**
@@ -854,6 +858,12 @@ export async function saveSongSetlist(
   await requireSongSchema(db);
   const access = await resolveSongPlannerAccess(actor, db);
   const existing = await requireEditableSetlist(setlistId, access, db);
+  const expectedVersion = input.expectedVersion === undefined
+    ? null
+    : Number(input.expectedVersion);
+  if (input.expectedVersion !== undefined && (!Number.isInteger(expectedVersion) || expectedVersion! < 1)) {
+    throw new WorshipDataError("invalid_version", "Reload the song plan before saving.", 400);
+  }
 
   const songs = cleanSongKeys(input.songs);
   const glorySong = cleanOptionalSongKey(input.glorySong, songs);
@@ -863,19 +873,6 @@ export async function saveSongSetlist(
     input.worshipType === undefined
       ? String(existing.worship_type)
       : cleanWorshipType(input.worshipType);
-
-  const previousSongs = (await loadSetlistSongs([setlistId], db)).get(setlistId) ?? [];
-  const songsChanged =
-    previousSongs.length !== songs.length ||
-    previousSongs.some((song, index) => song !== songs[index]);
-
-  if (String(existing.status) === "sung" && songsChanged) {
-    throw new WorshipDataError(
-      "setlist_sung",
-      "This service is already marked sung. Undo that first, then change the songs.",
-      409,
-    );
-  }
 
   const serviceId =
     input.serviceId === undefined
@@ -897,11 +894,38 @@ export async function saveSongSetlist(
   }
 
   const now = at();
+  let previousSongCount = 0;
   await db.transaction(async (tx) => {
+    const locked = await tx.get<Row>(
+      `SELECT * FROM worship_song_setlists WHERE id = ?${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [setlistId],
+    );
+    if (!locked) {
+      throw new WorshipDataError("not_found", "That setlist no longer exists.", 404);
+    }
+    if (expectedVersion !== null && Number(locked.version ?? 1) !== expectedVersion) {
+      throw new WorshipDataError(
+        "stale_song_plan",
+        "A newer copy was saved. Your unsaved songs are still here; review the new copy before saving again.",
+        409,
+      );
+    }
+    const previousSongs = (await loadSetlistSongs([setlistId], tx)).get(setlistId) ?? [];
+    previousSongCount = previousSongs.length;
+    const songsChanged =
+      previousSongs.length !== songs.length ||
+      previousSongs.some((song, index) => song !== songs[index]);
+    if (String(locked.status) === "sung" && songsChanged) {
+      throw new WorshipDataError(
+        "setlist_sung",
+        "This service is already marked sung. Undo that first, then change the songs.",
+        409,
+      );
+    }
     await tx.run(
       `UPDATE worship_song_setlists
           SET worship_type = ?, notes = ?, glory_song_key = ?, thanks_song_key = ?,
-              service_id = ?, updated_by = ?, updated_at = ?
+              service_id = ?, updated_by = ?, version = version + 1, updated_at = ?
         WHERE id = ?`,
       [
         worshipType,
@@ -936,7 +960,7 @@ export async function saveSongSetlist(
       action: "song_setlist_saved",
       resourceType: "worship_song_setlist",
       resourceId: setlistId,
-      before: { songCount: previousSongs.length },
+      before: { songCount: previousSongCount },
       after: { songCount: songs.length, glorySong, thanksSong },
       createdAt: now,
     },
@@ -1058,7 +1082,7 @@ export async function markSongSetlistSung(
     }
     await tx.run(
       `UPDATE worship_song_setlists
-          SET status = 'sung', sung_at = ?, updated_by = ?, updated_at = ?
+          SET status = 'sung', sung_at = ?, updated_by = ?, version = version + 1, updated_at = ?
         WHERE id = ?`,
       [now, actor.user.displayName, now, setlistId],
     );
@@ -1121,7 +1145,7 @@ export async function undoSongSetlistSung(
     }
     await tx.run(
       `UPDATE worship_song_setlists
-          SET status = 'planned', sung_at = NULL, updated_by = ?, updated_at = ?
+          SET status = 'planned', sung_at = NULL, updated_by = ?, version = version + 1, updated_at = ?
         WHERE id = ?`,
       [actor.user.displayName, now, setlistId],
     );

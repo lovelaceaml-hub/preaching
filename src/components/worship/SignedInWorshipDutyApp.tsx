@@ -27,6 +27,8 @@ export function SignedInWorshipDutyApp(props: SignedInWorshipDutyAppProps) {
         connected={props.connected}
         canManage={canCoordinate}
         songPlannerAvailable={props.songPlannerAvailable}
+        songAccess={props.songAccess}
+        songLocalOnly={props.songLocalOnly || props.testMode || props.preview}
       />
       </>
     );

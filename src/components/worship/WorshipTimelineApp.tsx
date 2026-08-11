@@ -29,9 +29,9 @@ import { WorshipCoordinatorReadiness } from "@/components/worship/WorshipCoordin
 import {
   type WorshipToolPanel,
   WorshipCoordinatorTools,
-  WorshipSongPlansPanel,
 } from "@/components/worship/WorshipCoordinatorTools";
 import { partnerFetch } from "@/lib/partner/client-http";
+import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
 import {
   groupServicesByMonth,
   initialScheduleMonthKey,
@@ -44,17 +44,11 @@ import type {
 import styles from "@/components/worship/design/worship-directions.module.css";
 
 export type WorshipTimelineRole = "coordinator" | "member";
-/**
- * Every panel that can sit in front of the timeline. `newsong` is Section 8's
- * New Song planner and is deliberately NOT a `WorshipToolPanel`: that union is
- * what `WorshipCoordinatorTools` switches on, and the planner is its own
- * component serving presiders and coordinators alike.
- */
 export type WorshipPanel =
   | WorshipToolPanel
   | "admin"
   | "availability"
-  | "newsong";
+  | "songs";
 export type WorshipTimelineScreen =
   | "schedule"
   | "assign"
@@ -480,22 +474,17 @@ function TimelineNavigation({
           >
             Invites & requests
           </button>
-          <p>Songs</p>
-          <button
-            type="button"
-            aria-current={activePanel === "songs" ? "page" : undefined}
-            onClick={() => onPanel("songs")}
-          >
-            Song plans
-          </button>
           {songPlannerAvailable ? (
-            <button
-              type="button"
-              aria-current={activePanel === "newsong" ? "page" : undefined}
-              onClick={() => onPanel("newsong")}
-            >
-              New Song
-            </button>
+            <>
+              <p>Songs</p>
+              <button
+                type="button"
+                aria-current={activePanel === "songs" ? "page" : undefined}
+                onClick={() => onPanel("songs")}
+              >
+                Songs
+              </button>
+            </>
           ) : null}
           <p>Department settings</p>
           <button
@@ -534,16 +523,7 @@ function TimelineNavigation({
               aria-current={activePanel === "songs" ? "page" : undefined}
               onClick={() => onPanel("songs")}
             >
-              Song plans
-            </button>
-          ) : null}
-          {songPlannerAvailable ? (
-            <button
-              type="button"
-              aria-current={activePanel === "newsong" ? "page" : undefined}
-              onClick={() => onPanel("newsong")}
-            >
-              New Song
+              Songs
             </button>
           ) : null}
         </div>
@@ -1852,6 +1832,8 @@ export function WorshipTimelineApp({
   initialScreen = "schedule",
   initialWorkspace = null,
   songPlannerAvailable = false,
+  songAccess,
+  songLocalOnly = false,
   testMode = false,
   lockCoordinatorMode = false,
   initialReadinessOpen = true,
@@ -1873,6 +1855,8 @@ export function WorshipTimelineApp({
    * song data has not been imported yet.
    */
   songPlannerAvailable?: boolean;
+  songAccess?: { canView: boolean; canEdit: boolean };
+  songLocalOnly?: boolean;
   /** Authenticated non-production preview. All mutations stay browser-local. */
   testMode?: boolean;
   /** Manage is a destination, not a Coordinator/Member mode switch. */
@@ -1933,7 +1917,6 @@ export function WorshipTimelineApp({
       snapshot.capabilities.canManageOrganization ||
       snapshot.capabilities.coordinatedDepartmentIds.includes(department.id),
   );
-  const presiderWorkspace = memberPresiderWorkspace(snapshot);
 
   useEffect(() => {
     if (!previewStorageKey) return;
@@ -2409,7 +2392,7 @@ export function WorshipTimelineApp({
           <button
             type="button"
             onClick={() => {
-              if (previewStorageKey) window.localStorage.removeItem(previewStorageKey);
+              clearWorshipPreviewStorage(window.localStorage);
               window.location.reload();
             }}
           >
@@ -2450,15 +2433,20 @@ export function WorshipTimelineApp({
           publicDemo={publicDemo}
           menuOpen={menuOpen}
           activePanel={activePanel}
-          memberCanUseSongPlans={Boolean(presiderWorkspace)}
-          songPlannerAvailable={songPlannerAvailable && !preview && !publicDemo}
+          memberCanUseSongPlans={Boolean(songAccess?.canView)}
+          songPlannerAvailable={
+            songPlannerAvailable &&
+            Boolean(songAccess?.canView) &&
+            !publicDemo &&
+            (!preview || testMode || songLocalOnly)
+          }
           departments={coordinatedDepartments}
           selectedDepartmentId={selectedDepartmentId}
           onChange={selectScreen}
           onAssign={requireRoster}
           onPanel={(panel) => {
             setActivePanel(panel);
-            if (panel !== "newsong") setSongPlannerServiceId(null);
+            if (panel !== "songs") setSongPlannerServiceId(null);
             setMenuOpen(false);
             setError("");
           }}
@@ -2471,9 +2459,10 @@ export function WorshipTimelineApp({
           data-worship-role={role}
           data-worship-screen={screen}
         >
-          {activePanel === "newsong" ? (
+          {activePanel === "songs" && songPlannerAvailable && songAccess?.canView ? (
             <WorshipNewSongPanel
               initialServiceId={songPlannerServiceId}
+              localOnly={songLocalOnly || testMode || preview}
               onClose={() => {
                 setActivePanel(null);
                 setSongPlannerServiceId(null);
@@ -2488,6 +2477,7 @@ export function WorshipTimelineApp({
           ) : role === "coordinator" &&
           workspace &&
           activePanel &&
+          activePanel !== "songs" &&
           activePanel !== "availability" &&
           activePanel !== "admin" ? (
             <WorshipCoordinatorTools
@@ -2497,13 +2487,6 @@ export function WorshipTimelineApp({
               onClose={() => setActivePanel(null)}
               onWorkspaceChanged={loadWorkspace}
               initialInviteRosterEntryId={inviteRosterEntryId}
-            />
-          ) : role === "member" && activePanel === "songs" && presiderWorkspace ? (
-            <WorshipSongPlansPanel
-              workspace={presiderWorkspace}
-              canManageOrganization={false}
-              isCoordinator={false}
-              onClose={() => setActivePanel(null)}
             />
           ) : role === "member" && activePanel === "availability" ? (
             <WorshipAvailabilityPanel
@@ -2557,10 +2540,13 @@ export function WorshipTimelineApp({
               displayName={displayName}
               onSelectScreen={selectScreen}
               onPlanSongs={
-                songPlannerAvailable && !preview && !publicDemo
+                songPlannerAvailable &&
+                Boolean(songAccess?.canView) &&
+                !publicDemo &&
+                (!preview || testMode || songLocalOnly)
                   ? (serviceId) => {
                       setSongPlannerServiceId(serviceId);
-                      setActivePanel("newsong");
+                      setActivePanel("songs");
                       setMenuOpen(false);
                       setError("");
                     }
