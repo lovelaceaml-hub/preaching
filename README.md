@@ -56,7 +56,8 @@ Preaching Companion release is parked for later.
   separate Revision 4 fidelity package is frozen with 15 references and a
   SHA-256 manifest in commit
   `8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
-  passes all 15 hashes; the deliberate legacy `/rooms-preview?...` comparison
+  passes all 15 manifest/reference hashes; the deliberate legacy
+  `/rooms-preview?...` comparison
   differs by 3.173%–17.229% and remains the open Sections 2–7 implementation
   target before production work.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**

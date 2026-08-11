@@ -242,8 +242,9 @@ Revision 4 approval package is frozen at
 `tests/rooms-unification-design-fidelity/approved/` with 15 PNG references and a
 SHA-256 manifest in reference commit
 `8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
-passes all 15 hashes, and `design:review` report generation passes. The
-deliberate legacy `/rooms-preview?...` comparison differs by 3.173%–17.229%;
+passes all 15 manifest/reference hashes, and `design:review` report generation
+passes. The deliberate legacy `/rooms-preview?...` comparison differs by
+3.173%–17.229%;
 that is the open Sections 2–7 implementation target, not a Section 1 failure.
 Section 1 is COMPLETE; Sections 2–9 remain unstarted. This record is **not** a
 production quality pass. Existing approved references and the live `/rooms`
