@@ -72,7 +72,7 @@ export default function WorshipJoinClient({ token }: { token: string }) {
   }, [token]);
 
   function continueToWorship() {
-    router.replace("/worship");
+    router.replace("/worship?connected=1");
     router.refresh();
   }
 

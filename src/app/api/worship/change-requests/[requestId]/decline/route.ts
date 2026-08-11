@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { json } from "@/lib/partner/http";
+import { bodyObject, json } from "@/lib/partner/http";
 import { worshipRoute } from "@/lib/worship/http";
 import { declineWorshipChangeRequest } from "@/lib/worship/service";
 
@@ -11,7 +11,13 @@ export async function POST(
   context: { params: Promise<{ requestId: string }> },
 ) {
   const { requestId } = await context.params;
-  return worshipRoute(async (_innerRequest, actor) => {
-    return json(await declineWorshipChangeRequest(actor, requestId));
+  return worshipRoute(async (innerRequest, actor) => {
+    return json(
+      await declineWorshipChangeRequest(
+        actor,
+        requestId,
+        await bodyObject(innerRequest),
+      ),
+    );
   }, { write: true })(request);
 }

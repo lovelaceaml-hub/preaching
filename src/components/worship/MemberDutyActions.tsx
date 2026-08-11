@@ -9,6 +9,7 @@ import { partnerFetch } from "@/lib/partner/client-http";
 export function MemberDutyActions({
   assignmentId,
   acknowledgedAt,
+  confirmedAt,
   state,
   changeRequestedByMember = false,
   startWithRequest = false,
@@ -16,6 +17,7 @@ export function MemberDutyActions({
 }: {
   assignmentId: string;
   acknowledgedAt: string | null;
+  confirmedAt?: string | null;
   state: string;
   changeRequestedByMember?: boolean;
   startWithRequest?: boolean;
@@ -23,8 +25,27 @@ export function MemberDutyActions({
   localOnly?: boolean;
 }) {
   const router = useRouter();
+  const previewStorageKey = `lvzion:worship-preview:assignment:${assignmentId}`;
+  const [localPreviewState, setLocalPreviewState] = useState<{
+    confirmed: boolean;
+    changeRequested: boolean;
+  }>(() => {
+    if (!localOnly || typeof window === "undefined") {
+      return { confirmed: false, changeRequested: false };
+    }
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(previewStorageKey) ?? "{}");
+      return {
+        confirmed: saved.confirmed === true,
+        changeRequested: saved.changeRequested === true,
+      };
+    } catch {
+      return { confirmed: false, changeRequested: false };
+    }
+  });
   const [requestOpen, setRequestOpen] = useState(startWithRequest);
-  const [reason, setReason] = useState("");
+  const [category, setCategory] = useState("unavailable");
+  const [privateNote, setPrivateNote] = useState("");
   const [busy, setBusy] = useState<"acknowledge" | "request" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -33,23 +54,26 @@ export function MemberDutyActions({
     setBusy("acknowledge");
     setError("");
     if (localOnly) {
-      setMessage("Acknowledged");
+      const next = { ...localPreviewState, confirmed: true };
+      setLocalPreviewState(next);
+      window.localStorage.setItem(previewStorageKey, JSON.stringify(next));
+      setMessage("Confirmed");
       setBusy(null);
       return;
     }
     try {
       await partnerFetch(
-        `/api/worship/assignments/${encodeURIComponent(assignmentId)}/acknowledge`,
+        `/api/worship/assignments/${encodeURIComponent(assignmentId)}/confirm`,
         { method: "POST" },
-        { fallbackMessage: "Your acknowledgement could not be saved." },
+        { fallbackMessage: "Your confirmation could not be saved." },
       );
-      setMessage("Acknowledged");
+      setMessage("Confirmed");
       router.refresh();
     } catch (reasonValue) {
       setError(
         reasonValue instanceof Error
           ? reasonValue.message
-          : "Your acknowledgement could not be saved.",
+          : "Your confirmation could not be saved.",
       );
     } finally {
       setBusy(null);
@@ -61,6 +85,9 @@ export function MemberDutyActions({
     setBusy("request");
     setError("");
     if (localOnly) {
+      const next = { ...localPreviewState, changeRequested: true };
+      setLocalPreviewState(next);
+      window.localStorage.setItem(previewStorageKey, JSON.stringify(next));
       setMessage("Change requested");
       setRequestOpen(false);
       setBusy(null);
@@ -69,7 +96,10 @@ export function MemberDutyActions({
     try {
       await partnerFetch(
         `/api/worship/assignments/${encodeURIComponent(assignmentId)}/change-request`,
-        { method: "POST", body: JSON.stringify({ reason }) },
+        {
+          method: "POST",
+          body: JSON.stringify({ category, privateNote: privateNote || null }),
+        },
         { fallbackMessage: "Your change request could not be sent." },
       );
       setMessage("Change requested");
@@ -86,7 +116,7 @@ export function MemberDutyActions({
     }
   }
 
-  if (state === "change_requested") {
+  if (state === "change_requested" || localPreviewState.changeRequested) {
     return (
       <p className="mt-3 rounded-xl bg-white/70 px-3 py-2 text-sm font-semibold text-[#713827]">
         {changeRequestedByMember
@@ -99,10 +129,10 @@ export function MemberDutyActions({
   return (
     <div className="mt-3">
       <div className="flex flex-wrap gap-2">
-        {acknowledgedAt || message === "Acknowledged" ? (
+        {confirmedAt || acknowledgedAt || localPreviewState.confirmed || message === "Confirmed" ? (
           <span className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white/70 px-3 py-2 text-sm font-semibold text-[#315b48]">
             <Check className="size-4" aria-hidden="true" />
-            Acknowledged
+            Confirmed I can serve
           </span>
         ) : (
           <button
@@ -116,7 +146,7 @@ export function MemberDutyActions({
             ) : (
               <Check className="size-4" aria-hidden="true" />
             )}
-            Acknowledge
+            Confirm I can serve
           </button>
         )}
         <button
@@ -137,19 +167,30 @@ export function MemberDutyActions({
       {requestOpen ? (
         <form onSubmit={requestChange} className="mt-3 rounded-xl bg-white/75 p-3">
           <label className="block text-sm font-semibold">
-            What needs to change?
+            Reason
+            <select
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+              className="mt-2 min-h-11 w-full rounded-xl border border-[#c9c1b7] bg-white px-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
+            >
+              <option value="unavailable">Unavailable</option>
+              <option value="schedule_conflict">Schedule conflict</option>
+              <option value="emergency">Emergency</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold">
+            Private note <span className="font-normal">(optional)</span>
             <textarea
-              required
-              minLength={2}
               maxLength={2_000}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              value={privateNote}
+              onChange={(event) => setPrivateNote(event.target.value)}
               className="mt-2 min-h-24 w-full rounded-xl border border-[#c9c1b7] bg-white p-3 text-base outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
             />
           </label>
           <button
             type="submit"
-            disabled={busy !== null || reason.trim().length < 2}
+            disabled={busy !== null}
             className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#713827] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             {busy === "request" ? (

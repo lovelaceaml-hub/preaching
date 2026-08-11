@@ -16,6 +16,7 @@ import {
   isWorshipDisabled,
 } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
+import { lasVegasDate } from "@/lib/worship/service-calendar";
 import { isSongPlannerAvailable } from "@/lib/worship/songs";
 import { WorshipDataError } from "@/lib/worship/types";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
@@ -64,7 +65,11 @@ function unavailableSnapshot(userId: string): WorshipAppSnapshot {
   };
 }
 
-export default async function WorshipPage() {
+export default async function WorshipPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ connected?: string; view?: string }>;
+}) {
   if (isWorshipDisabled()) notFound();
   const cookieStore = await cookies();
   const token =
@@ -79,7 +84,15 @@ export default async function WorshipPage() {
   let snapshot: WorshipAppSnapshot;
   let workspace: WorshipDepartmentWorkspace | null = null;
   try {
-    snapshot = await getWorshipSnapshot(actor.user.id);
+    const today = lasVegasDate(new Date());
+    const shiftDate = (days: number) =>
+      new Date(Date.parse(`${today}T12:00:00Z`) + days * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    snapshot = await getWorshipSnapshot(actor.user.id, {
+      fromDate: shiftDate(-365),
+      throughDate: shiftDate(400),
+    });
   } catch (error) {
     if (error instanceof WorshipDataError && error.code === "forbidden") {
       return worshipAccountDenied();
@@ -110,6 +123,7 @@ export default async function WorshipPage() {
     ? await isSongPlannerAvailable()
     : false;
 
+  const query = await searchParams;
   return (
     <SignedInWorshipDutyApp
       snapshot={snapshot}
@@ -119,6 +133,8 @@ export default async function WorshipPage() {
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}
       songPlannerAvailable={songPlannerAvailable}
+      connected={query.connected === "1"}
+      manage={query.view === "manage"}
     />
   );
 }

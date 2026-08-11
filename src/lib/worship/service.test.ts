@@ -7,6 +7,7 @@ import { headerRevision, type WorshipGoogleSheetsGateway } from "./google-sheets
 import {
   approveWorshipChangeRequest,
   createWorshipDepartment,
+  declineWorshipChangeRequest,
   previewWorshipDutyRoleColumn,
   previewWorshipRosterCsv,
   publishPreviewToken,
@@ -78,6 +79,15 @@ class WorshipChangeRequestFakeDb extends WorshipServiceFakeDb {
         original_service_id: "wsvc_66666666666666666666666666666666",
         original_duty_role_id: "wrol_77777777777777777777777777777777",
         original_position: 1,
+      } as unknown as T;
+    }
+    if (query.includes("FROM worship_change_requests request")) {
+      return {
+        id: "wcrq_33333333333333333333333333333333",
+        state: "pending",
+        department_id: "wdep_22222222222222222222222222222222",
+        assignment_id: "wasn_44444444444444444444444444444444",
+        replaced_by_assignment_id: null,
       } as unknown as T;
     }
     if (
@@ -375,5 +385,22 @@ describe("worship service authorization and gateway seams", () => {
         run.query.includes("UPDATE worship_change_requests"),
       ),
     ).toBe(true);
+  });
+
+  it("saves a preset decline reason with an optional member-visible note", async () => {
+    const db = new WorshipChangeRequestFakeDb(true);
+    await declineWorshipChangeRequest(
+      adminActor,
+      "wcrq_33333333333333333333333333333333",
+      { memberVisibleNote: "Please contact us if your circumstances change." },
+      db,
+    );
+    const update = db.runs.find((run) =>
+      run.query.includes("UPDATE worship_change_requests"),
+    );
+    expect(update?.query).toContain("member_visible_reason = 'request_not_approved'");
+    expect(update?.params).toContain(
+      "Please contact us if your circumstances change.",
+    );
   });
 });

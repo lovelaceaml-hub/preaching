@@ -15,6 +15,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import type { WorshipDepartmentWorkspace } from "@/components/worship/WorshipTimelineApp";
 import { partnerFetch } from "@/lib/partner/client-http";
+import { SupportPanel } from "@/components/partner/manage/SupportPanel";
 import styles from "@/components/worship/design/worship-directions.module.css";
 
 type Invitation = {
@@ -92,6 +93,9 @@ export function WorshipAccessPanel({
     Record<string, string>
   >({});
   const [replacementByRequest, setReplacementByRequest] = useState<
+    Record<string, string>
+  >({});
+  const [declineNoteByRequest, setDeclineNoteByRequest] = useState<
     Record<string, string>
   >({});
   const [newInviteUrl, setNewInviteUrl] = useState("");
@@ -300,7 +304,12 @@ export function WorshipAccessPanel({
     try {
       await partnerFetch(
         `/api/worship/change-requests/${encodeURIComponent(requestId)}/decline`,
-        { method: "POST" },
+        {
+          method: "POST",
+          body: JSON.stringify({
+            memberVisibleNote: declineNoteByRequest[requestId] || null,
+          }),
+        },
       );
       await load();
       await onWorkspaceChanged();
@@ -634,6 +643,19 @@ export function WorshipAccessPanel({
                         ))}
                     </select>
                   </label>
+                  <label>
+                    Note the member can see if declined (optional)
+                    <input
+                      value={declineNoteByRequest[request.id] ?? ""}
+                      maxLength={500}
+                      onChange={(event) =>
+                        setDeclineNoteByRequest((current) => ({
+                          ...current,
+                          [request.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
                 </div>
                 <button
                   type="button"
@@ -652,6 +674,9 @@ export function WorshipAccessPanel({
               </article>
             ))}
           </div>
+        </section>
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <SupportPanel administrator={canManageOrganization} />
         </section>
       </div>
     </div>

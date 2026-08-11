@@ -36,9 +36,11 @@ import {
 } from "./invitations";
 import {
   approveWorshipChangeRequest,
+  confirmWorshipAssignment,
   importWorshipRosterCsv,
   listWorshipChangeRequests,
   listWorshipRoster,
+  markWorshipAssignmentSeen,
   previewWorshipRosterCsv,
   submitWorshipChangeRequest,
 } from "./service";
@@ -366,6 +368,31 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
   });
 
   it("carries a member change request through to an approved replacement", async () => {
+    const seen = await markWorshipAssignmentSeen(
+      actorFor(MEMBER_ID),
+      assignmentId,
+    );
+    expect(seen.assignmentVersion).toBe(1);
+    const confirmed = await confirmWorshipAssignment(
+      actorFor(MEMBER_ID),
+      assignmentId,
+    );
+    expect(confirmed.assignmentVersion).toBe(1);
+    const response = await db.query<{
+      seen_version: number;
+      confirmed_version: number;
+      acknowledged_at: string | null;
+    }>(
+      `SELECT seen_version, confirmed_version, acknowledged_at
+         FROM worship_assignments WHERE id = $1`,
+      [assignmentId],
+    );
+    expect(response.rows[0]).toMatchObject({
+      seen_version: 1,
+      confirmed_version: 1,
+    });
+    expect(response.rows[0]?.acknowledged_at).not.toBeNull();
+
     const request = await submitWorshipChangeRequest(
       actorFor(MEMBER_ID),
       assignmentId,

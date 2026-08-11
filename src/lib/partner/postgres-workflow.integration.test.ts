@@ -1529,6 +1529,59 @@ describe.sequential("Postgres pilot workflow", () => {
     await expect(updateSupportRequest(admin, support.id, {
       status: "resolved",
     })).resolves.toMatchObject({ status: "resolved" });
+
+    const worshipCoordinatorId = "usr_99999999999999999999999999999991";
+    const worshipDepartmentId = "wdep_99999999999999999999999999999992";
+    await database.exec(`
+      INSERT INTO partner_profiles(id, display_name, active, created_at, updated_at)
+      VALUES ('${worshipCoordinatorId}', 'Worship Support Coordinator', 1,
+              CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO worship_departments(id, name, slug, created_by_user_id)
+      VALUES ('${worshipDepartmentId}', 'Support Worship', 'support-worship', '${ids.leader}');
+      INSERT INTO worship_department_memberships
+        (id, department_id, user_id, membership_role, started_at, invited_by_user_id)
+      VALUES ('wmem_99999999999999999999999999999993', '${worshipDepartmentId}',
+              '${worshipCoordinatorId}', 'coordinator', CURRENT_TIMESTAMP, '${ids.leader}');
+    `);
+    const worshipCoordinator = {
+      ...admin,
+      user: {
+        ...admin.user,
+        id: worshipCoordinatorId,
+        displayName: "Worship Support Coordinator",
+      },
+      isAppAdmin: false,
+      modules: { ...admin.modules, worship: true },
+    };
+    const schedulingSupport = await createSupportRequest(worshipCoordinator, {
+      category: "error",
+      message: "The Worship schedule needs help.",
+      moduleContext: "worship",
+      worshipReportScope: "scheduling_ui",
+    });
+    const privateSupport = await createSupportRequest(worshipCoordinator, {
+      category: "account_help",
+      message: "This is an account privacy question.",
+      moduleContext: "worship",
+      worshipReportScope: "account_privacy_security",
+    });
+    const coordinatorInbox = await listSupportRequests(worshipCoordinator);
+    expect(coordinatorInbox.requests.map((request) => request.id)).toContain(
+      schedulingSupport.id,
+    );
+    expect(coordinatorInbox.requests.map((request) => request.id)).not.toContain(
+      privateSupport.id,
+    );
+    await expect(
+      updateSupportRequest(worshipCoordinator, schedulingSupport.id, {
+        status: "in_progress",
+      }),
+    ).resolves.toMatchObject({ status: "in_progress" });
+    await expect(
+      updateSupportRequest(worshipCoordinator, privateSupport.id, {
+        status: "in_progress",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
     await expect(setSupportNotificationEmail(admin, {
       email: "",
     })).resolves.toMatchObject({ notificationEmailMasked: null });

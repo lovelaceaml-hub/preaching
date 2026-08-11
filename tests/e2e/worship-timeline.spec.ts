@@ -71,23 +71,21 @@ test("walks the approved coordinator service-to-publish journey", async ({ page 
   ).toBe(true);
 });
 
-test("opens a member duty, acknowledgement, and change-request path", async ({
+test("opens the next service, My Duties, Seen, confirmation, and change request", async ({
   page,
 }) => {
   await page.goto("/worship-preview?role=member&screen=schedule");
-  await expect(
-    page.getByRole("heading", { name: "Your next duty is Saturday." }),
-  ).toBeVisible();
-  await expect(page.getByText("Jordan Ellis")).toBeVisible();
-  await expect(page.getByText("2 duties · 1 yours")).toBeVisible();
-  await page.getByRole("button", { name: "View duty details" }).click();
-  await expect(page.getByText("Open the app for current instructions")).toBeVisible();
-  await page.getByRole("button", { name: "Continue to acknowledge" }).click();
-  await expect(
-    page.getByRole("button", { name: "Acknowledge", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "I need to request a change" }).click();
-  await expect(page.getByLabel("What needs to change?")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
+  await expect(page.getByText("Next church service")).toBeVisible();
+  const laterDuty = page.getByRole("button", { name: /Your next duty is later/ });
+  await expect(laterDuty).toBeVisible();
+  await laterDuty.click();
+  await expect(page.getByRole("heading", { name: "Presider" })).toBeVisible();
+  await expect(page.getByText("Seen", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm I can serve" })).toBeVisible();
+  await page.getByRole("button", { name: "Request a change" }).click();
+  await expect(page.getByLabel("Reason")).toBeVisible();
+  await expect(page.getByLabel(/Private note/)).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
 });
 

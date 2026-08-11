@@ -188,6 +188,12 @@ export async function createSupportRequest(
   requestId?: string,
 ) {
   const category = String(input.category ?? "");
+  const moduleContext = input.moduleContext === "worship" ? "worship" : "partner";
+  const worshipReportScope = moduleContext === "worship"
+    ? input.worshipReportScope === "account_privacy_security"
+      ? "account_privacy_security"
+      : "scheduling_ui"
+    : null;
   const message = typeof input.message === "string" ? input.message.trim() : "";
   const replyContact = typeof input.replyContact === "string"
     ? input.replyContact.trim().slice(0, 320)
@@ -205,13 +211,39 @@ export async function createSupportRequest(
   const encrypted = encryptReplyContact(replyContact, id);
   const createdAt = new Date().toISOString();
   const db = getPartnerDb();
+  const worshipDepartmentIds =
+    moduleContext === "worship" &&
+    worshipReportScope === "scheduling_ui" &&
+    actor
+      ? (
+          await db.all<Row>(
+            `SELECT DISTINCT department_id
+               FROM worship_department_memberships
+              WHERE user_id = ? AND ended_at IS NULL
+              ORDER BY department_id`,
+            [actor.user.id],
+          )
+        ).map((row) => String(row.department_id))
+      : [];
+  if (
+    moduleContext === "worship" &&
+    worshipReportScope === "scheduling_ui" &&
+    worshipDepartmentIds.length === 0
+  ) {
+    throw new PartnerError(
+      "worship_scope_unavailable",
+      "Your Worship department could not be identified for this report.",
+      409,
+    );
+  }
   const inserted = await db.run(
     `INSERT INTO partner_support_requests
       (id, requester_user_id, category, message,
        reply_contact_ciphertext, reply_contact_iv, reply_contact_tag,
        reply_contact_key_version, masked_reply_contact, status,
-       request_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)
+       request_id, module_context, worship_report_scope,
+       worship_department_ids, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?::TEXT[], ?, ?)
      ON CONFLICT DO NOTHING`,
     [
       id,
@@ -224,6 +256,9 @@ export async function createSupportRequest(
       encrypted?.version ?? null,
       maskReplyContact(replyContact),
       requestKey,
+      moduleContext,
+      worshipReportScope,
+      worshipDepartmentIds,
       createdAt,
       createdAt,
     ],
@@ -240,7 +275,6 @@ export async function createSupportRequest(
 }
 
 export async function listSupportRequests(actor: PartnerActor) {
-  if (!actor.isAppAdmin) throw new PartnerError("not_found", "Resource not found.", 404);
   const db = getPartnerDb();
   const rows = await db.all<Row>(
     `SELECT request.id, request.category, request.message,
@@ -249,9 +283,21 @@ export async function listSupportRequests(actor: PartnerActor) {
             profile.id AS requester_id, profile.display_name AS requester_name
        FROM partner_support_requests request
        LEFT JOIN partner_profiles profile ON profile.id = request.requester_user_id
+      WHERE ? = TRUE OR (
+        request.module_context = 'worship'
+        AND request.worship_report_scope = 'scheduling_ui'
+        AND EXISTS (
+          SELECT 1 FROM worship_department_memberships membership
+           WHERE membership.user_id = ?
+             AND membership.membership_role = 'coordinator'
+             AND membership.ended_at IS NULL
+             AND membership.department_id = ANY(request.worship_department_ids)
+        )
+      )
       ORDER BY CASE request.status WHEN 'new' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END,
                request.created_at DESC
       LIMIT 300`,
+    [actor.isAppAdmin, actor.user.id],
   );
   const requesterNames = compactMemberNames(rows
     .filter((row) => row.requester_id && row.requester_name)
@@ -261,10 +307,10 @@ export async function listSupportRequests(actor: PartnerActor) {
     })));
   return {
     notificationEmailMasked: (
-      await db.get<Row>(
+      actor.isAppAdmin ? await db.get<Row>(
         "SELECT support_notification_email_masked FROM partner_profiles WHERE id = ?",
         [actor.user.id],
-      )
+      ) : null
     )?.support_notification_email_masked ?? null,
     requests: rows.map((row) => ({
       id: row.id,
@@ -282,7 +328,6 @@ export async function listSupportRequests(actor: PartnerActor) {
 }
 
 export async function updateSupportRequest(actor: PartnerActor, idValue: unknown, input: Row) {
-  if (!actor.isAppAdmin) throw new PartnerError("not_found", "Resource not found.", 404);
   const id = typeof idValue === "string" && /^sup_[a-f0-9]{32}$/.test(idValue)
     ? idValue
     : null;
@@ -294,8 +339,27 @@ export async function updateSupportRequest(actor: PartnerActor, idValue: unknown
   const changed = await getPartnerDb().run(
     `UPDATE partner_support_requests
         SET status = ?, updated_at = ?, resolved_at = ?
-      WHERE id = ?`,
-    [status, updatedAt, status === "resolved" || status === "closed" ? updatedAt : null, id],
+      WHERE id = ? AND (
+        ? = TRUE OR (
+          module_context = 'worship'
+          AND worship_report_scope = 'scheduling_ui'
+          AND EXISTS (
+            SELECT 1 FROM worship_department_memberships membership
+             WHERE membership.user_id = ?
+               AND membership.membership_role = 'coordinator'
+               AND membership.ended_at IS NULL
+               AND membership.department_id = ANY(worship_department_ids)
+          )
+        )
+      )`,
+    [
+      status,
+      updatedAt,
+      status === "resolved" || status === "closed" ? updatedAt : null,
+      id,
+      actor.isAppAdmin,
+      actor.user.id,
+    ],
   );
   if (changed.changes !== 1) throw new PartnerError("not_found", "Resource not found.", 404);
   return { id, status, updatedAt };

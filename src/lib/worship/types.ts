@@ -310,6 +310,8 @@ export interface WorshipScheduleAssignment extends WorshipAssignment {
   memberDisplayName: string;
   isOwnDuty: boolean;
   changeRequestedByMember: boolean;
+  guidance?: string | null;
+  resource?: { label: string; url: string } | null;
 }
 
 export interface WorshipPublishedService extends WorshipService {

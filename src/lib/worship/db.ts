@@ -141,6 +141,17 @@ function mapScheduleAssignment(
       ? String(row.publish_batch_id)
       : null,
     acknowledgedAt: nullableIso(row.acknowledged_at),
+    assignmentVersion: Number(row.assignment_version ?? 1),
+    seenAt: nullableIso(row.seen_at),
+    seenVersion:
+      row.seen_version === null || row.seen_version === undefined
+        ? null
+        : Number(row.seen_version),
+    confirmedAt: nullableIso(row.confirmed_at),
+    confirmedVersion:
+      row.confirmed_version === null || row.confirmed_version === undefined
+        ? null
+        : Number(row.confirmed_version),
     roleName: String(row.role_name),
     isPresider: truthy(row.is_presider),
     departmentId: String(row.department_id),
@@ -149,6 +160,11 @@ function mapScheduleAssignment(
     memberDisplayName: String(row.member_display_name),
     isOwnDuty: row.member_user_id === userId,
     changeRequestedByMember: truthy(row.member_change_requested),
+    guidance: row.guidance ? String(row.guidance) : null,
+    resource:
+      row.resource_url && row.resource_label
+        ? { label: String(row.resource_label), url: String(row.resource_url) }
+        : null,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -260,6 +276,8 @@ async function listPublishedServices(
 
   const assignments = await db.all<Row>(
     `SELECT assignment.*, role.name AS role_name, role.is_presider,
+            role.guidance, resource.label AS resource_label,
+            resource.url AS resource_url,
             role.department_id,
             department.name AS department_name,
             roster.user_id AS member_user_id,
@@ -273,6 +291,9 @@ async function listPublishedServices(
        JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
        JOIN worship_departments department ON department.id = role.department_id
        JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+       LEFT JOIN worship_resource_links resource
+         ON resource.id = role.resource_link_id
+        AND resource.archived_at IS NULL
        JOIN worship_services service ON service.id = assignment.service_id
       WHERE service.service_date >= ?::DATE
         AND service.service_date <= ?::DATE
@@ -441,10 +462,10 @@ export async function getWorshipSnapshot(
     (Date.parse(`${throughDate}T00:00:00Z`) -
       Date.parse(`${fromDate}T00:00:00Z`)) /
     (24 * 60 * 60_000);
-  if (rangeDays < 0 || rangeDays > 550) {
+  if (rangeDays < 0 || rangeDays > 800) {
     throw new WorshipDataError(
       "invalid_date_range",
-      "Choose a schedule range of 18 months or less.",
+      "Choose a schedule range of 27 months or less.",
     );
   }
   // Read one at a time. See the note on concurrent reads in

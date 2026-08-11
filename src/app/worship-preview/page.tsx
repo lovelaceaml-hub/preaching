@@ -5,6 +5,7 @@ import {
   type WorshipTimelineScreen,
   WorshipTimelineApp,
 } from "@/components/worship/WorshipTimelineApp";
+import { MemberWorshipDutyApp } from "@/components/worship/MemberWorshipDutyApp";
 import {
   worshipPreviewSnapshot,
   worshipPreviewWorkspace,
@@ -87,13 +88,19 @@ export default async function WorshipPreviewPage({
         }
       : baseSnapshot;
 
+  if (role === "member") {
+    return (
+      <MemberWorshipDutyApp
+        snapshot={screen === "empty" ? { ...snapshot, services: [] } : snapshot}
+        displayName="Alexis Reed"
+        testMode
+      />
+    );
+  }
+
   return (
     <WorshipTimelineApp
-      snapshot={
-        role === "member" && screen === "empty"
-          ? { ...snapshot, services: [] }
-          : snapshot
-      }
+      snapshot={snapshot}
       displayName="Alexis Reed"
       preview={!liveChrome}
       initialRole={role}

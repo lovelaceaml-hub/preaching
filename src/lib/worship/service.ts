@@ -5080,50 +5080,140 @@ export async function cancelWorshipAssignment(
   });
 }
 
-export async function acknowledgeWorshipAssignment(
+async function ownActiveWorshipAssignment(
+  tx: PartnerSql,
+  actor: PartnerActor,
+  assignmentId: string,
+): Promise<Row> {
+  const assignment = await tx.get<Row>(
+    `SELECT assignment.*, roster.user_id, role.department_id
+       FROM worship_assignments assignment
+       JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+       JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
+      WHERE assignment.id = ? FOR UPDATE`,
+    [assignmentId],
+  );
+  if (
+    !assignment ||
+    !["published", "change_requested"].includes(String(assignment.state))
+  ) {
+    throw new WorshipDataError(
+      "assignment_not_found",
+      "The active published assignment was not found.",
+      404,
+    );
+  }
+  if (String(assignment.user_id ?? "") !== actor.user.id) {
+    throw new WorshipDataError(
+      "forbidden",
+      "Only the assigned member can respond to this duty.",
+      403,
+    );
+  }
+  return assignment;
+}
+
+export async function markWorshipAssignmentSeen(
   actor: PartnerActor,
   assignmentId: string,
   db: PartnerSql = getPartnerDb(),
 ) {
   id(assignmentId, "assignment");
   return db.transaction(async (tx) => {
-    const assignment = await tx.get<Row>(
-      `SELECT assignment.*, roster.user_id
-         FROM worship_assignments assignment
-         JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
-        WHERE assignment.id = ? FOR UPDATE`,
-      [assignmentId],
+    const assignment = await ownActiveWorshipAssignment(
+      tx,
+      actor,
+      assignmentId,
     );
-    if (!assignment || String(assignment.state) !== "published") {
-      throw new WorshipDataError(
-        "assignment_not_found",
-        "The published assignment was not found.",
-        404,
-      );
-    }
-    if (String(assignment.user_id ?? "") !== actor.user.id) {
-      throw new WorshipDataError(
-        "forbidden",
-        "Only the assigned member can acknowledge this duty.",
-        403,
-      );
+    const assignmentVersion = Number(assignment.assignment_version ?? 1);
+    if (
+      assignment.seen_at &&
+      Number(assignment.seen_version) === assignmentVersion
+    ) {
+      return {
+        id: assignmentId,
+        seenAt: iso(assignment.seen_at),
+        assignmentVersion,
+      };
     }
     const now = new Date().toISOString();
     await tx.run(
       `UPDATE worship_assignments
-          SET acknowledged_at = ?, acknowledged_by_user_id = ?, updated_at = ?
+          SET seen_at = ?, seen_by_user_id = ?, seen_version = ?, updated_at = ?
         WHERE id = ?`,
-      [now, actor.user.id, now, assignmentId],
+      [now, actor.user.id, assignmentVersion, now, assignmentId],
     );
     await audit(tx, {
       actorUserId: actor.user.id,
-      action: "assignment_acknowledged",
+      departmentId: String(assignment.department_id),
+      action: "assignment_seen",
       resourceType: "assignment",
       resourceId: assignmentId,
-      after: { acknowledgedAt: now },
+      after: { seenAt: now, assignmentVersion },
     });
-    return { id: assignmentId, acknowledgedAt: now };
+    return { id: assignmentId, seenAt: now, assignmentVersion };
   });
+}
+
+export async function confirmWorshipAssignment(
+  actor: PartnerActor,
+  assignmentId: string,
+  db: PartnerSql = getPartnerDb(),
+) {
+  id(assignmentId, "assignment");
+  return db.transaction(async (tx) => {
+    const assignment = await ownActiveWorshipAssignment(
+      tx,
+      actor,
+      assignmentId,
+    );
+    const assignmentVersion = Number(assignment.assignment_version ?? 1);
+    const now = new Date().toISOString();
+    await tx.run(
+      `UPDATE worship_assignments
+          SET seen_at = COALESCE(seen_at, ?),
+              seen_by_user_id = COALESCE(seen_by_user_id, ?),
+              seen_version = ?, confirmed_at = ?, confirmed_by_user_id = ?,
+              confirmed_version = ?, acknowledged_at = ?,
+              acknowledged_by_user_id = ?, updated_at = ?
+        WHERE id = ?`,
+      [
+        now,
+        actor.user.id,
+        assignmentVersion,
+        now,
+        actor.user.id,
+        assignmentVersion,
+        now,
+        actor.user.id,
+        now,
+        assignmentId,
+      ],
+    );
+    await audit(tx, {
+      actorUserId: actor.user.id,
+      departmentId: String(assignment.department_id),
+      action: "assignment_confirmed",
+      resourceType: "assignment",
+      resourceId: assignmentId,
+      after: { confirmedAt: now, assignmentVersion },
+    });
+    return {
+      id: assignmentId,
+      confirmedAt: now,
+      acknowledgedAt: now,
+      assignmentVersion,
+    };
+  });
+}
+
+/** Compatibility for the current UI while it transitions to Can serve. */
+export function acknowledgeWorshipAssignment(
+  actor: PartnerActor,
+  assignmentId: string,
+  db: PartnerSql = getPartnerDb(),
+) {
+  return confirmWorshipAssignment(actor, assignmentId, db);
 }
 
 export async function submitWorshipChangeRequest(
@@ -5392,9 +5482,15 @@ export async function listWorshipChangeRequests(
 export async function declineWorshipChangeRequest(
   actor: PartnerActor,
   requestId: string,
+  input: Record<string, unknown> = {},
   db: PartnerSql = getPartnerDb(),
 ) {
   id(requestId, "change request");
+  const memberVisibleNote = optionalText(
+    input.memberVisibleNote,
+    "Member-visible note",
+    500,
+  );
   return db.transaction(async (tx) => {
     const request = await tx.get<Row>(
       `SELECT request.*, role.department_id,
@@ -5419,9 +5515,10 @@ export async function declineWorshipChangeRequest(
       `UPDATE worship_change_requests
           SET state = 'declined', workflow_state = 'declined',
               member_visible_reason = 'request_not_approved',
+              member_visible_note = ?,
               reviewed_by_user_id = ?, reviewed_at = ?
         WHERE id = ?`,
-      [actor.user.id, now, requestId],
+      [memberVisibleNote, actor.user.id, now, requestId],
     );
     await tx.run(
       `UPDATE worship_assignments
@@ -5448,7 +5545,12 @@ export async function declineWorshipChangeRequest(
       action: "assignment_change_declined",
       resourceType: "change_request",
       resourceId: requestId,
-      after: { assignmentId: request.assignment_id, state: "declined" },
+      after: {
+        assignmentId: request.assignment_id,
+        state: "declined",
+        memberVisibleReason: "request_not_approved",
+        memberVisibleNoteProvided: memberVisibleNote !== null,
+      },
     });
     return { id: requestId, state: "declined" };
   });

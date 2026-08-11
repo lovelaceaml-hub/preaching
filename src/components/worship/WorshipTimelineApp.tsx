@@ -287,6 +287,7 @@ function TimelineHeader({
   displayName,
   preview,
   publicDemo,
+  lockCoordinatorMode,
   menuOpen,
   inert,
   onRoleChange,
@@ -297,6 +298,7 @@ function TimelineHeader({
   displayName: string;
   preview: boolean;
   publicDemo: boolean;
+  lockCoordinatorMode: boolean;
   menuOpen: boolean;
   inert?: boolean;
   onRoleChange: (role: WorshipTimelineRole) => void;
@@ -315,13 +317,13 @@ function TimelineHeader({
         </Link>
         <div>
           <p>LV Zion · Worship Duty</p>
-          <h1>Service Timeline</h1>
+          <h1>{publicDemo || preview ? "Service Timeline" : "Worship Duty"}</h1>
         </div>
       </div>
       <p className={styles.directionDescription}>
         Plan each gathering as a clear sequence in time.
       </p>
-      {canCoordinate ? (
+      {canCoordinate && !lockCoordinatorMode ? (
         <div className={styles.roleSwitch} aria-label="Worship Duty view">
           <button
             type="button"
@@ -1664,6 +1666,7 @@ export function WorshipTimelineApp({
   initialWorkspace = null,
   songPlannerAvailable = false,
   testMode = false,
+  lockCoordinatorMode = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1684,6 +1687,8 @@ export function WorshipTimelineApp({
   songPlannerAvailable?: boolean;
   /** Authenticated non-production preview. All mutations stay browser-local. */
   testMode?: boolean;
+  /** Manage is a destination, not a Coordinator/Member mode switch. */
+  lockCoordinatorMode?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -2205,6 +2210,7 @@ export function WorshipTimelineApp({
         displayName={displayName}
         preview={preview}
         publicDemo={publicDemo}
+        lockCoordinatorMode={lockCoordinatorMode}
         menuOpen={menuOpen}
         inert={showRosterGate}
         onRoleChange={(next) => {
