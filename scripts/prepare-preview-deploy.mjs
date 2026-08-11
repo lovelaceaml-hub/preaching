@@ -19,4 +19,11 @@ await cp(
   join(componentTarget, "sample-data.ts"),
 );
 
+const sampleWeekTarget = join(target, "src", "lib", "partner", "preview");
+await mkdir(sampleWeekTarget, { recursive: true });
+await cp(
+  join(projectRoot, "src", "lib", "partner", "preview", "sample-week.ts"),
+  join(sampleWeekTarget, "sample-week.ts"),
+);
+
 console.log(target);

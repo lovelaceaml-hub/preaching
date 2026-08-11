@@ -838,12 +838,24 @@ describe("Section 4 — member delivery privacy and timing", () => {
         WHERE service_id = ? AND duty_role_id = ? AND position = 1`,
       ["wsvc_11111111111111111111111111111111", SERMON_ROLE],
     );
-    const saved = await saveWorshipAssignmentDraft(actorFor(ADMIN_ID), {
-      departmentId: WORSHIP_DEPARTMENT,
-      mode: "auto_balanced",
-      serviceIds: ["wsvc_11111111111111111111111111111111"],
-    });
-    expect(saved.assignmentIds).toHaveLength(2);
+    await db.query(
+      `UPDATE worship_duty_roles SET archived_at = CURRENT_TIMESTAMP WHERE id = $1`,
+      [PRESIDER_ROLE],
+    );
+    let saved: Awaited<ReturnType<typeof saveWorshipAssignmentDraft>>;
+    try {
+      saved = await saveWorshipAssignmentDraft(actorFor(ADMIN_ID), {
+        departmentId: WORSHIP_DEPARTMENT,
+        mode: "auto_balanced",
+        serviceIds: ["wsvc_11111111111111111111111111111111"],
+      });
+    } finally {
+      await db.query(
+        `UPDATE worship_duty_roles SET archived_at = NULL WHERE id = $1`,
+        [PRESIDER_ROLE],
+      );
+    }
+    expect(saved.assignmentIds).toHaveLength(1);
     const after = await adapter(db).all<{
       id: string;
       roster_entry_id: string;
@@ -862,7 +874,11 @@ describe("Section 4 — member delivery privacy and timing", () => {
       roster_entry_id: before!.roster_entry_id,
       position: 1,
     });
-    expect(after[1]).toMatchObject({ position: 2, state: "draft" });
+    expect(after[1]).toMatchObject({
+      id: saved.assignmentIds[0],
+      position: 2,
+      state: "draft",
+    });
     expect(after[1]?.roster_entry_id).not.toBe(before!.roster_entry_id);
   });
 

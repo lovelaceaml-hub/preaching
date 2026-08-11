@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PublicRoomBooking } from "@/lib/firebase-public-schedules";
 import { publicRoomsTvSnapshot, roomsScheduleSnapshot } from "@/lib/public-schedule-adapters";
@@ -21,6 +21,15 @@ const FEED: PublicRoomBooking[] = [
 ];
 
 describe("publicRoomsTvSnapshot", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-06T19:00:00.000Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("returns only the requested day's reservations", () => {
     const saturday = publicRoomsTvSnapshot(FEED, "2026-08-08");
     expect(saturday.date).toBe("2026-08-08");
