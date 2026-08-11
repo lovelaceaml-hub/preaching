@@ -377,20 +377,46 @@ async function claimNotifications(
     `WITH candidates AS (
        SELECT notification.id
          FROM worship_notifications notification
+         LEFT JOIN worship_member_preferences preferences
+           ON preferences.user_id = notification.recipient_user_id
+         LEFT JOIN worship_organization_settings organization
+           ON organization.id = 'organization'
         WHERE (
-          notification.push_state IN ('queued', 'failed')
-          AND COALESCE(notification.push_not_before, notification.created_at) <= ?
-          AND notification.push_attempt_count < ?
-        ) OR (
+            notification.notification_type = 'test_alert'
+            OR (
+              COALESCE(organization.alerts_enabled, TRUE) = TRUE
+              AND preferences.alerts_enabled = TRUE
+              AND (
+                (notification.notification_type IN ('assignment_published', 'assignment_changed')
+                  AND preferences.assignment_alerts_enabled = TRUE)
+                OR (notification.notification_type = 'duty_reminder'
+                  AND preferences.timed_reminders_enabled = TRUE)
+                OR (notification.notification_type IN (
+                      'change_requested', 'change_resolved', 'change_request_update',
+                      'department_change_request', 'availability_exception_requested'
+                    ) AND preferences.change_request_updates_enabled = TRUE)
+                OR notification.notification_type IN (
+                  'assignment_acknowledged', 'song_plan_finalized',
+                  'song_plan_reopened', 'roster_confirmation_required', 'invitation'
+                )
+              )
+            )
+          ) AND (
+          (
+            notification.push_state IN ('queued', 'failed')
+            AND COALESCE(notification.push_not_before, notification.created_at) <= ?
+            AND notification.push_attempt_count < ?
+          ) OR (
           notification.push_state = 'sending'
           AND notification.push_claimed_at < (?::TIMESTAMPTZ - INTERVAL '${STALE_CLAIM_MINUTES} minutes')
           AND notification.push_attempt_count < ?
+          )
         )
         ORDER BY COALESCE(notification.push_not_before, notification.created_at),
                  notification.created_at,
                  notification.id
         LIMIT ?
-        FOR UPDATE SKIP LOCKED
+        FOR UPDATE OF notification SKIP LOCKED
      )
      UPDATE worship_notifications notification
         SET push_state = 'sending',
@@ -404,6 +430,51 @@ async function claimNotifications(
                notification.push_attempt_count`,
     [now, MAX_PUSH_ATTEMPTS, now, MAX_PUSH_ATTEMPTS, limit, now],
   );
+}
+
+export async function enqueueDueWorshipReminders(
+  options: { now?: Date; db?: PartnerSql } = {},
+): Promise<number> {
+  const db = options.db ?? getPartnerDb();
+  requirePostgres(db);
+  const now = options.now ?? new Date();
+  const nowIso = now.toISOString();
+  // Production's confirmed Supabase scheduler runs every five minutes. A
+  // ten-minute durable catch-up window absorbs scheduler jitter; the unique
+  // recipient/dedupe key keeps retries idempotent.
+  const windowStart = new Date(now.getTime() - 10 * 60_000).toISOString();
+  const result = await db.run(
+    `INSERT INTO worship_notifications
+      (id, recipient_user_id, notification_type, service_id, assignment_id,
+       dedupe_key, push_state, push_not_before, created_at)
+     SELECT
+       'wntf_' || md5(assignment.id || ':reminder:' || reminder_offset.minutes::TEXT),
+       roster.user_id,
+       'duty_reminder',
+       assignment.service_id,
+       assignment.id,
+       'duty-reminder:' || assignment.id || ':v' || assignment.assignment_version::TEXT
+         || ':' || reminder_offset.minutes::TEXT,
+       'queued',
+       ?,
+       ?
+     FROM worship_assignments assignment
+     JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+     JOIN worship_services service ON service.id = assignment.service_id
+     JOIN worship_member_preferences preferences ON preferences.user_id = roster.user_id
+     CROSS JOIN LATERAL unnest(preferences.reminder_offsets_minutes) AS reminder_offset(minutes)
+    WHERE assignment.state IN ('published', 'change_requested')
+      AND service.state IN ('published', 'changed')
+      AND preferences.alerts_enabled = TRUE
+      AND preferences.timed_reminders_enabled = TRUE
+      AND ((service.service_date + service.local_start_time) AT TIME ZONE service.timezone
+           - (reminder_offset.minutes * INTERVAL '1 minute')) > ?::TIMESTAMPTZ
+      AND ((service.service_date + service.local_start_time) AT TIME ZONE service.timezone
+           - (reminder_offset.minutes * INTERVAL '1 minute')) <= ?::TIMESTAMPTZ
+    ON CONFLICT(recipient_user_id, dedupe_key) DO NOTHING`,
+    [nowIso, nowIso, windowStart, nowIso],
+  );
+  return result.changes;
 }
 
 async function ensureDeliveries(

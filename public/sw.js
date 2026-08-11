@@ -1,6 +1,6 @@
 const SAFE_DESTINATION = "/worship";
 // Bump this whenever the cached assets or offline page change.
-const VERSION = "2026-08-08a";
+const VERSION = "2026-08-10-worship-a";
 const OFFLINE_CACHE_PREFIX = "lv-zion-offline-";
 const OFFLINE_CACHE = `${OFFLINE_CACHE_PREFIX}${VERSION}`;
 const OFFLINE_URL = "/offline";

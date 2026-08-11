@@ -31,17 +31,28 @@ import type { PartnerActor } from "@/lib/partner/types";
 
 import { getWorshipSnapshot } from "./db";
 import {
+  createWorshipCalendarFeed,
+  getWorshipMemberPreferences,
+  revokeWorshipCalendarFeed,
+  saveWorshipMemberPreferences,
+  worshipCalendarExportForActor,
+  worshipCalendarForToken,
+} from "./member-settings";
+import { enqueueDueWorshipReminders, processWorshipPushQueue } from "./push";
+import {
   acceptWorshipInvitation,
   createWorshipInvitation,
 } from "./invitations";
 import {
   approveWorshipChangeRequest,
   confirmWorshipAssignment,
+  createWorshipUnavailability,
   importWorshipRosterCsv,
   listWorshipChangeRequests,
   listWorshipRoster,
   markWorshipAssignmentSeen,
   previewWorshipRosterCsv,
+  requestWorshipUnavailabilityOverride,
   submitWorshipChangeRequest,
 } from "./service";
 
@@ -201,6 +212,11 @@ beforeAll(async () => {
     INSERT INTO worship_departments
       (id, name, slug, sort_order, created_by_user_id)
     VALUES ('${WORSHIP_DEPARTMENT}', 'Worship', 'worship', 0, '${ADMIN_ID}');
+
+    INSERT INTO worship_department_memberships
+      (id, department_id, user_id, membership_role, invited_by_user_id)
+    VALUES ('wdpm_section_two_admin', '${WORSHIP_DEPARTMENT}', '${ADMIN_ID}',
+            'coordinator', '${ADMIN_ID}');
 
     INSERT INTO worship_duty_roles
       (id, department_id, name, stable_key, sheet_column_key, sheet_header,
@@ -398,6 +414,13 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
       assignmentId,
       { reason: "Travelling that Sabbath." },
     );
+    const coordinatorAlert = await db.query<{ notification_type: string }>(
+      `SELECT notification_type FROM worship_notifications
+        WHERE recipient_user_id = $1
+          AND dedupe_key = $2`,
+      [ADMIN_ID, `department-change-request:${request.id}:${ADMIN_ID}`],
+    );
+    expect(coordinatorAlert.rows[0]?.notification_type).toBe("department_change_request");
 
     const pending = await listWorshipChangeRequests(
       actorFor(ADMIN_ID),
@@ -427,5 +450,284 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
     );
     expect(resolved.rows[0]?.state).toBe("approved");
     expect(resolved.rows[0]?.replacement_assignment_id).toBe(replacementId);
+  });
+});
+
+describe("Section 4 — member delivery privacy and timing", () => {
+  it("enables all three alert categories with the promised default timings", async () => {
+    expect((await getWorshipMemberPreferences(actorFor(MEMBER_ID))).alertsEnabled).toBe(false);
+    const saved = await saveWorshipMemberPreferences(actorFor(MEMBER_ID), {
+      alertsEnabled: true,
+    });
+    expect(saved).toMatchObject({
+      alertsEnabled: true,
+      assignmentAlertsEnabled: true,
+      timedRemindersEnabled: true,
+      changeRequestUpdatesEnabled: true,
+      reminderOffsetsMinutes: [1440, 120],
+    });
+  });
+
+  it("replaces and revokes hashed calendar secrets without returning them later", async () => {
+    const first = await createWorshipCalendarFeed(actorFor(MEMBER_ID));
+    const firstToken = first.path.split("/").pop()!;
+    expect(firstToken).toHaveLength(43);
+    expect(await worshipCalendarForToken(firstToken)).toContain("BEGIN:VCALENDAR");
+
+    const second = await createWorshipCalendarFeed(actorFor(MEMBER_ID));
+    await expect(worshipCalendarForToken(firstToken)).rejects.toMatchObject({ code: "not_found" });
+    expect(await worshipCalendarForToken(second.path.split("/").pop()!)).toContain("X-WR-CALNAME:LV Zion Worship Duty");
+    expect(await worshipCalendarExportForActor(actorFor(MEMBER_ID))).not.toContain("token");
+
+    await db.query(
+      `INSERT INTO worship_organization_settings
+        (id, calendar_enabled, updated_by_user_id)
+       VALUES ('organization', FALSE, $1)
+       ON CONFLICT(id) DO UPDATE SET calendar_enabled = FALSE,
+         updated_by_user_id = EXCLUDED.updated_by_user_id`,
+      [ADMIN_ID],
+    );
+    await expect(worshipCalendarForToken(second.path.split("/").pop()!)).rejects.toMatchObject({ code: "not_found" });
+    await expect(worshipCalendarExportForActor(actorFor(MEMBER_ID))).rejects.toMatchObject({ code: "calendar_disabled" });
+    await db.query(
+      `UPDATE worship_organization_settings SET calendar_enabled = TRUE WHERE id = 'organization'`,
+    );
+
+    await revokeWorshipCalendarFeed(actorFor(MEMBER_ID));
+    await expect(worshipCalendarForToken(second.path.split("/").pop()!)).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("queues only the selected early reminder window and deduplicates retries", async () => {
+    const sql = adapter(db);
+    const roster = await sql.get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
+      [MEMBER_ID],
+    );
+    const now = new Date("2030-08-10T16:00:00.000Z");
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, timezone, state,
+         source, created_by_user_id, published_at, published_by_user_id)
+       VALUES ('svc_20300810_reminder', DATE '2030-08-10', 'saturday_morning',
+               'Reminder Service', TIME '11:00', 'America/Los_Angeles',
+               'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
+      [ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, position, state,
+         publish_batch_id, created_by_user_id, updated_by_user_id)
+       VALUES ('wasg_20300810_reminder', 'svc_20300810_reminder', $1, $2, 1,
+               'published', 'wpub_6666666666666666666666666666ffff', $3, $3)`,
+      [SERMON_ROLE, roster!.id, ADMIN_ID],
+    );
+    await saveWorshipMemberPreferences(actorFor(MEMBER_ID), {
+      alertsEnabled: true,
+      assignmentAlertsEnabled: true,
+      timedRemindersEnabled: true,
+      changeRequestUpdatesEnabled: true,
+      reminderOffsetsMinutes: [120],
+      calendarAlarmOffsetsMinutes: [1440, 120],
+    });
+    const calendar = await worshipCalendarExportForActor(actorFor(MEMBER_ID));
+    expect(calendar).toContain("SUMMARY:Reminder Service — Sermon");
+    expect(calendar).toContain("TRIGGER:-P1D");
+    expect(calendar).toContain("TRIGGER:-PT2H");
+    expect(calendar).not.toContain("Section Two Member");
+    expect(await enqueueDueWorshipReminders({ now, db: sql })).toBe(1);
+    expect(await enqueueDueWorshipReminders({ now, db: sql })).toBe(0);
+    const reminder = await sql.get<{ dedupe_key: string }>(
+      `SELECT dedupe_key FROM worship_notifications
+        WHERE assignment_id = 'wasg_20300810_reminder'`,
+    );
+    expect(reminder?.dedupe_key).toContain(":120");
+  });
+
+  it("saves bounded weekly unavailability and returns the still-active overlapping duty", async () => {
+    const roster = await adapter(db).get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
+      [MEMBER_ID],
+    );
+    const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      rosterEntryId: roster!.id,
+      startsAt: "2030-08-10T07:00:00.000Z",
+      endsAt: "2030-08-11T06:59:00.000Z",
+      allDay: true,
+      recurrence: "weekly",
+      recurrenceEndsOn: "2030-08-24",
+    });
+    expect(saved).toMatchObject({
+      allDay: true,
+      recurrence: "weekly",
+      recurrenceEndsOn: "2030-08-24",
+    });
+    expect(saved.overlappingAssignments).toEqual([
+      expect.objectContaining({
+        assignmentId: "wasg_20300810_reminder",
+        roleName: "Sermon",
+      }),
+    ]);
+
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, timezone, state,
+         source, created_by_user_id, published_at, published_by_user_id)
+       VALUES ('wsvc_9999999999999999999999999999eeee', DATE '2030-08-17', 'saturday_morning',
+               'Weekly Service', TIME '11:00', 'America/Los_Angeles',
+               'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
+      [ADMIN_ID],
+    );
+    const recurrenceOverride = await requestWorshipUnavailabilityOverride(
+      actorFor(ADMIN_ID),
+      {
+        rosterEntryId: roster!.id,
+        serviceId: "wsvc_9999999999999999999999999999eeee",
+        dutyRoleId: SERMON_ROLE,
+        position: 1,
+      },
+    );
+    expect(recurrenceOverride.state).toBe("pending");
+  });
+
+  it("detects a partial overlap after a duty has already started", async () => {
+    const roster = await adapter(db).get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
+      [MEMBER_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, duration_minutes,
+         timezone, state, source, created_by_user_id, published_at, published_by_user_id)
+       VALUES ('svc_20300818_partial', DATE '2030-08-18', 'special',
+               'Long Service', TIME '09:00', 120, 'America/Los_Angeles',
+               'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
+      [ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, position, state,
+         publish_batch_id, created_by_user_id, updated_by_user_id)
+       VALUES ('wasg_20300818_partial', 'svc_20300818_partial', $1, $2, 1,
+               'published', 'wpub_6666666666666666666666666666ffff', $3, $3)`,
+      [SERMON_ROLE, roster!.id, ADMIN_ID],
+    );
+    const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      rosterEntryId: roster!.id,
+      startsAt: "2030-08-18T17:00:00.000Z",
+      endsAt: "2030-08-18T17:30:00.000Z",
+      allDay: false,
+      recurrence: "none",
+    });
+    expect(saved.overlappingAssignments).toEqual([
+      expect.objectContaining({ assignmentId: "wasg_20300818_partial" }),
+    ]);
+  });
+
+  it("keeps weekly Las Vegas wall-clock times stable across DST", async () => {
+    const roster = await adapter(db).get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
+      [MEMBER_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, duration_minutes,
+         timezone, state, source, created_by_user_id, published_at, published_by_user_id)
+       VALUES
+        ('svc_dst_0830', DATE '2026-11-01', 'special', 'DST 8:30', TIME '08:30', 30,
+         'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1),
+        ('svc_dst_0930', DATE '2026-11-01', 'special', 'DST 9:30', TIME '09:30', 30,
+         'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
+      [ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, position, state,
+         publish_batch_id, created_by_user_id, updated_by_user_id)
+       VALUES
+        ('wasg_dst_0830', 'svc_dst_0830', $1, $2, 1, 'published',
+         'wpub_6666666666666666666666666666ffff', $3, $3),
+        ('wasg_dst_0930', 'svc_dst_0930', $1, $2, 1, 'published',
+         'wpub_6666666666666666666666666666ffff', $3, $3)`,
+      [SERMON_ROLE, roster!.id, ADMIN_ID],
+    );
+    const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      rosterEntryId: roster!.id,
+      startsAt: "2026-10-25T16:00:00.000Z",
+      endsAt: "2026-10-25T17:00:00.000Z",
+      allDay: false,
+      recurrence: "weekly",
+      recurrenceEndsOn: "2026-11-01",
+    });
+    expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toEqual([
+      "wasg_dst_0930",
+    ]);
+  });
+
+  it("counts late-evening weekly recurrences from the Las Vegas date", async () => {
+    const roster = await adapter(db).get<{ id: string }>(
+      `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
+      [MEMBER_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_services
+        (id, service_date, service_slot, name, local_start_time, duration_minutes,
+         timezone, state, source, created_by_user_id, published_at, published_by_user_id)
+       VALUES ('svc_dst_late', DATE '2026-11-01', 'special', 'DST Late',
+               TIME '23:15', 15, 'America/Los_Angeles', 'published',
+               'generated', $1, CURRENT_TIMESTAMP, $1)`,
+      [ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_assignments
+        (id, service_id, duty_role_id, roster_entry_id, position, state,
+         publish_batch_id, created_by_user_id, updated_by_user_id)
+       VALUES ('wasg_dst_late', 'svc_dst_late', $1, $2, 1, 'published',
+               'wpub_6666666666666666666666666666ffff', $3, $3)`,
+      [SERMON_ROLE, roster!.id, ADMIN_ID],
+    );
+    const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
+      departmentId: WORSHIP_DEPARTMENT,
+      rosterEntryId: roster!.id,
+      startsAt: "2026-10-26T06:00:00.000Z",
+      endsAt: "2026-10-26T06:30:00.000Z",
+      allDay: false,
+      recurrence: "weekly",
+      recurrenceEndsOn: "2026-11-01",
+    });
+    expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toContain(
+      "wasg_dst_late",
+    );
+  });
+
+  it("does not reclaim a stale reminder after the member opts out", async () => {
+    await saveWorshipMemberPreferences(actorFor(MEMBER_ID), {
+      alertsEnabled: true,
+      assignmentAlertsEnabled: true,
+      timedRemindersEnabled: false,
+      changeRequestUpdatesEnabled: true,
+    });
+    await db.query(`UPDATE worship_notifications SET push_state = 'sent'`);
+    await db.query(
+      `INSERT INTO worship_notifications
+        (id, recipient_user_id, notification_type, dedupe_key, push_state,
+         push_attempt_count, push_claimed_at, created_at)
+       VALUES ('wntf_stale_optout', $1, 'duty_reminder', 'stale-optout-test',
+               'sending', 1, CURRENT_TIMESTAMP - INTERVAL '1 hour',
+               CURRENT_TIMESTAMP)`,
+      [MEMBER_ID],
+    );
+    const result = await processWorshipPushQueue({
+      now: new Date(),
+      sender: async () => ({}),
+      vapid: {
+        publicKey: "B".repeat(65),
+        privateKey: "C".repeat(43),
+        subject: "mailto:test@example.com",
+      },
+    });
+    expect(result.claimed).toBe(0);
   });
 });

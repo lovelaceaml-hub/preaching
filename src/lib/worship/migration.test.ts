@@ -91,6 +91,14 @@ beforeAll(async () => {
     "utf8",
   );
   await db.exec(revisedDesignMigration);
+  const memberDeliveryMigration = await readFile(
+    join(
+      process.cwd(),
+      "migrations/partner/035_worship_member_delivery.sql",
+    ),
+    "utf8",
+  );
+  await db.exec(memberDeliveryMigration);
 }, 60_000);
 
 afterAll(async () => {

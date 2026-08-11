@@ -18,6 +18,10 @@ describe("partnerFetch authentication idempotency boundary", () => {
   });
 
   it("does not send or store an idempotency key for auth logout", async () => {
+    window.localStorage.setItem(
+      "lvzion:worship:offline-own-duties:v1",
+      JSON.stringify([{ assignmentId: "private-duty" }]),
+    );
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), { status: 200 }),
     );
@@ -30,6 +34,7 @@ describe("partnerFetch authentication idempotency boundary", () => {
     const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(new Headers(requestInit.headers).has("Idempotency-Key")).toBe(false);
     expect(setItem).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("lvzion:worship:offline-own-duties:v1")).toBeNull();
     expect(window.localStorage.length).toBe(0);
   });
 

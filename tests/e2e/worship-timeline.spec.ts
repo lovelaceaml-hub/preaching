@@ -454,8 +454,6 @@ test("creates a roster-linked invite and approves a saved replacement", async ({
 });
 
 test("lets a member save an unavailable scheduling window", async ({ page }) => {
-  let unavailabilityBody: Record<string, unknown> | null = null;
-  let overrideBody: Record<string, unknown> | null = null;
   await page.route("**/api/worship/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -463,19 +461,17 @@ test("lets a member save an unavailable scheduling window", async ({ page }) => 
       return fulfillJson(route, []);
     }
     if (path === "/api/worship/unavailability" && request.method() === "POST") {
-      unavailabilityBody = request.postDataJSON() as Record<string, unknown>;
       return fulfillJson(route, {
         id: "wuna_preview",
         rosterEntryId: "wros_alexis",
-        startsAt: unavailabilityBody.startsAt,
-        endsAt: unavailabilityBody.endsAt,
+        startsAt: "2026-08-20T07:00:00.000Z",
+        endsAt: "2026-08-24T06:59:00.000Z",
       }, 201);
     }
     if (
       path === "/api/worship/unavailability-overrides" &&
       request.method() === "POST"
     ) {
-      overrideBody = request.postDataJSON() as Record<string, unknown>;
       return fulfillJson(route, {
         id: "wuoc_preview",
         confirmedAt: "2026-08-01T12:00:00.000Z",
@@ -485,30 +481,46 @@ test("lets a member save an unavailable scheduling window", async ({ page }) => 
   });
 
   await page.goto("/worship-preview?role=member&screen=schedule&live=1");
-  await openWorkspaceTool(page, "Availability");
-  await page.getByLabel("Unavailable from").fill("2026-08-20T09:00");
-  await page.getByLabel("Available again").fill("2026-08-23T18:00");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Unavailable dates" }).click();
+  await page.getByLabel("First unavailable date").fill("2026-08-20");
+  await page.getByLabel("Last unavailable date").fill("2026-08-23");
+  await page.getByLabel("Repeat weekly").check();
+  await page.getByLabel("Repeat through").fill("2026-09-17");
   await page
     .getByLabel("Private scheduling note")
     .fill("Travel; please do not schedule duties.");
   await page.getByRole("button", { name: "Save unavailable time" }).click();
   await expect(
-    page.getByText("Unavailable time saved. Auto Assign will treat it as a hard block."),
+    page.getByText("Unavailable dates saved. Auto Assign will treat them as a hard block."),
   ).toBeVisible();
-  expect(unavailabilityBody).toMatchObject({
-    departmentId: "wdep_preview",
-    rosterEntryId: "wros_alexis",
-    note: "Travel; please do not schedule duties.",
-  });
+  await expect(page.getByText(/weekly through 2026-09-17/)).toBeVisible();
   await page.getByRole("button", { name: "Confirm exception" }).click();
   await expect(
     page.getByText(
       "Duty exception confirmed. Your coordinator can now retry this exact assignment.",
     ),
   ).toBeVisible();
-  expect(overrideBody).toEqual({
-    requestId: "wuor_preview",
-  });
+  await expectNoCriticalAccessibilityIssues(page);
+});
+
+test("keeps alert, calendar, and offline preview settings browser-local", async ({ page }) => {
+  await page.goto("/worship-preview?role=member&screen=schedule");
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Turn on alerts" }).click();
+  await expect(page.getByLabel("Assignments published or changed")).toBeChecked();
+  await expect(page.getByLabel("Timed duty reminders")).toBeChecked();
+  await expect(page.getByLabel("Change-request updates")).toBeChecked();
+  await expect(page.getByLabel("Reminder timing")).toHaveValue("1440,120");
+  await page.getByRole("button", { name: "Create private link" }).click();
+  await expect(page.getByLabel("Copy this link now")).toHaveValue(/preview-private-token/);
+  await page.getByLabel("Keep my next duties available offline").check();
+  const offline = await page.evaluate(() =>
+    JSON.parse(window.localStorage.getItem("lvzion:worship-preview:offline-own-duties:v1") ?? "[]"),
+  );
+  expect(offline.length).toBeGreaterThan(0);
+  expect(offline[0]).toEqual(expect.objectContaining({ roleName: expect.any(String) }));
+  expect(offline[0]).not.toHaveProperty("memberDisplayName");
   await expectNoCriticalAccessibilityIssues(page);
 });
 

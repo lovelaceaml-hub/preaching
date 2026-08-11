@@ -2998,6 +2998,31 @@ function boundedIso(value: unknown, field: string): string {
   return parsed.toISOString();
 }
 
+/** One scheduling truth for single and bounded-weekly unavailable intervals. */
+function worshipUnavailabilityOverlapsServiceSql(
+  unavailableAlias = "unavailable",
+  serviceAlias = "service",
+): string {
+  const serviceStart = `((${serviceAlias}.service_date::TEXT || ' ' ||
+    ${serviceAlias}.local_start_time::TEXT)::TIMESTAMP AT TIME ZONE ${serviceAlias}.timezone)`;
+  // Recurrence is a Las Vegas wall-clock promise, not a fixed 168-hour UTC
+  // interval. Converting to local time before adding weeks preserves 9:00 as
+  // 9:00 across both daylight-saving boundaries.
+  const occurrenceStart = `((${unavailableAlias}.starts_at AT TIME ZONE 'America/Los_Angeles') + occurrence.week * INTERVAL '7 days') AT TIME ZONE 'America/Los_Angeles'`;
+  const occurrenceEnd = `((${unavailableAlias}.ends_at AT TIME ZONE 'America/Los_Angeles') + occurrence.week * INTERVAL '7 days') AT TIME ZONE 'America/Los_Angeles'`;
+  return `EXISTS (
+    SELECT 1
+      FROM generate_series(
+        0,
+        CASE WHEN ${unavailableAlias}.recurrence = 'weekly'
+          THEN FLOOR((${unavailableAlias}.recurrence_ends_on - (${unavailableAlias}.starts_at AT TIME ZONE 'America/Los_Angeles')::DATE) / 7.0)::INTEGER
+          ELSE 0 END
+      ) AS occurrence(week)
+     WHERE ${occurrenceStart} < ${serviceStart} + ${serviceAlias}.duration_minutes * INTERVAL '1 minute'
+       AND ${occurrenceEnd} > ${serviceStart}
+  )`;
+}
+
 export async function listWorshipUnavailability(
   actor: PartnerActor,
   departmentId: string,
@@ -3048,6 +3073,11 @@ export async function listWorshipUnavailability(
       memberDisplayName: String(row.display_name),
       startsAt: iso(row.starts_at),
       endsAt: iso(row.ends_at),
+      allDay: Boolean(row.all_day),
+      recurrence: String(row.recurrence ?? "none"),
+      recurrenceEndsOn: row.recurrence_ends_on
+        ? String(row.recurrence_ends_on).slice(0, 10)
+        : null,
       source: String(row.source),
       note: typeof payload.note === "string" ? payload.note : null,
       createdAt: iso(row.created_at),
@@ -3177,10 +3207,42 @@ export async function createWorshipUnavailability(
   input: Record<string, unknown>,
   db: PartnerSql = getPartnerDb(),
 ) {
+  const availabilitySetting = await db.get<Row>(
+    `SELECT availability_enabled FROM worship_organization_settings WHERE id = 'organization'`,
+  );
+  if (availabilitySetting && !Boolean(availabilitySetting.availability_enabled)) {
+    throw new WorshipDataError(
+      "availability_disabled",
+      "Worship availability is not enabled for the organization.",
+      409,
+    );
+  }
   const departmentId = id(input.departmentId, "department");
   const rosterEntryId = id(input.rosterEntryId, "roster member");
   const startsAt = boundedIso(input.startsAt, "Start time");
   const endsAt = boundedIso(input.endsAt, "End time");
+  const allDay = input.allDay === true;
+  const recurrence = input.recurrence === "weekly" ? "weekly" : "none";
+  const recurrenceEndsOn = recurrence === "weekly"
+    ? String(input.recurrenceEndsOn ?? "").trim()
+    : null;
+  const recurrenceStartsOn = lasVegasDate(new Date(startsAt));
+  const latestRecurrenceEnd = new Date(
+    Date.parse(`${recurrenceStartsOn}T12:00:00Z`) + 366 * 86_400_000,
+  ).toISOString().slice(0, 10);
+  if (
+    recurrence === "weekly" &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(recurrenceEndsOn ?? "") ||
+      Number.isNaN(Date.parse(`${recurrenceEndsOn}T12:00:00Z`)) ||
+      (recurrenceEndsOn ?? "") < recurrenceStartsOn ||
+      (recurrenceEndsOn ?? "") > latestRecurrenceEnd)
+  ) {
+    throw new WorshipDataError(
+      "invalid_recurrence",
+      "Weekly unavailability needs an end date within one year.",
+      400,
+    );
+  }
   const duration = new Date(endsAt).getTime() - new Date(startsAt).getTime();
   if (duration <= 0 || duration > 366 * 24 * 60 * 60 * 1000) {
     throw new WorshipDataError(
@@ -3216,8 +3278,9 @@ export async function createWorshipUnavailability(
       `INSERT INTO worship_unavailability
         (id, roster_entry_id, department_id, starts_at, ends_at, source,
          encrypted_payload, encryption_iv, encryption_auth_tag,
-         encryption_key_version, created_by_user_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         encryption_key_version, created_by_user_id, created_at,
+         all_day, recurrence, recurrence_ends_on)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         unavailableId,
         rosterEntryId,
@@ -3231,6 +3294,9 @@ export async function createWorshipUnavailability(
         encrypted?.keyVersion ?? null,
         actor.user.id,
         now,
+        allDay,
+        recurrence,
+        recurrenceEndsOn,
       ],
     );
     await audit(tx, {
@@ -3239,10 +3305,52 @@ export async function createWorshipUnavailability(
       action: "unavailability_created",
       resourceType: "unavailability",
       resourceId: unavailableId,
-      after: { rosterEntryId, startsAt, endsAt, source: isMember ? "member" : "coordinator" },
+      after: {
+        rosterEntryId,
+        startsAt,
+        endsAt,
+        allDay,
+        recurrence,
+        recurrenceEndsOn,
+        source: isMember ? "member" : "coordinator",
+      },
     });
   });
-  return { id: unavailableId, rosterEntryId, startsAt, endsAt };
+  const overlaps = await db.all<Row>(
+    `SELECT DISTINCT assignment.id AS assignment_id, assignment.state AS assignment_state,
+            service.id AS service_id,
+            service.service_date, service.name AS service_name,
+            service.local_start_time, role.name AS role_name
+       FROM worship_unavailability unavailable
+       JOIN worship_services service
+         ON ${worshipUnavailabilityOverlapsServiceSql()}
+       JOIN worship_assignments assignment ON assignment.service_id = service.id
+       JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
+      WHERE unavailable.id = ?
+        AND assignment.roster_entry_id = ?
+        AND assignment.state IN ('published', 'change_requested')
+        AND service.state IN ('published', 'changed')
+      ORDER BY service.service_date, service.local_start_time, assignment.id`,
+    [unavailableId, rosterEntryId],
+  );
+  return {
+    id: unavailableId,
+    rosterEntryId,
+    startsAt,
+    endsAt,
+    allDay,
+    recurrence,
+    recurrenceEndsOn,
+    overlappingAssignments: overlaps.map((row) => ({
+      assignmentId: String(row.assignment_id),
+      serviceId: String(row.service_id),
+      serviceDate: String(row.service_date).slice(0, 10),
+      serviceName: String(row.service_name),
+      localStartTime: String(row.local_start_time).slice(0, 5),
+      roleName: String(row.role_name),
+      changeRequestPending: String(row.assignment_state) === "change_requested",
+    })),
+  };
 }
 
 export async function revokeWorshipUnavailability(
@@ -3318,15 +3426,7 @@ export async function confirmWorshipUnavailabilityOverride(
             SELECT 1 FROM worship_unavailability unavailable
              WHERE unavailable.roster_entry_id = roster.id
                AND unavailable.revoked_at IS NULL
-               AND unavailable.starts_at <
-                 ((service.service_date::TEXT || ' ' ||
-                   service.local_start_time::TEXT)::TIMESTAMP
-                   AT TIME ZONE service.timezone)
-                 + service.duration_minutes * INTERVAL '1 minute'
-               AND unavailable.ends_at >
-                 ((service.service_date::TEXT || ' ' ||
-                   service.local_start_time::TEXT)::TIMESTAMP
-                   AT TIME ZONE service.timezone)
+               AND ${worshipUnavailabilityOverlapsServiceSql()}
           )
         FOR UPDATE OF request, roster`,
       [requestId, actor.user.id],
@@ -3445,15 +3545,7 @@ export async function requestWorshipUnavailabilityOverride(
             SELECT 1 FROM worship_unavailability unavailable
              WHERE unavailable.roster_entry_id = roster.id
                AND unavailable.revoked_at IS NULL
-               AND unavailable.starts_at <
-                 ((service.service_date::TEXT || ' ' ||
-                   service.local_start_time::TEXT)::TIMESTAMP
-                   AT TIME ZONE service.timezone)
-                 + service.duration_minutes * INTERVAL '1 minute'
-               AND unavailable.ends_at >
-                 ((service.service_date::TEXT || ' ' ||
-                   service.local_start_time::TEXT)::TIMESTAMP
-                   AT TIME ZONE service.timezone)
+               AND ${worshipUnavailabilityOverlapsServiceSql()}
           )
         FOR UPDATE OF roster`,
       [dutyRoleId, serviceId, rosterEntryId],
@@ -3866,13 +3958,7 @@ async function autoAssignmentInputs(
             service.service_date
        FROM worship_unavailability unavailable
        JOIN worship_services service
-         ON unavailable.starts_at <
-           ((service.service_date::TEXT || ' ' ||
-             service.local_start_time::TEXT)::TIMESTAMP AT TIME ZONE service.timezone)
-            + service.duration_minutes * INTERVAL '1 minute'
-        AND unavailable.ends_at >
-           ((service.service_date::TEXT || ' ' ||
-             service.local_start_time::TEXT)::TIMESTAMP AT TIME ZONE service.timezone)
+         ON ${worshipUnavailabilityOverlapsServiceSql()}
       WHERE unavailable.department_id = ?
         AND unavailable.revoked_at IS NULL
         AND service.id = ANY(?::TEXT[])`,
@@ -5310,6 +5396,23 @@ export async function submitWorshipChangeRequest(
       "UPDATE worship_assignments SET state = 'change_requested', updated_at = ? WHERE id = ?",
       [now, assignmentId],
     );
+    await tx.run(
+      `INSERT INTO worship_notifications
+        (id, recipient_user_id, notification_type, service_id, assignment_id,
+         actor_user_id, dedupe_key, push_state, push_not_before, created_at)
+       SELECT 'wntf_' || md5(membership.user_id || ':' || ?),
+              membership.user_id, 'department_change_request',
+              assignment.service_id, ?, ?,
+              'department-change-request:' || ? || ':' || membership.user_id,
+              'queued', ?, ?
+         FROM worship_department_memberships membership
+         JOIN worship_assignments assignment ON assignment.id = ?
+        WHERE membership.department_id = ?
+          AND membership.membership_role = 'coordinator'
+          AND membership.ended_at IS NULL
+       ON CONFLICT(recipient_user_id, dedupe_key) DO NOTHING`,
+      [requestId, assignmentId, actor.user.id, requestId, now, now, assignmentId, assignment.department_id],
+    );
     await audit(tx, {
       actorUserId: actor.user.id,
       departmentId: String(assignment.department_id),
@@ -5412,6 +5515,23 @@ export async function approveWorshipChangeRequest(
           SELECT service_id FROM worship_assignments WHERE id = ?
         )`,
       [now, replacementAssignmentId],
+    );
+    await tx.run(
+      `INSERT INTO worship_notifications
+        (id, recipient_user_id, notification_type, service_id, assignment_id,
+         actor_user_id, dedupe_key, push_state, push_not_before, created_at)
+       VALUES (?, ?, 'change_request_update', ?, ?, ?, ?, 'queued', ?, ?)
+       ON CONFLICT(recipient_user_id, dedupe_key) DO NOTHING`,
+      [
+        newId("wntf"),
+        request.requested_by_user_id,
+        request.original_service_id,
+        request.assignment_id,
+        actor.user.id,
+        `change-request-prepared:${requestId}`,
+        now,
+        now,
+      ],
     );
     await audit(tx, {
       actorUserId: actor.user.id,
@@ -5539,6 +5659,22 @@ export async function declineWorshipChangeRequest(
         ],
       );
     }
+    await tx.run(
+      `INSERT INTO worship_notifications
+        (id, recipient_user_id, notification_type, assignment_id,
+         actor_user_id, dedupe_key, push_state, push_not_before, created_at)
+       VALUES (?, ?, 'change_request_update', ?, ?, ?, 'queued', ?, ?)
+       ON CONFLICT(recipient_user_id, dedupe_key) DO NOTHING`,
+      [
+        newId("wntf"),
+        request.requested_by_user_id,
+        request.assignment_id,
+        actor.user.id,
+        `change-request-declined:${requestId}`,
+        now,
+        now,
+      ],
+    );
     await audit(tx, {
       actorUserId: actor.user.id,
       departmentId,

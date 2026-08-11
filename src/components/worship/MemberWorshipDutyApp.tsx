@@ -13,7 +13,8 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
 import { SupportButton } from "@/components/partner/SupportButton";
@@ -81,6 +82,8 @@ export function MemberWorshipDutyApp({
   connected?: boolean;
   canManage?: boolean;
 }) {
+  const router = useRouter();
+  const revisionRef = useRef<string | null>(null);
   const today = todayInLasVegas();
   const upcomingServices = useMemo(
     () =>
@@ -140,6 +143,46 @@ export function MemberWorshipDutyApp({
     upcomingServices.find((service) => service.id === selectedServiceId) ??
     upcomingServices[0] ??
     null;
+
+  useEffect(() => {
+    const saved = window.sessionStorage.getItem("lvzion:worship:selected-service");
+    if (saved && upcomingServices.some((service) => service.id === saved)) {
+      const timer = window.setTimeout(() => setSelectedServiceId(saved), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [upcomingServices]);
+
+  useEffect(() => {
+    if (selectedServiceId) {
+      window.sessionStorage.setItem("lvzion:worship:selected-service", selectedServiceId);
+    }
+  }, [selectedServiceId]);
+
+  useEffect(() => {
+    if (testMode) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await partnerFetch<{ revision: string }>("/api/worship/revision");
+        if (!active) return;
+        if (revisionRef.current && revisionRef.current !== result.revision) router.refresh();
+        revisionRef.current = result.revision;
+      } catch {
+        // The visible schedule stays usable; the next safe poll retries.
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 15_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [router, testMode]);
+
+  const offlineDuties = ownUpcoming.slice(0, 12).map(({ service, assignment }) => ({
+    assignmentId: assignment.id,
+    serviceDate: service.serviceDate,
+    localStartTime: service.localStartTime,
+    serviceName: service.name,
+    roleName: assignment.roleName,
+  }));
 
   function openDuty(
     service: WorshipPublishedService,
@@ -338,8 +381,7 @@ export function MemberWorshipDutyApp({
           <div className="space-y-5">
             <section><p className="text-sm font-semibold text-[#8a6430]">Personal settings</p><h2 className="mt-1 text-3xl font-semibold">More</h2></section>
             <button type="button" onClick={() => setAvailabilityOpen(true)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] px-4 text-left font-semibold"><CalendarDays className="size-5 text-[#6f2638]" />Unavailable dates</button>
-            <section className="rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] p-4"><div className="mb-3 flex items-center gap-2 font-semibold"><Bell className="size-5 text-[#6f2638]" />Assignment alerts</div><WorshipNotificationControl /></section>
-            <p className="rounded-2xl border border-[#dfd2bf] bg-white/70 p-4 text-sm text-[#5e6670]">Calendar subscription and offline settings arrive in the next build section.</p>
+            <section className="rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] p-4"><div className="mb-3 flex items-center gap-2 font-semibold"><Bell className="size-5 text-[#6f2638]" />Alerts, calendar, and offline</div><WorshipNotificationControl localOnly={testMode} offlineDuties={offlineDuties} /></section>
           </div>
         ) : null}
       </main>
@@ -356,7 +398,7 @@ export function MemberWorshipDutyApp({
         </div>
       ) : null}
 
-      {availabilityOpen ? <WorshipAvailabilityPanel rosterEntries={snapshot.ownRosterEntries} overrideOptions={snapshot.unavailabilityOverrideOptions} onClose={() => setAvailabilityOpen(false)} /> : null}
+      {availabilityOpen ? <WorshipAvailabilityPanel rosterEntries={snapshot.ownRosterEntries} overrideOptions={snapshot.unavailabilityOverrideOptions} localOnly={testMode} onClose={() => setAvailabilityOpen(false)} /> : null}
       <SupportButton context="worship" />
       <nav aria-label="Worship Duty" className="fixed inset-x-0 bottom-0 z-50 border-t border-[#d5cab9] bg-[#fffaf1]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur">
         <div className={`mx-auto grid max-w-md ${canManage ? "grid-cols-4" : "grid-cols-3"} gap-1`}>

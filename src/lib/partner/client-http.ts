@@ -264,6 +264,14 @@ export async function partnerFetch<T>(
     } else if (signature) {
       clearIdempotencyKey(signature, storageKey);
     }
+    if (path === "/api/partner/auth/logout") {
+      try {
+        window.localStorage.removeItem("lvzion:worship:offline-own-duties:v1");
+        window.sessionStorage.removeItem("lvzion:worship:selected-service");
+      } catch {
+        // Sign-out succeeds even when browser storage is unavailable.
+      }
+    }
     return data as T;
   } catch (error) {
     if (controller.signal.aborted && !init.signal?.aborted) {

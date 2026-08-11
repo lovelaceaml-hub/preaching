@@ -1,5 +1,7 @@
 import { RefreshCw, WifiOff } from "lucide-react";
 
+import { WorshipOfflineDuties } from "@/components/worship/WorshipOfflineDuties";
+
 export const metadata = {
   title: "Offline",
   robots: { index: false, follow: false },
@@ -16,8 +18,8 @@ export default function OfflinePage() {
           You’re offline
         </h1>
         <p className="mt-3 text-sm leading-6 text-[#656b66]">
-          Private schedules are not stored in the offline page. Reconnect, then
-          reload LV Zion to see the latest published information.
+          If you enabled offline duties, your bounded personal snapshot appears
+          below. Reconnect, then reload LV Zion for the current schedule.
         </p>
         <a
           href="/worship"
@@ -26,6 +28,7 @@ export default function OfflinePage() {
           <RefreshCw className="size-4" aria-hidden="true" />
           Reload after reconnecting
         </a>
+        <WorshipOfflineDuties />
       </section>
     </main>
   );

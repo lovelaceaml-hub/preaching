@@ -2,7 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { safeEqual } from "@/lib/partner/crypto";
 import { json } from "@/lib/partner/http";
-import { processWorshipPushQueue } from "@/lib/worship/push";
+import {
+  enqueueDueWorshipReminders,
+  processWorshipPushQueue,
+} from "@/lib/worship/push";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,7 +21,9 @@ export async function POST(request: NextRequest) {
     );
   }
   try {
-    return json(await processWorshipPushQueue());
+    const remindersQueued = await enqueueDueWorshipReminders();
+    const delivery = await processWorshipPushQueue();
+    return json({ remindersQueued, ...delivery });
   } catch (error) {
     console.error("worship_push_processing_failed", {
       name: error instanceof Error ? error.name : "UnknownError",

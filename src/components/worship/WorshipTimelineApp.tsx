@@ -1726,6 +1726,8 @@ export function WorshipTimelineApp({
     ? `lv-zion-worship-test:${snapshot.capabilities.userId}`
     : null;
   const [previewReady, setPreviewReady] = useState(!testMode);
+  const revisionRef = useRef<string | null>(null);
+  const [workspaceUpdateAvailable, setWorkspaceUpdateAvailable] = useState(false);
 
   const initialDepartmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -1792,6 +1794,7 @@ export function WorshipTimelineApp({
         { fallbackMessage: "The coordinator workspace could not be loaded." },
       );
       setWorkspace(next);
+      setWorkspaceUpdateAvailable(false);
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -1802,6 +1805,26 @@ export function WorshipTimelineApp({
       setWorkspaceLoading(false);
     }
   }, [preview, selectedDepartmentId]);
+
+  useEffect(() => {
+    if (preview || publicDemo || testMode || role !== "coordinator") return;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await partnerFetch<{ revision: string }>("/api/worship/revision");
+        if (!active) return;
+        if (revisionRef.current && revisionRef.current !== result.revision) {
+          setWorkspaceUpdateAvailable(true);
+        }
+        revisionRef.current = result.revision;
+      } catch {
+        // Keep the coordinator's current workspace and retry safely.
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 15_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [preview, publicDemo, role, testMode]);
 
   useEffect(() => {
     let active = true;
@@ -2201,6 +2224,7 @@ export function WorshipTimelineApp({
           </button>
         </aside>
       ) : null}
+      {workspaceUpdateAvailable ? <aside role="status" className="sticky top-0 z-[80] flex flex-wrap items-center justify-between gap-3 bg-[#fff4d8] px-4 py-3 text-sm text-[#624817]"><span><strong>Schedule update available.</strong> Your current workspace and unsaved edits are unchanged.</span><button type="button" disabled={workspaceLoading} onClick={() => void loadWorkspace()} className="min-h-10 rounded-lg border border-[#b99656] bg-white px-4 font-semibold">Review update</button></aside> : null}
       <a className={styles.skipLink} href="#worship-content">
         Skip to Worship Duty
       </a>

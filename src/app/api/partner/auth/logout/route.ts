@@ -16,6 +16,10 @@ export const POST = partnerRoute(async (req) => {
     req.cookies.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
   const response = json({ ok: true });
   clearPartnerSessionCookie(response);
+  // Privacy boundary: Worship's optional offline own-duty snapshot must not
+  // survive a successful sign-out. The client also removes the exact key for
+  // browsers that do not implement Clear-Site-Data.
+  response.headers.set("Clear-Site-Data", '"storage"');
   after(async () => {
     try {
       await revokeSessionToken(token);
