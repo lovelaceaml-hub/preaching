@@ -1,6 +1,6 @@
 # UI Quality Report — LV Zion
 
-Last updated: August 9, 2026 (historical report refreshed)
+Last updated: August 10, 2026 (Worship redesign implementation opened)
 
 > **Current-release note — August 9, 2026:** This report preserves dated visual
 > and accessibility evidence. The live contract is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md):
@@ -9,6 +9,15 @@ Last updated: August 9, 2026 (historical report refreshed)
 > The older Companion and passkey claims below are evidence from earlier builds.
 
 ## Decision
+
+- **Current redesign gate:** The revised Worship work is not yet release-ready.
+  Anthony is the only approved preview tester; representative-member usability
+  is explicitly unverified. Follow-device dark mode has no separately approved
+  Figma reference. These accepted risks must remain visible in the final report.
+- **Preview isolation:** The implementation uses an authenticated,
+  non-production-only Test mode with one persistent banner, real schedule reads,
+  browser-local mutations, and Reset preview data. `/demo/worship` has a separate
+  frozen presentation component and must remain unchanged.
 
 - **Current production:** the shared LV Zion app is live at https://lvzion.vercel.app with Worship Duty available, the public redacted Study Rooms board live, and Preaching Companion closed. The report's older commit `f77ef88` is preserved as historical rollback evidence; current baseline is `8a3334a`.
 - **Worship Duty:** Anthony selected **Service Timeline**. The real coordinator,

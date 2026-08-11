@@ -1,0 +1,232 @@
+# LV Zion Worship Duty — Revised Design and Function Plan
+
+Last updated: August 10, 2026
+
+Status: **IMPLEMENTATION IN PROGRESS on a non-production branch.** Production release,
+the old Firebase app's read-only transition, and its later redirect remain gated by
+Anthony's approval of the complete authenticated preview.
+
+This document replaces the implementation scope in
+`WORSHIP-IMPLEMENTATION-PLAN.md`. The older document remains as historical evidence.
+Current sign-in is username or email plus password for every account. The public
+`/demo/worship` route is explicitly outside this redesign and must remain unchanged.
+
+## Locked product contract
+
+- The signed-in screen title is **Worship Duty**. Phone navigation is Schedule,
+  My Duties, authorized Songs/Manage destinations, and More. There is no
+  Coordinator/Member mode switch.
+- Schedule opens the next church service. A small notice points to a later personal
+  duty. The first view is a compact service summary; the full published team expands
+  into department accordions, with the member's department first.
+- My Duties is a separate chronological list. Opening a duty records Seen for the
+  current assignment version. Confirm I can serve remains explicit. Material changes
+  create a new version, clear confirmation, and request reconfirmation.
+- Change requests contain one category (Unavailable, Schedule conflict, Emergency,
+  or Other) and an optional private note. The original assignment remains active.
+  Requests move Pending → Claimed → Replacement prepared → Resolved only after the
+  replacement is verified and republished. Claims are visible, nonexclusive,
+  takeover-capable, and expire after 24 hours.
+- Every coordinator of an affected department receives request alerts. Coordinator
+  readiness combines all managed departments with Requests waiting, Needs
+  assignments, Draft changes, Ready to publish, and Published statuses.
+- Manual assignment and Create automatic draft are equal entry actions. Auto assign
+  requires an explicit service checklist, fills open duties only, and preserves
+  existing assignments. Balanced, fixed-order, and auditable Cast Lots remain.
+- Publishing remains a reviewed department batch. Gaps, response counts, and
+  unlinked accounts warn but do not block after explicit acknowledgement.
+- Unsaved assignment and song-plan edits survive reloads in that browser and offer
+  Resume or Discard.
+- Availability supports dates/ranges, optional times, and weekly repetition with a
+  required end date. Overlaps save successfully, state that the duty remains active,
+  and immediately offer a linked change request.
+- Songs is one workspace for service plan, library, history/insights, and runsheet.
+  Assigned Presiders, Worship coordinators, and administrators edit. Worship members,
+  administrators, and members of an administrator-controlled department allowlist
+  view saved drafts. Other authorized departments are read-only.
+- Each member may create one replaceable/revocable private calendar subscription and
+  use an authenticated `.ics` download fallback. Calendar events include only the
+  service label, date/time, and that member's own role, with stable UIDs and selected
+  alarms.
+- Members independently control assignment alerts, reminders, and request updates.
+  Enabling alerts defaults all three on with 24-hour and 2-hour reminders. Early
+  reminders honor their exact selected timing. Lock-screen copy remains generic.
+- Offline storage is bounded to the member's own next duties and is cleared on
+  sign-out. Team names, notes, resources, requests, accommodations, and coordinator
+  data are excluded.
+- Signed-in clients check a tiny private revision endpoint every 15 seconds. Member
+  views apply updates while preserving the selected service. Coordinator views keep
+  local drafts and require Review update before replacing workspace data.
+- Light and follow-device dark themes ship together. Dark mode uses implementation
+  judgment without a separately approved Figma reference; this is a recorded
+  fidelity exception, not permission to weaken contrast or function.
+- Anthony is the sole preview tester. Representative first-time-member usability is
+  intentionally unverified. Documented noncritical findings may ship with Anthony's
+  approval; critical gates may not.
+- Recovery preparation is a verified encrypted backup plus ordinary source and
+  deployment history. There is no runtime UI fallback or rehearsed rollback.
+- No service-cancellation workflow is added. Backend defensive handling remains.
+
+## Permission contract
+
+| Role | Authority |
+| --- | --- |
+| Member | Published schedule, own duties, Seen/Can serve, availability, change requests, personal alerts/calendar/offline settings, and Songs when authorized. |
+| Coordinator | Member authority plus roster, assignments, requests, accommodations, member invitations, department settings, saved drafts, review, and publishing only for assigned departments. |
+| Administrator | All departments plus department/coordinator invitations, duty-role and Sheet structure, canonical imports, service generation, organization feature settings, song audience, module access, usage, backups, and guarded roster merges. |
+
+The interface label remains Coordinator. Server authorization is the source of truth.
+
+## Feature-setting hierarchy
+
+- Administrator, organization-wide: alerts, calendar, full-team expansion, Songs,
+  12-month member history, availability, and aggregate usage.
+- Coordinator, per department: change requests, Auto assign, Seen/Can serve,
+  role guidance/resources, and request claiming.
+- Member: alert categories/timing, calendar feed, and offline own-duty storage.
+- Permanent safeguards cannot be disabled: authentication, authorization, conflict
+  checks, compatible-role rules, Sheet verification, audit logging, private-note
+  protections, coordinator gap visibility, and unlinked-account warnings.
+
+## Section 1 — Contract, component boundary, and preview
+
+- Record the old-to-new audit as restored, already superseded, or intentionally
+  retired. Update product, journey, hosting, design, and quality contracts.
+- Split signed-in Worship from the unchanged public `/demo/worship` presentation.
+- Provide a non-production authenticated preview that reads the real schedule only.
+  Fill missing private-safe presentation data with names such as `Sample Member A`.
+- Show one persistent Test mode banner. Preview mutations live only in browser
+  storage across reloads until Reset preview data. Preview controls must be unable to
+  call production mutation endpoints.
+
+## Section 2 — Data contracts and settings
+
+Add backward-compatible migrations and typed interfaces for assignment-version Seen
+and confirmation; structured requests and claim expiry; organization, department,
+and member preferences; role guidance/resource association; bounded weekly
+recurrence; hashed calendar secrets with replacement/revocation history; one-year
+anonymous aggregate usage; and audited access to encrypted scheduling-note details.
+Never edit an applied migration and never issue concurrent server database reads.
+
+## Section 3 — Member experience
+
+- Members receive only published assignments; open slots remain coordinator-only.
+- Duty detail shows date, time, role, optional short guidance, and one resource link,
+  with Seen, Confirm I can serve, and Request a change actions.
+- Declines use a preset member-visible reason plus optional note. Private request
+  notes are visible only to authorized coordinators and administrators.
+- Show 12 months of the member's own past assignments.
+- Invitation completion opens My Duties when an assignment exists; otherwise it
+  opens Schedule with a brief connection-success message.
+- More contains personal settings. My Duties contains only compact alert/calendar
+  status. The secure support form is contextual: scheduling/UI reports reach
+  relevant coordinators and administrators; account/privacy/security reports remain
+  administrator-only.
+
+## Section 4 — Availability, alerts, calendar, offline, freshness
+
+- Save overlap availability and immediately offer a pre-linked request.
+- Alert categories are assignment published/changed, timed reminders, and request
+  updates. Coordinators also receive department request alerts. A rate-limited
+  self-only Send test alert is available.
+- Calendar secrets never enter logs, analytics, referrers, or ordinary authenticated
+  payloads. Subscription replacement revokes the previous secret.
+- Offline own-duty data is bounded and cleared during every sign-out path.
+- Revision polling uses private/no-store responses and preserves in-progress work.
+
+## Section 5 — Coordinator dashboard, assignments, and requests
+
+- Start with multi-department readiness, then drill into one department/service.
+- Manual editing supports multiple rows followed by one Save draft. Browser-local
+  drafts offer Resume and Discard.
+- Constraints are visible by default. Encrypted detail requires a deliberate reveal
+  and audits actor and record without logging or exposing the text elsewhere.
+- Publish preview lists every affected service. Gaps and unlinked names require an
+  explicit warning acknowledgement; unlinked assignees offer invitations.
+- All request state changes are concurrency-safe and authorized to the department.
+
+## Section 6 — Manage and administration
+
+- Manage groups People, Requests, Songs, Department settings, and administrator-only
+  System tools while preserving roster, invitations, access requests,
+  accommodations, compatibility, Sheet preview/import, departments, roles, and
+  service generation.
+- Coordinators may edit role guidance and its one resource without gaining structural
+  duty-role authority.
+- Guarded roster merge selects two entries in one department, previews assignments,
+  history, links, and Sheet cells, chooses survivor and reason, patches the canonical
+  Sheet first, verifies observed revision, then merges references and audits. No
+  automatic fuzzy merging.
+- Create verified backup now uses the encrypted backup pipeline and shows completion
+  time, integrity hash, and destination status without exposing raw private JSON.
+- Administrator usage shows daily opens, unique signed-in users, confirmations,
+  calendar setups, and change requests for one year, with no member drill-down.
+
+## Section 7 — Unified Songs
+
+- One Songs destination includes plan, library, history/insights, and runsheet.
+- Use explicit Save plan. Reject stale concurrent saves without discarding local
+  work. Preserve unsaved edits locally.
+- Keep Presider-duty deep links and stable Songs navigation for every authorized
+  viewer.
+
+## Section 8 — Responsive visual and accessibility system
+
+- Refine the approved cream, burgundy, navy, and gold Service Timeline direction.
+- Keep member content compact and centered on desktop; coordinator workspaces may be
+  wider. Compose intentionally for 320–430px phones and desktop.
+- Support long names, text resizing/reflow, keyboard completion, visible focus,
+  reduced motion, target sizing, and useful empty/loading/error/success states.
+- Use semantic light/dark tokens and WCAG 2.2 AA contrast. No church/cross imagery,
+  emoji, generic dashboard-card grids, or color-only status.
+
+## Section 9 — Verification, release, and legacy retirement
+
+Verify every permission, setting scope, compatibility exception, request transition,
+claim expiry, confirmation reset, recurrence boundary, private-note audit, roster
+merge, calendar lifecycle, notification idempotency/timing, offline clearing,
+revision refresh, preview isolation, and usage aggregation. Run focused and full
+tests, lint, non-incremental type-check, production build, service-worker parse,
+performance checks, and the 50-user hosting contract. Use Anthony's account only for
+real push/calendar testing and never alter production assignments for test data.
+
+Critical blockers are scoped build/type/test failures; auth, privacy, or security
+defects; preview production-write leakage; wrong-recipient delivery; backup failure;
+an inaccessible core journey; Sheet/data-integrity failure; or a broken primary
+member/coordinator workflow. After Anthony approves and all critical gates pass,
+take and verify the production backup, merge to `main`, verify live journeys, and
+update all manuals, privacy/design/hosting records, README links, and project index.
+
+Only then, in `/Users/anthony/Projects/worship-duty-app`, disable writes,
+notifications, and Sheet sync and show a legacy warning linking to
+https://lvzion.vercel.app/worship. Keep it read-only for one full published schedule
+cycle, then replace it with a redirect. The old app is a separate repository and no
+legacy mutation is authorized before the release gate.
+
+## Explicit accepted risks
+
+- Representative first-time-member usability remains unverified by owner choice.
+- There is no runtime UI fallback or rehearsed rollback.
+- Anthony may approve documented noncritical release findings.
+- Dark mode has no separately approved Figma reference.
+- Public demo and signed-in Worship intentionally differ.
+- Cancellation has no coordinator-designed journey.
+
+## Completion evidence
+
+1. Complete authenticated preview covering member, coordinator, and administrator
+   paths with real schedule reads and sample-only/local-only mutations.
+2. Backward-compatible schema rehearsal and independent schema/privacy review.
+3. Phone and desktop journey tests, keyboard checks, automated accessibility scan,
+   and explicit record of Anthony-only usability evidence.
+4. Passing focused/full tests, lint, non-incremental type-check, production build,
+   service-worker parse, performance/load checks, and preview-isolation proof.
+5. Verified encrypted production backup before release; live verification after
+   Anthony-approved deployment.
+
+## Build log
+
+| Date | Section | Result | Verification / next gate |
+| --- | --- | --- | --- |
+| 2026-08-10 | 1 | Started on `codex/lv-zion-auth-doc-reconciliation`; clean worktree and non-production branch confirmed. Existing approved Service Timeline/Figma direction and public-demo exception preserved. | Save contracts, complete feature audit, isolate preview mutations, then run focused preview tests. |
+| 2026-08-10 | 1 | Complete. Added the old-app feature audit, separate signed/public component boundaries, authenticated non-production `/worship-test`, a persistent Test mode banner, browser-local assignment/automatic-draft/publish state, Reset preview data, and local-only member responses. Preview/direction routes no longer register the service worker, preventing controller-change reloads during isolated review. | TypeScript clean; ESLint clean; 22 focused tests pass; production build passes; 13/13 desktop and 13/13 phone Worship browser tests pass. Section 2 schema and authorization review is next. |

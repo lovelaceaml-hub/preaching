@@ -1,6 +1,6 @@
 # LV Zion — Launch User Journeys
 
-Last updated: August 9, 2026
+Last updated: August 10, 2026
 
 > **Current-release note — August 9, 2026:** Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
 > for the live route and permission boundary. The Worship workflows below remain
@@ -29,12 +29,29 @@ Last updated: August 9, 2026
 ## Member checks Worship Duty
 
 - **Start:** The member signs in once with the shared LV Zion account.
-- **Journey:** `/worship` opens directly to the published schedule. The full
-  schedule is visible and the member’s own duty is highlighted.
+- **Journey:** `/worship` opens the next church service as a compact summary. A
+  later-duty notice links to My Duties. The published team expands into
+  department accordions, opening the member's relevant department first.
+- **My Duties:** A separate chronological view shows every upcoming personal
+  assignment and 12 months of the member's own history.
 - **Empty state:** When nothing has been published, the page says **Not
   published yet**.
-- **Success:** The member opens the duty, acknowledges it, or submits a change
-  request. Lock-screen notifications contain no duty details.
+- **Success:** Opening detail records Seen for that assignment version. The
+  member explicitly selects Confirm I can serve or submits a categorized change
+  request with an optional private note. Material changes require reconfirmation.
+- **Personal controls:** More holds availability, alert categories/timing,
+  private calendar feed/download, offline-own-duty storage, and support.
+- **Privacy:** Lock-screen notifications are generic. Offline storage excludes
+  team names, notes, resources, requests, accommodations, and coordinator data.
+
+## Member records unavailable time
+
+- **Journey:** Choose an all-day date/range, optional times, or weekly repetition
+  with a required end date, then save.
+- **Overlap:** The availability saves even when it overlaps an active duty. The
+  app states that the duty remains active and offers a pre-linked change request.
+- **Control:** Only authorized scheduling roles can deliberately reveal encrypted
+  scheduling details; the reveal audit records actor and record, never the text.
 
 ## Coordinator confirms a department roster
 
@@ -50,18 +67,34 @@ Last updated: August 9, 2026
 
 ## Coordinator prepares and publishes Worship duties
 
-- **Start:** A one-month unpublished draft. Manual assignment is the default
-  unless that department chose Auto Assign as its opening setting.
-- **Journey:** Auto Assign can use balanced rotation, fixed order, or auditable
-  Cast Lots. Unavailability blocks a choice unless the member confirms an
-  override. Double duty requires a compatible pair or documented override.
-- **Review:** The coordinator sees every changed cell and the Sheet revision
-  that was read.
+- **Start:** A readiness view combines every managed department and labels the
+  next action: Requests waiting, Needs assignments, Draft changes, Ready to
+  publish, or Published.
+- **Journey:** Assign manually and Create automatic draft are equal entry
+  actions. Manual changes save as one multi-row draft. Auto Assign uses an
+  explicit service checklist, fills open duties only, and preserves existing
+  assignments. Balanced, fixed-order, and auditable Cast Lots remain.
+- **Recovery:** Unsaved drafts survive reload in that browser and offer Resume
+  or Discard. A detected server revision offers Review update without replacing
+  local work.
+- **Review:** The coordinator sees every affected service, changed cell, current
+  Sheet revision, gaps, unlinked names, and nonblocking response counts.
 - **Publish:** The server rejects stale revisions, writes only the
   coordinator’s department role columns, rereads the Sheet, and verifies the
   result.
-- **Success:** Only a verified match publishes assignments and queues generic
-  member notifications. Any later edit returns to draft.
+- **Success:** A verified match publishes. Gaps or unlinked names may publish
+  only after an explicit warning; unlinked assignees offer invitations. Any
+  material edit returns to draft and resets member confirmation.
+
+## Coordinator resolves a duty change request
+
+- **Start:** Every coordinator in the affected department receives a generic
+  alert. A coordinator may claim the request; the visible claim is nonexclusive,
+  takeover-capable, and expires after 24 hours.
+- **Journey:** Pending → Claimed → Replacement prepared. The original duty stays
+  active and the member sees a preset status/reason.
+- **Success:** Resolved is allowed only after the replacement is verified in the
+  canonical Sheet and republished.
 
 ## Administrator creates standard services and roles
 
@@ -78,13 +111,14 @@ Last updated: August 9, 2026
 
 - **Start:** The assigned Presider opens the service and creates or reopens the
   saved plan.
-- **Journey:** Manual selection always works. Rules or optional AI may suggest
-  songs. Saves require the expected version so a stale browser cannot overwrite
-  a newer plan.
-- **Authority:** The Presider finalizes. A Worship coordinator or administrator
-  may assist only with an audit reason.
-- **Visibility:** Worship-team access is the default; administrators may add
-  department, duty-role, or individual grants.
+- **Journey:** One Songs workspace contains plan, library, history/insights, and
+  runsheet. Manual selection always works and Save plan is explicit. Unsaved
+  edits survive locally; a stale save is rejected without losing them.
+- **Authority:** The assigned Presider, Worship coordinators, and administrators
+  edit.
+- **Visibility:** Worship members, administrators, and members of an
+  administrator-controlled department allowlist view every saved draft. Other
+  authorized departments remain read-only.
 
 ## Production Sheet connection
 

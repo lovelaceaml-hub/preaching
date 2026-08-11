@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 
 import {
   type WorshipDepartmentWorkspace,
-  WorshipTimelineApp,
 } from "@/components/worship/WorshipTimelineApp";
+import { SignedInWorshipDutyApp } from "@/components/worship/SignedInWorshipDutyApp";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
@@ -111,7 +111,7 @@ export default async function WorshipPage() {
     : false;
 
   return (
-    <WorshipTimelineApp
+    <SignedInWorshipDutyApp
       snapshot={snapshot}
       displayName={actor.user.displayName}
       sharedChrome

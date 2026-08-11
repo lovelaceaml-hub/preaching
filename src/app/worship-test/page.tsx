@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+
+import { SignedInWorshipDutyApp } from "@/components/worship/SignedInWorshipDutyApp";
+import type { WorshipDepartmentWorkspace } from "@/components/worship/WorshipTimelineApp";
+import {
+  PARTNER_LEGACY_SESSION_COOKIE,
+  PARTNER_SESSION_COOKIE,
+} from "@/lib/partner/http";
+import { actorFromSessionToken } from "@/lib/partner/service";
+import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
+import { getWorshipSnapshot } from "@/lib/worship/db";
+import {
+  worshipPreviewSnapshot,
+  worshipPreviewWorkspace,
+} from "@/lib/worship/preview-fixture";
+import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Worship Duty — Test mode",
+  description: "Authenticated non-production preview of Worship Duty.",
+  robots: { index: false, follow: false },
+};
+
+export default async function WorshipTestPage() {
+  assertPreviewRouteAvailable();
+  const cookieStore = await cookies();
+  const token =
+    cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||
+    cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
+  const actor = await actorFromSessionToken(token).catch(() => null);
+  if (!actor) redirect("/signin?returnTo=/worship-test");
+  if (!actor.modules.worship) notFound();
+
+  // Real schedule data is read once on the server. The client receives no
+  // production mutation path while testMode/preview is active.
+  const realSnapshot = await getWorshipSnapshot(actor.user.id).catch(() => null);
+  const snapshot =
+    realSnapshot && realSnapshot.services.length > 0
+      ? realSnapshot
+      : {
+          ...worshipPreviewSnapshot,
+          capabilities: {
+            ...worshipPreviewSnapshot.capabilities,
+            userId: actor.user.id,
+          },
+        };
+
+  const departmentId =
+    snapshot.capabilities.coordinatedDepartmentIds[0] ??
+    (snapshot.capabilities.canManageOrganization
+      ? snapshot.departments[0]?.id
+      : undefined);
+  let workspace: WorshipDepartmentWorkspace | null = null;
+  if (departmentId && realSnapshot) {
+    // Sequential after getWorshipSnapshot: the server pool is max: 1.
+    workspace = (await getWorshipDepartmentWorkspace(actor, departmentId).catch(
+      () => null,
+    )) as WorshipDepartmentWorkspace | null;
+  }
+  if (!workspace && snapshot.capabilities.coordinatedDepartmentIds.length) {
+    workspace = worshipPreviewWorkspace;
+  }
+
+  return (
+    <SignedInWorshipDutyApp
+      snapshot={snapshot}
+      displayName={actor.user.displayName}
+      initialWorkspace={workspace}
+      initialRole={
+        snapshot.capabilities.coordinatedDepartmentIds.length ||
+        snapshot.capabilities.canManageOrganization
+          ? "coordinator"
+          : "member"
+      }
+      preview
+      testMode
+    />
+  );
+}

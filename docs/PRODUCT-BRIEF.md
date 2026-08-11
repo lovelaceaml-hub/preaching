@@ -1,6 +1,6 @@
 # LV Zion — Product Brief
 
-Last updated: August 9, 2026
+Last updated: August 10, 2026
 
 > **Current-release note — August 9, 2026:** This is a product-definition record.
 > The live contract is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md): Worship Duty
@@ -18,9 +18,9 @@ Last updated: August 9, 2026
 - **Problem:** Worship scheduling needs one trusted identity around the canonical
   Sheet workflow. Study Rooms also needs a clear public board while its separate
   Firebase booking scheduler remains live.
-- **First Worship success:** A member signs in once, receives a server-derived
-  Worship card, opens the published schedule with their own duty highlighted, and
-  acknowledges it.
+- **First Worship success:** A member signs in once, opens the next service,
+  sees a later-duty notice when relevant, opens My Duties, and explicitly
+  confirms the current version of an assignment.
 - **First coordinator success:** A coordinator confirms the current roster,
   completes one department draft, publishes only owned Sheet columns, and sees
   a verified result.
@@ -37,10 +37,19 @@ Last updated: August 9, 2026
    draft using balanced, fixed-order, or Cast Lots rules.
 4. Publishing uses optimistic revision checks, writes only the coordinator’s
    department columns, rereads the Sheet, verifies the result, and audits it.
-5. Members see the full published schedule, acknowledge duties, and submit
-   change requests.
-6. The assigned Presider builds and finalizes the song plan. Authorized help is
-   audited and manual song selection always remains available.
+5. Members use Schedule for the next service and My Duties for every upcoming
+   assignment; Seen and Confirm I can serve are separate and version-aware.
+6. Members save bounded availability, alert/calendar/offline preferences, and
+   structured change requests whose private notes remain department-scoped.
+7. Coordinators resolve requests only after a prepared replacement is verified
+   and republished; claims are visible and expire after 24 hours.
+8. The assigned Presider, Worship coordinators, and administrators edit one
+   Songs workspace. Authorized viewers can read saved drafts.
+
+The detailed replacement contract and release gates are in
+[PLAN-WORSHIP-DESIGN-FUNCTION.md](PLAN-WORSHIP-DESIGN-FUNCTION.md). The public
+`/demo/worship` schedule is frozen and intentionally does not adopt the signed-in
+redesign.
 
 ## Shared-account privacy and authority
 

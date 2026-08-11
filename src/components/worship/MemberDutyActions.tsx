@@ -12,12 +12,15 @@ export function MemberDutyActions({
   state,
   changeRequestedByMember = false,
   startWithRequest = false,
+  localOnly = false,
 }: {
   assignmentId: string;
   acknowledgedAt: string | null;
   state: string;
   changeRequestedByMember?: boolean;
   startWithRequest?: boolean;
+  /** Test/design previews never call production mutation endpoints. */
+  localOnly?: boolean;
 }) {
   const router = useRouter();
   const [requestOpen, setRequestOpen] = useState(startWithRequest);
@@ -29,6 +32,11 @@ export function MemberDutyActions({
   async function acknowledge() {
     setBusy("acknowledge");
     setError("");
+    if (localOnly) {
+      setMessage("Acknowledged");
+      setBusy(null);
+      return;
+    }
     try {
       await partnerFetch(
         `/api/worship/assignments/${encodeURIComponent(assignmentId)}/acknowledge`,
@@ -52,6 +60,12 @@ export function MemberDutyActions({
     event.preventDefault();
     setBusy("request");
     setError("");
+    if (localOnly) {
+      setMessage("Change requested");
+      setRequestOpen(false);
+      setBusy(null);
+      return;
+    }
     try {
       await partnerFetch(
         `/api/worship/assignments/${encodeURIComponent(assignmentId)}/change-request`,

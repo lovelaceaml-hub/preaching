@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 let hasReloadedForControllerChange = false;
 
 export function PwaRegistration() {
+  const pathname = usePathname();
   useEffect(() => {
     if (
       process.env.NODE_ENV !== "production" ||
+      pathname.includes("preview") ||
+      pathname.includes("directions") ||
+      pathname === "/worship-test" ||
       !("serviceWorker" in navigator)
     ) {
       return;
@@ -37,7 +42,7 @@ export function PwaRegistration() {
         handleControllerChange,
       );
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }

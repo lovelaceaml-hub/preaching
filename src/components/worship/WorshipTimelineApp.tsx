@@ -1459,6 +1459,7 @@ function MemberTimeline({
                   changeRequestedByMember={
                     assignment.changeRequestedByMember
                   }
+                  localOnly={preview}
                 />
               ))
             : null}
@@ -1473,6 +1474,7 @@ function MemberTimeline({
                     assignment.changeRequestedByMember
                   }
                   startWithRequest
+                  localOnly={preview}
                 />
               ))
             : null}
@@ -1661,6 +1663,7 @@ export function WorshipTimelineApp({
   initialScreen = "schedule",
   initialWorkspace = null,
   songPlannerAvailable = false,
+  testMode = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1679,6 +1682,8 @@ export function WorshipTimelineApp({
    * song data has not been imported yet.
    */
   songPlannerAvailable?: boolean;
+  /** Authenticated non-production preview. All mutations stay browser-local. */
+  testMode?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -1712,6 +1717,10 @@ export function WorshipTimelineApp({
   const [songPlannerServiceId, setSongPlannerServiceId] = useState<string | null>(
     null,
   );
+  const previewStorageKey = testMode
+    ? `lv-zion-worship-test:${snapshot.capabilities.userId}`
+    : null;
+  const [previewReady, setPreviewReady] = useState(!testMode);
 
   const initialDepartmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -1725,6 +1734,47 @@ export function WorshipTimelineApp({
       snapshot.capabilities.coordinatedDepartmentIds.includes(department.id),
   );
   const presiderWorkspace = memberPresiderWorkspace(snapshot);
+
+  useEffect(() => {
+    if (!previewStorageKey) return;
+    const timeout = window.setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(previewStorageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as {
+            role?: WorshipTimelineRole;
+            screen?: WorshipTimelineScreen;
+            workspace?: WorshipDepartmentWorkspace | null;
+          };
+          if (parsed.role === "member" || parsed.role === "coordinator") {
+            setRole(parsed.role);
+          }
+          if (
+            parsed.screen &&
+            [...coordinatorSteps, ...stateScreens].some(
+              (item) => item.id === parsed.screen,
+            )
+          ) {
+            setScreen(parsed.screen);
+          }
+          if (parsed.workspace) setWorkspace(parsed.workspace);
+        }
+      } catch {
+        window.localStorage.removeItem(previewStorageKey);
+      } finally {
+        setPreviewReady(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [previewStorageKey]);
+
+  useEffect(() => {
+    if (!previewStorageKey || !previewReady) return;
+    window.localStorage.setItem(
+      previewStorageKey,
+      JSON.stringify({ role, screen, workspace }),
+    );
+  }, [previewReady, previewStorageKey, role, screen, workspace]);
 
   const loadWorkspace = useCallback(async () => {
     if (!selectedDepartmentId || preview) return;
@@ -1807,6 +1857,17 @@ export function WorshipTimelineApp({
 
   async function confirmRoster() {
     if (!workspace || preview) {
+      if (workspace && testMode) {
+        setWorkspace({
+          ...workspace,
+          rosterConfirmation: {
+            ...workspace.rosterConfirmation,
+            confirmedRevision: workspace.rosterConfirmation.currentRevision,
+            confirmedAt: new Date().toISOString(),
+            isCurrent: true,
+          },
+        });
+      }
       setShowRosterGate(false);
       selectScreen("assign");
       return;
@@ -1863,6 +1924,40 @@ export function WorshipTimelineApp({
     doubleDutyOverrideReason?: string;
   }) {
     if (!workspace || preview) {
+      if (workspace && testMode) {
+        const existing = workspace.assignments.find(
+          (assignment) =>
+            assignment.serviceId === input.serviceId &&
+            assignment.dutyRoleId === input.dutyRoleId &&
+            assignment.position === input.position,
+        );
+        const localAssignment: WorkspaceAssignment = {
+          id:
+            existing?.id ??
+            `preview-${input.serviceId}-${input.dutyRoleId}-${input.position}`,
+          serviceId: input.serviceId,
+          dutyRoleId: input.dutyRoleId,
+          rosterEntryId: input.rosterEntryId,
+          position: input.position,
+          state: "draft",
+          source: "manual",
+          acknowledgedAt: null,
+        };
+        setWorkspace({
+          ...workspace,
+          assignments: [
+            ...workspace.assignments.filter(
+              (assignment) =>
+                !(
+                  assignment.serviceId === input.serviceId &&
+                  assignment.dutyRoleId === input.dutyRoleId &&
+                  assignment.position === input.position
+                ),
+            ),
+            localAssignment,
+          ],
+        });
+      }
       selectScreen("review");
       return;
     }
@@ -1934,6 +2029,38 @@ export function WorshipTimelineApp({
     seed?: string,
   ) {
     if (!workspace || preview) {
+      if (workspace && testMode) {
+        const selectedServiceIds = new Set(serviceIds);
+        const assignments = [...workspace.assignments];
+        let rosterIndex = 0;
+        for (const service of workspace.services) {
+          if (!selectedServiceIds.has(service.id)) continue;
+          for (const roleItem of workspace.roles) {
+            for (let position = 1; position <= roleItem.positionsPerService; position += 1) {
+              const occupied = assignments.some(
+                (assignment) =>
+                  assignment.serviceId === service.id &&
+                  assignment.dutyRoleId === roleItem.id &&
+                  assignment.position === position,
+              );
+              if (occupied || !workspace.roster.length) continue;
+              const rosterEntry = workspace.roster[rosterIndex % workspace.roster.length];
+              rosterIndex += 1;
+              assignments.push({
+                id: `preview-auto-${service.id}-${roleItem.id}-${position}`,
+                serviceId: service.id,
+                dutyRoleId: roleItem.id,
+                rosterEntryId: rosterEntry.id,
+                position,
+                state: "draft",
+                source: mode,
+                acknowledgedAt: null,
+              });
+            }
+          }
+        }
+        setWorkspace({ ...workspace, assignments });
+      }
       selectScreen("review");
       return;
     }
@@ -1994,6 +2121,15 @@ export function WorshipTimelineApp({
 
   async function publish() {
     if (!workspace || !publishPreview || preview) {
+      if (workspace && testMode) {
+        setWorkspace({
+          ...workspace,
+          assignments: workspace.assignments.map((assignment) => ({
+            ...assignment,
+            state: "published",
+          })),
+        });
+      }
       setScreen("success");
       return;
     }
@@ -2043,6 +2179,23 @@ export function WorshipTimelineApp({
       className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${publicDemo || sharedChrome ? styles.chromeOffsetCanvas : ""}`}
       data-public-schedule={publicDemo || undefined}
     >
+      {testMode ? (
+        <aside className={styles.testModeBanner} role="status">
+          <span>
+            <strong>Test mode</strong>
+            Real schedule read-only · changes stay in this browser
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (previewStorageKey) window.localStorage.removeItem(previewStorageKey);
+              window.location.reload();
+            }}
+          >
+            Reset preview data
+          </button>
+        </aside>
+      ) : null}
       <a className={styles.skipLink} href="#worship-content">
         Skip to Worship Duty
       </a>

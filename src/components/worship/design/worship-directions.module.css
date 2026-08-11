@@ -48,6 +48,56 @@
   cursor: pointer;
 }
 
+.testModeBanner {
+  position: sticky;
+  top: 0;
+  z-index: 115;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border-bottom: 1px solid #d4ad5d;
+  background: #fff1bf;
+  padding: 6px 16px;
+  color: #3d2c12;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.testModeBanner span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.testModeBanner strong {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.testModeBanner button {
+  min-height: 34px;
+  border: 1px solid currentColor;
+  background: transparent;
+  padding: 5px 10px;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+}
+
+@media (max-width: 520px) {
+  .testModeBanner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .testModeBanner button {
+    width: 100%;
+  }
+}
+
 .skipLink {
   position: fixed;
   top: 8px;

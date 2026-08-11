@@ -1,6 +1,6 @@
 # Hosting Decision — LV Zion Shared App
 
-Last reviewed: August 9, 2026
+Last reviewed: August 10, 2026
 
 > **Current-release note — August 9, 2026:** The live app is
 > [lvzion.vercel.app](https://lvzion.vercel.app), baseline commit `8a3334a`,
@@ -62,6 +62,19 @@ Last reviewed: August 9, 2026
 | Private content | `private, no-store` |
 | Deployment | Pushes to `main` publish the live production app; previews are for isolated checks |
 | Expected cost | Vercel Hobby and existing Supabase free resources while current terms and measured usage permit |
+
+### Worship redesign release boundary
+
+- The authenticated `/worship-test` route is available only outside Vercel
+  production. It reads the real signed-in schedule server-side and keeps test
+  mutations in browser storage; its controls cannot call production mutations.
+- `main` remains the only production branch. Anthony approves the complete
+  preview before merge. There is no runtime UI fallback or rehearsed rollback;
+  a verified encrypted backup is the required recovery preparation.
+- The old Firebase app remains separate until release. It then stays read-only
+  with a migration notice for one complete published schedule cycle before its
+  redirect. The public `/demo/worship` route continues reading the legacy public
+  schedule and is intentionally unchanged.
 
 ## Performance and cost contract
 

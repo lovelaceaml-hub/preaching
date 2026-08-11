@@ -1,6 +1,6 @@
 # LV Zion — Design Direction
 
-Last updated: August 9, 2026
+Last updated: August 10, 2026
 
 > **Current-release note — August 9, 2026:** This is the approved visual system,
 > not the live permission contract. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
@@ -43,6 +43,15 @@ Last updated: August 9, 2026
 - **Approved route:** `/worship-directions/service-timeline`.
 - **Approval revision:** 1.
 - **Fidelity package:** `tests/worship-design-fidelity/approved`.
+- **2026 redesign refinement:** Keep the cream, burgundy, navy, and gold
+  editorial direction while changing the signed-in information architecture to
+  Schedule, My Duties, authorized Songs/Manage, and More. Remove the role switch.
+  Member desktop stays compact and centered; coordinator workspaces may widen.
+- **Dark-mode exception:** Follow-device dark mode ships with complete semantic
+  tokens and WCAG 2.2 AA contrast. Anthony explicitly left its art direction to
+  implementation judgment, so there is no separately approved dark Figma frame.
+- **Frozen exception:** `/demo/worship` remains visually and functionally
+  unchanged. Signed-in and public Worship intentionally differ.
 
 ### Department Desk
 
