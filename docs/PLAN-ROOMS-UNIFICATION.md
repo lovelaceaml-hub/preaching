@@ -168,11 +168,11 @@ Reference commit: `8c775fbc97812f63d6ba6faefe287f606574cb56`.
 
 ### Section 2 — Access, Resource, and Scheduling Foundations
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude — Anthony-authorized takeover for review, corrections, and closure · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
 Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude is the single writer for accepted corrections; use a fresh read-only Opus reviewer and the completed Sol review; no fan-out.
 
 - Add module-access requests and administrator review.
 - Add resource feature metadata and restore known Whiteboard/Podium traits.
@@ -185,11 +185,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 3 — Public and Member Scheduler
 
-Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · high (fallback: balanced · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
 Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Replace the dead-loop “Sign in to book” behavior with public, access-request, and authenticated member modes.
 - Implement the approved full-day schedule, two eligible dates, service bands, resource features, and optional preferred-unit booking.
@@ -199,11 +199,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 4 — Priority Override Engine
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
 Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Implement the locked priority mapping, alternative search, request form, competing-request comparison, coordinator decisions, reclassification, and self-approval prohibition.
 - Apply equivalent move, shortening, cancellation, recovery, restoration, and expiry rules transactionally.
@@ -213,11 +213,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 5 — Day-of Reservation Tools
 
-Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · high (fallback: balanced · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
 Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Add optional check-in and coordinator-only unchecked status without no-show history.
 - Add conflict-safe one-tap extension.
@@ -227,11 +227,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 6 — Priority Waitlist, Push, and Live Updates
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
 Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Implement priority/FIFO waitlist order, 15-minute claims, automatic advancement, withdrawal, expiry, and restoration precedence.
 - Reuse privacy-safe Web Push for overrides, waitlist offers, restoration, transfers, and optional reminders.
@@ -241,11 +241,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 7 — Coordinator Operations Console
 
-Setup: frontier · high (fallback: balanced · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · high (fallback: balanced · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · high (fallback: Sonnet 5 · high)<br>
 Codex: gpt-5.6-sol · high (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer; no fan-out.
+Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Build the full-day operational map and queues for access, overrides, appeals, waitlists, transfers, issues, and push failures.
 - Allow audited edits to time, numbered unit, owner, purpose, encrypted private note, holds, and coordinator appointments.
@@ -255,11 +255,11 @@ Agents: `executor_luna` as the bounded single writer; no fan-out.
 
 ### Section 8 — Old Scheduler Retirement and Migration Rehearsal
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
 Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` as the bounded single writer across explicitly assigned files; no fan-out.
+Agents: Claude as the single writer across explicitly assigned files; fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Work in both [preaching](/Users/anthony/Projects/preaching) and [study-room-scheduler](/Users/anthony/Projects/study-room-scheduler); add project instructions to the old repository before editing it.
 - Add a server-enforced Firebase write kill switch, retirement shell, service-worker cache-version retirement, and redirect plan.
@@ -270,11 +270,11 @@ Agents: `executor_luna` as the bounded single writer across explicitly assigned 
 
 ### Section 9 — Controlled Cutover, Verification, and Handoff
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Codex · Review: Sol + Opus<br>
+Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude · Review: Sol + fresh Opus<br>
 Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
 Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: `executor_luna` for bounded corrections only; controller owns cutover and verification.
+Agents: Claude owns cutover and verification, with one bounded Claude writer for corrections and fresh read-only Sol and Opus reviewers; no fan-out.
 
 - Reconcile the active Worship/auth work first and protect all unrelated dirty files.
 - Create the Rooms implementation branch/worktree from the then-current verified main.
@@ -309,15 +309,21 @@ Agents: `executor_luna` for bounded corrections only; controller owns cutover an
 
 ## Build Log
 
-Implementation mode: **Steps**—one numbered section per fresh Codex task.
+Implementation mode: **Steps**—one numbered section per fresh task. Anthony transferred all remaining work to Claude on August 11, 2026.
 
 - **Section 1 — COMPLETE (2026-08-11):** the durable contract, fictional privacy-safe prototype, direct-query preview route, design candidate manifest, focused contract config, focused Playwright spec, and frozen Revision 4 approval package are present. The correction pass includes actor-boundary clamping, real alternative preselection, service-aware extension behavior, conflict-checked coordinator edits, recoverable-day switching, pressed-state accessibility semantics, and a resource-complete coordinator map for rooms, whiteboards, and TVs. The frozen package is committed at `8c775fbc97812f63d6ba6faefe287f606574cb56`.
 - **Validation status (final current evidence after the focus fix):** TypeScript, targeted ESLint, and `git diff --check` PASS; isolated Next 16.2.11 Webpack production build (31 pages) PASS; design contract PASS; Playwright 28/28 desktop+phone PASS, including multi-surface Axe, keyboard, 320px, and resource-map coverage; final screenshots inspected; fresh Sol correction verification APPROVED. Anthony explicitly approved the complete phone/desktop unified Rooms prototype on August 10, 2026 and waived Opus review with “No opus needed.” Post-commit integrity verification passes all 15 manifest/reference hashes; the deliberate legacy `/rooms-preview?...` implementation comparison is expected to differ by 3.173%–17.229%, and `design:review` report generation PASS. Those mismatches are the open Sections 2–7 implementation target, not a Section 1 failure. No production changes were made.
-- **Protected work:** unrelated Worship changes, existing Open Span/Quiet Ledger/Service-Day references, production `/rooms` pages/APIs/services/types/policies, auth/sign-in, migrations, and Firebase/Vercel configuration remain untouched.
-- **Sections 2–9:** not started. Old Firebase remains authoritative; no production flags, migration, retirement, or cutover work has begun.
+- **Protected work:** unrelated Worship/auth changes, existing Open Span/Quiet Ledger/Service-Day references, Firebase/Vercel configuration, and the pre-existing `docs/UI-QUALITY-REPORT.md` edit remain preserved. Section 2 changes are local to the approved Rooms production/test surface; no Section 3 UI journey or later-section workflow was started.
+- **Section 2 — IMPLEMENTED, REVIEW PENDING (2026-08-11):** added additive Partner migration `039` (schema `1039`) for access requests, resource feature tags, schedule blocks, preferred unit metadata, and legacy-bundle preservation; added fail-closed parent/child flags, pre-auth route boundaries, access-request submission/admin review with append-only Rooms audits, one-resource new writes with optional preferred-unit behavior, unlimited member counts, service/date/hour/overlap enforcement, privacy-specific public/member/owner/coordinator projections, safe activity/history, feature-tag projections, and the Firebase importer guard/legacy marker. Member and coordinator direct-add services and the manage `direct-add` action all require the exact parent + member-booking flag; legacy cancel/approval actions remain on their existing management path. All new reservation writes remain behind disabled child flags; access-request submission remains parent-gated; old Firebase remains authoritative and no production deployment or migration has occurred.
+- **Section 2 validation (current):** focused Rooms suite `5 files / 29 tests PASS`, including disabled-flag coverage proving member and coordinator new writes cannot occur until both release flags are exactly true; Firebase importer suite `14 tests PASS`; all Partner migrations `40` ordered and rehearsal `1 legacy + 40 Partner PASS`; non-incremental TypeScript PASS; ESLint PASS with the two existing anonymous-default-export warnings only; `git diff --check` PASS; Next 16.2.11 Webpack production build PASS. The documented Turbopack build was bounded-stopped after hanging without output. Repository-wide Vitest is `64/65 files, 513/515 tests`: the only two failures are unchanged `src/lib/public-schedule-adapters.test.ts` fixtures pinned to expired `2026-08-08` dates; the adapter and its test remain byte-for-byte unchanged.
+- **Review/status:** fresh `reviewer_terra` correction review PASSED with no blocker; controller Sol review PASSED. Required Opus review remains pending because the local `claude` CLI returned `Not logged in · Please run /login`. No commit, push, deploy, flag enablement, Firebase retirement, or cutover action has occurred.
+- **Claude takeover (2026-08-11):** Anthony explicitly said, “Hand this off completely to Claude. I'll finish it from there.” Codex stopped all implementation. Claude now owns Section 2 review, any accepted corrections, verification, documentation, and commit/push closure, then Sections 3–9 one fresh task at a time. Section 2 remains uncommitted in the working tree on branch `codex/lv-zion-auth-doc-reconciliation` at baseline commit `62144a542684bf68efdf4b33f03ada1fb7730402`; the pre-existing unrelated `docs/UI-QUALITY-REPORT.md` sign-in wording remains protected. This owner-authorized takeover is recorded before Claude resumes, and no second runtime may work on Rooms concurrently.
 
 ## Next Action
 
-Begin Section 2 — Access, Resource, and Scheduling Foundations — only in a fresh
-task. Sections 3–9 remain unstarted; old Firebase remains authoritative, and no
-production/API/Firebase/migration work has begun.
+Open a fresh Claude desktop task to complete Section 2 only: independently review
+the uncommitted implementation, reconcile accepted findings, rerun the recorded
+verification, update the Build Log, and create a deliberate non-deploying branch
+commit. Do not start Section 3 until Section 2 is complete. Sections 3–9 remain
+unstarted; old Firebase remains authoritative, production flags and migration
+`039` remain off/unapplied, and no cutover work is authorized.

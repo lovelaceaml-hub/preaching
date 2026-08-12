@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 9, 2026
+Last reviewed: August 11, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -51,15 +51,21 @@ Preaching Companion release is parked for later.
 - **Study Rooms unification review (local-only):** the controller-approved
   [Rooms unification plan](docs/PLAN-ROOMS-UNIFICATION.md) and the fictional
   clickable review route at `http://127.0.0.1:3021/rooms-unification-preview` are
-  Section 1 work only. They do not change the live `/rooms` board or booking APIs.
-  Anthony approved the complete phone/desktop revision on August 10, 2026; the
-  separate Revision 4 fidelity package is frozen with 15 references and a
-  SHA-256 manifest in commit
-  `8c775fbc97812f63d6ba6faefe287f606574cb56`. Post-commit integrity verification
-  passes all 15 manifest/reference hashes; the deliberate legacy
-  `/rooms-preview?...` comparison
-  differs by 3.173%–17.229% and remains the open Sections 2–7 implementation
-  target before production work.
+  preserved as the Section 1 visual target. Section 2's access, resource, and
+  scheduling foundation is now implemented on the Codex task branch. Fresh
+  reviewer_terra correction review and controller Sol review passed with no
+  blocker; required Opus review remains pending because the local `claude` CLI
+  returned `Not logged in · Please run /login`. It is not deployed, Partner
+  migration `039` is not applied to production, and the parent Rooms switch plus
+  all three child flags remain fail-closed. Anthony approved the complete
+  phone/desktop revision on August 10, 2026; the separate Revision 4 fidelity
+  package is frozen with 15 references and a SHA-256 manifest in commit
+  `8c775fbc97812f63d6ba6faefe287f606574cb56`. The old Firebase scheduler remains
+  authoritative and the live `/rooms` board remains read-only and unsynchronized;
+  do not start Section 3 from this handoff. Anthony transferred Section 2 closure
+  and all remaining Rooms sections to the Claude desktop app on August 11, 2026;
+  Claude must finish Section 2 first, then continue one fresh section task at a
+  time.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is

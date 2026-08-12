@@ -1298,5 +1298,23 @@ passes all 15 manifest/reference hashes, and `design:review` report generation
 passes. The deliberate legacy `/rooms-preview?...` comparison differs by
 3.173%–17.229%;
 that is the open Sections 2–7 implementation target, not a Section 1 failure.
-Sections 2–9 are unstarted; no production changes have been made. Do not
-describe the live `/rooms` board as booking-enabled or synchronized.
+On August 11, Section 2's access, resource, and scheduling foundation was
+implemented on the Codex task branch, but it has not been deployed: Partner
+migration `039` is not applied to production, the parent Rooms switch and all
+three child feature flags remain fail-closed, and the old Firebase scheduler
+remains authoritative. Fresh reviewer_terra correction review PASSED with no
+blocker; controller Sol review PASSED. Required Opus review remains pending
+because the local `claude` CLI returned `Not logged in · Please run /login`.
+Do not describe the live `/rooms` board as booking-enabled or synchronized, and
+do not start Section 3 from this handoff.
+
+Anthony transferred all remaining Rooms work to Claude on August 11, 2026. Use
+the Claude desktop app, not the signed-out terminal CLI. Claude first owns the
+uncommitted Section 2 review, accepted corrections, verification, documentation,
+and commit/push closure on branch `codex/lv-zion-auth-doc-reconciliation` from
+baseline commit `62144a542684bf68efdf4b33f03ada1fb7730402`. Only after Section 2
+is complete may Claude begin Section 3 in a fresh task; Sections 3–9 are now
+Claude-lane work. Preserve all unrelated Worship/auth work and the pre-existing
+`docs/UI-QUALITY-REPORT.md` sign-in wording. Do not apply migration `039`, enable
+any Rooms flag, deploy, change Firebase, or start the cutover from the handoff.
+The old Firebase scheduler remains authoritative until Section 9.
