@@ -598,6 +598,25 @@ since August 1** (fact 4), and this is what that finally looks like on a wall.
   URL keeps working. Without that it rendered an empty board, because
   `/api/demo/rooms/tv` returns `404` once demo mode is off, by design.
 
+**18. Worship Duty release verification closed (August 13, 2026).** The
+remaining Worship release gate — Anthony-only authenticated live verification
+at production commit `de0b95d` — is complete. Anthony signed in through a
+Claude-controlled Browser pane and confirmed member Schedule/My Duties/More,
+administrator/coordinator Manage and Songs, the authenticated calendar-export
+and calendar-feed lifecycle, and revision polling, with zero console errors and
+zero live Vercel runtime errors; no production assignment was created, changed,
+or published. Two limitations were recorded (no linked roster duty on
+Anthony's account; the self-only push test needs Anthony's phone, not the
+embedded Browser pane) and two documented noncritical UI findings were
+Anthony-approved for a follow-up fix (the Manage readiness overlay's Close
+button sits under the fixed app nav; Songs "Your presider duties" over-lists
+services for an account with no presider duties). Full evidence and the
+approved findings are in `docs/PLAN-WORSHIP-DESIGN-FUNCTION.md` Section 9 and
+`docs/CLAUDE-WORSHIP-RELEASE-HANDOFF.md`. The **only** remaining Worship
+release work is putting the old Firebase app in
+`/Users/anthony/Projects/worship-duty-app` into legacy read-only mode (fact 0
+above still applies: it has not been changed yet).
+
 ---
 
 ## Launch history (August 1, 2026 and earlier)

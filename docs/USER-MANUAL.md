@@ -107,13 +107,11 @@ display visible through a brief connection loss and refreshes after reconnect.
 
 ## Open Worship Duty
 
-> **Revised Worship preview — not live yet:** the Schedule, My Duties,
-> availability, requests, unified Songs, redesigned Manage, alerts/calendar,
-> offline copy, dark mode, roster merge, backup, and aggregate-usage steps below
-> describe the authenticated Test-mode release candidate. The current production
-> Worship page remains unchanged until Anthony approves the preview and every
-> critical release gate passes. Review locally at
-> http://127.0.0.1:3218/worship-test while the preview server is running.
+> **Revised Worship Duty is LIVE (released August 11, 2026; verification
+> closed August 13, 2026).** The Schedule, My Duties, availability, requests,
+> unified Songs, redesigned Manage, alerts/calendar, offline copy, dark mode,
+> roster merge, backup, and aggregate-usage steps below describe the current
+> production app at <https://lvzion.vercel.app/worship>.
 
 ### Sign in to Worship Duty
 

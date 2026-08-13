@@ -291,3 +291,16 @@ A fresh usability review found and corrected two phone-specific ambiguities:
 timeline type sizes, and the single start-time control now sits on the time axis
 instead of making any open unit cell look like a member-selected assignment.
 The numbered unit remains server-assigned after confirmation.
+
+## August 13, 2026 — Worship Duty live-verification UI findings
+
+Found during Anthony-only authenticated live verification of production commit
+`de0b95d` (full evidence in `docs/PLAN-WORSHIP-DESIGN-FUNCTION.md` Section 9
+and `docs/CLAUDE-WORSHIP-RELEASE-HANDOFF.md`). Anthony approved both as
+documented noncritical on 2026-08-13; neither is an auth, privacy, or data-leak
+issue, and both are scheduled for a follow-up fix rather than blocking release.
+
+| Finding | Evidence | Workaround |
+| --- | --- | --- |
+| Manage readiness overlay's "Close readiness overview" button renders underneath the fixed LV Zion app navigation at both 460px and 1280px widths (button top ≈20px vs. nav bottom ≈57px); `elementFromPoint` at its center hits the "Rooms" nav link, so tapping Close navigates to Study Rooms instead of dismissing the overlay. Escape does not dismiss it either. | Measured live in the Claude-controlled Browser pane during verification. | Use "Open workspace" to proceed into the department workspace instead of Close. |
+| Songs workspace "Your presider duties" lists every service since July with "Plan songs" links for Anthony's account, which has no presider duties — an all-services list under a personal label, likely an administrator-view mislabeling. | Measured live on Anthony's administrator account, which correctly has Songs authorization; the list content is what is mislabeled. | None needed for use — administrator authorization is correct and no other member's private data is exposed. |

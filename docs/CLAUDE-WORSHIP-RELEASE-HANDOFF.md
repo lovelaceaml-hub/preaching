@@ -1,6 +1,6 @@
 # Claude Handoff — Worship Duty Release Completion
 
-Last updated: August 11, 2026
+Last updated: August 13, 2026
 
 ## Anthony's instruction
 
@@ -77,37 +77,43 @@ this point. Do not restart implementation or repeat gates already closed below.
 
 ## Remaining required work
 
-### 1. Complete Anthony-only authenticated live verification
+### 1. Complete Anthony-only authenticated live verification — COMPLETE (2026-08-13)
 
-This is the immediate blocker. Codex could not attach to the browser session in
-which Anthony believed he had signed in. The controllable Chrome tab still
-showed `/signin?returnTo=/worship`; no credentials were read or entered.
+Anthony signed in to <https://lvzion.vercel.app/signin?returnTo=/worship> in a
+Claude-controlled Browser pane on 2026-08-13, against production commit
+`de0b95d`. Full evidence is reconciled into
+`docs/PLAN-WORSHIP-DESIGN-FUNCTION.md` Section 9's 2026-08-13 Build log row.
+Summary: member Schedule/My Duties/More rendered correctly with correct
+invitation-aware empty/gated states; authenticated calendar export and the full
+calendar-feed create/replace/revoke lifecycle passed on Anthony's account only;
+15-second revision polling held cadence; administrator/coordinator Manage
+readiness, Lobby department workspace, and unified Songs opened correctly;
+Worship-context Support routing was confirmed without a real send; zero console
+errors and zero Vercel production runtime errors in the last 24 hours. No
+production assignment was created, changed, or published.
 
-Ask Anthony to sign in to <https://lvzion.vercel.app/signin?returnTo=/worship>
-in the exact browser surface Claude can control, wait until the Worship Duty
-screen appears, and then verify without changing production assignments:
+Two limitations were recorded, matching what this handoff anticipated:
 
-- member Schedule, My Duties, More, history, duty detail, and permissions;
-- administrator/coordinator Manage/readiness access and Songs authorization;
-- revision polling and authenticated calendar download;
-- calendar subscription lifecycle using Anthony's account only;
-- self-only test alert/push using Anthony's account only;
-- Worship-context Support routing, avoiding a real send unless Anthony confirms
-  the external submission at action time;
-- console/runtime errors and live Vercel errors after the journey.
+- Anthony's account has no linked roster duty, so duty detail and populated My
+  Duties/history could not be exercised live; their empty/gated states rendered
+  correctly. Roster linking is a coordinator action.
+- The self-only test alert/push could not run in the embedded Browser pane — it
+  denies Notification permission there. The app degraded gracefully (clear
+  inline message, zero console errors, service worker active). Anthony should
+  run the ~2-minute test-alert check himself, on his phone, to verify actual
+  push delivery.
 
-Do not create/change/publish a production assignment merely to manufacture test
-data. If Anthony's account has no linked roster duty, record that limitation and
-verify the available administrator paths plus safe authenticated endpoints.
+### 2. Close release documentation — COMPLETE (2026-08-13)
 
-### 2. Close release documentation
+Updated the Worship plan Build log, this file, `docs/HANDOFF.md`,
+`docs/UI-QUALITY-REPORT.md`, and the worktree `README.md` to record the
+2026-08-13 live verification, its two limitations, and the two Anthony-approved
+findings below. `docs/USER-MANUAL.md`, `docs/HOSTING-DECISION.md`, and
+`docs/DESIGN.md` were checked; only the User Manual's "not live yet" Worship
+callout was stale and has been corrected. Concurrent Rooms edits were
+preserved; this work was done in the `worship-release-close` worktree.
 
-After live verification, update the Worship plan Build log, `docs/HANDOFF.md`,
-manuals/guides, privacy/design/hosting/UI-quality records, README links, and
-`/Users/anthony/Projects/README.md` as required by the plan. Preserve concurrent
-Rooms edits; merge carefully from a clean worktree.
-
-### 3. Put the old Firebase Worship app into legacy read-only mode
+### 3. Put the old Firebase Worship app into legacy read-only mode — OPEN, the only remaining work
 
 Only after the new live journeys pass:
 
@@ -132,6 +138,23 @@ Only after the new live journeys pass:
 - Service cancellation remains outside the designed coordinator workflow.
 - Never expose credentials, calendar tokens, private notes, scheduling details,
   or browser/session storage in logs or handoff documents.
+
+### Documented noncritical findings — approved by Anthony, 2026-08-13
+
+Found during live verification; Anthony approved shipping with both documented
+rather than blocking release. Fix in a follow-up task.
+
+1. **Manage readiness overlay Close button unreachable.** The "Close readiness
+   overview" button renders underneath the fixed LV Zion app navigation (button
+   top ≈20px vs. nav bottom ≈57px) at both 460px and 1280px widths; tapping it
+   actually hits the "Rooms" nav link and navigates to Study Rooms instead.
+   Escape does not dismiss the overlay either. Workaround: use "Open workspace"
+   to proceed into the department workspace. Not an auth/privacy issue.
+2. **Songs "Your presider duties" over-lists.** For Anthony's account, which has
+   no presider duties, this personal-label list shows "Plan songs" links for
+   every service since July — likely an administrator-view mislabeling rather
+   than a scoping bug. Authorization itself is correct for an administrator;
+   there is no data leak.
 
 ## Suggested first message to Anthony
 
