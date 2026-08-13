@@ -4,14 +4,31 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { PartnerActor } from "@/lib/partner/types";
 
-import { isStudyRoomsEnabled } from "./flags";
+import {
+  isRoomsDayOfEnhancementsEnabled,
+  isRoomsMemberBookingEnabled,
+  isRoomsPriorityWorkflowEnabled,
+  isStudyRoomsEnabled,
+} from "./flags";
 import { requireRoomsModule, roomsRoute, withStudyRoomsEnabled } from "./http";
 
-const original = process.env.STUDY_ROOMS_ENABLED;
+const original = {
+  study: process.env.STUDY_ROOMS_ENABLED,
+  booking: process.env.ROOMS_MEMBER_BOOKING_ENABLED,
+  priority: process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED,
+  dayOf: process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED,
+};
 
 afterEach(() => {
-  if (original === undefined) delete process.env.STUDY_ROOMS_ENABLED;
-  else process.env.STUDY_ROOMS_ENABLED = original;
+  for (const [name, value] of [
+    ["STUDY_ROOMS_ENABLED", original.study],
+    ["ROOMS_MEMBER_BOOKING_ENABLED", original.booking],
+    ["ROOMS_PRIORITY_WORKFLOWS_ENABLED", original.priority],
+    ["ROOMS_DAY_OF_ENHANCEMENTS_ENABLED", original.dayOf],
+  ] as const) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 });
 
 describe("Study Rooms route boundary", () => {
@@ -38,11 +55,43 @@ describe("Study Rooms route boundary", () => {
     expect(called).toBe(false);
   });
 
+  it("keeps the three Section 2 child flags disabled until explicitly enabled", () => {
+    process.env.STUDY_ROOMS_ENABLED = "true";
+    delete process.env.ROOMS_MEMBER_BOOKING_ENABLED;
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    expect(isRoomsMemberBookingEnabled()).toBe(false);
+    expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
+    expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
+
+    process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    expect(isRoomsMemberBookingEnabled()).toBe(true);
+    expect(isRoomsPriorityWorkflowEnabled()).toBe(true);
+    expect(isRoomsDayOfEnhancementsEnabled()).toBe(true);
+
+    process.env.STUDY_ROOMS_ENABLED = "false";
+    expect(isRoomsMemberBookingEnabled()).toBe(false);
+    expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
+    expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
+  });
+
   it("requires the shared LV Zion session on authenticated routes", async () => {
     process.env.STUDY_ROOMS_ENABLED = "true";
     const route = roomsRoute(async () => ({ status: 200 }) as unknown as NextResponse);
     const response = await route(new Request("https://lvzion.test/api/rooms/snapshot"));
     expect(response.status).toBe(401);
+  });
+
+  it("hides member booking before authentication while its child flag is off", async () => {
+    process.env.STUDY_ROOMS_ENABLED = "true";
+    delete process.env.ROOMS_MEMBER_BOOKING_ENABLED;
+    const route = roomsRoute(async () => ({ status: 200 }) as unknown as NextResponse, {
+      feature: "memberBooking",
+    });
+    const response = await route(new Request("https://lvzion.test/api/rooms/reservations"));
+    expect(response.status).toBe(404);
   });
 
   it("refuses a signed-in actor whose account has no Rooms module", () => {

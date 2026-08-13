@@ -4,7 +4,12 @@ import { partnerRoute, type PartnerHandler, json } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
-import { isStudyRoomsEnabled } from "./flags";
+import {
+  isRoomsDayOfEnhancementsEnabled,
+  isRoomsMemberBookingEnabled,
+  isRoomsPriorityWorkflowEnabled,
+  isStudyRoomsEnabled,
+} from "./flags";
 import { RoomsDataError } from "./types";
 
 export type RoomsHandler = (
@@ -14,6 +19,15 @@ export type RoomsHandler = (
 
 function roomsUnavailable(): NextResponse {
   return json({ error: { code: "not_found", message: "Resource not found." } }, 404);
+}
+
+function roomsFeatureEnabled(
+  feature: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements" | undefined,
+): boolean {
+  if (!feature) return true;
+  if (feature === "memberBooking") return isRoomsMemberBookingEnabled();
+  if (feature === "priorityWorkflows") return isRoomsPriorityWorkflowEnabled();
+  return isRoomsDayOfEnhancementsEnabled();
 }
 
 export function requireRoomsModule(actor: PartnerActor): void {
@@ -37,7 +51,11 @@ export function withStudyRoomsEnabled(
 
 export function roomsRoute(
   handler: RoomsHandler,
-  options: { write?: boolean; requireIdempotency?: boolean } = {},
+  options: {
+    write?: boolean;
+    requireIdempotency?: boolean;
+    feature?: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements";
+  } = {},
 ) {
   const wrapped: PartnerHandler = async (request, actor) => {
     if (!actor) {
@@ -71,9 +89,15 @@ export function roomsRoute(
       throw error;
     }
   };
-  return withStudyRoomsEnabled(partnerRoute(wrapped, {
+  const authenticatedRoute = partnerRoute(wrapped, {
     auth: true,
     write: options.write,
     authorize: requireRoomsModule,
-  }));
+  });
+  return withStudyRoomsEnabled(async (request) => {
+    // Keep disabled child surfaces indistinguishable from missing routes even
+    // for unsigned visitors; partnerRoute must not authenticate first.
+    if (!roomsFeatureEnabled(options.feature)) return roomsUnavailable();
+    return authenticatedRoute(request);
+  });
 }

@@ -26,6 +26,10 @@ beforeAll(async () => {
     join(process.cwd(), "migrations/partner/026_study_rooms.sql"),
     "utf8",
   ));
+  await db.exec(await readFile(
+    join(process.cwd(), "migrations/partner/039_rooms_access_resource_foundations.sql"),
+    "utf8",
+  ));
 }, 30_000);
 
 afterAll(async () => db.close());
@@ -77,6 +81,20 @@ describe.sequential("Study Rooms migration", () => {
          AND NOT class.relrowsecurity
     `);
     expect(Number(unprotected.rows[0]?.count)).toBe(0);
+    const traits = await db.query<{ resource_unit_id: string; feature_key: string; feature_value: string }>(`
+      SELECT resource_unit_id, feature_key, feature_value
+        FROM rooms_resource_feature_tags
+       ORDER BY resource_unit_id, feature_key
+    `);
+    expect(traits.rows).toEqual(expect.arrayContaining([
+      { resource_unit_id: "wb-1", feature_key: "podium", feature_value: "matching" },
+      { resource_unit_id: "wb-1", feature_key: "whiteboard_size", feature_value: "large" },
+      { resource_unit_id: "wb-4", feature_key: "whiteboard_size", feature_value: "vertical" },
+    ]));
+    const migration = await db.query<{ version: number }>(
+      "SELECT version FROM partner_schema_migrations WHERE version = 1039",
+    );
+    expect(migration.rows).toEqual([{ version: 1039 }]);
   });
 
   it("enforces exact half-open unit ranges in PostgreSQL", async () => {
@@ -126,5 +144,30 @@ describe.sequential("Study Rooms migration", () => {
         'meeting', 'confirmed', 'firebase_import'
       );
     `)).rejects.toThrow(/check constraint/i);
+  });
+
+  it("keeps explicitly marked legacy bundles readable but rejects new bundles", async () => {
+    await expect(db.exec(`
+      INSERT INTO rooms_reservations
+        (id, display_name_snapshot, booking_date, starts_at, ends_at,
+         original_ends_at, requested_resource_types, purpose, status, source)
+      VALUES (
+        'rrsv_new_bundle', 'Test Member', '2026-08-01',
+        '2026-08-01 12:00-07', '2026-08-01 12:30-07',
+        '2026-08-01 12:30-07', ARRAY['room','tv'], 'meeting', 'confirmed', 'member'
+      );
+    `)).rejects.toThrow(/check constraint/i);
+    await expect(db.exec(`
+      INSERT INTO rooms_reservations
+        (id, display_name_snapshot, booking_date, starts_at, ends_at,
+         original_ends_at, requested_resource_types, legacy_bundle,
+         purpose, status, source)
+      VALUES (
+        'rrsv_legacy_bundle', 'Legacy Member', '2026-08-01',
+        '2026-08-01 12:00-07', '2026-08-01 12:30-07',
+        '2026-08-01 12:30-07', ARRAY['room','tv'], TRUE,
+        'meeting', 'confirmed', 'firebase_import'
+      );
+    `)).resolves.toBeDefined();
   });
 });

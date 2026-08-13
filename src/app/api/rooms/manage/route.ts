@@ -9,6 +9,7 @@ import {
   getRoomsManagementSnapshot,
 } from "@/lib/rooms/service";
 import { RoomsDataError } from "@/lib/rooms/types";
+import { isRoomsMemberBookingEnabled } from "@/lib/rooms/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,9 @@ export const POST = roomsRoute(async (request, actor) => {
   const action = typeof body.action === "string" ? body.action : "direct-add";
   const reservationId = typeof body.reservationId === "string" ? body.reservationId : "";
   if (action === "direct-add") {
+    if (!isRoomsMemberBookingEnabled()) {
+      throw new RoomsDataError("not_found", "Resource not found.", 404);
+    }
     return json(await createManagedRoomReservation(actor, body), 201);
   }
   if (action === "approve-legacy") {

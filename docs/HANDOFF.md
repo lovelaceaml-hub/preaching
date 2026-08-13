@@ -161,6 +161,16 @@ blocked on Anthony's walkthrough results, not on owner recognition.
 log is the authoritative history for the simple sign-in work. The older plans in
 `/Users/anthony/.claude/plans/` are **closed** — read them for history only.
 
+**5a. Study Rooms Section 2 is implemented locally but is NOT deployed.** The
+access, resource, and scheduling foundation is recorded in
+[PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md). Partner migration `039`,
+the parent Rooms switch, and all child write flags remain off in production; the
+Firebase scheduler remains authoritative and the two calendars do not sync. The
+current branch contains no Section 3 UI or later-section workflow. Focused Rooms
+and importer tests, migration rehearsal, TypeScript, lint, and the Webpack build
+pass. The required fresh Opus review is still pending because the local Claude
+CLI is not authenticated.
+
 **6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
 49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
 **Media 0 on purpose** (the Sheet lists no Media Booth members). Every name matches the

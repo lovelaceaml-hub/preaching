@@ -95,6 +95,24 @@ const other = actor(ids.other, "Sister Other Member", ids.sessionOther);
 const limited = actor(ids.limited, "Limited Member", ids.sessionLimited);
 const requester = actor(ids.requester, "Requesting Member", ids.sessionRequester);
 
+const roomsFeatureEnvNames = [
+  "STUDY_ROOMS_ENABLED",
+  "ROOMS_MEMBER_BOOKING_ENABLED",
+  "ROOMS_BOOKING_ENABLED",
+  "STUDY_ROOMS_MEMBER_BOOKING_ENABLED",
+] as const;
+const originalRoomsFeatureEnv = Object.fromEntries(
+  roomsFeatureEnvNames.map((name) => [name, process.env[name]]),
+) as Record<(typeof roomsFeatureEnvNames)[number], string | undefined>;
+
+function restoreRoomsFeatureEnv() {
+  for (const name of roomsFeatureEnvNames) {
+    const value = originalRoomsFeatureEnv[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+}
+
 describe.sequential("Study Rooms PostgreSQL service", () => {
   let database: PGlite;
   let sql: PGliteRoomsSql;
@@ -102,6 +120,10 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
   beforeAll(async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-31T19:00:00.000Z"));
+    process.env.STUDY_ROOMS_ENABLED = "true";
+    process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+    delete process.env.ROOMS_BOOKING_ENABLED;
+    delete process.env.STUDY_ROOMS_MEMBER_BOOKING_ENABLED;
     process.env.ROOMS_ENCRYPTION_KEY_V1 = Buffer.alloc(32, 7).toString("base64");
     database = new PGlite();
     await database.exec(`
@@ -185,6 +207,10 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       join(process.cwd(), "migrations/partner/026_study_rooms.sql"),
       "utf8",
     ));
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/039_rooms_access_resource_foundations.sql"),
+      "utf8",
+    ));
     sql = new PGliteRoomsSql(database, database);
     setPartnerDbForTests(sql);
   }, 30_000);
@@ -192,6 +218,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
   afterAll(async () => {
     setPartnerDbForTests(null);
     vi.useRealTimers();
+    restoreRoomsFeatureEnv();
     delete process.env.ROOMS_ENCRYPTION_KEY_V1;
     await database.close();
   });
@@ -213,6 +240,60 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       code: "account_not_included",
       status: 403,
     });
+  });
+
+  it("keeps member and coordinator new writes behind the exact release flags", async () => {
+    const reservationCount = await sql.get<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM rooms_reservations",
+    );
+    const memberInput = {
+      date: "2026-08-04",
+      start: "21:00",
+      end: "21:30",
+      resourceType: "room",
+      purpose: "meeting",
+    };
+    const coordinatorInput = {
+      date: "2026-08-04",
+      start: "21:30",
+      end: "22:00",
+      resourceType: "whiteboard",
+      purpose: "meeting",
+      displayName: "Brother Anthony Smith",
+      ownerUserId: ids.member,
+    };
+
+    try {
+      process.env.STUDY_ROOMS_ENABLED = "false";
+      process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+      await expect(createRoomReservation(member, memberInput, sql))
+        .rejects.toMatchObject({ code: "not_found", status: 404 });
+      await expect(createManagedRoomReservation(admin, coordinatorInput, sql))
+        .rejects.toMatchObject({ code: "not_found", status: 404 });
+
+      process.env.STUDY_ROOMS_ENABLED = "true";
+      delete process.env.ROOMS_MEMBER_BOOKING_ENABLED;
+      await expect(createRoomReservation(member, memberInput, sql))
+        .rejects.toMatchObject({ code: "not_found", status: 404 });
+      await expect(createManagedRoomReservation(admin, coordinatorInput, sql))
+        .rejects.toMatchObject({ code: "not_found", status: 404 });
+
+      process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+      await expect(createRoomReservation(member, memberInput, sql))
+        .resolves.toMatchObject({ status: "confirmed", assignment: { resourceType: "room" } });
+      await expect(createManagedRoomReservation(admin, coordinatorInput, sql))
+        .resolves.toMatchObject({ status: "confirmed", allocations: [{ type: "whiteboard" }] });
+
+      const reservationCountAfter = await sql.get<{ count: number }>(
+        "SELECT COUNT(*)::INTEGER AS count FROM rooms_reservations",
+      );
+      expect(Number(reservationCountAfter?.count)).toBe(Number(reservationCount?.count) + 2);
+    } finally {
+      process.env.STUDY_ROOMS_ENABLED = "true";
+      process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+      delete process.env.ROOMS_BOOKING_ENABLED;
+      delete process.env.STUDY_ROOMS_MEMBER_BOOKING_ENABLED;
+    }
   });
 
   it("uses account ownership across snapshots, rejects another member, and audits cancel/end early", async () => {
@@ -351,7 +432,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       date: "2026-08-01",
       start: "12:30",
       end: "13:30",
-      resourceTypes: ["room", "tv"],
+      resourceType: "room",
       purpose: "other",
       purposeDetails: "Private purpose details",
       privateNote: "Coordinator-only pastoral note",
@@ -374,13 +455,14 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       unitId: "room-1",
       start: "12:30",
       end: "13:30",
-      name: "Anthony S.",
-      purpose: "Other",
+      status: "reserved",
+      name: "Reserved",
+      purpose: "Reserved",
     });
     expect(JSON.stringify(tv)).not.toMatch(/pastoral|Private purpose|ownerUserId|tv-\d/i);
   });
 
-  it("enforces four bookings per member per day before capacity assignment", async () => {
+  it("allows unlimited bookings per member while preserving capacity", async () => {
     for (let index = 0; index < 4; index += 1) {
       await createRoomReservation(limited, {
         date: "2026-08-04",
@@ -396,7 +478,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       end: "11:00",
       resourceType: "whiteboard",
       purpose: "meeting",
-    }, sql)).rejects.toMatchObject({ code: "daily_limit", status: 429 });
+    }, sql)).resolves.toMatchObject({ status: "confirmed", assignment: { resourceType: "whiteboard" } });
   });
 
   it("serializes simultaneous last-room requests so only one client wins", async () => {
@@ -449,7 +531,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         date: "2026-08-04",
         start: "11:00",
         end: "12:00",
-        resourceTypes: ["room"],
+        resourceType: "room",
         unitIds: { room: `room-${unit}` },
         displayName: `Managed hold ${unit}`,
         purpose: "blocked",
@@ -472,5 +554,46 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         details: { suggestedEnd: "11:00" },
       });
     }
+  });
+
+  it("honors a preferred numbered unit and never silently substitutes it", async () => {
+    const preferred = await createRoomReservation(requester, {
+      date: "2026-08-04",
+      start: "22:00",
+      end: "22:30",
+      resourceType: "room",
+      preferredUnitId: "room-4",
+      purpose: "meeting",
+    }, sql);
+    expect(preferred.assignment.unitId).toBe("room-4");
+    await expect(createRoomReservation(member, {
+      date: "2026-08-04",
+      start: "22:00",
+      end: "22:30",
+      resourceType: "room",
+      preferredUnitId: "room-4",
+      purpose: "meeting",
+    }, sql)).rejects.toMatchObject({
+      code: "preferred_unit_unavailable",
+      status: 409,
+      details: { preferredUnitId: "room-4" },
+    });
+  });
+
+  it("rejects coordinator closures before capacity assignment", async () => {
+    await sql.run(
+      `INSERT INTO rooms_schedule_blocks
+        (id, booking_date, starts_at, ends_at, block_type, label)
+       VALUES (?, '2026-08-04'::DATE, '2026-08-04T12:00:00-07',
+               '2026-08-04T13:00:00-07', 'closure', 'Floor cleaning')`,
+      ["rblk_service_test"],
+    );
+    await expect(createRoomReservation(requester, {
+      date: "2026-08-04",
+      start: "12:00",
+      end: "12:30",
+      resourceType: "room",
+      purpose: "meeting",
+    }, sql)).rejects.toMatchObject({ code: "schedule_blocked", status: 409 });
   });
 });

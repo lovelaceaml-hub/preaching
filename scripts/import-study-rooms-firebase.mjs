@@ -493,7 +493,7 @@ async function insertRecord(sql, record) {
     INSERT INTO rooms_reservations (
       id, owner_user_id, display_name_snapshot, booking_date, starts_at, ends_at,
       original_ends_at, requested_resource_types, purpose, purpose_details, status,
-      source, created_by_user_id, decided_at, decided_by_user_id,
+      source, legacy_bundle, created_by_user_id, decided_at, decided_by_user_id,
       ended_early_at, ended_early_by_user_id, legacy_firestore_id,
       legacy_source_sha256, source_created_at, source_updated_at, source_decided_at,
       imported_at, created_at, updated_at
@@ -502,7 +502,7 @@ async function insertRecord(sql, record) {
       ${record.bookingDate}, ${record.startsAt}, ${record.endsAt},
       ${record.originalEndsAt}, ${sql.array(record.requestedResourceTypes)},
       ${record.purpose}, ${record.purposeDetails}, ${record.status},
-      'firebase_import', NULL, ${record.decidedAt}, NULL,
+      'firebase_import', TRUE, NULL, ${record.decidedAt}, NULL,
       ${record.endedEarlyAt}, ${record.endedEarlyByUserId}, ${record.legacyFirestoreId},
       ${record.legacySourceSha256}, ${record.sourceCreatedAt}, ${record.sourceUpdatedAt},
       ${record.sourceDecidedAt}, CURRENT_TIMESTAMP, COALESCE(${record.sourceCreatedAt}::timestamptz, CURRENT_TIMESTAMP),
@@ -541,9 +541,12 @@ export async function runDatabaseImport(raw, databaseUrl, options = {}) {
   try {
     const tableCheck = await db`
       SELECT to_regclass('public.rooms_reservations')::text AS reservations,
-             to_regclass('public.rooms_reservation_allocations')::text AS allocations
+             to_regclass('public.rooms_reservation_allocations')::text AS allocations,
+             EXISTS (
+               SELECT 1 FROM partner_schema_migrations WHERE version = 1039
+             ) AS foundations
     `;
-    if (!tableCheck[0]?.reservations || !tableCheck[0]?.allocations) {
+    if (!tableCheck[0]?.reservations || !tableCheck[0]?.allocations || !tableCheck[0]?.foundations) {
       fail("schema_missing", "The Study Rooms database migration has not been applied.");
     }
     if (!apply) return planWithState(raw, await loadState(db), now);

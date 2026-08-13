@@ -14,15 +14,18 @@ import {
   roomResourceType,
   upcomingRoomDates,
 } from "./policy";
+import { isRoomsMemberBookingEnabled } from "./flags";
 import {
   ROOM_RESOURCE_TYPES,
   RoomsDataError,
+  type RoomFeatureTag,
+  type RoomProjection,
   type RoomPurpose,
   type RoomResourceType,
 } from "./types";
 
 type Row = Record<string, unknown>;
-const REQUIRED_ROOMS_SCHEMA_VERSION = 1026;
+const REQUIRED_ROOMS_SCHEMA_VERSION = 1039;
 
 function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -51,6 +54,19 @@ function validDate(value: unknown): string {
   return text(value, "Date", 10);
 }
 
+function stringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function requireRoomsModule(actor: PartnerActor): void {
   if (!actor.modules.rooms) {
     throw new RoomsDataError(
@@ -58,6 +74,12 @@ function requireRoomsModule(actor: PartnerActor): void {
       "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",
       403,
     );
+  }
+}
+
+function requireRoomsMemberBookingFeature(): void {
+  if (!isRoomsMemberBookingEnabled()) {
+    throw new RoomsDataError("not_found", "Resource not found.", 404);
   }
 }
 
@@ -117,7 +139,19 @@ function parseResourceTypes(value: unknown): RoomResourceType[] {
   );
 }
 
-function parseBookingInput(input: Row, options: { multiple?: boolean; privateNote?: boolean } = {}) {
+function parseBookingInput(
+  input: Row,
+  options: { multiple?: boolean; privateNote?: boolean; allowBlocked?: boolean } = {},
+) {
+  if (!options.multiple && Array.isArray(input.resourceTypes)) {
+    if (input.resourceTypes.length !== 1) {
+      throw new RoomsDataError(
+        "one_resource_required",
+        "Choose exactly one resource for a new reservation.",
+      );
+    }
+    if (input.resourceType === undefined) input.resourceType = input.resourceTypes[0];
+  }
   const date = validDate(input.date);
   const start = text(input.start, "Starting time", 5);
   const end = text(input.end, "Ending time", 5);
@@ -132,7 +166,7 @@ function parseBookingInput(input: Row, options: { multiple?: boolean; privateNot
       })();
   const purpose = roomPurpose(input.purpose);
   if (!purpose) throw new RoomsDataError("invalid_request", "Choose a purpose.");
-  if (!options.multiple && purpose === "blocked") {
+  if (!options.multiple && !options.allowBlocked && purpose === "blocked") {
     throw new RoomsDataError("invalid_request", "Reserved holds may be added only by a Room Coordinator.");
   }
   const purposeDetails = text(input.purposeDetails, "Purpose details", 240, false);
@@ -142,6 +176,15 @@ function parseBookingInput(input: Row, options: { multiple?: boolean; privateNot
   const privateNote = options.privateNote
     ? text(input.privateNote, "Private note", 1000, false)
     : "";
+  const preferredUnitId = input.preferredUnitId === undefined || input.preferredUnitId === null || input.preferredUnitId === ""
+    ? null
+    : text(input.preferredUnitId, "Preferred numbered unit", 120);
+  if (preferredUnitId && resourceTypes.length !== 1) {
+    throw new RoomsDataError(
+      "invalid_request",
+      "A preferred numbered unit can be chosen only for one resource.",
+    );
+  }
   return {
     date,
     start,
@@ -150,6 +193,7 @@ function parseBookingInput(input: Row, options: { multiple?: boolean; privateNot
     purpose,
     purposeDetails: purposeDetails || null,
     privateNote,
+    preferredUnitId,
   };
 }
 
@@ -219,6 +263,77 @@ async function assignUnit(
   };
 }
 
+async function ensureScheduleIsOpen(
+  db: PartnerSql,
+  date: string,
+  start: string,
+  end: string,
+): Promise<void> {
+  const block = await db.get<Row>(
+    `SELECT block_type, label
+       FROM rooms_schedule_blocks
+      WHERE booking_date = ?::DATE
+        AND active
+        AND starts_at < ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+        AND ends_at > ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+      ORDER BY starts_at, id
+      LIMIT 1`,
+    [date, date, end, date, start],
+  );
+  if (block) {
+    const label = String(block.label ?? "").trim();
+    throw new RoomsDataError(
+      "schedule_blocked",
+      label ? `This time is unavailable: ${label}.` : "This time is unavailable.",
+      409,
+      { blockType: String(block.block_type ?? "closure") },
+    );
+  }
+}
+
+async function featureTagsForUnits(
+  db: PartnerSql,
+  unitIds: readonly string[],
+): Promise<Map<string, RoomFeatureTag[]>> {
+  const result = new Map<string, RoomFeatureTag[]>();
+  if (unitIds.length === 0) return result;
+  const rows = await db.all<Row>(
+    `SELECT resource_unit_id, feature_key, feature_value, feature_label
+       FROM rooms_resource_feature_tags
+      WHERE resource_unit_id = ANY(?::TEXT[])
+      ORDER BY resource_unit_id, feature_key`,
+    [unitIds],
+  );
+  for (const row of rows) {
+    const unitId = String(row.resource_unit_id);
+    const list = result.get(unitId) ?? [];
+    list.push({
+      key: String(row.feature_key),
+      value: String(row.feature_value),
+      label: String(row.feature_label),
+    });
+    result.set(unitId, list);
+  }
+  return result;
+}
+
+async function activeRoomUnits(db: PartnerSql) {
+  const rows = await db.all<Row>(
+    `SELECT id, resource_type, unit_number, label
+       FROM rooms_resource_units WHERE active
+      ORDER BY CASE resource_type WHEN 'room' THEN 1 WHEN 'whiteboard' THEN 2 ELSE 3 END,
+               sort_order, unit_number`,
+  );
+  const featureTags = await featureTagsForUnits(db, rows.map((row) => String(row.id)));
+  return rows.map((unit) => ({
+    id: String(unit.id),
+    resourceType: unit.resource_type as RoomResourceType,
+    unitNumber: Number(unit.unit_number),
+    label: String(unit.label),
+    features: featureTags.get(String(unit.id)) ?? [],
+  }));
+}
+
 async function insertReservation(
   db: PartnerSql,
   input: {
@@ -229,6 +344,7 @@ async function insertReservation(
     start: string;
     end: string;
     resourceTypes: RoomResourceType[];
+    preferredUnitId?: string | null;
     purpose: RoomPurpose;
     purposeDetails: string | null;
     source: "member" | "coordinator";
@@ -241,6 +357,7 @@ async function insertReservation(
     `INSERT INTO rooms_reservations
       (id, owner_user_id, display_name_snapshot, booking_date,
        starts_at, ends_at, original_ends_at, requested_resource_types,
+       preferred_unit_id, legacy_bundle,
        purpose, purpose_details, status, source, created_by_user_id,
        decided_at, decided_by_user_id)
      VALUES (
@@ -248,7 +365,7 @@ async function insertReservation(
        ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
        ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
        ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
-       ?::TEXT[], ?, ?, 'confirmed', ?, ?, CURRENT_TIMESTAMP, ?
+       ?::TEXT[], ?, FALSE, ?, ?, 'confirmed', ?, ?, CURRENT_TIMESTAMP, ?
      )`,
     [
       input.id,
@@ -262,6 +379,7 @@ async function insertReservation(
       input.date,
       input.end,
       input.resourceTypes,
+      input.preferredUnitId ?? null,
       input.purpose,
       input.purposeDetails,
       input.source,
@@ -302,28 +420,34 @@ export async function createRoomReservation(
   db: PartnerSql = getPartnerDb(),
 ) {
   requireRoomsModule(actor);
+  requireRoomsMemberBookingFeature();
   await ensureRoomsSchema(db);
   const input = parseBookingInput(rawInput);
   return db.transaction(async (tx) => {
     await advisoryLock(tx, `rooms-member:${actor.user.id}:${input.date}`);
-    const count = await tx.get<Row>(
-      `SELECT COUNT(*)::INTEGER AS count
-         FROM rooms_reservations
-        WHERE owner_user_id = ? AND booking_date = ?::DATE
-          AND status IN ('confirmed', 'pending_legacy')`,
-      [actor.user.id, input.date],
-    );
-    if (Number(count?.count ?? 0) >= 4) {
-      throw new RoomsDataError(
-        "daily_limit",
-        "You already have four reservations for this day. Ask a Room Coordinator if you need another.",
-        429,
-      );
-    }
+    await ensureScheduleIsOpen(tx, input.date, input.start, input.end);
     const type = input.resourceTypes[0];
     await advisoryLock(tx, `rooms-capacity:${input.date}:${type}`);
-    const assignment = await assignUnit(tx, type, input.date, input.start, input.end);
+    const assignment = await assignUnit(
+      tx,
+      type,
+      input.date,
+      input.start,
+      input.end,
+      input.preferredUnitId,
+    );
     if (!assignment.unitId) {
+      if (input.preferredUnitId) {
+        throw new RoomsDataError(
+          "preferred_unit_unavailable",
+          "That preferred numbered unit is unavailable for the selected time.",
+          409,
+          {
+            preferredUnitId: input.preferredUnitId,
+            suggestedEnd: assignment.suggestedEnd,
+          },
+        );
+      }
       throw new RoomsDataError(
         "no_continuous_availability",
         `No ${type === "room" ? "study room" : type} is available for that full time.`,
@@ -351,6 +475,7 @@ export async function createRoomReservation(
         start: input.start,
         end: input.end,
         resourceTypes: input.resourceTypes,
+        preferredUnitId: input.preferredUnitId,
         unitIds: [assignment.unitId],
         purpose: input.purpose,
         ownerUserId: actor.user.id,
@@ -360,6 +485,7 @@ export async function createRoomReservation(
       id: reservationId,
       status: "confirmed" as const,
       assignment: { resourceType: type, unitId: assignment.unitId },
+      preferredUnitId: input.preferredUnitId,
     };
   });
 }
@@ -377,19 +503,30 @@ function allocations(value: unknown): Array<Record<string, unknown>> {
   return [];
 }
 
-function mapReservation(row: Row, userId: string, includePrivate = false) {
+function mapReservation(
+  row: Row,
+  userId: string,
+  projection: RoomProjection = "member",
+) {
+  const owner = row.owner_user_id ? String(row.owner_user_id) : null;
+  const isMine = owner === userId;
+  const canSeePrivate = projection === "owner" || projection === "coordinator";
+  const purpose = row.purpose as RoomPurpose;
   return {
     id: String(row.id),
     date: dateOnly(row.booking_date),
     start: String(row.start_time),
     end: String(row.end_time),
     originalEnd: String(row.original_end_time),
-    displayName: String(row.display_name),
-    purpose: row.purpose as RoomPurpose,
-    ...(includePrivate ? { purposeDetails: row.purpose_details ? String(row.purpose_details) : "" } : {}),
+    displayName: canSeePrivate ? String(row.display_name) : projection === "public" ? "Reserved" : publicRoomName(row.display_name),
+    purpose,
+    purposeLabel: projection === "public" ? "Reserved" : publicPurpose(purpose),
+    ...(canSeePrivate ? { purposeDetails: row.purpose_details ? String(row.purpose_details) : "" } : {}),
     status: String(row.status),
-    isMine: row.owner_user_id === userId,
-    ownerUserId: includePrivate && row.owner_user_id ? String(row.owner_user_id) : undefined,
+    isMine,
+    ownerUserId: canSeePrivate && owner ? owner : undefined,
+    legacyBundle: Boolean(row.legacy_bundle) || stringArray(row.requested_resource_types).length > 1,
+    requestedResourceTypes: stringArray(row.requested_resource_types),
     allocations: allocations(row.allocations).map((allocation) => ({
       resourceType: allocation.resourceType,
       unitId: allocation.unitId,
@@ -410,9 +547,10 @@ async function reservationRows(db: PartnerSql, date: string, statuses: string[])
             to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
             to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
             to_char(reservation.original_ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS original_end_time,
+            reservation.requested_resource_types, reservation.legacy_bundle,
             reservation.purpose, reservation.purpose_details, reservation.status,
             reservation.ended_early_at, reservation.cancelled_at,
-            reservation.created_at, reservation.version,
+            reservation.created_at, reservation.updated_at, reservation.version,
             COALESCE(
               jsonb_agg(
                 jsonb_build_object(
@@ -436,6 +574,47 @@ async function reservationRows(db: PartnerSql, date: string, statuses: string[])
   );
 }
 
+async function ownedHistoryRows(
+  db: PartnerSql,
+  userId: string,
+): Promise<Row[]> {
+  return db.all<Row>(
+    `SELECT reservation.id, reservation.owner_user_id,
+            COALESCE(profile.display_name, reservation.display_name_snapshot) AS display_name,
+            reservation.booking_date,
+            to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            to_char(reservation.original_ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS original_end_time,
+            reservation.requested_resource_types, reservation.legacy_bundle,
+            reservation.purpose, reservation.purpose_details, reservation.status,
+            reservation.ended_early_at, reservation.cancelled_at,
+            reservation.created_at, reservation.updated_at, reservation.version,
+            COALESCE(
+              jsonb_agg(
+                jsonb_build_object(
+                  'resourceType', allocation.resource_type,
+                  'unitId', allocation.resource_unit_id,
+                  'label', unit.label
+                ) ORDER BY unit.sort_order, unit.unit_number
+              ) FILTER (WHERE allocation.id IS NOT NULL),
+              '[]'::JSONB
+            ) AS allocations
+       FROM rooms_reservations reservation
+       LEFT JOIN partner_profiles profile ON profile.id = reservation.owner_user_id
+       LEFT JOIN rooms_reservation_allocations allocation
+         ON allocation.reservation_id = reservation.id
+       LEFT JOIN rooms_resource_units unit ON unit.id = allocation.resource_unit_id
+      WHERE reservation.owner_user_id = ?
+        AND reservation.booking_date >= (CURRENT_DATE - INTERVAL '90 days')::DATE
+        AND reservation.booking_date < CURRENT_DATE
+        AND reservation.status IN ('confirmed', 'pending_legacy', 'cancelled', 'declined')
+      GROUP BY reservation.id, profile.display_name
+      ORDER BY reservation.booking_date DESC, reservation.starts_at DESC,
+               reservation.updated_at DESC, reservation.id DESC`,
+    [userId],
+  );
+}
+
 export async function getRoomsSnapshot(
   actor: PartnerActor,
   dateValue: string,
@@ -448,12 +627,7 @@ export async function getRoomsSnapshot(
     throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
   }
   const capabilities = await getRoomCapabilities(actor.user.id, db);
-  const units = await db.all<Row>(
-    `SELECT id, resource_type, unit_number, label
-       FROM rooms_resource_units WHERE active
-      ORDER BY CASE resource_type WHEN 'room' THEN 1 WHEN 'whiteboard' THEN 2 ELSE 3 END,
-               sort_order, unit_number`,
-  );
+  const units = await activeRoomUnits(db);
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled"]);
   const allUpcomingRows: Row[] = [];
   for (const eligibleDate of upcomingRoomDates()) {
@@ -463,22 +637,41 @@ export async function getRoomsSnapshot(
       ["confirmed", "pending_legacy", "cancelled"],
     ));
   }
+  const historyRows = await ownedHistoryRows(db, actor.user.id);
   return {
     date,
     eligibleDates: upcomingRoomDates(),
     capabilities,
-    units: units.map((unit) => ({
-      id: String(unit.id),
-      resourceType: unit.resource_type as RoomResourceType,
-      unitNumber: Number(unit.unit_number),
-      label: String(unit.label),
-    })),
+    units,
     schedule: rows
       .filter((row) => row.status === "confirmed")
       .map((row) => mapReservation(row, actor.user.id)),
     myReservations: allUpcomingRows
       .filter((row) => row.owner_user_id === actor.user.id)
-      .map((row) => mapReservation(row, actor.user.id, true)),
+      .map((row) => mapReservation(row, actor.user.id, "owner")),
+    recentHistory: historyRows
+      .map((row) => mapReservation(row, actor.user.id, "owner")),
+    recentActivity: historyRows
+      .slice(0, 2)
+      .map((row) => {
+        const allocation = allocations(row.allocations)[0];
+        const status = String(row.status);
+        const kind = status === "cancelled"
+          ? "cancelled"
+          : row.ended_early_at
+            ? "ended_early"
+            : "completed";
+        return {
+          id: String(row.id),
+          kind,
+          date: dateOnly(row.booking_date),
+          start: String(row.start_time),
+          end: String(row.end_time),
+          resourceLabel: allocation?.label ? String(allocation.label) : "Study Rooms resource",
+          purpose: publicPurpose(row.purpose as RoomPurpose),
+          occurredAt: iso(row.updated_at ?? row.created_at),
+        };
+      }),
   };
 }
 
@@ -572,6 +765,12 @@ export async function endRoomReservationEarly(
     );
     if (problem) throw new RoomsDataError("invalid_end", problem, 409);
     await advisoryLock(tx, `rooms-reservation:${reservationId}`);
+    await ensureScheduleIsOpen(
+      tx,
+      String(row.booking_date_text ?? dateOnly(row.booking_date)),
+      String(row.start_time),
+      requestedEnd,
+    );
     await tx.run(
       `UPDATE rooms_reservations
           SET ends_at = ((booking_date + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
@@ -599,9 +798,22 @@ export async function createManagedRoomReservation(
   db: PartnerSql = getPartnerDb(),
 ) {
   requireRoomsModule(actor);
+  requireRoomsMemberBookingFeature();
   await ensureRoomsSchema(db);
   await requireRoomManager(actor, db);
-  const input = parseBookingInput(rawInput, { multiple: true, privateNote: true });
+  const requestedResourceTypes = Array.isArray(rawInput.resourceTypes)
+    ? rawInput.resourceTypes
+    : null;
+  if (requestedResourceTypes && requestedResourceTypes.length !== 1) {
+    throw new RoomsDataError(
+      "one_resource_required",
+      "Choose exactly one resource for a new reservation.",
+    );
+  }
+  const input = parseBookingInput({
+    ...rawInput,
+    resourceType: rawInput.resourceType ?? requestedResourceTypes?.[0],
+  }, { privateNote: true, allowBlocked: true });
   const ownerUserId = text(rawInput.ownerUserId, "Member account", 80, false) || null;
   let displayName = text(rawInput.displayName, "Name", 120, !ownerUserId);
   if (ownerUserId) {
@@ -615,28 +827,44 @@ export async function createManagedRoomReservation(
   const requestedUnits = rawInput.unitIds && typeof rawInput.unitIds === "object" && !Array.isArray(rawInput.unitIds)
     ? rawInput.unitIds as Record<string, unknown>
     : {};
+  const type = input.resourceTypes[0];
+  const legacyPreferred = typeof requestedUnits[type] === "string" ? String(requestedUnits[type]) : null;
+  const preferredUnitId = input.preferredUnitId ?? legacyPreferred;
+  const normalizedInput = { ...input, preferredUnitId };
   return db.transaction(async (tx) => {
-    const chosen: Array<{ type: RoomResourceType; unitId: string }> = [];
-    for (const type of input.resourceTypes) {
-      await advisoryLock(tx, `rooms-capacity:${input.date}:${type}`);
-      const preferred = typeof requestedUnits[type] === "string" ? String(requestedUnits[type]) : null;
-      const assignment = await assignUnit(tx, type, input.date, input.start, input.end, preferred);
-      if (!assignment.unitId) {
+    await ensureScheduleIsOpen(tx, input.date, input.start, input.end);
+    await advisoryLock(tx, `rooms-capacity:${input.date}:${type}`);
+    const assignment = await assignUnit(
+      tx,
+      type,
+      input.date,
+      input.start,
+      input.end,
+      preferredUnitId,
+    );
+    if (!assignment.unitId) {
+      if (preferredUnitId) {
         throw new RoomsDataError(
-          "no_continuous_availability",
-          `No ${type === "room" ? "study room" : type} is available for that full time.`,
+          "preferred_unit_unavailable",
+          "That preferred numbered unit is unavailable for the selected time.",
           409,
-          { resourceType: type, suggestedEnd: assignment.suggestedEnd },
+          { resourceType: type, preferredUnitId, suggestedEnd: assignment.suggestedEnd },
         );
       }
-      chosen.push({ type, unitId: assignment.unitId });
+      throw new RoomsDataError(
+        "no_continuous_availability",
+        `No ${type === "room" ? "study room" : type} is available for that full time.`,
+        409,
+        { resourceType: type, suggestedEnd: assignment.suggestedEnd },
+      );
     }
+    const chosen = [{ type, unitId: assignment.unitId }];
     const reservationId = newId("rrsv");
     await insertReservation(tx, {
       id: reservationId,
       ownerUserId,
       displayName,
-      ...input,
+      ...normalizedInput,
       source: "coordinator",
       actorUserId: actor.user.id,
       allocationIds: chosen,
@@ -653,6 +881,7 @@ export async function createManagedRoomReservation(
         start: input.start,
         end: input.end,
         allocations: chosen,
+        preferredUnitId,
         purpose: input.purpose,
       },
     });
@@ -680,6 +909,7 @@ export async function approveLegacyRoomReservation(
     const end = String(row.end_time);
     const error = roomBookingError(date, start, end);
     if (error) throw new RoomsDataError("invalid_time", error, 409);
+    await ensureScheduleIsOpen(tx, date, start, end);
     // Firebase pending requests can carry a historical unit assignment. That
     // allocation is intentionally inactive until a coordinator approves it.
     // Reuse it when it remains open, otherwise assign a currently available
@@ -774,6 +1004,7 @@ export async function getRoomsManagementSnapshot(
   await requireRoomManager(actor, db);
   const date = validDate(dateValue);
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled", "declined"]);
+  const units = await activeRoomUnits(db);
   const noteRows = await db.all<Row>(
     `SELECT note.*
        FROM rooms_private_notes note
@@ -813,13 +1044,51 @@ export async function getRoomsManagementSnapshot(
   ]));
   return {
     date,
+    units,
     reservations: rows.map((row) => ({
-      ...mapReservation(row, actor.user.id, true),
+      ...mapReservation(row, actor.user.id, "coordinator"),
       privateNote: notes.get(String(row.id)) ?? "",
     })),
     members: members.map((row) => ({
       id: String(row.id),
       displayName: String(row.display_name),
+    })),
+  };
+}
+
+/** Owner-only recent history; coordinator detail stays in the management view. */
+export async function getRoomsHistoryProjection(
+  actor: PartnerActor,
+  db: PartnerSql = getPartnerDb(),
+) {
+  requireRoomsModule(actor);
+  await ensureRoomsSchema(db);
+  const rows = await ownedHistoryRows(db, actor.user.id);
+  return {
+    reservations: rows.map((row) => mapReservation(row, actor.user.id, "owner")),
+  };
+}
+
+/** Two abbreviated updates for Member Home; no audit reasons or private notes. */
+export async function getRoomsActivityProjection(
+  actor: PartnerActor,
+  db: PartnerSql = getPartnerDb(),
+) {
+  const history = await getRoomsHistoryProjection(actor, db);
+  return {
+    activity: history.reservations.slice(0, 2).map((reservation) => ({
+      id: reservation.id,
+      kind: reservation.status === "cancelled"
+        ? "cancelled"
+        : reservation.endedEarlyAt
+          ? "ended_early"
+          : "completed",
+      date: reservation.date,
+      start: reservation.start,
+      end: reservation.end,
+      resourceLabel: reservation.allocations[0]?.label ?? "Study Rooms resource",
+      purpose: publicPurpose(reservation.purpose),
+      occurredAt: reservation.endedEarlyAt ?? reservation.cancelledAt ?? reservation.createdAt,
     })),
   };
 }
@@ -988,15 +1257,23 @@ export async function getPublicRoomTvSnapshot(
   return {
     date,
     reservations: rows.map((row) => {
-      const purpose = row.purpose as RoomPurpose;
-      const blocked = purpose === "blocked";
       return {
         unitId: String(row.resource_unit_id),
         start: String(row.start_time),
         end: String(row.end_time),
-        name: blocked ? "Reserved" : publicRoomName(row.display_name),
-        purpose: publicPurpose(purpose),
+        status: "reserved" as const,
+        // Public visitors receive occupancy only. Keep the legacy `name` and
+        // `purpose` keys for the lobby client, but both are deliberately
+        // generic so no member identity or study context crosses the boundary.
+        name: "Reserved",
+        purpose: "Reserved",
       };
     }),
   };
 }
+
+// Explicit projection aliases make the privacy boundary discoverable to route
+// code and tests without duplicating database reads or exposing a generic row.
+export const getPublicRoomsProjection = getPublicRoomTvSnapshot;
+export const getMemberRoomsProjection = getRoomsSnapshot;
+export const getCoordinatorRoomsProjection = getRoomsManagementSnapshot;

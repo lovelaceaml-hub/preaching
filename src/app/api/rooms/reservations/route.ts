@@ -6,4 +6,4 @@ export const dynamic = "force-dynamic";
 
 export const POST = roomsRoute(async (request, actor) => {
   return json(await createRoomReservation(actor, await bodyObject(request)), 201);
-}, { write: true });
+}, { write: true, feature: "memberBooking" });
