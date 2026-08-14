@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { PublicRoomBooking } from "@/lib/firebase-public-schedules";
 import { publicRoomsTvSnapshot, roomsScheduleSnapshot } from "@/lib/public-schedule-adapters";
@@ -21,6 +21,18 @@ const FEED: PublicRoomBooking[] = [
 ];
 
 describe("publicRoomsTvSnapshot", () => {
+  // The FEED dates above are only inside the lobby board's eligible window
+  // (today plus the coming Tuesdays/Saturdays) relative to "now" — pin the
+  // clock so this doesn't fail once the calendar moves past those dates.
+  beforeAll(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-08-08T19:00:00.000Z"));
+  });
+
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   it("returns only the requested day's reservations", () => {
     const saturday = publicRoomsTvSnapshot(FEED, "2026-08-08");
     expect(saturday.date).toBe("2026-08-08");
