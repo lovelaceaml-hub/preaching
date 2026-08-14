@@ -56,16 +56,18 @@ Preaching Companion release is parked for later.
   reviewer_terra correction review and controller Sol review passed with no
   blocker; required Opus review remains pending because the local `claude` CLI
   returned `Not logged in · Please run /login`. It is not deployed, Partner
-  migration `039` is not applied to production, and the parent Rooms switch plus
-  all three child flags remain fail-closed. Anthony approved the complete
+  migration `039` is not applied to production; the live parent Rooms read board
+  remains available, while all authenticated child write flags remain fail-closed.
+  Anthony approved the complete
   phone/desktop revision on August 10, 2026; the separate Revision 4 fidelity
   package is frozen with 15 references and a SHA-256 manifest in commit
   `8c775fbc97812f63d6ba6faefe287f606574cb56`. The old Firebase scheduler remains
-  authoritative and the live `/rooms` board remains read-only and unsynchronized;
-  do not start Section 3 from this handoff. Anthony transferred Section 2 closure
-  and all remaining Rooms sections to the Claude desktop app on August 11, 2026.
-  On August 13, 2026, Anthony directly asked Codex to finish the existing Section 2
-  work on this non-deploying branch; no Section 3 work has started.
+  authoritative and the live `/rooms` board remains the existing public read board;
+  its new authenticated writes remain disabled and unsynchronized. Anthony
+  transferred Section 2 closure and all remaining Rooms sections to the Claude
+  desktop app on August 11, 2026, then directly asked Codex to review Section 2 and
+  continue Section 3 in this chat on August 14, 2026. Section 3 is local-only on
+  this non-deploying branch; Section 4 has not started.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is

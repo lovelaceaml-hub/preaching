@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { RoomsApp, type RoomsScreen } from "@/components/rooms/RoomsApp";
+import { RoomsSchedulerApp, type RoomsSchedulerScreen } from "@/components/rooms/RoomsSchedulerApp";
 import { roomsPreviewSnapshot } from "@/components/rooms/preview-fixture";
 import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
@@ -25,14 +26,42 @@ export const metadata: Metadata = {
 export default async function RoomsPreviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ screen?: string; role?: string }>;
+  searchParams: Promise<{ screen?: string; role?: string; journey?: string }>;
 }) {
   assertPreviewRouteAvailable();
-  const { screen, role } = await searchParams;
+  const { screen, role, journey } = await searchParams;
   const selectedScreen = screens.includes(screen as RoomsScreen)
     ? (screen as RoomsScreen)
     : "availability";
   const coordinator = role === "coordinator";
+  const section3ScreenMap: Partial<Record<RoomsScreen, RoomsSchedulerScreen>> = {
+    availability: "availability",
+    "end-time": "ending",
+    details: "details",
+    success: "success",
+    mine: "mine",
+    empty: "empty",
+  };
+  const schedulerScreen = section3ScreenMap[selectedScreen];
+  const section3Journey = !coordinator && schedulerScreen && journey !== "override";
+
+  if (section3Journey) {
+    const mode = journey === "public"
+      ? "public"
+      : journey === "access-request"
+        ? "access-request"
+        : "member";
+    return (
+      <RoomsSchedulerApp
+        initialSnapshot={roomsPreviewSnapshot({ empty: selectedScreen === "empty" })}
+        displayName="Grace Lee"
+        mode={mode}
+        bookingEnabled={mode === "member"}
+        initialScreen={schedulerScreen}
+        previewMode
+      />
+    );
+  }
 
   return (
     <RoomsApp

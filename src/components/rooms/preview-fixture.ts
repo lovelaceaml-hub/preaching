@@ -70,5 +70,10 @@ export function roomsPreviewSnapshot(options: { coordinator?: boolean; empty?: b
     units,
     schedule,
     myReservations: options.empty ? [] : mine,
+    services: [
+      { start: "15:00", end: "16:00", label: "Afternoon service" },
+      { start: "20:00", end: "21:00", label: "Evening service" },
+    ],
+    closures: [],
   };
 }

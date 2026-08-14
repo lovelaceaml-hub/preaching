@@ -79,13 +79,28 @@ export function roomBookingError(
   if (requireUpcoming && !upcomingRoomDates(now).includes(date)) {
     return "Choose the upcoming Tuesday or Saturday.";
   }
-  const serviceBlocks = weekday === 2
-    ? [[20 * 60, 21 * 60]]
-    : [[15 * 60, 16 * 60], [20 * 60, 21 * 60]];
+  const serviceBlocks = roomServiceBlocks(date).map((block) => [
+    parseRoomMinutes(block.start),
+    parseRoomMinutes(block.end),
+  ]);
   if (serviceBlocks.some(([blockStart, blockEnd]) => overlaps(start, end, blockStart, blockEnd))) {
     return "This time overlaps a service.";
   }
   return null;
+}
+
+export function roomServiceBlocks(date: string) {
+  const weekday = roomIsoWeekday(date);
+  if (weekday === 2) {
+    return [{ start: "20:00", end: "21:00", label: "Evening service" }];
+  }
+  if (weekday === 6) {
+    return [
+      { start: "15:00", end: "16:00", label: "Afternoon service" },
+      { start: "20:00", end: "21:00", label: "Evening service" },
+    ];
+  }
+  return [];
 }
 
 export function roomEarlyEndError(

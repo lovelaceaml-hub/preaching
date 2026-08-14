@@ -64,6 +64,18 @@ describe("Study Rooms route boundary", () => {
     expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
     expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
 
+    process.env.ROOMS_BOOKING_ENABLED = "true";
+    process.env.STUDY_ROOMS_MEMBER_BOOKING_ENABLED = "true";
+    process.env.ROOMS_PRIORITY_WORKFLOW_ENABLED = "true";
+    process.env.ROOMS_PRIORITY_ENABLED = "true";
+    process.env.STUDY_ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+    process.env.ROOMS_DAY_OF_ENHANCEMENT_ENABLED = "true";
+    process.env.ROOMS_DAY_OF_ENABLED = "true";
+    process.env.STUDY_ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    expect(isRoomsMemberBookingEnabled()).toBe(false);
+    expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
+    expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
+
     process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
     process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
     process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";

@@ -22,7 +22,7 @@ import Link from "next/link";
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
-import type { RoomCapabilities, RoomPurpose, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
+import type { RoomCapabilities, RoomPurpose, RoomPublicServiceBand, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
 
 import approved from "./design/rooms-directions.module.css";
 import styles from "./rooms-app.module.css";
@@ -41,6 +41,7 @@ export type RoomReservationView = {
   originalEnd: string;
   displayName: string;
   purpose: RoomPurpose;
+  purposeLabel?: string;
   purposeDetails?: string;
   status: "confirmed" | "pending_legacy" | "cancelled" | "declined";
   isMine: boolean;
@@ -50,6 +51,8 @@ export type RoomReservationView = {
   cancelledAt: string | null;
   createdAt: string;
   version: number;
+  legacyBundle?: boolean;
+  requestedResourceTypes?: string[];
 };
 
 export type RoomsSnapshotView = {
@@ -59,6 +62,19 @@ export type RoomsSnapshotView = {
   units: RoomUnit[];
   schedule: RoomReservationView[];
   myReservations: RoomReservationView[];
+  services?: RoomPublicServiceBand[];
+  closures?: Array<{ start: string; end: string; label: string }>;
+  recentHistory?: RoomReservationView[];
+  recentActivity?: Array<{
+    id: string;
+    kind: "created" | "cancelled" | "ended_early" | "completed";
+    date: string;
+    start: string;
+    end: string;
+    resourceLabel: string;
+    purpose: string;
+    occurredAt: string;
+  }>;
 };
 
 type ManagementSnapshot = {

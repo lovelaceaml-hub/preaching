@@ -164,12 +164,14 @@ log is the authoritative history for the simple sign-in work. The older plans in
 **5a. Study Rooms Section 2 is implemented locally but is NOT deployed.** The
 access, resource, and scheduling foundation is recorded in
 [PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md). Partner migration `039`,
-the parent Rooms switch, and all child write flags remain off in production; the
-Firebase scheduler remains authoritative and the two calendars do not sync. The
-current branch contains no Section 3 UI or later-section workflow. Focused Rooms
-and importer tests, migration rehearsal, TypeScript, lint, and the Webpack build
-pass. The required fresh Opus review is still pending because the local Claude
-CLI is not authenticated.
+the new authenticated write flags, and migration application remain off in
+production; the existing public `/rooms` read board is live, while the Firebase
+scheduler remains authoritative and the two calendars do not sync. The current
+branch also contains the Section 3 public/member scheduler locally; Section 4 and
+later workflows have not started. Focused Rooms and importer tests, migration
+rehearsal, TypeScript, lint, and the Webpack build pass before the current Section 3
+verification pass. The required fresh Opus review is still pending because the local
+Claude CLI is not authenticated.
 
 **6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
 49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
@@ -1310,21 +1312,20 @@ passes. The deliberate legacy `/rooms-preview?...` comparison differs by
 that is the open Sections 2–7 implementation target, not a Section 1 failure.
 On August 11, Section 2's access, resource, and scheduling foundation was
 implemented on the Codex task branch, but it has not been deployed: Partner
-migration `039` is not applied to production, the parent Rooms switch and all
-three child feature flags remain fail-closed, and the old Firebase scheduler
-remains authoritative. Fresh reviewer_terra correction review PASSED with no
-blocker; controller Sol review PASSED. Required Opus review remains pending
-because the local `claude` CLI returned `Not logged in · Please run /login`.
-Do not describe the live `/rooms` board as booking-enabled or synchronized, and
-do not start Section 3 from this handoff.
+migration `039` is not applied to production, the new authenticated write flags
+remain off, and the old Firebase scheduler remains authoritative. Fresh
+reviewer_terra correction review PASSED with no blocker; controller Sol review
+PASSED and five follow-up defects were corrected locally. Required Opus review
+remains pending because the local `claude` CLI returned `Not logged in · Please run
+/login`. The live `/rooms` board remains a public read surface, not a synchronized
+booking source.
 
-Anthony transferred all remaining Rooms work to Claude on August 11, 2026. Use
-the Claude desktop app, not the signed-out terminal CLI. Claude first owns the
-uncommitted Section 2 review, accepted corrections, verification, documentation,
-and commit/push closure on branch `codex/lv-zion-auth-doc-reconciliation` from
-baseline commit `62144a542684bf68efdf4b33f03ada1fb7730402`. Only after Section 2
-is complete may Claude begin Section 3 in a fresh task; Sections 3–9 are now
-Claude-lane work. Preserve all unrelated Worship/auth work and the pre-existing
+Anthony transferred all remaining Rooms work to Claude on August 11, 2026, then
+directly asked Codex on August 14, 2026 to review Section 2 and continue Section 3
+in this chat. Codex is the single writer on branch
+`codex/lv-zion-auth-doc-reconciliation`; Section 4 and later workflows remain out
+of scope. Preserve all unrelated Worship/auth work and the pre-existing
 `docs/UI-QUALITY-REPORT.md` sign-in wording. Do not apply migration `039`, enable
-any Rooms flag, deploy, change Firebase, or start the cutover from the handoff.
+the new authenticated write flags, deploy, change Firebase, or start the cutover
+from the handoff.
 The old Firebase scheduler remains authoritative until Section 9.

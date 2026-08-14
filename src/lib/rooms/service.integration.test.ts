@@ -12,6 +12,7 @@ import {
   createManagedRoomReservation,
   createRoomReservation,
   endRoomReservationEarly,
+  getPublicRoomsProjection,
   getPublicRoomTvSnapshot,
   getRoomsManagementSnapshot,
   getRoomsSnapshot,
@@ -460,6 +461,46 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       purpose: "Reserved",
     });
     expect(JSON.stringify(tv)).not.toMatch(/pastoral|Private purpose|ownerUserId|tv-\d/i);
+
+    await createRoomReservation(member, {
+      date: "2026-08-01",
+      start: "14:00",
+      end: "14:30",
+      resourceType: "whiteboard",
+      purpose: "meeting",
+    }, sql);
+    await createRoomReservation(member, {
+      date: "2026-08-01",
+      start: "14:30",
+      end: "15:00",
+      resourceType: "tv",
+      purpose: "group",
+    }, sql);
+    await sql.run(
+      `INSERT INTO rooms_schedule_blocks
+        (id, booking_date, starts_at, ends_at, block_type, label)
+       VALUES (?, '2026-08-01'::DATE, '2026-08-01T18:00:00-07',
+               '2026-08-01T18:30:00-07', 'maintenance', 'Equipment check')`,
+      ["rblk_public_projection"],
+    );
+
+    const projection = await getPublicRoomsProjection("2026-08-01", sql);
+    expect(projection.units.find((unit) => unit.id === "wb-1")?.features).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "whiteboard_size", label: "Large" }),
+        expect.objectContaining({ key: "podium", label: "Matching podium" }),
+      ]),
+    );
+    expect(projection.services).toEqual(expect.arrayContaining([
+      { start: "15:00", end: "16:00", label: "Afternoon service" },
+      { start: "20:00", end: "21:00", label: "Evening service" },
+    ]));
+    expect(projection.closures).toEqual([
+      { start: "18:00", end: "18:30", label: "Unavailable" },
+    ]);
+    expect(projection.reservations.map((item) => item.allocation.resourceType))
+      .toEqual(expect.arrayContaining(["room", "whiteboard", "tv"]));
+    expect(JSON.stringify(projection)).not.toMatch(/Brother Anthony|Private purpose|pastoral|purposeDetails/i);
   });
 
   it("allows unlimited bookings per member while preserving capacity", async () => {

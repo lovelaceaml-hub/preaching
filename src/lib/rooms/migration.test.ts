@@ -113,6 +113,17 @@ describe.sequential("Study Rooms migration", () => {
       .resolves.toBeDefined();
   });
 
+  it("installs the per-day schedule lock for direct closure writes", async () => {
+    const trigger = await db.query<{ tgname: string }>(`
+      SELECT tgname
+        FROM pg_trigger
+       WHERE tgrelid = 'rooms_schedule_blocks'::regclass
+         AND tgname = 'rooms_schedule_blocks_lock'
+         AND NOT tgisinternal
+    `);
+    expect(trigger.rows).toEqual([{ tgname: "rooms_schedule_blocks_lock" }]);
+  });
+
   it("releases the excluded range on cancellation and preserves append-only audit", async () => {
     await db.exec(`
       UPDATE rooms_reservations
@@ -169,5 +180,17 @@ describe.sequential("Study Rooms migration", () => {
         'meeting', 'confirmed', 'firebase_import'
       );
     `)).resolves.toBeDefined();
+    await expect(db.exec(`
+      INSERT INTO rooms_reservations
+        (id, display_name_snapshot, booking_date, starts_at, ends_at,
+         original_ends_at, requested_resource_types, legacy_bundle,
+         purpose, status, source)
+      VALUES (
+        'rrsv_spoofed_bundle', 'Test Member', '2026-08-01',
+        '2026-08-01 12:00-07', '2026-08-01 12:30-07',
+        '2026-08-01 12:30-07', ARRAY['room','tv'], TRUE,
+        'meeting', 'confirmed', 'member'
+      );
+    `)).rejects.toThrow(/check constraint/i);
   });
 });

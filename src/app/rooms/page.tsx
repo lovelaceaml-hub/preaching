@@ -1,39 +1,83 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { RoomsApp } from "@/components/rooms/RoomsApp";
-import { publicRoomScheduleSnapshot } from "@/lib/public-schedule-adapters";
-import { isStudyRoomsEnabled } from "@/lib/rooms/flags";
+import { RoomsSchedulerApp, publicRoomsSnapshot } from "@/components/rooms/RoomsSchedulerApp";
+import {
+  PARTNER_LEGACY_SESSION_COOKIE,
+  PARTNER_SESSION_COOKIE,
+} from "@/lib/partner/http";
+import { actorFromSessionToken } from "@/lib/partner/service";
+import { isRoomsMemberBookingEnabled, isStudyRoomsEnabled } from "@/lib/rooms/flags";
 import { upcomingRoomDates } from "@/lib/rooms/policy";
-import { getPublicRoomTvSnapshot } from "@/lib/rooms/service";
+import { getPublicRoomsProjection, getRoomsSnapshot } from "@/lib/rooms/service";
+import type { RoomUnit } from "@/lib/rooms/types";
+import type { RoomsSnapshotView } from "@/components/rooms/RoomsApp";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Study Rooms — LV Zion",
-  description: "See which LV Zion study rooms are taken, then sign in to book.",
+  description: "See which LV Zion resources are open, then request or make a reservation.",
   robots: { index: false, follow: false },
 };
 
 export default async function RoomsPage() {
   if (!isStudyRoomsEnabled()) notFound();
+  const cookieStore = await cookies();
+  const token = cookieStore.get(PARTNER_SESSION_COOKIE)?.value
+    || cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
+  const actor = await actorFromSessionToken(token).catch(() => null);
   const date = upcomingRoomDates()[0];
-  let unavailable = false;
-  let snapshot;
-  try {
-    snapshot = publicRoomScheduleSnapshot(await getPublicRoomTvSnapshot(date));
-  } catch {
-    unavailable = true;
-    snapshot = publicRoomScheduleSnapshot({ date, reservations: [] });
+
+  if (actor?.modules.rooms) {
+    let initialSnapshot: RoomsSnapshotView = emptyRoomsSnapshot(date);
+    let unavailable = false;
+    try {
+      initialSnapshot = await getRoomsSnapshot(actor, date);
+    } catch {
+      unavailable = true;
+    }
+    return <RoomsSchedulerApp
+      initialSnapshot={initialSnapshot}
+      mode="member"
+      displayName={actor.user.displayName}
+      bookingEnabled={!unavailable && isRoomsMemberBookingEnabled()}
+      initialScreen={unavailable ? "error" : "availability"}
+    />;
   }
 
-  return (
-    <RoomsApp
-      initialSnapshot={snapshot}
-      displayName="Public schedule"
-      initialUnavailable={unavailable}
-      initialScreen={unavailable ? "error" : "availability"}
-      publicSchedule
-    />
-  );
+  let initialSnapshot: RoomsSnapshotView = emptyRoomsSnapshot(date);
+  let unavailable = false;
+  try {
+    initialSnapshot = publicRoomsSnapshot(await getPublicRoomsProjection(date));
+  } catch {
+    unavailable = true;
+  }
+  return <RoomsSchedulerApp
+    initialSnapshot={initialSnapshot}
+    mode={actor ? "access-request" : "public"}
+    displayName={actor?.user.displayName}
+    bookingEnabled={false}
+    initialScreen={unavailable ? "error" : actor ? "access-request" : "availability"}
+  />;
+}
+
+function emptyRoomsSnapshot(date: string) {
+  const units: RoomUnit[] = Array.from({ length: 4 }, (_, index) => ({
+    id: `room-${index + 1}`,
+    resourceType: "room" as const,
+    unitNumber: index + 1,
+    label: `Study Room ${index + 1}`,
+  }));
+  return {
+    date,
+    eligibleDates: upcomingRoomDates(),
+    capabilities: { userId: "unavailable", accountRole: "member" as const, canManage: false, canAppointCoordinators: false },
+    units,
+    schedule: [],
+    myReservations: [],
+    services: [],
+    closures: [],
+  };
 }

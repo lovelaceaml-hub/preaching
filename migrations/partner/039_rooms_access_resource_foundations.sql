@@ -28,7 +28,10 @@ BEGIN
   ) THEN
     ALTER TABLE rooms_reservations
       ADD CONSTRAINT rooms_new_reservation_single_resource
-      CHECK (legacy_bundle OR cardinality(requested_resource_types) = 1);
+      CHECK (
+        cardinality(requested_resource_types) = 1
+        OR (legacy_bundle AND source = 'firebase_import')
+      );
   END IF;
 END;
 $$;
@@ -92,6 +95,36 @@ CREATE TABLE IF NOT EXISTS rooms_schedule_blocks (
 CREATE INDEX IF NOT EXISTS idx_rooms_schedule_blocks_date
   ON rooms_schedule_blocks(booking_date, starts_at, ends_at)
   WHERE active;
+
+-- A booking and a coordinator closure use the same per-day transaction lock.
+-- This trigger protects direct schedule-block writes too, so a closure cannot
+-- commit between a booking's availability check and its reservation insert.
+CREATE OR REPLACE FUNCTION rooms_schedule_block_lock() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || OLD.booking_date::TEXT));
+    RETURN OLD;
+  END IF;
+  IF TG_OP = 'UPDATE' AND NEW.booking_date <> OLD.booking_date THEN
+    IF OLD.booking_date < NEW.booking_date THEN
+      PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || OLD.booking_date::TEXT));
+      PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || NEW.booking_date::TEXT));
+    ELSE
+      PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || NEW.booking_date::TEXT));
+      PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || OLD.booking_date::TEXT));
+    END IF;
+  ELSE
+    PERFORM pg_advisory_xact_lock(hashtext('rooms-schedule:' || NEW.booking_date::TEXT));
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS rooms_schedule_blocks_lock ON rooms_schedule_blocks;
+CREATE TRIGGER rooms_schedule_blocks_lock
+  BEFORE INSERT OR UPDATE OR DELETE ON rooms_schedule_blocks
+  FOR EACH ROW EXECUTE FUNCTION rooms_schedule_block_lock();
 
 CREATE TABLE IF NOT EXISTS rooms_access_requests (
   id TEXT PRIMARY KEY,

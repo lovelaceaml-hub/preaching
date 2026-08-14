@@ -58,6 +58,12 @@ export interface RoomActivityUpdate {
   occurredAt: string;
 }
 
+export interface RoomPublicServiceBand {
+  start: string;
+  end: string;
+  label: string;
+}
+
 export class RoomsDataError extends Error {
   constructor(
     public readonly code: string,

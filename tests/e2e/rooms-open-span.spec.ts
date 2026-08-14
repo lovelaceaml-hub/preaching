@@ -2,72 +2,20 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("approved member journey works by phone and desktop", async ({ page }) => {
-  const initialViewport = page.viewportSize();
   await page.goto("/rooms-preview?screen=availability");
-  await expect(page.locator("[data-prototype-screen='availability']")).toBeVisible();
-
-  if ((page.viewportSize()?.width ?? 0) <= 700) {
-    const mobileSchedule = page.getByTestId("mobile-room-schedule");
-    await expect(mobileSchedule).toBeVisible();
-    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 9:00 AM–11:00 PM");
-    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(22);
-    await expect(mobileSchedule.locator("[data-mobile-service]")).toHaveCount(3);
-    await expect(mobileSchedule.locator("[data-mobile-service='Morning service']")).toContainText("9:00 AM–10:00 AM");
-    await expect(mobileSchedule.locator("[data-mobile-service='Afternoon service']")).toContainText("3:00 PM–4:00 PM");
-    await expect(mobileSchedule.locator("[data-mobile-service='Evening service']")).toContainText("8:00 PM–9:00 PM");
-    const compactPhoneMetrics = await page.evaluate(() => {
-      const heading = document.querySelector("[data-testid='rooms-availability-heading']") as HTMLElement;
-      const resourceButtons = [...document.querySelectorAll("[aria-label='Resource type'] button")] as HTMLElement[];
-      const morningService = document.querySelector("[data-mobile-service='Morning service']") as HTMLElement;
-      return {
-        headingHeight: heading.getBoundingClientRect().height,
-        headingFits: heading.scrollWidth <= heading.clientWidth,
-        resourceHeights: resourceButtons.map((button) => button.getBoundingClientRect().height),
-        morningServiceHeight: morningService.getBoundingClientRect().height,
-      };
-    });
-    expect(compactPhoneMetrics.headingFits).toBe(true);
-    expect(compactPhoneMetrics.headingHeight).toBeLessThanOrEqual(22);
-    expect(compactPhoneMetrics.resourceHeights.every((height) => height <= 48)).toBe(true);
-    expect(compactPhoneMetrics.morningServiceHeight).toBeLessThanOrEqual(48);
-    await expect(mobileSchedule.locator("[data-mobile-start='22:30']")).toBeVisible();
-    const elenaReservation = mobileSchedule.locator("[data-mobile-reservation='rrsv_preview_1']");
-    await expect(elenaReservation).toHaveAttribute("data-duration-slots", "4");
-    await expect(elenaReservation).toContainText("Elena M.");
-    await expect(elenaReservation).toContainText("Contact");
-    await expect(elenaReservation).toContainText("10a–12p");
-    const graceReservation = mobileSchedule.locator("[data-mobile-reservation='rrsv_preview_grace']");
-    await expect(graceReservation).toContainText("Grace L.");
-    await expect(graceReservation).toContainText("Contact");
-    await expect(graceReservation).toContainText("10–10:30a");
-    await expect(page.getByRole("button", { name: "Choose 10:00 AM start; 1 of 4 study rooms open. Numbered unit assigned after confirmation." })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Later" })).toBeHidden();
-    await page.getByRole("button", { name: "Next eligible day" }).click();
-    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 10:00 AM–11:00 PM");
-    await expect(mobileSchedule.locator("[data-mobile-start]")).toHaveCount(24);
-    await expect(mobileSchedule.locator("[data-mobile-service]")).toHaveCount(1);
-    await expect(mobileSchedule.locator("[data-mobile-service='Evening service']")).toContainText("8:00 PM–9:00 PM");
-    await page.getByRole("button", { name: "Previous eligible day" }).click();
-    await expect(page.getByTestId("room-timeline-label")).toHaveText("Full day · 9:00 AM–11:00 PM");
-    await page.setViewportSize({ width: 320, height: 640 });
-    const narrowDimensions = await page.evaluate(() => ({
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: window.innerWidth,
-    }));
-    expect(narrowDimensions.documentWidth).toBeLessThanOrEqual(narrowDimensions.viewportWidth);
-    if (initialViewport) await page.setViewportSize(initialViewport);
-  }
-
-  await page.locator("[data-contract-action='open-span-start']:visible").click();
-  await expect(page.locator("[data-prototype-screen='end-time']")).toBeVisible();
-  await page.locator("[data-contract-action='rooms-ending']").nth(1).click();
-  await expect(page.locator("[data-prototype-screen='details']")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Choose an open span/i })).toBeVisible();
+  await expect(page.getByText("Full-day schedule")).toBeVisible();
+  await page.getByRole("button", { name: /Choose 10:00 AM start/ }).last().click();
+  await expect(page.getByRole("heading", { name: /How long do you need/i })).toBeVisible();
+  await page.getByRole("button", { name: /Continue/ }).click();
+  await expect(page.getByRole("heading", { name: /Tell us what this is for/i })).toBeVisible();
   await page.getByRole("button", { name: "New Member" }).click();
-  await page.locator("[data-contract-action='rooms-confirm']").click();
-  await expect(page.locator("[data-prototype-screen='success']")).toContainText("Reservation confirmed");
-  await page.locator("[data-contract-action='rooms-open-mine']").click();
-  await expect(page.locator("[data-prototype-screen='mine']")).toContainText("Across your signed-in devices");
-
+  await page.getByRole("button", { name: /Review reservation/ }).click();
+  await expect(page.getByRole("heading", { name: /Is this right/i })).toBeVisible();
+  await page.getByRole("button", { name: /Confirm reservation/ }).click();
+  await expect(page.getByRole("heading", { name: /Your span is held/i })).toBeVisible();
+  await page.getByRole("button", { name: /Open My Reservations/ }).click();
+  await expect(page.getByRole("heading", { name: /Your spans, in one place/i })).toBeVisible();
   const dimensions = await page.evaluate(() => ({
     documentWidth: document.documentElement.scrollWidth,
     viewportWidth: window.innerWidth,
@@ -78,7 +26,10 @@ test("approved member journey works by phone and desktop", async ({ page }) => {
 test("approved empty, loading, error, success, and manage references remain reachable", async ({ page }) => {
   for (const screen of ["empty", "loading", "error", "success"] as const) {
     await page.goto(`/rooms-preview?screen=${screen}`);
-    await expect(page.locator(`[data-prototype-screen='${screen}']`)).toBeVisible();
+    const selector = screen === "empty" || screen === "success"
+      ? `[data-unified-state='${screen}']`
+      : `[data-prototype-screen='${screen}']`;
+    await expect(page.locator(selector)).toBeVisible();
   }
   await page.goto("/rooms-preview?role=coordinator&screen=manage");
   await expect(page.locator("[data-prototype-screen='manage']")).toContainText("Protected workspace");

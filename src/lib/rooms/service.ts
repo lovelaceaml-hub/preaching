@@ -12,6 +12,7 @@ import {
   roomEarlyEndError,
   roomPurpose,
   roomResourceType,
+  roomServiceBlocks,
   upcomingRoomDates,
 } from "./policy";
 import { isRoomsMemberBookingEnabled } from "./flags";
@@ -19,6 +20,7 @@ import {
   ROOM_RESOURCE_TYPES,
   RoomsDataError,
   type RoomFeatureTag,
+  type RoomActivityUpdate,
   type RoomProjection,
   type RoomPurpose,
   type RoomResourceType,
@@ -126,6 +128,10 @@ async function audit(
 
 async function advisoryLock(db: PartnerSql, key: string): Promise<void> {
   await db.run("SELECT pg_advisory_xact_lock(hashtext(?))", [key]);
+}
+
+async function scheduleDayLock(db: PartnerSql, date: string): Promise<void> {
+  await advisoryLock(db, `rooms-schedule:${date}`);
 }
 
 function parseResourceTypes(value: unknown): RoomResourceType[] {
@@ -425,6 +431,7 @@ export async function createRoomReservation(
   const input = parseBookingInput(rawInput);
   return db.transaction(async (tx) => {
     await advisoryLock(tx, `rooms-member:${actor.user.id}:${input.date}`);
+    await scheduleDayLock(tx, input.date);
     await ensureScheduleIsOpen(tx, input.date, input.start, input.end);
     const type = input.resourceTypes[0];
     await advisoryLock(tx, `rooms-capacity:${input.date}:${type}`);
@@ -522,15 +529,15 @@ function mapReservation(
     purpose,
     purposeLabel: projection === "public" ? "Reserved" : publicPurpose(purpose),
     ...(canSeePrivate ? { purposeDetails: row.purpose_details ? String(row.purpose_details) : "" } : {}),
-    status: String(row.status),
+    status: String(row.status) as "confirmed" | "pending_legacy" | "cancelled" | "declined",
     isMine,
     ownerUserId: canSeePrivate && owner ? owner : undefined,
     legacyBundle: Boolean(row.legacy_bundle) || stringArray(row.requested_resource_types).length > 1,
     requestedResourceTypes: stringArray(row.requested_resource_types),
     allocations: allocations(row.allocations).map((allocation) => ({
-      resourceType: allocation.resourceType,
-      unitId: allocation.unitId,
-      label: allocation.label,
+      resourceType: allocation.resourceType as RoomResourceType,
+      unitId: String(allocation.unitId),
+      label: String(allocation.label),
     })),
     endedEarlyAt: row.ended_early_at ? iso(row.ended_early_at) : null,
     cancelledAt: row.cancelled_at ? iso(row.cancelled_at) : null,
@@ -629,6 +636,15 @@ export async function getRoomsSnapshot(
   const capabilities = await getRoomCapabilities(actor.user.id, db);
   const units = await activeRoomUnits(db);
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled"]);
+  const scheduleBlocks = await db.all<Row>(
+    `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            label
+       FROM rooms_schedule_blocks
+      WHERE booking_date = ?::DATE AND active
+      ORDER BY starts_at, id`,
+    [date],
+  );
   const allUpcomingRows: Row[] = [];
   for (const eligibleDate of upcomingRoomDates()) {
     allUpcomingRows.push(...await reservationRows(
@@ -643,6 +659,12 @@ export async function getRoomsSnapshot(
     eligibleDates: upcomingRoomDates(),
     capabilities,
     units,
+    services: roomServiceBlocks(date),
+    closures: scheduleBlocks.map((row) => ({
+      start: String(row.start_time),
+      end: String(row.end_time),
+      label: String(row.label ?? "Unavailable"),
+    })),
     schedule: rows
       .filter((row) => row.status === "confirmed")
       .map((row) => mapReservation(row, actor.user.id)),
@@ -656,7 +678,7 @@ export async function getRoomsSnapshot(
       .map((row) => {
         const allocation = allocations(row.allocations)[0];
         const status = String(row.status);
-        const kind = status === "cancelled"
+        const kind: RoomActivityUpdate["kind"] = status === "cancelled"
           ? "cancelled"
           : row.ended_early_at
             ? "ended_early"
@@ -765,6 +787,7 @@ export async function endRoomReservationEarly(
     );
     if (problem) throw new RoomsDataError("invalid_end", problem, 409);
     await advisoryLock(tx, `rooms-reservation:${reservationId}`);
+    await scheduleDayLock(tx, String(row.booking_date_text ?? dateOnly(row.booking_date)));
     await ensureScheduleIsOpen(
       tx,
       String(row.booking_date_text ?? dateOnly(row.booking_date)),
@@ -832,6 +855,7 @@ export async function createManagedRoomReservation(
   const preferredUnitId = input.preferredUnitId ?? legacyPreferred;
   const normalizedInput = { ...input, preferredUnitId };
   return db.transaction(async (tx) => {
+    await scheduleDayLock(tx, input.date);
     await ensureScheduleIsOpen(tx, input.date, input.start, input.end);
     await advisoryLock(tx, `rooms-capacity:${input.date}:${type}`);
     const assignment = await assignUnit(
@@ -909,6 +933,7 @@ export async function approveLegacyRoomReservation(
     const end = String(row.end_time);
     const error = roomBookingError(date, start, end);
     if (error) throw new RoomsDataError("invalid_time", error, 409);
+    await scheduleDayLock(tx, date);
     await ensureScheduleIsOpen(tx, date, start, end);
     // Firebase pending requests can carry a historical unit assignment. That
     // allocation is intentionally inactive until a coordinator approves it.
@@ -1272,8 +1297,54 @@ export async function getPublicRoomTvSnapshot(
   };
 }
 
-// Explicit projection aliases make the privacy boundary discoverable to route
-// code and tests without duplicating database reads or exposing a generic row.
-export const getPublicRoomsProjection = getPublicRoomTvSnapshot;
+/** Public scheduler projection: every resource is generic, with no identity or purpose. */
+export async function getPublicRoomsProjection(
+  dateValue: string,
+  db: PartnerSql = getPartnerDb(),
+) {
+  await ensureRoomsSchema(db);
+  const date = validDate(dateValue);
+  if (!upcomingRoomDates().includes(date)) {
+    throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
+  }
+  const units = await activeRoomUnits(db);
+  const rows = await reservationRows(db, date, ["confirmed"]);
+  const blocks = await db.all<Row>(
+    `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time
+       FROM rooms_schedule_blocks
+      WHERE booking_date = ?::DATE AND active
+      ORDER BY starts_at, id`,
+    [date],
+  );
+  return {
+    date,
+    eligibleDates: upcomingRoomDates(),
+    units,
+    services: roomServiceBlocks(date),
+    closures: blocks.map((row) => ({
+      start: String(row.start_time),
+      end: String(row.end_time),
+      label: "Unavailable",
+    })),
+    reservations: rows.flatMap((row) => allocations(row.allocations).map((allocation) => ({
+      id: String(row.id),
+      date,
+      start: String(row.start_time),
+      end: String(row.end_time),
+      status: "reserved" as const,
+      displayName: "Reserved",
+      purpose: "Reserved",
+      allocation: {
+        resourceType: allocation.resourceType as RoomResourceType,
+        unitId: String(allocation.unitId),
+        label: String(allocation.label),
+      },
+    }))),
+  };
+}
+
+// The lobby feed intentionally remains room-only; the scheduler projection
+// above is the broader public contract.
 export const getMemberRoomsProjection = getRoomsSnapshot;
 export const getCoordinatorRoomsProjection = getRoomsManagementSnapshot;
