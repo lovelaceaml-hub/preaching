@@ -6,7 +6,10 @@ import {
 } from "@/lib/worship/backup";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// A nightly backup is a whole-database snapshot followed by Google Drive work
+// whose slowest legs are untimed, so this route needs more than the 60s the
+// other routes take. See `BACKUP_TRANSACTION_DEADLINE_MS`.
+export const maxDuration = 120;
 
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;

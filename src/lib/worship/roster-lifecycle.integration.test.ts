@@ -25,10 +25,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   setPartnerDbForTests,
   type PartnerSql,
+  type PartnerTransactionOptions,
   type SqlRunResult,
 } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
 
+import { CRITICAL_TABLES, collectCriticalBackup } from "./backup";
 import { confirmWorshipRoster, getWorshipSnapshot } from "./db";
 import { getWorshipCoordinatorReadiness } from "./coordinator-readiness";
 import { listWorshipUsageDaily, recordWorshipOpen } from "./administration";
@@ -57,6 +59,8 @@ import {
   mergeWorshipRosterEntries,
   previewWorshipRosterMerge,
   previewWorshipRosterCsv,
+  previewWorshipPublish,
+  publishWorshipDepartment,
   requestWorshipUnavailabilityOverride,
   saveWorshipAssignmentDraft,
   submitWorshipChangeRequest,
@@ -196,6 +200,152 @@ function mergeSheetGateway(state: { schedule: Array<Array<string | number | bool
       }
     },
   } as unknown as WorshipGoogleSheetsGateway;
+}
+
+type SheetGatewayLike = {
+  readRanges(ranges: string[]): Promise<Array<{
+    range: string;
+    values: Array<Array<string | number | boolean>>;
+  }>>;
+  writeRanges(data: Array<{
+    range: string;
+    values: Array<Array<string | number | boolean>>;
+  }>): Promise<void>;
+};
+
+/**
+ * Counts the transactions currently open on a database handle. Google Sheets
+ * round trips must not happen inside one: a transaction holds the process-wide
+ * database lock for its whole body under a hard deadline, so waiting on Google
+ * from inside it spends that budget and can recycle the shared client.
+ */
+function transactionDepthTracking(
+  base: PartnerSql,
+  depth: { value: number },
+  hooks: { onTransactionError?: () => Promise<void> } = {},
+): PartnerSql {
+  const tracked: PartnerSql = {
+    dialect: base.dialect,
+    async all<T extends Record<string, unknown>>(
+      query: string,
+      params: unknown[] = [],
+    ): Promise<T[]> {
+      return base.all<T>(query, params);
+    },
+    async get<T extends Record<string, unknown>>(
+      query: string,
+      params: unknown[] = [],
+    ): Promise<T | undefined> {
+      return base.get<T>(query, params);
+    },
+    async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
+      return base.run(query, params);
+    },
+    async transaction<T>(
+      work: (tx: PartnerSql) => Promise<T>,
+      options?: PartnerTransactionOptions,
+    ): Promise<T> {
+      depth.value += 1;
+      try {
+        return await base.transaction(work, options);
+      } catch (error) {
+        await hooks.onTransactionError?.();
+        throw error;
+      } finally {
+        depth.value -= 1;
+      }
+    },
+  };
+  return tracked;
+}
+
+/** Records the transaction depth at every Sheet call, with an optional hook. */
+function sheetCallWatcher(
+  gateway: WorshipGoogleSheetsGateway,
+  depth: { value: number },
+  hooks: { beforeWrite?: () => Promise<void> } = {},
+) {
+  const base = gateway as unknown as SheetGatewayLike;
+  const readDepths: number[] = [];
+  const writeDepths: number[] = [];
+  const watched: SheetGatewayLike = {
+    async readRanges(ranges) {
+      readDepths.push(depth.value);
+      return base.readRanges(ranges);
+    },
+    async writeRanges(data) {
+      writeDepths.push(depth.value);
+      await hooks.beforeWrite?.();
+      return base.writeRanges(data);
+    },
+  };
+  return {
+    gateway: watched as unknown as WorshipGoogleSheetsGateway,
+    readDepths,
+    writeDepths,
+  };
+}
+
+/** One self-contained duplicate pair with a duty the Sheet also shows. */
+async function seedMergeScenario(key: string, fill: string) {
+  // Worship IDs are a prefix plus exactly 32 hex characters.
+  const hex = (suffix: string) => `${fill}${suffix}`.repeat(16);
+  const survivorId = `wros_${hex("1")}`;
+  const duplicateId = `wros_${hex("2")}`;
+  const roleId = `wrol_${hex("3")}`;
+  const assignmentId = `wasg_${hex("4")}`;
+  const serviceId = `service_${key}`;
+  await db.query(
+    `INSERT INTO worship_roster_entries
+       (id, department_id, display_name, created_by_user_id)
+     VALUES ($1, $3, 'Survivor Name', $4), ($2, $3, 'Duplicate Name', $4)`,
+    [survivorId, duplicateId, WORSHIP_DEPARTMENT, ADMIN_ID],
+  );
+  await db.query(
+    `INSERT INTO worship_duty_roles
+       (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+        positions_per_service, sort_order, created_by_user_id)
+     VALUES ($1, $2, $4, $5, $1, $4, 1, 92, $3)`,
+    [roleId, WORSHIP_DEPARTMENT, ADMIN_ID, `Role ${key}`, `role_${key}`],
+  );
+  await db.query(
+    `INSERT INTO worship_services
+       (id, service_date, service_slot, name, local_start_time, timezone, state,
+        source, sheet_row_key, created_by_user_id)
+     VALUES ($1, DATE '2031-03-08', 'special', 'Merge Scenario', TIME '10:00',
+             'America/Los_Angeles', 'draft', 'sheet', $1, $2)`,
+    [serviceId, ADMIN_ID],
+  );
+  await db.query(
+    `INSERT INTO worship_assignments
+       (id, service_id, duty_role_id, roster_entry_id, position, state, source,
+        created_by_user_id, updated_by_user_id)
+     VALUES ($1, $2, $3, $4, 1, 'draft', 'manual', $5, $5)`,
+    [assignmentId, serviceId, roleId, duplicateId, ADMIN_ID],
+  );
+  const state = {
+    schedule: [
+      ["Service ID", "Service Date", "Service Slot", "Service Name", "Local Start Time", "Timezone", "Service State", "Revision", `Role ${key}`],
+      [serviceId, "2031-03-08", "special", "Merge Scenario", "10:00", "America/Los_Angeles", "draft", 1, "Duplicate Name"],
+    ] as Array<Array<string | number | boolean>>,
+    metadata: [
+      ["role_id", "department_id", "column_label", "display_name", "status", "updated_at"],
+      [roleId, WORSHIP_DEPARTMENT, "I", `Role ${key}`, "active", "2031-01-01T00:00:00.000Z"],
+    ] as Array<Array<string | number | boolean>>,
+  };
+  return { survivorId, duplicateId, roleId, assignmentId, serviceId, state };
+}
+
+/** Runs `work` with the Sheet tab name the canonical reader expects. */
+async function withScheduleTab<T>(work: () => Promise<T>): Promise<T> {
+  const previousTab = process.env.WORSHIP_GOOGLE_SHEET_TAB;
+  process.env.WORSHIP_GOOGLE_SHEET_TAB = "Schedule";
+  try {
+    return await work();
+  } finally {
+    if (previousTab === undefined) delete process.env.WORSHIP_GOOGLE_SHEET_TAB;
+    else process.env.WORSHIP_GOOGLE_SHEET_TAB = previousTab;
+  }
 }
 
 beforeAll(async () => {
@@ -1050,5 +1200,341 @@ describe("Section 4 — member delivery privacy and timing", () => {
       if (previousTab === undefined) delete process.env.WORSHIP_GOOGLE_SHEET_TAB;
       else process.env.WORSHIP_GOOGLE_SHEET_TAB = previousTab;
     }
+  });
+
+  it("writes the merged cell to the Sheet with no transaction open", async () => {
+    const scenario = await seedMergeScenario("merge_outside_tx", "e");
+    const depth = { value: 0 };
+    const tracked = transactionDepthTracking(adapter(db), depth);
+    const watcher = sheetCallWatcher(mergeSheetGateway(scenario.state), depth);
+
+    await withScheduleTab(async () => {
+      const preview = await previewWorshipRosterMerge(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+      }, { db: tracked, gateway: watcher.gateway });
+      await mergeWorshipRosterEntries(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        reason: "Confirmed duplicate roster entry",
+      }, { db: tracked, gateway: watcher.gateway });
+    });
+
+    expect(watcher.writeDepths.length).toBeGreaterThan(0);
+    expect(watcher.writeDepths.every((seen) => seen === 0)).toBe(true);
+    expect(watcher.readDepths.every((seen) => seen === 0)).toBe(true);
+    expect(depth.value).toBe(0);
+    expect(scenario.state.schedule[1]?.[8]).toBe("Survivor Name");
+    const merged = await adapter(db).get<{ roster_entry_id: string }>(
+      `SELECT roster_entry_id FROM worship_assignments WHERE id = ?`,
+      [scenario.assignmentId],
+    );
+    expect(merged?.roster_entry_id).toBe(scenario.survivorId);
+  });
+
+  it("reverses the Sheet write when the database moves under it", async () => {
+    const scenario = await seedMergeScenario("merge_compensated", "f");
+    const depth = { value: 0 };
+    const tracked = transactionDepthTracking(adapter(db), depth);
+    let disturbed = false;
+    const watcher = sheetCallWatcher(
+      mergeSheetGateway(scenario.state),
+      depth,
+      {
+        // Renaming the survivor between the manifest and the write changes the
+        // preview token, so the second transaction refuses the merge — the case
+        // the compensating reverse patch exists for.
+        async beforeWrite() {
+          if (disturbed) return;
+          disturbed = true;
+          await db.query(
+            `UPDATE worship_roster_entries SET display_name = 'Renamed Survivor' WHERE id = $1`,
+            [scenario.survivorId],
+          );
+        },
+      },
+    );
+
+    await withScheduleTab(async () => {
+      const preview = await previewWorshipRosterMerge(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+      }, { db: tracked, gateway: watcher.gateway });
+      await expect(mergeWorshipRosterEntries(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        reason: "Confirmed duplicate roster entry",
+      }, { db: tracked, gateway: watcher.gateway })).rejects.toMatchObject({
+        code: "merge_preview_stale",
+      });
+    });
+
+    expect(disturbed).toBe(true);
+    expect(watcher.writeDepths.every((seen) => seen === 0)).toBe(true);
+    // The forward write went in and was then reversed, so the Sheet is back to
+    // what it said before the merge started.
+    expect(watcher.writeDepths.length).toBeGreaterThan(1);
+    expect(scenario.state.schedule[1]?.[8]).toBe("Duplicate Name");
+    const untouched = await adapter(db).get<{ roster_entry_id: string }>(
+      `SELECT roster_entry_id FROM worship_assignments WHERE id = ?`,
+      [scenario.assignmentId],
+    );
+    expect(untouched?.roster_entry_id).toBe(scenario.duplicateId);
+    const stillActive = await adapter(db).get<{ active: boolean }>(
+      `SELECT active FROM worship_roster_entries WHERE id = ?`,
+      [scenario.duplicateId],
+    );
+    expect(stillActive?.active).toBe(true);
+  });
+
+  it("reverses the Sheet write even after the Sheet revision moves on", async () => {
+    const scenario = await seedMergeScenario("merge_moved_on", "a");
+    const depth = { value: 0 };
+    let disturbed = false;
+    let movedOn = false;
+    const tracked = transactionDepthTracking(adapter(db), depth, {
+      // The Sheet takes an unrelated edit while the merge is failing, so the
+      // revision the forward write observed is no longer current. Reversing
+      // against that stale revision would be refused outright.
+      async onTransactionError() {
+        if (movedOn) return;
+        movedOn = true;
+        scenario.state.schedule[1]![3] = "Merge Scenario Renamed";
+      },
+    });
+    const watcher = sheetCallWatcher(
+      mergeSheetGateway(scenario.state),
+      depth,
+      {
+        async beforeWrite() {
+          if (disturbed) return;
+          disturbed = true;
+          await db.query(
+            `UPDATE worship_roster_entries SET display_name = 'Renamed Survivor' WHERE id = $1`,
+            [scenario.survivorId],
+          );
+        },
+      },
+    );
+
+    await withScheduleTab(async () => {
+      const preview = await previewWorshipRosterMerge(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+      }, { db: tracked, gateway: watcher.gateway });
+      await expect(mergeWorshipRosterEntries(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        reason: "Confirmed duplicate roster entry",
+      }, { db: tracked, gateway: watcher.gateway })).rejects.toMatchObject({
+        code: "merge_preview_stale",
+      });
+    });
+
+    expect(movedOn).toBe(true);
+    // The reverse landed on the revision the Sheet actually has now, and the
+    // unrelated edit that moved it survived.
+    expect(scenario.state.schedule[1]?.[8]).toBe("Duplicate Name");
+    expect(scenario.state.schedule[1]?.[3]).toBe("Merge Scenario Renamed");
+    expect(watcher.writeDepths.every((seen) => seen === 0)).toBe(true);
+  });
+
+  it("refuses to reverse over a later edit to the cells it wrote", async () => {
+    const scenario = await seedMergeScenario("merge_clobber_guard", "b");
+    const depth = { value: 0 };
+    let disturbed = false;
+    let overwritten = false;
+    const tracked = transactionDepthTracking(adapter(db), depth, {
+      // Someone edits the very cell the merge wrote. Undoing our write would
+      // destroy theirs, so compensation must stop and ask for a human.
+      async onTransactionError() {
+        if (overwritten) return;
+        overwritten = true;
+        scenario.state.schedule[1]![8] = "Someone Else Entirely";
+      },
+    });
+    const watcher = sheetCallWatcher(
+      mergeSheetGateway(scenario.state),
+      depth,
+      {
+        async beforeWrite() {
+          if (disturbed) return;
+          disturbed = true;
+          await db.query(
+            `UPDATE worship_roster_entries SET display_name = 'Renamed Survivor' WHERE id = $1`,
+            [scenario.survivorId],
+          );
+        },
+      },
+    );
+
+    await withScheduleTab(async () => {
+      const preview = await previewWorshipRosterMerge(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+      }, { db: tracked, gateway: watcher.gateway });
+      await expect(mergeWorshipRosterEntries(actorFor(ADMIN_ID), {
+        survivorId: scenario.survivorId,
+        duplicateId: scenario.duplicateId,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        reason: "Confirmed duplicate roster entry",
+      }, { db: tracked, gateway: watcher.gateway })).rejects.toMatchObject({
+        code: "merge_sheet_recovery_required",
+      });
+    });
+
+    expect(overwritten).toBe(true);
+    expect(scenario.state.schedule[1]?.[8]).toBe("Someone Else Entirely");
+  });
+});
+
+describe("publishing a department schedule", () => {
+  const PUBLISH_DEPARTMENT = "wdep_ab12ab12ab12ab12ab12ab12ab12ab12";
+  const PUBLISH_ROLE = "wrol_ab34ab34ab34ab34ab34ab34ab34ab34";
+  const PUBLISH_ENTRY = "wros_ab56ab56ab56ab56ab56ab56ab56ab56";
+  const PUBLISH_ASSIGNMENT = "wasg_ab78ab78ab78ab78ab78ab78ab78ab78";
+  const PUBLISH_SERVICE = "service_publish_lane";
+
+  it("reads the Sheet back for verification with no transaction open", async () => {
+    await db.query(
+      `INSERT INTO worship_departments
+         (id, name, slug, sort_order, created_by_user_id)
+       VALUES ($1, 'Publish Lane', 'publish-lane', 9, $2)`,
+      [PUBLISH_DEPARTMENT, ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_department_memberships
+         (id, department_id, user_id, membership_role, invited_by_user_id)
+       VALUES ('wdpm_publish_lane', $1, $2, 'coordinator', $2)`,
+      [PUBLISH_DEPARTMENT, ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_duty_roles
+         (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+          positions_per_service, sort_order, created_by_user_id)
+       VALUES ($1, $2, 'Publish Role', 'publish_role', $1, 'Publish Role', 1, 93, $3)`,
+      [PUBLISH_ROLE, PUBLISH_DEPARTMENT, ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_roster_entries
+         (id, department_id, display_name, created_by_user_id)
+       VALUES ($1, $2, 'Publish Member', $3)`,
+      [PUBLISH_ENTRY, PUBLISH_DEPARTMENT, ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_services
+         (id, service_date, service_slot, name, local_start_time, timezone, state,
+          source, sheet_row_key, created_by_user_id)
+       VALUES ($1, DATE '2031-05-10', 'special', 'Publish Lane', TIME '10:00',
+               'America/Los_Angeles', 'draft', 'sheet', $1, $2)`,
+      [PUBLISH_SERVICE, ADMIN_ID],
+    );
+    await db.query(
+      `INSERT INTO worship_assignments
+         (id, service_id, duty_role_id, roster_entry_id, position, state, source,
+          created_by_user_id, updated_by_user_id)
+       VALUES ($1, $2, $3, $4, 1, 'draft', 'manual', $5, $5)`,
+      [PUBLISH_ASSIGNMENT, PUBLISH_SERVICE, PUBLISH_ROLE, PUBLISH_ENTRY, ADMIN_ID],
+    );
+    // Last: seeding the roster bumps the department's roster revision, and a
+    // confirmation only counts at the revision it was made against.
+    await db.query(
+      `INSERT INTO worship_roster_confirmations
+         (department_id, coordinator_user_id, roster_revision, confirmed_at)
+       SELECT id, $2, roster_revision, CURRENT_TIMESTAMP
+         FROM worship_departments WHERE id = $1`,
+      [PUBLISH_DEPARTMENT, ADMIN_ID],
+    );
+
+    const state = {
+      schedule: [
+        ["Service ID", "Service Date", "Service Slot", "Service Name", "Local Start Time", "Timezone", "Service State", "Revision", "Publish Role"],
+        [PUBLISH_SERVICE, "2031-05-10", "special", "Publish Lane", "10:00", "America/Los_Angeles", "draft", 1, ""],
+      ] as Array<Array<string | number | boolean>>,
+      metadata: [
+        ["role_id", "department_id", "column_label", "display_name", "status", "updated_at"],
+        [PUBLISH_ROLE, PUBLISH_DEPARTMENT, "I", "Publish Role", "active", "2031-01-01T00:00:00.000Z"],
+      ] as Array<Array<string | number | boolean>>,
+    };
+    const depth = { value: 0 };
+    const tracked = transactionDepthTracking(adapter(db), depth);
+    const watcher = sheetCallWatcher(mergeSheetGateway(state), depth);
+
+    await withScheduleTab(async () => {
+      const preview = await previewWorshipPublish(
+        actorFor(ADMIN_ID),
+        PUBLISH_DEPARTMENT,
+        { db: tracked, gateway: watcher.gateway },
+      );
+      await publishWorshipDepartment(actorFor(ADMIN_ID), {
+        departmentId: PUBLISH_DEPARTMENT,
+        expectedRevision: preview.expectedRevision,
+        previewToken: preview.previewToken,
+        warningAcknowledged: true,
+      }, { db: tracked, gateway: watcher.gateway });
+    });
+
+    // Every Sheet round trip, including the read-back that verifies the write,
+    // happened with no transaction holding the database lock.
+    expect(watcher.readDepths.length).toBeGreaterThan(0);
+    expect(watcher.readDepths.every((seen) => seen === 0)).toBe(true);
+    expect(watcher.writeDepths.every((seen) => seen === 0)).toBe(true);
+    expect(depth.value).toBe(0);
+    expect(state.schedule[1]?.[8]).toBe("Publish Member");
+    const published = await adapter(db).get<{ state: string }>(
+      `SELECT state FROM worship_assignments WHERE id = ?`,
+      [PUBLISH_ASSIGNMENT],
+    );
+    expect(published?.state).toBe("published");
+  });
+});
+
+describe("critical backup against real Postgres", () => {
+  it("resolves the present/missing split with the query the app actually runs", async () => {
+    // A database holding only two of the critical tables, so the existence
+    // query has to name exactly those two out of all 98 candidates — the
+    // Postgres branch running against Postgres, not a pattern-matching fake.
+    const sparse = new PGlite();
+    await sparse.exec(`
+      CREATE TABLE partner_profiles (id TEXT PRIMARY KEY, display_name TEXT NOT NULL);
+      CREATE TABLE worship_departments (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+      CREATE TABLE not_a_critical_table (id TEXT PRIMARY KEY);
+      INSERT INTO partner_profiles (id, display_name) VALUES ('usr_sparse', 'Sparse');
+    `);
+    try {
+      const payload = await collectCriticalBackup(adapter(sparse));
+
+      expect(Object.keys(payload.tables).sort()).toEqual([
+        "partner_profiles",
+        "worship_departments",
+      ]);
+      expect(payload.tables.partner_profiles).toEqual([
+        { id: "usr_sparse", display_name: "Sparse" },
+      ]);
+      expect(payload.tables.worship_departments).toEqual([]);
+    } finally {
+      await sparse.close();
+    }
+  });
+
+  it("names every critical table the migrated schema has", async () => {
+    const payload = await collectCriticalBackup(adapter(db));
+    const observed = await db.query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name = ANY($1::TEXT[])`,
+      [[...CRITICAL_TABLES]],
+    );
+
+    expect(Object.keys(payload.tables).sort()).toEqual(
+      observed.rows.map((row) => row.table_name).sort(),
+    );
+    expect(Object.keys(payload.tables).length).toBeGreaterThan(0);
   });
 });

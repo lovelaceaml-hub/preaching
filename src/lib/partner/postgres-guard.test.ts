@@ -211,6 +211,55 @@ describe("pooled Postgres client guards", () => {
     expect(fakes.created[0].ends).toEqual([{ timeout: 0 }]);
   });
 
+  it("lets one transaction raise its own deadline past the default", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = getPartnerDb();
+    const { seen, settled } = outcomeOf(
+      db.transaction(
+        async (tx) => {
+          await tx.all("SELECT long snapshot");
+          return "committed";
+        },
+        { deadlineMs: DATABASE_TRANSACTION_DEADLINE_MS + 20_000 },
+      ),
+    );
+
+    // Well past the default: without the override this would already have
+    // tripped and taken the shared client down with it.
+    await vi.advanceTimersByTimeAsync(DATABASE_TRANSACTION_DEADLINE_MS + 5_000);
+    expect(seen).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect(fakes.created[0].ends).toEqual([]);
+
+    fakes.settle(fakes.created[0]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await settled).toBe("committed");
+  });
+
+  it("still trips a transaction at the deadline it was given", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const db = getPartnerDb();
+    const { settled } = outcomeOf(
+      db.transaction(
+        async (tx) => {
+          await tx.all("SELECT wedged snapshot");
+        },
+        { deadlineMs: DATABASE_TRANSACTION_DEADLINE_MS + 20_000 },
+      ),
+    );
+
+    // Not at the default deadline the override replaced …
+    await vi.advanceTimersByTimeAsync(DATABASE_TRANSACTION_DEADLINE_MS + 1);
+    expect(fakes.created[0].ends).toEqual([]);
+
+    // … but at the one it was actually given, with the same teardown.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await settled).toMatchObject({ code: DATABASE_DEADLINE_CODE });
+    expect(fakes.created[0].ends).toEqual([{ timeout: 0 }]);
+  });
+
   it("fails a stalled query at the deadline, tears the client down, and drops the singleton", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});

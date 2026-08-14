@@ -4840,14 +4840,31 @@ export async function publishWorshipDepartment(
       },
     });
     verifiedWrite = appliedWrite;
+    // Read back outside the transaction. This is a Google Sheets HTTP round
+    // trip, and the verification transaction holds the process-wide database
+    // lock for its whole body under a hard deadline — spending that budget
+    // waiting on Google would recycle the shared client for every other request
+    // on the instance.
+    //
+    // Be honest about what that costs. This snapshot can be up to a full
+    // transaction deadline stale by the time the transaction below commits,
+    // because `lockDepartmentScheduling` may wait out a concurrent publisher on
+    // the same department, and nothing reconciles a verified batch's
+    // `observed_sheet_revision` afterwards. The consequence is bounded rather
+    // than eliminated: any Sheet writer that landed in that window had to
+    // validate its own `baseRevision` against a Sheet state that already
+    // included our applied write, or `sheet-sync` would have refused it as
+    // `stale_revision`. So a stale read-back can record an outdated observed
+    // revision on the batch, but it cannot let an unverified write pass as
+    // verified.
+    const finalSheetSnapshot = await readCanonicalWorshipSheet({
+      gateway,
+      scheduleSheetTitle: scheduleSheetTitle(),
+    });
     const verifiedAt = new Date().toISOString();
     await db.transaction(async (tx) => {
       await lockDepartmentScheduling(tx, departmentId);
       await confirmedRoster(tx, actor.user.id, departmentId);
-      const finalSheetSnapshot = await readCanonicalWorshipSheet({
-        gateway,
-        scheduleSheetTitle: scheduleSheetTitle(),
-      });
       const finalSheetMatches =
         finalSheetSnapshot.revision === appliedWrite.observedRevision &&
         validation.normalizedChanges.every((change) => {
@@ -6688,6 +6705,14 @@ async function rosterMergeManifest(
   survivorId: string,
   duplicateId: string,
   snapshot: CanonicalWorshipSheetSnapshot,
+  /**
+   * The Las Vegas date that separates past duties from future ones. It feeds
+   * the preview token, so a caller that computes the manifest more than once
+   * must pass the same value both times: a merge running across Las Vegas
+   * midnight would otherwise reclassify a same-day duty between the two and
+   * fail its own revalidation.
+   */
+  referenceDate: string = lasVegasDate(new Date()),
 ) {
   const entries = await db.all<Row>(
     `SELECT id, department_id, display_name, user_id, active, archived_at
@@ -6800,7 +6825,7 @@ async function rosterMergeManifest(
       accountLinked: Boolean(survivor.user_id),
       assignmentCount: history(survivorId).length,
       pastAssignmentCount: history(survivorId).filter((row) =>
-        dateOnly(row.service_date) < lasVegasDate(new Date()),
+        dateOnly(row.service_date) < referenceDate,
       ).length,
     },
     duplicate: {
@@ -6809,7 +6834,7 @@ async function rosterMergeManifest(
       accountLinked: Boolean(duplicate.user_id),
       assignmentCount: history(duplicateId).length,
       pastAssignmentCount: history(duplicateId).filter((row) =>
-        dateOnly(row.service_date) < lasVegasDate(new Date()),
+        dateOnly(row.service_date) < referenceDate,
       ).length,
     },
     sheetCells,
@@ -6849,6 +6874,86 @@ export async function previewWorshipRosterMerge(
   };
 }
 
+/**
+ * Takes the row locks the merge needs. Both transactions do this: the first to
+ * build a manifest nothing can change under it, the second to hold the rows
+ * while it revalidates and mutates them.
+ */
+async function lockMergeRosterEntries(
+  tx: PartnerSql,
+  survivorId: string,
+  duplicateId: string,
+): Promise<void> {
+  if (tx.dialect !== "postgres") return;
+  await tx.all<Row>(
+    `SELECT id FROM worship_roster_entries
+      WHERE id = ANY(?::TEXT[]) ORDER BY id FOR UPDATE`,
+    [[survivorId, duplicateId]],
+  );
+}
+
+/**
+ * The two states that make a merge impossible. Checked in both transactions:
+ * the locks the first one took are released at its commit, so the second has to
+ * ask again rather than trust what it saw before the Sheet was written.
+ */
+async function assertMergeIsStillPossible(
+  tx: PartnerSql,
+  survivorId: string,
+  duplicateId: string,
+): Promise<void> {
+  const conflict = await tx.get<Row>(
+    `SELECT loser.id
+       FROM worship_assignments loser
+       JOIN worship_assignments survivor
+         ON survivor.roster_entry_id = ?
+        AND survivor.service_id = loser.service_id
+       LEFT JOIN worship_compatible_role_pairs pair
+         ON (pair.first_role_id = loser.duty_role_id AND pair.second_role_id = survivor.duty_role_id)
+         OR (pair.second_role_id = loser.duty_role_id AND pair.first_role_id = survivor.duty_role_id)
+      WHERE loser.roster_entry_id = ?
+        AND loser.state NOT IN ('replaced', 'cancelled')
+        AND survivor.state NOT IN ('replaced', 'cancelled')
+        AND pair.first_role_id IS NULL
+      LIMIT 1`,
+    [survivorId, duplicateId],
+  );
+  if (conflict) {
+    throw new WorshipDataError(
+      "merge_assignment_conflict",
+      "The entries have incompatible duties in the same service. Resolve those duties before merging.",
+      409,
+    );
+  }
+  const accommodationConflict = await tx.get<Row>(
+    `SELECT department_id FROM worship_accommodations
+      WHERE roster_entry_id = ANY(?::TEXT[]) AND archived_at IS NULL
+      GROUP BY department_id HAVING COUNT(*) > 1 LIMIT 1`,
+    [[survivorId, duplicateId]],
+  );
+  if (accommodationConflict) {
+    throw new WorshipDataError(
+      "merge_accommodation_conflict",
+      "Both entries have active scheduling accommodations. Consolidate them before merging.",
+      409,
+    );
+  }
+}
+
+/**
+ * Two transactions with the Google Sheets write between them, never inside one.
+ * The Sheet patch is several HTTP round trips and each has its own timeout, so
+ * holding the process-wide database lock across it would spend a transaction
+ * deadline on work the database is not doing — and a trip mid-transaction tears
+ * the shared client down for every other request on the instance.
+ *
+ * The cost of committing in between is that the `FOR UPDATE` locks release
+ * while the Sheet is written, so the second transaction retakes them and
+ * revalidates everything the first one checked — the same preview token against
+ * the same pre-write snapshot, and both conflict checks. A mismatch there means
+ * the database moved under the write, which raises `merge_preview_stale` and
+ * lands on the compensating reverse patch below.
+ */
 export async function mergeWorshipRosterEntries(
   actor: PartnerActor,
   input: Record<string, unknown>,
@@ -6866,80 +6971,71 @@ export async function mergeWorshipRosterEntries(
   if (snapshot.revision !== expectedRevision) {
     throw new WorshipDataError("sheet_revision_conflict", "The Sheet changed. Preview the merge again.", 409);
   }
+  // Pinned once for both manifest computations: see `rosterMergeManifest`.
+  const referenceDate = lasVegasDate(new Date());
   let appliedRevision: string | null = null;
   let reverseChanges: WorshipSheetCellPatch[] = [];
+  let forwardChanges: WorshipSheetCellPatch[] = [];
   let mergeDepartmentId: string | null = null;
   try {
-    return await db.transaction(async (tx) => {
-      if (tx.dialect === "postgres") {
-        await tx.all<Row>(
-          `SELECT id FROM worship_roster_entries
-            WHERE id = ANY(?::TEXT[]) ORDER BY id FOR UPDATE`,
-          [[survivorId, duplicateId]],
-        );
-      }
-      const manifest = await rosterMergeManifest(tx, survivorId, duplicateId, snapshot);
+    const prepared = await db.transaction(async (tx) => {
+      await lockMergeRosterEntries(tx, survivorId, duplicateId);
+      const manifest = await rosterMergeManifest(
+        tx,
+        survivorId,
+        duplicateId,
+        snapshot,
+        referenceDate,
+      );
       mergeDepartmentId = manifest.departmentId;
       if (manifest.previewToken !== previewToken) {
         throw new WorshipDataError("merge_preview_stale", "Roster or assignments changed. Preview the merge again.", 409);
       }
-      const conflict = await tx.get<Row>(
-        `SELECT loser.id
-           FROM worship_assignments loser
-           JOIN worship_assignments survivor
-             ON survivor.roster_entry_id = ?
-            AND survivor.service_id = loser.service_id
-           LEFT JOIN worship_compatible_role_pairs pair
-             ON (pair.first_role_id = loser.duty_role_id AND pair.second_role_id = survivor.duty_role_id)
-             OR (pair.second_role_id = loser.duty_role_id AND pair.first_role_id = survivor.duty_role_id)
-          WHERE loser.roster_entry_id = ?
-            AND loser.state NOT IN ('replaced', 'cancelled')
-            AND survivor.state NOT IN ('replaced', 'cancelled')
-            AND pair.first_role_id IS NULL
-          LIMIT 1`,
-        [survivorId, duplicateId],
-      );
-      if (conflict) {
-        throw new WorshipDataError(
-          "merge_assignment_conflict",
-          "The entries have incompatible duties in the same service. Resolve those duties before merging.",
-          409,
-        );
-      }
-      const accommodationConflict = await tx.get<Row>(
-        `SELECT department_id FROM worship_accommodations
-          WHERE roster_entry_id = ANY(?::TEXT[]) AND archived_at IS NULL
-          GROUP BY department_id HAVING COUNT(*) > 1 LIMIT 1`,
-        [[survivorId, duplicateId]],
-      );
-      if (accommodationConflict) {
-        throw new WorshipDataError(
-          "merge_accommodation_conflict",
-          "Both entries have active scheduling accommodations. Consolidate them before merging.",
-          409,
-        );
-      }
-      const changes = manifest.sheetCells.map((cell) => ({
-        rowKey: cell.rowKey,
-        columnKey: cell.columnKey,
-        value: cell.afterValue,
-      }));
+      await assertMergeIsStillPossible(tx, survivorId, duplicateId);
+      // Set before this transaction commits, so any failure from here on —
+      // including one raised by the Sheet write itself — finds what the catch
+      // block needs to reverse it.
       reverseChanges = manifest.sheetCells.map((cell) => ({
         rowKey: cell.rowKey,
         columnKey: cell.columnKey,
         value: cell.beforeValue,
       }));
-      if (changes.length) {
-        const write = await applyDepartmentOwnedWorshipSheetPatch({
-          gateway,
-          scheduleSheetTitle: scheduleSheetTitle(),
-          departmentId: manifest.departmentId,
-          patch: { baseRevision: expectedRevision, changes },
-        });
-        appliedRevision = write.observedRevision;
-      } else {
-        appliedRevision = expectedRevision;
+      forwardChanges = manifest.sheetCells.map((cell) => ({
+        rowKey: cell.rowKey,
+        columnKey: cell.columnKey,
+        value: cell.afterValue,
+      }));
+      return {
+        departmentId: manifest.departmentId,
+        changes: forwardChanges,
+      };
+    });
+
+    if (prepared.changes.length) {
+      const write = await applyDepartmentOwnedWorshipSheetPatch({
+        gateway,
+        scheduleSheetTitle: scheduleSheetTitle(),
+        departmentId: prepared.departmentId,
+        patch: { baseRevision: expectedRevision, changes: prepared.changes },
+      });
+      appliedRevision = write.observedRevision;
+    } else {
+      appliedRevision = expectedRevision;
+    }
+
+    return await db.transaction(async (tx) => {
+      await lockMergeRosterEntries(tx, survivorId, duplicateId);
+      const manifest = await rosterMergeManifest(
+        tx,
+        survivorId,
+        duplicateId,
+        snapshot,
+        referenceDate,
+      );
+      if (manifest.previewToken !== previewToken) {
+        throw new WorshipDataError("merge_preview_stale", "Roster or assignments changed. Preview the merge again.", 409);
       }
+      await assertMergeIsStillPossible(tx, survivorId, duplicateId);
       const linkedUserId = manifest.survivorRow.user_id ?? manifest.duplicateRow.user_id ?? null;
       const now = new Date().toISOString();
       await tx.run(
@@ -6983,11 +7079,32 @@ export async function mergeWorshipRosterEntries(
   } catch (error) {
     if (appliedRevision && appliedRevision !== expectedRevision && reverseChanges.length && mergeDepartmentId) {
       try {
+        // Re-read before reversing, outside any transaction — this is already
+        // the failure path. `appliedRevision` can be out of date by the time we
+        // get here: the transaction that failed may have queued behind other
+        // work for a whole transaction deadline first, and a patch whose
+        // `baseRevision` has been overtaken is refused outright, which would
+        // turn a recoverable merge into a manual reconciliation.
+        const current = await readCanonicalWorshipSheet({
+          gateway,
+          scheduleSheetTitle: scheduleSheetTitle(),
+        });
+        // Reverse only if every target cell still holds exactly what this merge
+        // wrote. Anything else is a later legitimate edit, and undoing our
+        // write on top of it would destroy someone else's.
+        const stillOurs = forwardChanges.every((change) => {
+          const observed = current.rows.find((row) => row.rowKey === change.rowKey)
+            ?.values[change.columnKey];
+          return String(observed ?? "") === String(change.value ?? "");
+        });
+        if (!stillOurs) {
+          throw new Error("A later edit sits on the cells this merge wrote.");
+        }
         await applyDepartmentOwnedWorshipSheetPatch({
           gateway,
           scheduleSheetTitle: scheduleSheetTitle(),
           departmentId: mergeDepartmentId,
-          patch: { baseRevision: appliedRevision, changes: reverseChanges },
+          patch: { baseRevision: current.revision, changes: reverseChanges },
         });
       } catch {
         throw new WorshipDataError(

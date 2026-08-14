@@ -14,12 +14,32 @@ export interface SqlRunResult {
   changes: number;
 }
 
+/**
+ * Options for a single transaction. `deadlineMs` replaces
+ * `DATABASE_TRANSACTION_DEADLINE_MS` for that one call and is still charged
+ * from the moment the caller asked, queue wait included. It exists for the rare
+ * body whose honest floor is longer than the default — the critical-data backup
+ * reads every table in one snapshot — and must always stay inside the calling
+ * route's own platform budget, or the platform kills the request before the
+ * deadline can fire and recycle the client.
+ *
+ * Only the outermost Postgres transaction honors it: `SqliteSql` has no
+ * deadline machinery, and the unserialized handle a transaction body receives
+ * has no deadline of its own for an override to change.
+ */
+export interface PartnerTransactionOptions {
+  deadlineMs?: number;
+}
+
 export interface PartnerSql {
   readonly dialect: "sqlite" | "postgres";
   all<T extends Record<string, unknown>>(query: string, params?: unknown[]): Promise<T[]>;
   get<T extends Record<string, unknown>>(query: string, params?: unknown[]): Promise<T | undefined>;
   run(query: string, params?: unknown[]): Promise<SqlRunResult>;
-  transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
+  transaction<T>(
+    work: (tx: PartnerSql) => Promise<T>,
+    options?: PartnerTransactionOptions,
+  ): Promise<T>;
 }
 
 const MIGRATION_VERSION = 13;
@@ -846,6 +866,11 @@ class SqliteSql implements PartnerSql {
     return { changes: result.changes };
   }
 
+  /**
+   * `PartnerTransactionOptions` is accepted by the interface and ignored here:
+   * SQLite is a local file with no deadline machinery for an override to
+   * adjust, so the parameter is left off rather than taken and discarded.
+   */
   async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -1039,10 +1064,16 @@ class PostgresSql implements PartnerSql {
     });
   }
 
-  async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
+  async transaction<T>(
+    work: (tx: PartnerSql) => Promise<T>,
+    options?: PartnerTransactionOptions,
+  ): Promise<T> {
     // The lock is held for the whole body, and the handle passed to it is
-    // unserialized so its own queries run straight through.
-    return this.schedule("transaction", DATABASE_TRANSACTION_DEADLINE_MS, async () => {
+    // unserialized so its own queries run straight through. A caller may raise
+    // the deadline for its own body; everything else about the budget —
+    // charged from enqueue, recycle on an in-flight trip — is unchanged.
+    const deadlineMs = options?.deadlineMs ?? DATABASE_TRANSACTION_DEADLINE_MS;
+    return this.schedule("transaction", deadlineMs, async () => {
       await this.ensureReady();
       return this.sql.begin(async (tx) =>
         work(new PostgresSql(tx as unknown as PgClient, false, false)),

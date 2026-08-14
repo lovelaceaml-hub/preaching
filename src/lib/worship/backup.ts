@@ -24,19 +24,56 @@ const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const BACKUP_FILE_PREFIX = "lv-zion-critical-";
 const RETENTION_DAYS = 30;
 
-async function tableExists(db: PartnerSql, table: string): Promise<boolean> {
+/**
+ * A restore depends on every table coming from one snapshot, so this read
+ * cannot be split across transactions to fit the default 30s transaction
+ * deadline — a hundred sequential `SELECT *`s on one serialized connection can
+ * exceed it on round-trip time alone. It gets a longer deadline instead.
+ *
+ * The ceiling is the platform budget of the two entry points,
+ * `/api/internal/lv-zion-backup` (the nightly cron) and
+ * `/api/worship/administration/backup`. Both were raised to
+ * `maxDuration = 120` for this, because 40s of snapshot does not fit inside 60s
+ * once the work that follows the commit is counted honestly:
+ *
+ * - encrypting and rehearsing the payload, CPU over all 98 tables;
+ * - `driveToken()`, which is **untimed** — `google-auth-library`'s
+ *   `getAccessToken()` takes no timeout and no abort signal;
+ * - the upload's own 20s `AbortSignal`;
+ * - a **second** untimed `driveToken()` inside `pruneExpiredBackups`;
+ * - the prune listing's 15s signal, plus 10s per delete.
+ *
+ * That is ~45s of declared timeout budget with two unbounded calls inside it,
+ * so 120s is 40s of snapshot plus generous headroom rather than a tight fit —
+ * the headroom exists specifically because those two token fetches can hang
+ * without any limit of their own. Keeping the transaction deadline well under
+ * the route budget is what makes a wedged read fail with the deadline's clean
+ * error and client recycling instead of a platform kill that does neither.
+ */
+export const BACKUP_TRANSACTION_DEADLINE_MS = 40_000;
+
+/**
+ * Which of `CRITICAL_TABLES` this database actually has, in one round trip
+ * rather than one per table. A missing table is skipped rather than fatal: the
+ * list spans the whole app, and a database legitimately predates some of it.
+ */
+async function existingCriticalTables(db: PartnerSql): Promise<Set<string>> {
   if (db.dialect === "postgres") {
-    const result = await db.get<{ exists: boolean }>(
-      "SELECT to_regclass(?) IS NOT NULL AS exists",
-      [`public.${table}`],
+    const rows = await db.all<{ name: string }>(
+      `SELECT candidate AS name
+         FROM unnest(?::TEXT[]) AS candidate
+        WHERE to_regclass('public.' || candidate) IS NOT NULL`,
+      [[...CRITICAL_TABLES]],
     );
-    return Boolean(result?.exists);
+    return new Set(rows.map((row) => String(row.name)));
   }
-  const result = await db.get<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-    [table],
+  const rows = await db.all<{ name: string }>(
+    `SELECT name FROM sqlite_master
+      WHERE type = 'table'
+        AND name IN (${CRITICAL_TABLES.map(() => "?").join(", ")})`,
+    [...CRITICAL_TABLES],
   );
-  return Boolean(result?.name);
+  return new Set(rows.map((row) => String(row.name)));
 }
 
 async function collectCriticalBackupSnapshot(
@@ -44,8 +81,9 @@ async function collectCriticalBackupSnapshot(
   createdAt: string,
 ): Promise<BackupPayload> {
   const tables: BackupPayload["tables"] = {};
+  const present = await existingCriticalTables(db);
   for (const table of CRITICAL_TABLES) {
-    if (!(await tableExists(db, table))) continue;
+    if (!present.has(table)) continue;
     const rows = await db.all<Record<string, unknown>>(
       `SELECT * FROM ${table}`,
     );
@@ -64,14 +102,17 @@ export async function collectCriticalBackup(
   db: PartnerSql = getPartnerDb(),
 ): Promise<BackupPayload> {
   const createdAt = new Date().toISOString();
-  return db.transaction(async (tx) => {
-    if (tx.dialect === "postgres") {
-      await tx.run(
-        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
-      );
-    }
-    return collectCriticalBackupSnapshot(tx, createdAt);
-  });
+  return db.transaction(
+    async (tx) => {
+      if (tx.dialect === "postgres") {
+        await tx.run(
+          "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY",
+        );
+      }
+      return collectCriticalBackupSnapshot(tx, createdAt);
+    },
+    { deadlineMs: BACKUP_TRANSACTION_DEADLINE_MS },
+  );
 }
 
 /**
