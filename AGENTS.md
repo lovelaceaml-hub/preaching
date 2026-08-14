@@ -23,4 +23,8 @@ Read these two, in this order, before any work:
 sign-in. Do not work from it.
 
 The Postgres pool is `max: 1`: never put concurrent database reads in a
-`Promise.all` on the server. See `src/lib/db/connection.ts`.
+`Promise.all` on the server. As of August 14, 2026 every query is serialized
+through an in-process lock and carries a hard deadline, so breaking that rule
+now fails fast instead of hanging for 300 seconds — the rule still stands,
+because each read then burns its own deadline waiting in line. See
+`src/lib/db/connection.ts`.

@@ -9,6 +9,11 @@ import { getPublicRoomTvSnapshot } from "@/lib/rooms/service";
 
 export const dynamic = "force-dynamic";
 
+// Backstop only. Every database call carries its own client-side deadline
+// (src/lib/db/connection.ts), so a render should never come near this — but the
+// platform default is 300 seconds, which is a long time to hold a member.
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   title: "Study Rooms — LV Zion",
   description: "See which LV Zion study rooms are taken, then sign in to book.",

@@ -617,6 +617,33 @@ release work is putting the old Firebase app in
 `/Users/anthony/Projects/worship-duty-app` into legacy read-only mode (fact 0
 above still applies: it has not been changed yet).
 
+**19. The 300-second page hangs are bounded in the app now (August 14, 2026).**
+Six server renders of `/`, `/worship` and `/rooms` hung for the full platform
+limit in one burst between 18:38 and 18:41 UTC. Nothing in the page code fans
+out reads. The cause was a single wedged database connection: postgres.js has no
+client-side query timeout at all, and Supabase's transaction pooler on port 6543
+ignores the `statement_timeout` startup setting this app was sending, so a query
+that never came back had nothing to stop it — and because the client is one
+shared connection per warm instance, every later request on that instance queued
+silently behind it. One render logged `database_connection_configured` and
+froze; the other five never got that far.
+
+What bounds it now: queries go through an in-process lock one at a time, each
+carrying a hard deadline of its own — 10 seconds for a single query, 30 for a
+whole transaction, counted from when the caller asked so that time spent waiting
+in line counts too. A deadline that trips while a statement is in flight
+destroys the connection and drops the client so the next request builds a fresh
+one, and the failure is reported as an ordinary "database unavailable", which
+every one of those three pages already degrades gracefully on. The three pages
+also carry `maxDuration = 60` as a backstop. **Three new log events to watch in
+Vercel:** `database_deadline_exceeded` (a call hit its limit),
+`database_client_recreated` (a wedged connection was thrown away), and
+`database_query_slow` (over 2.5 seconds, healthy but worth seeing). Statement
+text is truncated in those logs and parameter values are never included. The
+useless `statement_timeout` and `idle_in_transaction_session_timeout` settings
+were removed and TCP keepalive tightened to 20 seconds. This is a code change:
+it takes effect in production at the next deployment.
+
 ---
 
 ## Launch history (August 1, 2026 and earlier)
