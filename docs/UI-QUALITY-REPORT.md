@@ -204,7 +204,7 @@ Corrections include:
 
 ## Automated evidence
 
-The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, management/archive/delete feedback, bulk group/unit creation with duplicate-click protection, overlapping administrator/group/unit invitations, organized Places, signed-out support, PIN-first access, private-draft boundaries, publishing boundaries, optional passkey enrollment/sign-in with a virtual authenticator, and the remediated legacy API privacy boundary.
+The branch’s browser suite covers both desktop Chromium and a Pixel-size viewport. It includes axe scanning, keyboard/focus behavior, long-name handling, slow and failed API recovery, role visibility, management/archive/delete feedback, bulk group/unit creation with duplicate-click protection, overlapping administrator/group/unit invitations, organized Places, signed-out support, the current username/email-plus-password sign-in, private-draft boundaries, publishing boundaries, and the remediated legacy API privacy boundary. Historical passkey and PIN coverage remains below only as dated evidence from older builds.
 
 The production build, lint, TypeScript, unit/integration suite, dependency audit, migration checks, and preview isolation check must all pass in the same release verification run. See [HANDOFF.md](HANDOFF.md) for the authoritative release state.
 
@@ -213,7 +213,7 @@ The production build, lint, TypeScript, unit/integration suite, dependency audit
 Automated Chromium and simulated viewports cannot close these gates:
 
 - VoiceOver/TalkBack reading order and announcements on real phones;
-- PIN setup/sign-in/recovery and optional Face ID, fingerprint, and synced-passkey behavior on real devices;
+- username/email-plus-password sign-in, recovery, and account-state behavior on real devices;
 - 200% browser zoom and 320-pixel reflow in the target users’ actual browsers;
 - reduced-motion and high-text-size comfort on physical devices;
 - coached-free first-use by representative members and leaders;
