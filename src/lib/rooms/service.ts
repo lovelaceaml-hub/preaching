@@ -85,15 +85,29 @@ function requireRoomsMemberBookingFeature(): void {
   }
 }
 
+/**
+ * Every Study Rooms read re-checks this migration. Only a POSITIVE result is
+ * cached — an applied migration is never unapplied, but a missing one arrives
+ * during the window between a deploy and the migration run, and re-probing
+ * until then lets the module come up on its own instead of after a redeploy.
+ */
+let roomsSchemaReady = false;
+
+export function resetRoomsSchemaCacheForTests(): void {
+  roomsSchemaReady = false;
+}
+
 async function ensureRoomsSchema(db: PartnerSql): Promise<void> {
   if (db.dialect !== "postgres") {
     throw new Error("Study Rooms requires the shared PostgreSQL database; SQLite is not supported.");
   }
+  if (roomsSchemaReady) return;
   const migration = await db.get<Row>(
     "SELECT version FROM partner_schema_migrations WHERE version = ?",
     [REQUIRED_ROOMS_SCHEMA_VERSION],
   );
   if (!migration) throw new Error(`Study Rooms database migration ${REQUIRED_ROOMS_SCHEMA_VERSION} is required.`);
+  roomsSchemaReady = true;
 }
 
 async function audit(

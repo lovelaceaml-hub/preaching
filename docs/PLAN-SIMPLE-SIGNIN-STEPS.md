@@ -1238,3 +1238,30 @@ step must know, and whether the step's sizing was right.*
   six verified batches, one audit event, and zero notification rows. No new
   roster names were created. E2 remains open and not passed; the 81 mappings and
   the canonical-tab reconciliation still require owner direction.
+
+- **2026-08-14 — Server-render de-duplication (Claude lane, Anthony-assigned
+  audit fix).** `buildActor` now takes an optional `precomputed` argument, and
+  `actorFromSessionToken` hands down the authorization snapshot and worship
+  roles it already read for the session-lifetime decision instead of letting the
+  actor build repeat them — five duplicate sequential round trips removed from
+  every server render. The every-call schema probes are now cached once per
+  process, positive results only, matching the existing `songs.ts` pattern:
+  `ensureWorshipSchema`, `ensureRoomsSchema`, and the `to_regclass` existence
+  checks in `activeWorshipDepartmentRoles` and `activeModuleGrants`, each with a
+  reset-for-tests export. A missing migration or absent table is never cached,
+  so a module still comes up on its own after its migration runs. No
+  authorization behavior changed: this is de-duplication and caching only, the
+  sqlite path and `activeActorForUser` are untouched, and every read stays
+  sequential for the `max: 1` pool. `createSession` computes the same two values
+  but never calls `buildActor`, so it had no duplication to remove and was left
+  alone. New focused tests: `src/lib/partner/actor-authorization.test.ts`,
+  `src/lib/worship/schema-cache.test.ts`, `src/lib/rooms/schema-cache.test.ts`;
+  `src/lib/partner/module-access.integration.test.ts` now clears the probe cache
+  after it drops the grants table, because dropping a live table is a test-only
+  move the cache is not meant to model. Verification: `npx vitest run` across
+  `src/lib/partner`, `src/lib/worship`, `src/lib/rooms` and
+  `src/lib/module-access.test.ts` — 444 passed, 55 files; `npx tsc --noEmit
+  --incremental false -p tsconfig.json` clean. `src/lib/public-schedule-adapters.test.ts`
+  fails on hard-coded August 8 dates both with and without this change and is
+  untouched here. Full gates (`npm run build`, `npm run lint`) are run by the
+  coordinator; nothing was committed, pushed, or deployed.

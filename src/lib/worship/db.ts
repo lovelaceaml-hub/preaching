@@ -170,12 +170,25 @@ function mapScheduleAssignment(
   };
 }
 
+/**
+ * Every Worship read re-checks this migration. Only a POSITIVE result is
+ * cached — an applied migration is never unapplied, but a missing one arrives
+ * during the window between a deploy and the migration run, and re-probing
+ * until then lets the module come up on its own instead of after a redeploy.
+ */
+let worshipSchemaReady = false;
+
+export function resetWorshipSchemaCacheForTests(): void {
+  worshipSchemaReady = false;
+}
+
 async function ensureWorshipSchema(db: PartnerSql): Promise<void> {
   if (db.dialect !== "postgres") {
     throw new Error(
       "Worship Duty requires the shared PostgreSQL database; local SQLite is not supported.",
     );
   }
+  if (worshipSchemaReady) return;
   const migration = await db.get<Row>(
     "SELECT version FROM partner_schema_migrations WHERE version = ?",
     [REQUIRED_WORSHIP_SCHEMA_VERSION],
@@ -185,6 +198,7 @@ async function ensureWorshipSchema(db: PartnerSql): Promise<void> {
       `Worship Duty database migration ${REQUIRED_WORSHIP_SCHEMA_VERSION} is required.`,
     );
   }
+  worshipSchemaReady = true;
 }
 
 export async function getWorshipAuthorizationSnapshot(

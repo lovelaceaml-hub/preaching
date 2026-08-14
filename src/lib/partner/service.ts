@@ -314,22 +314,36 @@ async function canonicalAuthorizationSnapshot(
   };
 }
 
+/**
+ * Values a caller has already read for this same user in this same call.
+ * `actorFromSessionToken` needs the snapshot and the worship roles to decide
+ * the session lifetime before it can build the actor; without this hand-off
+ * the actor build repeats all five of those queries on every server render.
+ * Only reused on the postgres path — sqlite derives its snapshot from the
+ * memberships row instead.
+ */
+type PrecomputedActorAuthorization = {
+  snapshot?: AuthorizationSnapshot;
+  worshipRoles?: Array<"coordinator" | "member">;
+};
+
 async function buildActor(
   db: PartnerSql,
   profile: Row,
   sessionId: string,
+  precomputed: PrecomputedActorAuthorization = {},
 ): Promise<PartnerActor | null> {
   const userId = String(profile.id);
   const memberships = (
     await db.all<Row>("SELECT * FROM partner_memberships WHERE user_id = ? AND active = 1", [userId])
   ).map(mapMembership);
   const snapshot = db.dialect === "postgres"
-    ? await canonicalAuthorizationSnapshot(db, userId)
+    ? precomputed.snapshot ?? await canonicalAuthorizationSnapshot(db, userId)
     : legacyAuthorizationSnapshot(userId, memberships);
   const capabilities = derivePartnerCapabilities(snapshot, now());
   const hasWorshipMembership =
     db.dialect === "postgres"
-      ? (await activeWorshipDepartmentRoles(db, userId)).length > 0
+      ? (precomputed.worshipRoles ?? await activeWorshipDepartmentRoles(db, userId)).length > 0
       : false;
   const activeGrantedModules = await activeModuleGrants(db, userId);
   const isAppAdmin = capabilities.canManageAllOrganization;
@@ -366,15 +380,32 @@ async function buildActor(
   };
 }
 
+/**
+ * Both tables are optional on a deployment that has not run their migration
+ * yet, so every actor build probes for them. Only a POSITIVE probe is cached:
+ * a table cannot vanish, but a missing one appears the moment its migration
+ * runs, and re-probing until then keeps that from needing a redeploy.
+ */
+let worshipMembershipsTableSeen = false;
+let moduleGrantsTableSeen = false;
+
+export function resetAuthorizationTableCacheForTests(): void {
+  worshipMembershipsTableSeen = false;
+  moduleGrantsTableSeen = false;
+}
+
 async function activeWorshipDepartmentRoles(
   db: PartnerSql,
   userId: string,
 ): Promise<Array<"coordinator" | "member">> {
   if (db.dialect !== "postgres") return [];
-  const schema = await db.get<Row>(
-    "SELECT to_regclass('public.worship_department_memberships') AS relation_name",
-  );
-  if (!schema?.relation_name) return [];
+  if (!worshipMembershipsTableSeen) {
+    const schema = await db.get<Row>(
+      "SELECT to_regclass('public.worship_department_memberships') AS relation_name",
+    );
+    if (!schema?.relation_name) return [];
+    worshipMembershipsTableSeen = true;
+  }
   const rows = await db.all<Row>(
     `SELECT membership_role
        FROM worship_department_memberships
@@ -395,10 +426,13 @@ async function activeModuleGrants(
   userId: string,
 ): Promise<PartnerModule[]> {
   if (db.dialect !== "postgres") return [];
-  const schema = await db.get<Row>(
-    "SELECT to_regclass('public.partner_module_grants') AS relation_name",
-  );
-  if (!schema?.relation_name) return [];
+  if (!moduleGrantsTableSeen) {
+    const schema = await db.get<Row>(
+      "SELECT to_regclass('public.partner_module_grants') AS relation_name",
+    );
+    if (!schema?.relation_name) return [];
+    moduleGrantsTableSeen = true;
+  }
   const rows = await db.all<Row>(
     `SELECT module
        FROM partner_module_grants
@@ -441,7 +475,10 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
       [hashSecret(token), current],
     );
   if (!session) return null;
+  let precomputed: PrecomputedActorAuthorization = {};
   if (db.dialect === "postgres") {
+    // `session.id` is the joined `p.*` profile id — the same value `buildActor`
+    // would read as `profile.id` — so both reads below are handed straight on.
     const authorization = await canonicalAuthorizationSnapshot(
       db,
       String(session.id),
@@ -450,6 +487,7 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
       db,
       String(session.id),
     );
+    precomputed = { snapshot: authorization, worshipRoles };
     const lifetime = sessionLifetimeFor(
       authorization.globalRoles
         .filter((role) => !role.endedAt)
@@ -481,7 +519,7 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
     }
   }
   await db.run("UPDATE partner_sessions SET last_seen_at = ? WHERE id = ?", [current, session.session_id]);
-  return buildActor(db, session, String(session.session_id));
+  return buildActor(db, session, String(session.session_id), precomputed);
 }
 
 export async function activeActorForUser(

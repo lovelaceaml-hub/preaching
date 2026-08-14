@@ -8,6 +8,7 @@ import {
   actorFromSessionToken,
   createSession,
   listModuleGrants,
+  resetAuthorizationTableCacheForTests,
   setModuleGrant,
 } from "./service";
 import { openSignup } from "./email-auth";
@@ -270,6 +271,10 @@ describe.sequential("module access integration", () => {
       confirmPassword: "another fresh account password",
     });
     await database.exec("DROP TABLE partner_module_grants");
+    // The existence probe caches a positive result for the life of the
+    // process. A real unmigrated deployment starts without that table, so
+    // clear the cache to model it — dropping a live table is a test-only move.
+    resetAuthorizationTableCacheForTests();
 
     await expect(actorFromSessionToken(fresh.session.token)).resolves.toMatchObject({
       modules: { worship: false, rooms: false },
