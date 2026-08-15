@@ -94,7 +94,7 @@
 .canvas button:focus-visible,.canvas a:focus-visible,.canvas input:focus-visible,.canvas select:focus-visible,.canvas textarea:focus-visible,.canvas summary:focus-visible { outline:3px solid #071412; outline-offset:2px; }
 .primaryButton,.secondaryButton,.dangerButton,.linkButton { display:inline-flex; gap:8px; align-items:center; justify-content:center; min-height:44px; padding:0 16px; border-radius:10px; font-size:13px; font-weight:780; }
 .primaryButton { color:var(--paper); background:var(--dark); }
-.primaryButton:disabled { cursor:not-allowed; opacity:.48; }
+.primaryButton:disabled,.dangerButton:disabled,.secondaryButton select:disabled { cursor:not-allowed; opacity:.48; }
 .primaryButton:hover,.primaryButton:focus-visible { background:var(--teal); }
 .secondaryButton { border:1px solid var(--line); color:var(--ink); background:var(--paper); }
 .secondaryButton:hover,.secondaryButton:focus-visible { border-color:var(--teal); background:var(--mint); }
@@ -151,6 +151,7 @@
 @keyframes spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) { .spin { animation:none; } }
 .reservationGrid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr); gap:16px; }
+.reservationList { display:grid; gap:16px; align-content:start; min-width:0; }
 .reservationCard,.activityCard,.alternativeCard,.recoveryCard,.mapCard,.summaryCard { border:1px solid var(--line); border-radius:15px; background:var(--paper); }
 .reservationCard,.activityCard { padding:20px; }
 .cardTop { display:flex; gap:10px; align-items:center; justify-content:space-between; color:var(--soft); font-size:12px; }

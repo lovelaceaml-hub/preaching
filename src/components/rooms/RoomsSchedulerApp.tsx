@@ -16,7 +16,7 @@ import {
   Tv,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type {
@@ -186,10 +186,22 @@ function availableFor(snapshot: RoomsSnapshotView, unitId: string, start: string
   ));
 }
 
-function mutationKey(): string {
-  return typeof crypto !== "undefined" && "randomUUID" in crypto
-    ? crypto.randomUUID()
-    : `rooms-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+const ACTIVE_RESERVATION_STATUSES: ReadonlyArray<RoomReservationView["status"]> = ["confirmed", "pending_legacy"];
+
+function isActiveReservation(reservation: RoomReservationView): boolean {
+  return ACTIVE_RESERVATION_STATUSES.includes(reservation.status);
+}
+
+/**
+ * `myReservations` carries every upcoming row the member owns, including rows
+ * they already cancelled. Upcoming spans they can still act on come first; the
+ * snapshot's own date order is preserved inside each group because
+ * `Array.prototype.sort` is stable.
+ */
+function orderedReservations(reservations: RoomReservationView[]): RoomReservationView[] {
+  return [...reservations].sort(
+    (left, right) => Number(isActiveReservation(right)) - Number(isActiveReservation(left)),
+  );
 }
 
 function resourceLabel(type: RoomResourceType): string {
@@ -232,6 +244,13 @@ export function RoomsSchedulerApp({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  // A second Confirm tap lands in its own event task, so `busy` may still read
+  // false when it arrives. Refs settle synchronously and are the only reliable
+  // re-entry guard; the `disabled` attributes below are the visible half.
+  const submittingReservation = useRef(false);
+  const submittingAccess = useRef(false);
+  const reservationsInFlight = useRef<Set<string>>(new Set());
+  const [pendingReservationIds, setPendingReservationIds] = useState<string[]>([]);
 
   const units = useMemo(
     () => snapshot.units.filter((unit) => unit.resourceType === resource),
@@ -303,17 +322,21 @@ export function RoomsSchedulerApp({
   }
 
   async function submitAccess() {
+    if (submittingAccess.current) return;
     if (previewMode) {
       setScreen("access-submitted");
       setNotice("Access request submitted for coordinator review.");
       return;
     }
+    submittingAccess.current = true;
     setBusy(true);
     setError("");
     try {
+      // No `Idempotency-Key` here on purpose: partnerFetch derives a stable key
+      // from the request signature, and a caller-supplied random one would
+      // override it and let a double tap create a second request.
       await partnerFetch("/api/rooms/access-requests", {
         method: "POST",
-        headers: { "Idempotency-Key": mutationKey() },
         body: JSON.stringify({ reason: accessReason }),
       });
       setScreen("access-submitted");
@@ -321,11 +344,13 @@ export function RoomsSchedulerApp({
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "The access request could not be submitted.");
     } finally {
+      submittingAccess.current = false;
       setBusy(false);
     }
   }
 
   async function submitReservation() {
+    if (submittingReservation.current) return;
     if (purpose === "other" && !purposeDetails.trim()) {
       setError("Briefly describe the Other purpose before continuing.");
       return;
@@ -343,12 +368,14 @@ export function RoomsSchedulerApp({
       setNotice("Reservation confirmed.");
       return;
     }
+    submittingReservation.current = true;
     setBusy(true);
     setError("");
     try {
+      // Same rule as above: partnerFetch's signature-derived key is what makes
+      // a repeated Confirm resolve to the one reservation the member intended.
       const result = await partnerFetch<{ assignment: { unitId: string } }>("/api/rooms/reservations", {
         method: "POST",
-        headers: { "Idempotency-Key": mutationKey() },
         body: JSON.stringify({
           date: snapshot.date,
           start,
@@ -371,6 +398,7 @@ export function RoomsSchedulerApp({
         ? `${nextError instanceof Error ? nextError.message : "The reservation could not be confirmed."} Try ending at ${timeLabel(suggestion)}.`
         : nextError instanceof Error ? nextError.message : "The reservation could not be confirmed.");
     } finally {
+      submittingReservation.current = false;
       setBusy(false);
     }
   }
@@ -380,12 +408,16 @@ export function RoomsSchedulerApp({
       setNotice(action === "cancel" ? "Reservation cancelled and its time is open again." : "Reservation ended early and its released time is open again.");
       return;
     }
+    // Guarded per reservation, not globally: a member with several spans can
+    // still act on a different card while one card is saving.
+    if (reservationsInFlight.current.has(id)) return;
+    reservationsInFlight.current.add(id);
+    setPendingReservationIds((current) => [...current, id]);
     setBusy(true);
     setError("");
     try {
       await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/${action === "cancel" ? "cancel" : "end-early"}`, {
         method: "POST",
-        headers: { "Idempotency-Key": mutationKey() },
         body: JSON.stringify(action === "end" ? { end: nextEnd } : {}),
       });
       await refresh();
@@ -393,7 +425,9 @@ export function RoomsSchedulerApp({
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "The reservation change could not be saved.");
     } finally {
-      setBusy(false);
+      reservationsInFlight.current.delete(id);
+      setPendingReservationIds((current) => current.filter((item) => item !== id));
+      setBusy(reservationsInFlight.current.size > 0);
     }
   }
 
@@ -487,6 +521,7 @@ export function RoomsSchedulerApp({
             availableUnits={availableUnits}
             confirm={submitReservation}
             back={() => go("details")}
+            busy={busy}
           /> : null}
           {screen === "success" ? <Success
             eyebrow="RESERVATION CONFIRMED"
@@ -501,6 +536,7 @@ export function RoomsSchedulerApp({
             snapshot={snapshot}
             empty={screen === "empty"}
             action={reservationAction}
+            pendingIds={pendingReservationIds}
             back={() => go("availability")}
           /> : null}
           {screen === "error" ? <Success eyebrow="SCHEDULE UNAVAILABLE" title="The latest schedule could not be verified." body="No reservation was changed. Retry when your connection returns." actionLabel="Try again" onAction={() => go("availability")} /> : null}
@@ -602,19 +638,36 @@ function Details({ snapshot, resource, start, end, purpose, setPurpose, purposeD
   return <section className={styles.contentNarrow} aria-labelledby="rooms-details-title"><p className={styles.kicker}>{dateLabel(snapshot.date)} · {resourceLabel(resource)} · {timeLabel(start)}–{timeLabel(end)}</p><h1 id="rooms-details-title">Tell us what this is for.</h1><p className={styles.lede}>Purpose is abbreviated on shared boards. Authorized coordinators can see details when needed.</p><div className={styles.formCard}><fieldset><legend>Purpose</legend><div className={styles.choiceGrid}>{PURPOSES.map((item) => <button type="button" key={item.id} className={purpose === item.id ? styles.choiceActive : styles.choiceButton} aria-pressed={purpose === item.id} onClick={() => setPurpose(item.id)}><strong>{item.label}</strong><small>{item.id === "contact" ? "Highest priority category" : "Shared as a safe label"}</small></button>)}</div></fieldset>{purpose === "other" ? <label>Briefly describe the purpose<textarea value={purposeDetails} onChange={(event) => setPurposeDetails(event.target.value)} maxLength={240} required /></label> : null}<label>Optional numbered unit preference<select aria-label="Preferred numbered unit" value={preferredUnitId} onChange={(event) => setPreferredUnitId(event.target.value)}><option value="">Any available</option>{availableUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.label}{unitFeatureSummary(unit) ? ` · ${unitFeatureSummary(unit)}` : ""}</option>)}</select></label><div className={styles.notice}><Info aria-hidden="true" /><span>Only units open for the complete {timeLabel(start)}–{timeLabel(end)} window are offered. The server will not silently substitute a selected unit.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back</button><button type="button" className={styles.primaryButton} onClick={next} disabled={!availableUnits.length}>Review reservation <ArrowRight aria-hidden="true" /></button></div></div></section>;
 }
 
-function Confirmation({ snapshot, resource, start, end, purpose, preferredUnitId, availableUnits, confirm, back }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; purpose: Exclude<RoomPurpose, "blocked">; preferredUnitId: string; availableUnits: RoomUnit[]; confirm: () => void; back: () => void }) {
+function Confirmation({ snapshot, resource, start, end, purpose, preferredUnitId, availableUnits, confirm, back, busy }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; purpose: Exclude<RoomPurpose, "blocked">; preferredUnitId: string; availableUnits: RoomUnit[]; confirm: () => void; back: () => void; busy: boolean }) {
   const preferredLabel = preferredUnitId ? availableUnits.find((unit) => unit.id === preferredUnitId)?.label ?? "Preferred unit" : "Any available numbered unit";
-  return <section className={styles.contentNarrow} aria-labelledby="rooms-confirm-title"><p className={styles.kicker}>CHECK THE SPAN · NOTHING HIDDEN</p><h1 id="rooms-confirm-title">Is this right?</h1><div className={styles.formCard}><div className={styles.confirmSummary}><span><small>Resource</small><strong>{resourceLabel(resource)}</strong></span><span><small>When</small><strong>{dateLabel(snapshot.date)} · {timeLabel(start)}–{timeLabel(end)}</strong></span><span><small>Numbered unit</small><strong>{preferredLabel}</strong></span><span><small>Purpose</small><strong>{purposeLabel(purpose)}</strong></span></div><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Shared schedules abbreviate your name and purpose. The exact unit is confirmed by the server.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Edit details</button><button type="button" className={styles.primaryButton} onClick={confirm}>Confirm reservation <Check aria-hidden="true" /></button></div></div></section>;
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-confirm-title"><p className={styles.kicker}>CHECK THE SPAN · NOTHING HIDDEN</p><h1 id="rooms-confirm-title">Is this right?</h1><div className={styles.formCard}><div className={styles.confirmSummary}><span><small>Resource</small><strong>{resourceLabel(resource)}</strong></span><span><small>When</small><strong>{dateLabel(snapshot.date)} · {timeLabel(start)}–{timeLabel(end)}</strong></span><span><small>Numbered unit</small><strong>{preferredLabel}</strong></span><span><small>Purpose</small><strong>{purposeLabel(purpose)}</strong></span></div><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Shared schedules abbreviate your name and purpose. The exact unit is confirmed by the server.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Edit details</button><button type="button" className={styles.primaryButton} onClick={confirm} disabled={busy} aria-busy={busy || undefined}>Confirm reservation <Check aria-hidden="true" /></button></div></div></section>;
 }
 
 function Success({ eyebrow, title, body, actionLabel, onAction, secondaryLabel, onSecondary }: { eyebrow: string; title: string; body: string; actionLabel: string; onAction: () => void; secondaryLabel?: string; onSecondary?: () => void }) {
   return <section className={styles.successPanel} aria-labelledby="rooms-success-title"><div className={styles.successIcon}><Check aria-hidden="true" /></div><p className={styles.kicker}>{eyebrow}</p><h1 id="rooms-success-title">{title}</h1><p>{body}</p><div className={styles.buttonStack}><button type="button" className={styles.primaryButton} onClick={onAction}>{actionLabel} <ArrowRight aria-hidden="true" /></button>{secondaryLabel && onSecondary ? <button type="button" className={styles.secondaryButton} onClick={onSecondary}>{secondaryLabel}</button> : null}</div></section>;
 }
 
-function MyReservations({ snapshot, empty, action, back }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; back: () => void }) {
-  const reservation = snapshot.myReservations.find((item) => item.status === "confirmed") ?? snapshot.myReservations[0];
+/**
+ * Every reservation the member owns gets its own card. The plan puts no cap on
+ * how many spans a member may hold, and the snapshot already returns all of
+ * them, so showing only the first one hid a real booking together with the only
+ * controls that could cancel or shorten it.
+ */
+function MyReservations({ snapshot, empty, action, pendingIds, back }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; pendingIds: string[]; back: () => void }) {
+  const reservations = orderedReservations(snapshot.myReservations);
   const history = snapshot.recentHistory ?? [];
   const activity: RoomActivityUpdate[] = snapshot.recentActivity ?? [];
-  const earlyEndOptions = reservation ? END_MINUTES.map(timeValue).filter((value) => minutes(value) > minutes(reservation.start) && minutes(value) < minutes(reservation.end)) : [];
-  return <section className={styles.content} aria-labelledby="rooms-mine-title"><div className={styles.heroRow}><div><p className={styles.kicker}>MY RESERVATIONS · TWO RECENT UPDATES</p><h1 id="rooms-mine-title">Your spans, in one place.</h1><p className={styles.lede}>Upcoming reservations come first. Your recent history stays collapsed until you need it.</p></div><div className={styles.heroNote}><History aria-hidden="true" /><span>Signed-in shared view<br /><strong>Private detail stays yours</strong></span></div></div>{empty || !reservation ? <div className={styles.statePanel}><p className={styles.kicker}>MY RESERVATIONS</p><h1>No upcoming rooms.</h1><p>Choose an opening when you are ready to plan a study or meeting.</p><button type="button" className={styles.primaryButton} onClick={back}>See availability</button></div> : <div className={styles.reservationGrid}><article className={styles.reservationCard}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{reservation.allocations[0]?.label ?? "Study Rooms resource"}</h2><p>{timeLabel(reservation.start)}–{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small><div className={styles.cardActions}><button type="button" className={styles.dangerButton} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label="New ending" defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div></article><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: reservation.date, start: reservation.start, end: reservation.end, resourceLabel: reservation.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(reservation.purpose), occurredAt: reservation.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: reservation.date, start: reservation.start, end: reservation.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: reservation.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}–${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
+  const primary = reservations[0];
+  return <section className={styles.content} aria-labelledby="rooms-mine-title"><div className={styles.heroRow}><div><p className={styles.kicker}>MY RESERVATIONS · TWO RECENT UPDATES</p><h1 id="rooms-mine-title">Your spans, in one place.</h1><p className={styles.lede}>Upcoming reservations come first. Your recent history stays collapsed until you need it.</p></div><div className={styles.heroNote}><History aria-hidden="true" /><span>Signed-in shared view<br /><strong>Private detail stays yours</strong></span></div></div>{empty || !primary ? <div className={styles.statePanel}><p className={styles.kicker}>MY RESERVATIONS</p><h1>No upcoming rooms.</h1><p>Choose an opening when you are ready to plan a study or meeting.</p><button type="button" className={styles.primaryButton} onClick={back}>See availability</button></div> : <div className={styles.reservationGrid}><div className={styles.reservationList}>{reservations.map((reservation) => {
+    const unitLabel = reservation.allocations[0]?.label ?? "Study Rooms resource";
+    // Several cards carry the same visible "Cancel" word, so each one needs a
+    // spoken name that says which span it releases.
+    const spanName = `${unitLabel} on ${dateLabel(reservation.date)} at ${timeLabel(reservation.start)}`;
+    const actionable = isActiveReservation(reservation);
+    const saving = pendingIds.includes(reservation.id);
+    const earlyEndOptions = actionable
+      ? END_MINUTES.map(timeValue).filter((value) => minutes(value) > minutes(reservation.start) && minutes(value) < minutes(reservation.end))
+      : [];
+    return <article className={styles.reservationCard} key={reservation.id} data-reservation-id={reservation.id}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status === "pending_legacy" ? "Legacy request" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{unitLabel}</h2><p>{timeLabel(reservation.start)}–{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small>{actionable ? <div className={styles.cardActions}><button type="button" className={styles.dangerButton} disabled={saving} aria-busy={saving || undefined} aria-label={`Cancel ${spanName}`} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label={`New ending for ${spanName}`} disabled={saving} defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div> : null}</article>;
+  })}</div><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: primary.date, start: primary.start, end: primary.end, resourceLabel: primary.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(primary.purpose), occurredAt: primary.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: primary.date, start: primary.start, end: primary.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: primary.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}–${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
 }
