@@ -19,7 +19,7 @@ export default async function DirectionPrototypePage({
   params: Promise<{ direction: string }>;
   searchParams: Promise<{ screen?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const { direction } = await params;
   const { screen } = await searchParams;
   if (!directions.includes(direction as Direction)) notFound();

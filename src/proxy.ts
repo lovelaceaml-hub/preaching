@@ -4,6 +4,7 @@ import {
   LV_ZION_SESSION_COOKIE_POLICY,
 } from "@/lib/partner/auth-policy";
 import { isPublicDemoMode } from "@/lib/public-demo";
+import { isPreviewRouteAllowed } from "@/lib/preview-route-policy";
 
 /**
  * Public demo mode redirects member-facing module paths to their public
@@ -14,6 +15,13 @@ import { isPublicDemoMode } from "@/lib/public-demo";
  */
 export const config = {
   matcher: [
+    "/companion-directions/:path*",
+    "/rooms-preview/:path*",
+    "/worship-test/:path*",
+    "/worship-directions/:path*",
+    "/partner-preview/:path*",
+    "/rooms-directions/:path*",
+    "/worship-preview/:path*",
     "/partner/:path*",
     "/worship/:path*",
     "/rooms/:path*",
@@ -178,7 +186,37 @@ function isLegacyPrimeTimeOpen(): boolean {
   return process.env.LEGACY_PRIME_TIME_ENABLED === "true";
 }
 
+const PREVIEW_ROUTE_PREFIXES = [
+  "/companion-directions",
+  "/rooms-preview",
+  "/worship-test",
+  "/worship-directions",
+  "/partner-preview",
+  "/rooms-directions",
+  "/worship-preview",
+] as const;
+
+function isPreviewRoute(pathname: string): boolean {
+  return PREVIEW_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function previewNotFoundResponse(): NextResponse {
+  return new NextResponse(null, {
+    status: 404,
+    headers: { "Cache-Control": "private, no-store, max-age=0" },
+  });
+}
+
 export function proxy(request: NextRequest): NextResponse {
+  if (
+    isPreviewRoute(request.nextUrl.pathname) &&
+    !isPreviewRouteAllowed(request.headers.get("host"), process.env)
+  ) {
+    return previewNotFoundResponse();
+  }
+
   if (isPublicDemoMode()) {
     const route = publicDemoRoute(
       request.nextUrl.pathname,

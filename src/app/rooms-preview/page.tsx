@@ -28,7 +28,7 @@ export default async function RoomsPreviewPage({
 }: {
   searchParams: Promise<{ screen?: string; role?: string; journey?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const { screen, role, journey } = await searchParams;
   const selectedScreen = screens.includes(screen as RoomsScreen)
     ? (screen as RoomsScreen)

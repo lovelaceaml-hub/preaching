@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   description: "A fictional, local-only preview of the Preaching Companion scheduling workspace.",
 };
 
-export default function PartnerPreviewPage() {
-  assertPreviewRouteAvailable();
+export default async function PartnerPreviewPage() {
+  await assertPreviewRouteAvailable();
   return <PartnerPreviewApp week={sampleWeek()} />;
 }

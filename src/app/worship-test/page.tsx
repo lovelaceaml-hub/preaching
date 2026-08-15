@@ -33,7 +33,7 @@ export default async function WorshipTestPage({
 }: {
   searchParams: Promise<{ view?: string; persona?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const cookieStore = await cookies();
   const token =
     cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||

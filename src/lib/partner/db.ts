@@ -2,10 +2,33 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import postgres from "postgres";
-import { createServerlessPostgresClient } from "@/lib/db/connection";
+import {
+  DATABASE_DEADLINE_CODE,
+  DATABASE_QUERY_DEADLINE_MS,
+  DATABASE_SLOW_QUERY_MS,
+  DATABASE_TRANSACTION_DEADLINE_MS,
+  createServerlessPostgresClient,
+} from "@/lib/db/connection";
 
 export interface SqlRunResult {
   changes: number;
+}
+
+/**
+ * Options for a single transaction. `deadlineMs` replaces
+ * `DATABASE_TRANSACTION_DEADLINE_MS` for that one call and is still charged
+ * from the moment the caller asked, queue wait included. It exists for the rare
+ * body whose honest floor is longer than the default — the critical-data backup
+ * reads every table in one snapshot — and must always stay inside the calling
+ * route's own platform budget, or the platform kills the request before the
+ * deadline can fire and recycle the client.
+ *
+ * Only the outermost Postgres transaction honors it: `SqliteSql` has no
+ * deadline machinery, and the unserialized handle a transaction body receives
+ * has no deadline of its own for an override to change.
+ */
+export interface PartnerTransactionOptions {
+  deadlineMs?: number;
 }
 
 export interface PartnerSql {
@@ -13,7 +36,10 @@ export interface PartnerSql {
   all<T extends Record<string, unknown>>(query: string, params?: unknown[]): Promise<T[]>;
   get<T extends Record<string, unknown>>(query: string, params?: unknown[]): Promise<T | undefined>;
   run(query: string, params?: unknown[]): Promise<SqlRunResult>;
-  transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T>;
+  transaction<T>(
+    work: (tx: PartnerSql) => Promise<T>,
+    options?: PartnerTransactionOptions,
+  ): Promise<T>;
 }
 
 const MIGRATION_VERSION = 13;
@@ -840,6 +866,11 @@ class SqliteSql implements PartnerSql {
     return { changes: result.changes };
   }
 
+  /**
+   * `PartnerTransactionOptions` is accepted by the interface and ignored here:
+   * SQLite is a local file with no deadline machinery for an override to
+   * adjust, so the parameter is left off rather than taken and discarded.
+   */
   async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -860,11 +891,48 @@ function pgQuery(query: string): string {
 
 type PgClient = ReturnType<typeof postgres>;
 
+function deadlineExceeded(label: string, deadlineMs: number): Error {
+  return Object.assign(
+    new Error(`Database operation exceeded its ${deadlineMs}ms deadline: ${label}`),
+    { code: DATABASE_DEADLINE_CODE },
+  );
+}
+
+/** Log-safe shorthand for a statement: no parameter values ever leave here. */
+function statementLabel(query: string): string {
+  const collapsed = query.replace(/\s+/g, " ").trim();
+  return collapsed.length > 80 ? `${collapsed.slice(0, 80)}…` : collapsed;
+}
+
+/**
+ * The pooled client is a process-wide singleton with a single connection, and
+ * nothing outside this class can stop a query that never answers — see the
+ * comment on `createServerlessPostgresClient` for why. So every operation goes
+ * through `schedule()`: one at a time, under a hard deadline, and a client that
+ * blows the deadline is torn down rather than left to swallow the next request.
+ */
 class PostgresSql implements PartnerSql {
   readonly dialect = "postgres" as const;
   private ready: Promise<void> | null = null;
+  /** Tail of the serialization queue. Never rejects; only sequences. */
+  private queue: Promise<void> = Promise.resolve();
+  private recycled = false;
 
-  constructor(private readonly sql: PgClient, private readonly migrate = true) {}
+  constructor(
+    private readonly sql: PgClient,
+    private readonly migrate = true,
+    /**
+     * False for the handle handed to a `transaction()` body. That body already
+     * runs inside the outer operation's lock and deadline, and the handle is a
+     * separate instance with its own queue, so re-locking would not deadlock —
+     * it would give each inner statement a second, shorter deadline of its own.
+     * A trip on one of those would call `recycle()` on the transaction handle
+     * mid-transaction: `end()` on something that is not the pooled client, and
+     * a torn-down connection under an in-flight `BEGIN`. So inner statements
+     * bypass the guard entirely and answer to the transaction's deadline alone.
+     */
+    private readonly serialized = true,
+  ) {}
 
   private async ensureReady() {
     if (!this.migrate) return;
@@ -885,12 +953,102 @@ class PostgresSql implements PartnerSql {
         }
       })();
     }
-    await this.ready;
+    try {
+      await this.ready;
+    } catch (error) {
+      // Never memoize a failed probe: a single bad moment would otherwise
+      // poison this warm instance until the platform recycled it.
+      this.ready = null;
+      throw error;
+    }
+  }
+
+  private schedule<T>(label: string, deadlineMs: number, work: () => Promise<T>): Promise<T> {
+    if (!this.serialized) return work();
+    const queuedAt = Date.now();
+    const result = this.queue.then(() => this.runBounded(label, deadlineMs, queuedAt, work));
+    this.queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  private async runBounded<T>(
+    label: string,
+    deadlineMs: number,
+    queuedAt: number,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const startedAt = Date.now();
+    const waitedMs = startedAt - queuedAt;
+    // The deadline is charged from the moment the caller asked, not from the
+    // moment the lock came free, so time spent queued behind other operations
+    // counts against it.
+    const remainingMs = deadlineMs - waitedMs;
+    if (remainingMs <= 0) {
+      console.warn("database_deadline_exceeded", {
+        statement: label,
+        deadlineMs,
+        waitedMs,
+        durationMs: 0,
+        phase: "queued",
+      });
+      // No recycling here. Nothing was sent, and the connection is only as
+      // suspect as whatever held the lock — which tears the client down itself
+      // if it was the one that wedged.
+      throw deadlineExceeded(label, deadlineMs);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let expired = false;
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          console.warn("database_deadline_exceeded", {
+            statement: label,
+            deadlineMs,
+            waitedMs,
+            durationMs: Date.now() - startedAt,
+            phase: "in_flight",
+          });
+          this.recycle();
+          reject(deadlineExceeded(label, deadlineMs));
+        }, remainingMs);
+        work().then(resolve, reject);
+      });
+    } finally {
+      clearTimeout(timer);
+      const durationMs = Date.now() - startedAt;
+      if (!expired && durationMs >= DATABASE_SLOW_QUERY_MS) {
+        console.info("database_query_slow", {
+          statement: label,
+          waitedMs,
+          durationMs,
+        });
+      }
+    }
+  }
+
+  /**
+   * A connection that missed its deadline may never answer again, so drop it.
+   * `end({ timeout: 0 })` is the only call that force-settles the promises
+   * already stuck on it; releasing the singleton makes the next request build a
+   * fresh client with fresh backoff state.
+   */
+  private recycle() {
+    if (this.recycled) return;
+    this.recycled = true;
+    console.warn("database_client_recreated", { reason: "deadline_exceeded" });
+    void this.sql.end({ timeout: 0 }).catch(() => {});
+    releasePartnerDb(this);
   }
 
   async all<T extends Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T[]> {
-    await this.ensureReady();
-    return (await this.sql.unsafe(pgQuery(query), params as never[])) as unknown as T[];
+    return this.schedule(statementLabel(query), DATABASE_QUERY_DEADLINE_MS, async () => {
+      await this.ensureReady();
+      return (await this.sql.unsafe(pgQuery(query), params as never[])) as unknown as T[];
+    });
   }
 
   async get<T extends Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T | undefined> {
@@ -899,18 +1057,41 @@ class PostgresSql implements PartnerSql {
   }
 
   async run(query: string, params: unknown[] = []): Promise<SqlRunResult> {
-    await this.ensureReady();
-    const result = await this.sql.unsafe(pgQuery(query), params as never[]);
-    return { changes: result.count };
+    return this.schedule(statementLabel(query), DATABASE_QUERY_DEADLINE_MS, async () => {
+      await this.ensureReady();
+      const result = await this.sql.unsafe(pgQuery(query), params as never[]);
+      return { changes: result.count };
+    });
   }
 
-  async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
-    await this.ensureReady();
-    return this.sql.begin(async (tx) => work(new PostgresSql(tx as unknown as PgClient, false))) as unknown as Promise<T>;
+  async transaction<T>(
+    work: (tx: PartnerSql) => Promise<T>,
+    options?: PartnerTransactionOptions,
+  ): Promise<T> {
+    // The lock is held for the whole body, and the handle passed to it is
+    // unserialized so its own queries run straight through. A caller may raise
+    // the deadline for its own body; everything else about the budget —
+    // charged from enqueue, recycle on an in-flight trip — is unchanged.
+    const deadlineMs = options?.deadlineMs ?? DATABASE_TRANSACTION_DEADLINE_MS;
+    return this.schedule("transaction", deadlineMs, async () => {
+      await this.ensureReady();
+      return this.sql.begin(async (tx) =>
+        work(new PostgresSql(tx as unknown as PgClient, false, false)),
+      ) as unknown as Promise<T>;
+    });
   }
 }
 
 let singleton: PartnerSql | null = null;
+
+/**
+ * Drop a client that is no longer trustworthy. Only the instance still held as
+ * the singleton may clear it, so a late trip from an already-replaced client
+ * cannot throw away the healthy one that took its place.
+ */
+function releasePartnerDb(instance: PartnerSql): void {
+  if (singleton === instance) singleton = null;
+}
 
 export function getPartnerDb(): PartnerSql {
   if (singleton) return singleton;

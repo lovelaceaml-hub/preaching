@@ -37,7 +37,7 @@ export default async function WorshipDirectionPage({
   params: Promise<{ direction: string }>;
   searchParams: Promise<{ screen?: string; role?: string }>;
 }) {
-  assertPreviewRouteAvailable();
+  await assertPreviewRouteAvailable();
   const { direction } = await params;
   const { screen, role } = await searchParams;
 

@@ -28,7 +28,14 @@ function client() {
 
 async function ensureReady() {
   if (!ready) ready = init();
-  await ready;
+  try {
+    await ready;
+  } catch (error) {
+    // Never memoize a failed startup check: keeping the rejected promise would
+    // poison this warm instance for every later request until it was recycled.
+    ready = null;
+    throw error;
+  }
 }
 
 async function init() {

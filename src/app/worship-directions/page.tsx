@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function WorshipDirectionsPage() {
-  assertPreviewRouteAvailable();
+export default async function WorshipDirectionsPage() {
+  await assertPreviewRouteAvailable();
   return <WorshipDirectionGallery />;
 }

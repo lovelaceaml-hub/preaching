@@ -346,8 +346,8 @@ function ReadyBoardDesktop() {
   );
 }
 
-export default function CompanionDirectionsPage() {
-  assertPreviewRouteAvailable();
+export default async function CompanionDirectionsPage() {
+  await assertPreviewRouteAvailable();
   return (
     <main className="min-h-dvh bg-[#fbfbfa] px-5 py-10 sm:px-8 lg:px-12">
       <header className="mx-auto max-w-4xl text-center">
