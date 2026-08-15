@@ -1265,3 +1265,18 @@ step must know, and whether the step's sizing was right.*
   fails on hard-coded August 8 dates both with and without this change and is
   untouched here. Full gates (`npm run build`, `npm run lint`) are run by the
   coordinator; nothing was committed, pushed, or deployed.
+
+- **2026-08-14 — Merge sweep to main (Claude lane).** Anthony directed "merge
+  everything, Claude take over and finish." The hard-coded-date test repair
+  (`public-schedule-adapters.test.ts` pinned with fake timers, 7/7 passing),
+  the auth-doc reconciliation, the server-render de-duplication above, and the
+  two stranded commits (historical handoff doc reference; the `useOnline`
+  public-Rooms server-render fix) are now all on `main`, verified with the
+  full Vitest suite, ESLint, non-incremental TypeScript, and the Webpack
+  production build before the deploying push. **Step E2 remains OPEN and not
+  passed:** the 81 unresolved assignment mappings and canonical-tab
+  reconciliation still require owner direction, and the remaining owner
+  walkthrough checkpoints (Members & access at
+  `/partner/manage?tab=access`, signup/grant setup, password reset, PWA
+  refresh, Sheet-write, iPhone push, Rooms board) are still unreported. Those
+  are owner actions, not code changes; no step status changed in this entry.

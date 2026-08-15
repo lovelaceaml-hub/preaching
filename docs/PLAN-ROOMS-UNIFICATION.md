@@ -324,10 +324,25 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
 - **Section 3 lane switch and blocker fixes (2026-08-14):** Anthony assigned the correction pass to Claude ("claude fix"), so the lane moved Codex→Claude for this work; Claude is the single writer and no runtime is working on Rooms concurrently. An independent review of the Section 3 scheduler raised two release blockers, both now fixed in `src/components/rooms/RoomsSchedulerApp.tsx`. (1) My Reservations rendered only one card, so a member's second and later spans — which the plan deliberately allows and `getRoomsSnapshot` already returns — were invisible and uncancellable; every owned reservation now renders its own card with its own Cancel and End Early controls, upcoming spans first, cancelled rows kept in place without controls, and busy state tracked per reservation so one card saving never disables another. (2) The scheduler generated a fresh random `Idempotency-Key` for every mutation and passed it as a header, which overrode the stable signature-derived key in `src/lib/partner/client-http.ts` and let a double-tapped Confirm create two bookings; the caller-set header is removed from the reservation, cancel, end-early, and access-request calls (matching `RoomsApp.tsx`), `mutationKey()` is deleted, re-entry guards were added to the submit and per-reservation handlers, and Confirm/Cancel/End Early are disabled while their request is in flight.
 - **Section 3 blocker validation (2026-08-14):** new `src/components/rooms/RoomsSchedulerApp.test.tsx` (jsdom component harness, matching `src/lib/use-web-share.test.tsx`) covers multi-card rendering with per-card controls, the double-tap Confirm issuing exactly one request, and the reservation POST carrying partnerFetch's stable key; each new test was confirmed to fail against the original defects. `npx vitest run src/components/rooms src/lib/rooms` PASS `7 files / 37 tests`; `npx tsc --noEmit --incremental false -p tsconfig.json` PASS; `git diff --check` clean. Supporting edits: a `.reservationList` column plus disabled-state rules in `src/components/rooms/design/rooms-unified-prototype.module.css`, and `tests/e2e/rooms-scheduler-section3.spec.ts` updated because two Cancel buttons now exist and each carries its own accessible name. Changes are uncommitted in the working tree; no build, lint, deploy, migration, or Firebase action was run, and the member-booking flag stays OFF until Anthony flips it.
 
+- **Lane switch to Claude and merge to main (2026-08-14, evening):** Anthony
+  directed "merge everything, Claude take over and finish." Claude (Fable
+  coordinator) is now the implementation lane for the remaining sections.
+  Sections 1–3 had already reached `origin/main`; this pass merged the two
+  remaining stranded commits — the historical handoff doc reference fix from
+  `codex/section9-skill-reference` and the `useOnline`/`useSyncExternalStore`
+  public-Rooms server-render fix from `Lovelace/bold-germain-fae8e7` — into
+  `main`, verified (full Vitest, ESLint, non-incremental TypeScript, Webpack
+  production build), and pushed, which deploys. Migration `039` remains
+  unapplied in production and every child write flag remains off, so the
+  deployed Section 2–3 code stays inert by design; old Firebase remains
+  authoritative for reservations. An in-flight Section 3 polish (double-submit
+  guards in `RoomsSchedulerApp.tsx`) exists uncommitted in the primary
+  worktree and stays owned by its session; it was not touched or merged here.
+
 ## Next Action
 
-Section 3 is complete locally on this non-deploying branch; stop before Section 4.
-The Opus review remains blocked by the unauthenticated local Claude CLI, so do not
-claim Opus approval. Old Firebase remains authoritative, migration `039` remains
-off/unapplied in production, child write flags remain off, and no cutover or
-deployment work is authorized.
+Claude owns the remaining sections as of 2026-08-14. Next up: Section 4, in a
+fresh chat per the Steps rule, after the in-flight Section 3 polish in the
+primary worktree lands. Old Firebase remains authoritative, migration `039`
+remains off/unapplied in production, child write flags remain off, and no
+cutover work is authorized yet.
