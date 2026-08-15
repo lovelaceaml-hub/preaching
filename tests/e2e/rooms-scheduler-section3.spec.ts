@@ -37,7 +37,9 @@ test.describe("Study Rooms Section 3 scheduler", () => {
     await expect(page.getByRole("heading", { name: /Your span is held/i })).toBeVisible();
     await page.getByRole("button", { name: /Open My Reservations/ }).click();
     await expect(page.getByRole("heading", { name: /Your spans, in one place/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+    // The preview member owns two upcoming spans, and both must be cancellable;
+    // each Cancel button names its own span so they can be told apart.
+    await expect(page.getByRole("button", { name: /^Cancel Study Room|^Cancel TV/ })).toHaveCount(2);
     await expect(page.getByText(/Recent updates/)).toBeVisible();
   });
 
