@@ -407,11 +407,157 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   UI surfaces (override form, recovery screens) are not in this section —
   they belong to Sections 5–7 per the section split.
 
+- **Section 5 — IMPLEMENTED AND REVIEWED (2026-08-14, branch
+  `claude/rooms-section-5`):** the day-of reservation tools are complete behind the disabled
+  `ROOMS_DAY_OF_ENHANCEMENTS_ENABLED` child flag. Additive migration
+  `041_rooms_day_of_tools.sql` (schema `1041`) adds six RLS-protected tables —
+  check-ins (one per reservation, append-only), extensions (append-only
+  evidence with a 30-minute-increment CHECK), reminder preferences (the one
+  member-editable row, with immutable ownership), calendar-export evidence
+  (append-only, recording only whether the owner chose to include their
+  purpose), transfer offers (status-transition whitelist, immutable terms,
+  one pending offer per reservation), and text-only issue reports (open →
+  acknowledged only, immutable report text) — each with `BEFORE TRUNCATE`
+  guards and explicit `REVOKE`. It also widens the `rooms_notifications` kind
+  whitelist for the six Section 5 kinds. `src/lib/rooms/day-of.ts` carries all
+  server logic; `internals.ts` gains `unitIsOpenForWindow` (the extension's
+  availability question, reusing the same allocation + restoration-hold reads
+  `assignUnit` uses) and the shared `requireRoomsApprovedMember` moved out of
+  `overrides.ts`. Twelve flag-gated API routes plus the member scheduler
+  surface (`RoomsSchedulerApp.tsx`, My Reservations) complete the section;
+  coordinator data — unchecked status, the issue queue, transfer visibility —
+  is exposed only through API/projections, with the console left to Section 7.
+- **⚠️ SECTION 5 DEPLOY ORDER — READ BEFORE ANY MERGE:** migration `041` MUST
+  be applied to the production database BEFORE this branch reaches `main`.
+  This is not the usual "nice to sequence it" note. `REQUIRED_ROOMS_SCHEMA_VERSION`
+  is now `1041`, and that gate is checked on EVERY Study Rooms read, including
+  the public board and the lobby TV. Merging the code without the migration
+  makes all of Study Rooms throw — **the disabled child flags do not protect
+  you**, because the schema gate runs before any flag is consulted. Same rule
+  for `039` and `040`, which also remain unapplied. Apply `039`, `040`, `041`,
+  in that order, then merge.
+- **Section 5 recorded notes (deliberate):** (1) an extension raises
+  `original_ends_at` as well as `ends_at`, because migration 026 requires
+  `original_ends_at >= ends_at` and End Early measures against it; `GREATEST`
+  keeps a previously shortened reservation's longer original span. (2)
+  `offered_to_user_id` is optional: an open offer may be accepted by any
+  Rooms-approved member, a directed offer only by the named one. The locked
+  decision says "acceptance by another Rooms-approved member" without naming a
+  recipient, so both shapes are supported and the member UI offers the open
+  form (a member directory is coordinator surface, Section 7). (3) The calendar
+  export is a POST, not a GET, so building it passes `partnerRoute`'s
+  same-origin check before it records privacy evidence. (4) Check-in relaxes
+  the post-start boundary by nature and extension does so deliberately (end
+  only, never the start, never after the reservation ended); transfers keep
+  Section 4's strict reading and are refused once the slot has started. (5)
+  Day-of controls are guarded per reservation card, so a saving control blocks
+  the rest of that card but no other card. (6) Reminder delivery is the
+  Section 4 notification seam only — `deliverDueRoomReminders` records and
+  attempts, and real Web Push remains Section 6. A stale preference cannot
+  fire, because the sweep requires the preference to still belong to the
+  current owner of a still-confirmed, not-yet-started reservation. (7)
+  **Coordinator check-in status is SAME-DAY ONLY, by design.** It is a
+  deliberate capability reduction, not an oversight or a missing feature:
+  serving any date would let a coordinator walk back through past Tuesdays and
+  Saturdays and reconstruct exactly the attendance history the plan forbids —
+  "no no-show tracking, penalties, or inferred attendance." The route defaults
+  to today and the service rejects every other date, so absence is unreadable
+  the moment the day ends. **Section 7's operations console must not quietly
+  re-add a date picker for this view.** Any change here needs Anthony's
+  explicit decision, because it reverses a locked privacy decision.
+- **Section 5 review and fix pass (2026-08-14):** independent Sol (Codex,
+  read-only) and a fresh adversarial Opus pass both returned CHANGES REQUIRED;
+  all 22 findings were accepted and fixed in one pass, each with a binding
+  test. Blockers: coordinator check-in status is pinned to the current Las
+  Vegas day so historical absence is underivable (there is no no-show history,
+  and this surface can no longer compute one); `unitIsOpenForWindow` now tests
+  the unit's `active` flag, so an extension cannot walk into a deactivated
+  room; `version` is REQUIRED on extension and transfer-offer creation instead
+  of silently optional; the reservation advisory lock now precedes the
+  `FOR UPDATE` row lock in EVERY mutator — End Early had them inverted against
+  Section 5's extension, a real cross-instance deadlock — pinned by a contract
+  test that records both advisory and row locks and asserts the two paths
+  agree; the reminder opt-in gained a real production caller
+  (`/api/internal/rooms-reminders`, CRON_SECRET bearer, auth-before-flag so it
+  leaks nothing) plus honest member-facing copy; and stale transfer offers are
+  now filtered out of every inbox and superseded on the next offer, instead of
+  sitting in the unique pending index forever with an Accept that could only
+  409. Majors: the reminder sweep re-checks reservation status, owner, and
+  start time inside the per-reminder transaction under the reservation lock;
+  the coordinator acknowledgement note no longer reaches `rooms_audit_events`.
+  Minors and hardening: failed issue reports keep the member's typed text;
+  extension is exactly one 30-minute increment per call; the directed-transfer
+  recipient lookup returns one generic `transfer_recipient_invalid` so it
+  cannot be walked as a membership oracle; the two SSR list reads gained
+  recency windows and LIMITs; `lockHeld` makes the availability helper's
+  contract explicit; the calendar download surfaces the server's real message;
+  the extension-unavailable reason is visible text with `aria-describedby`
+  rather than a phone-invisible `title`; migration `041` gained a directed-
+  offer acceptance guard and a resource-unit foreign key; ICS escaping covers a
+  lone `\r` and folding counts UTF-8 octets; a repeat check-in returns 200; the
+  check-ins route validates its date parameter; the client projection no longer
+  carries the transfer recipient's id.
+- **Section 5 review closure — APPROVED (2026-08-14):** independent Sol (Codex
+  `gpt-5.6-sol`, high, read-only) and a fresh adversarial Opus review both ran
+  on the full diff; 22 findings were accepted and fixed in one pass. A second
+  read-only Opus confirmation pass on the fix delta verified all 17 substantive
+  findings CONFIRMED FIXED, audited the now-unified advisory-before-row lock
+  order across every reservation mutator, cleared the transfer-supersede path
+  and the internal reminder route for abuse, and returned **APPROVED** with
+  three minors. Those three are fixed in this final pass: the check-ins route
+  defaults to today rather than the next eligible booking day (the old default
+  400'd on every non-operating day); the reminder caveat is now persistent text
+  beside an enabled reminder instead of only a transient save notice; and the
+  same-day-only check-in decision is recorded above as deliberate. No finding
+  from any reviewer was disputed or skipped.
+- **Section 5 validation (2026-08-14, final):** focused
+  `vitest run src/lib/rooms src/components/rooms` **12 files / 136 tests PASS**
+  — 26 day-of integration tests, 6 new migration-guard tests, 10 of the 14
+  scheduler UI tests, a 2-test route-binding suite that calls every Section 5
+  handler unsigned with the flag off and demands 404 rather than 401, and a
+  2-test check-ins date-default suite. Full repository `vitest run` **75 files
+  / 670 tests PASS** (measured before this final three-minor pass, which added
+  4 tests and touched no other suite); ESLint
+  **0 errors**; non-incremental `tsc` clean; `migrate:partner:check` 42 ordered
+  migrations and `migrate:partner:rehearse` from empty PASS;
+  `next build --webpack` PASS; `git diff --check` clean. An earlier run's two
+  worship flakes (`roster-lifecycle`, `song-ingest`) passed 51/51 in isolation
+  and passed in the final full run; both files are untouched by this diff, and
+  this matches the Section 4 pattern under parallel load. No deploy, no
+  production migration, no flag change, no Firebase action.
+
 ## Next Action
 
 Section 4 is complete on branch `claude/rooms-section-4` (pushed, NOT merged).
 Merging to `main` deploys production and requires migration `040` applied
-first — that decision is Anthony's. Next up: Section 5 — Day-of Reservation
-Tools, in a fresh chat per the Steps rule, Claude lane. Old Firebase remains
-authoritative, migrations `039`/`040` remain unapplied in production, child
-write flags remain off, and no cutover work is authorized yet.
+first — that decision is Anthony's. Section 5 — Day-of Reservation Tools is
+implemented, reviewed, corrected, and left uncommitted on branch
+`claude/rooms-section-5`.
+
+**⚠️ Migrations `039`, `040`, and `041` must be applied to the production
+database, in that order, BEFORE any of this reaches `main`. The schema gate
+now requires `1041` and is checked on every Study Rooms read; merging first
+takes the whole module down, and the disabled child flags will not save it.**
+
+Next up: Section 6 — Priority Waitlist, Push, and Live Updates, in a fresh chat
+per the Steps rule, Claude lane.
+
+**Section 6 inherits three concrete Section 5 handoffs:**
+
+1. **Schedule the reminder sweep.** `/api/internal/rooms-reminders` exists and
+   works (CRON_SECRET bearer, same shape as `/api/partner/reminders/process`,
+   idempotent). It needs a schedule fine-grained enough to honour the 10/15/30/
+   60/120-minute lead times — **Vercel crons on this plan are daily and cannot
+   do it**, so use the Supabase Cron path the partner reminder processor
+   already uses.
+2. **Real Web Push delivery.** Section 5 routes every reminder, transfer, and
+   acknowledgement through the Section 4 notification seam, which currently
+   records every push as `unavailable`. Wire the real transport with the
+   generic lock-screen copy.
+3. **Retire the reminder caveat copy.** Once delivery is live, remove the
+   persistent "Reminders start arriving when Study Rooms notifications launch"
+   line beside the enabled reminder control in `RoomsSchedulerApp.tsx` and its
+   two binding tests. It is honest only while delivery is pending.
+
+Old Firebase remains authoritative, child write flags remain off, and no
+cutover work is authorized yet.

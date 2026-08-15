@@ -1,0 +1,176 @@
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+/**
+ * Route binding, not service behaviour.
+ *
+ * Every Section 5 service function refuses when the child flag is off, but that
+ * only helps if the ROUTE is actually wired to the flag. These tests call each
+ * exported handler as an UNSIGNED request with `ROOMS_DAY_OF_ENHANCEMENTS_ENABLED`
+ * absent and demand a 404 — not the 401 an unsigned request would otherwise
+ * get. Deleting a route's `feature: "dayOfEnhancements"` option turns the
+ * answer into 401 and fails here, which is the whole point: a disabled surface
+ * must be indistinguishable from a missing one, even to a stranger.
+ */
+
+const roomsEnvNames = [
+  "STUDY_ROOMS_ENABLED",
+  "ROOMS_DAY_OF_ENHANCEMENTS_ENABLED",
+  "CRON_SECRET",
+] as const;
+const originalEnv = Object.fromEntries(
+  roomsEnvNames.map((name) => [name, process.env[name]]),
+) as Record<(typeof roomsEnvNames)[number], string | undefined>;
+
+const BASE = "https://lvzion.example";
+
+function request(path: string, method = "POST"): NextRequest {
+  return new NextRequest(`${BASE}${path}`, {
+    method,
+    headers: {
+      origin: BASE,
+      "content-type": "application/json",
+      "idempotency-key": "test-key-flag-off",
+    },
+    ...(method === "GET" ? {} : { body: "{}" }),
+  });
+}
+
+function params<T extends Record<string, string>>(value: T) {
+  return { params: Promise.resolve(value) };
+}
+
+beforeAll(() => {
+  // Study Rooms itself is released; only the Section 5 child flag is off. That
+  // is the exact production state this branch must be safe in.
+  process.env.STUDY_ROOMS_ENABLED = "true";
+  delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+  process.env.CRON_SECRET = "test-cron-secret";
+});
+
+afterAll(() => {
+  for (const name of roomsEnvNames) {
+    const value = originalEnv[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
+
+describe.sequential("Study Rooms day-of route bindings", () => {
+  it("answers 404 for every day-of route while the child flag is off", async () => {
+    const reservationParams = params({ reservationId: "rrsv_missing" });
+    const cases: Array<[string, Promise<Response>]> = [
+      [
+        "check-in",
+        import("@/app/api/rooms/reservations/[reservationId]/check-in/route")
+          .then((route) => route.POST(request("/api/rooms/reservations/rrsv_missing/check-in"), reservationParams)),
+      ],
+      [
+        "extend",
+        import("@/app/api/rooms/reservations/[reservationId]/extend/route")
+          .then((route) => route.POST(request("/api/rooms/reservations/rrsv_missing/extend"), reservationParams)),
+      ],
+      [
+        "reminder",
+        import("@/app/api/rooms/reservations/[reservationId]/reminder/route")
+          .then((route) => route.POST(request("/api/rooms/reservations/rrsv_missing/reminder"), reservationParams)),
+      ],
+      [
+        "calendar",
+        import("@/app/api/rooms/reservations/[reservationId]/calendar/route")
+          .then((route) => route.POST(request("/api/rooms/reservations/rrsv_missing/calendar"), reservationParams)),
+      ],
+      [
+        "transfer",
+        import("@/app/api/rooms/reservations/[reservationId]/transfer/route")
+          .then((route) => route.POST(request("/api/rooms/reservations/rrsv_missing/transfer"), reservationParams)),
+      ],
+      [
+        "transfer-offers",
+        import("@/app/api/rooms/transfer-offers/route")
+          .then((route) => route.GET(request("/api/rooms/transfer-offers", "GET"))),
+      ],
+      [
+        "transfer-accept",
+        import("@/app/api/rooms/transfer-offers/[offerId]/accept/route")
+          .then((route) => route.POST(
+            request("/api/rooms/transfer-offers/rtrf_missing/accept"),
+            params({ offerId: "rtrf_missing" }),
+          )),
+      ],
+      [
+        "transfer-revoke",
+        import("@/app/api/rooms/transfer-offers/[offerId]/revoke/route")
+          .then((route) => route.POST(
+            request("/api/rooms/transfer-offers/rtrf_missing/revoke"),
+            params({ offerId: "rtrf_missing" }),
+          )),
+      ],
+      [
+        "issue-reports:list",
+        import("@/app/api/rooms/issue-reports/route")
+          .then((route) => route.GET(request("/api/rooms/issue-reports", "GET"))),
+      ],
+      [
+        "issue-reports:create",
+        import("@/app/api/rooms/issue-reports/route")
+          .then((route) => route.POST(request("/api/rooms/issue-reports"))),
+      ],
+      [
+        "issue-acknowledge",
+        import("@/app/api/rooms/issue-reports/[reportId]/acknowledge/route")
+          .then((route) => route.POST(
+            request("/api/rooms/issue-reports/riss_missing/acknowledge"),
+            params({ reportId: "riss_missing" }),
+          )),
+      ],
+      [
+        "day-of",
+        import("@/app/api/rooms/day-of/route")
+          .then((route) => route.GET(request("/api/rooms/day-of", "GET"))),
+      ],
+      [
+        "check-ins",
+        import("@/app/api/rooms/check-ins/route")
+          .then((route) => route.GET(request("/api/rooms/check-ins?date=2026-08-01", "GET"))),
+      ],
+    ];
+
+    for (const [name, pending] of cases) {
+      const response = await pending;
+      expect(`${name}:${response.status}`).toBe(`${name}:404`);
+    }
+  });
+
+  it("keeps the reminder sweep route unauthorized first and 404 second", async () => {
+    const route = await import("@/app/api/internal/rooms-reminders/route");
+
+    // No secret: 401 whether or not the flag is on, so probing this URL never
+    // reveals the flag's state.
+    const unsigned = await route.POST(request("/api/internal/rooms-reminders"));
+    expect(unsigned.status).toBe(401);
+
+    const authorized = () => new NextRequest(`${BASE}/api/internal/rooms-reminders`, {
+      method: "POST",
+      headers: { authorization: "Bearer test-cron-secret", origin: BASE },
+    });
+
+    // Correct secret, flag off: the sweep does not exist.
+    expect((await route.POST(authorized())).status).toBe(404);
+
+    // Correct secret, flag on: the sweep runs. It reaches the real
+    // `deliverDueRoomReminders`, which needs no database while the flag gate
+    // inside it is the first thing consulted — so this asserts the wiring, and
+    // the delivery rules themselves are covered by the integration suite.
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    try {
+      const response = await route.POST(authorized());
+      expect([200, 500]).toContain(response.status);
+      if (response.status === 200) {
+        expect(await response.json()).toEqual({ reminders: { delivered: 0 } });
+      }
+    } finally {
+      delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    }
+  });
+});

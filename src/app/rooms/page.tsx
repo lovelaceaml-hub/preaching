@@ -2,13 +2,22 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { RoomsSchedulerApp, publicRoomsSnapshot } from "@/components/rooms/RoomsSchedulerApp";
+import {
+  RoomsSchedulerApp,
+  publicRoomsSnapshot,
+  type RoomsDayOfView,
+} from "@/components/rooms/RoomsSchedulerApp";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
-import { isRoomsMemberBookingEnabled, isStudyRoomsEnabled } from "@/lib/rooms/flags";
+import { getRoomsDayOfProjection } from "@/lib/rooms/day-of";
+import {
+  isRoomsDayOfEnhancementsEnabled,
+  isRoomsMemberBookingEnabled,
+  isStudyRoomsEnabled,
+} from "@/lib/rooms/flags";
 import { upcomingRoomDates } from "@/lib/rooms/policy";
 import { getPublicRoomsProjection, getRoomsSnapshot } from "@/lib/rooms/service";
 import type { RoomUnit } from "@/lib/rooms/types";
@@ -43,12 +52,25 @@ export default async function RoomsPage() {
     } catch {
       unavailable = true;
     }
+    // The day-of tools exist only when the server says so. With the child flag
+    // off this stays null and the scheduler draws none of them; the routes
+    // behind them are a 404 either way. The read runs after the snapshot, never
+    // beside it — the shared pool is max: 1.
+    let initialDayOf: RoomsDayOfView | null = null;
+    if (!unavailable && isRoomsDayOfEnhancementsEnabled()) {
+      try {
+        initialDayOf = await getRoomsDayOfProjection(actor);
+      } catch {
+        initialDayOf = null;
+      }
+    }
     return <RoomsSchedulerApp
       initialSnapshot={initialSnapshot}
       mode="member"
       displayName={actor.user.displayName}
       bookingEnabled={!unavailable && isRoomsMemberBookingEnabled()}
       initialScreen={unavailable ? "error" : "availability"}
+      initialDayOf={initialDayOf}
     />;
   }
 

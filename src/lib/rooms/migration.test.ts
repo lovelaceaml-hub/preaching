@@ -34,6 +34,10 @@ beforeAll(async () => {
     join(process.cwd(), "migrations/partner/040_rooms_priority_overrides.sql"),
     "utf8",
   ));
+  await db.exec(await readFile(
+    join(process.cwd(), "migrations/partner/041_rooms_day_of_tools.sql"),
+    "utf8",
+  ));
 }, 30_000);
 
 afterAll(async () => db.close());
@@ -96,9 +100,9 @@ describe.sequential("Study Rooms migration", () => {
       { resource_unit_id: "wb-4", feature_key: "whiteboard_size", feature_value: "vertical" },
     ]));
     const migration = await db.query<{ version: number }>(
-      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040) ORDER BY version",
+      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040, 1041) ORDER BY version",
     );
-    expect(migration.rows).toEqual([{ version: 1039 }, { version: 1040 }]);
+    expect(migration.rows).toEqual([{ version: 1039 }, { version: 1040 }, { version: 1041 }]);
   });
 
   it("enforces exact half-open unit ranges in PostgreSQL", async () => {
@@ -275,6 +279,148 @@ describe.sequential("Study Rooms migration", () => {
         '2026-08-01 12:00-07', '2026-08-01 13:00-07', 'usr_test'
       );
     `)).resolves.toBeDefined();
+  });
+
+  it("adds the day-of tables with a server-only boundary", async () => {
+    const tables = await db.query<{ tablename: string; relrowsecurity: boolean }>(`
+      SELECT class.relname AS tablename, class.relrowsecurity
+        FROM pg_class class
+        JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+       WHERE namespace.nspname = 'public'
+         AND class.relkind = 'r'
+         AND class.relname IN (
+           'rooms_reservation_check_ins', 'rooms_reservation_extensions',
+           'rooms_reservation_reminders', 'rooms_calendar_exports',
+           'rooms_reservation_transfers', 'rooms_resource_issue_reports'
+         )
+       ORDER BY class.relname
+    `);
+    expect(tables.rows).toHaveLength(6);
+    expect(tables.rows.every((row) => row.relrowsecurity)).toBe(true);
+    // Section 5 widens the notification whitelist rather than replacing it.
+    await expect(db.exec(`
+      INSERT INTO rooms_notifications(id, user_id, kind)
+      VALUES ('rntf_day_reminder', 'usr_test', 'reservation_reminder'),
+             ('rntf_day_transfer', 'usr_test', 'transfer_accepted'),
+             ('rntf_day_override', 'usr_test', 'override_displaced');
+    `)).resolves.toBeDefined();
+    await expect(db.exec(`
+      INSERT INTO rooms_notifications(id, user_id, kind)
+      VALUES ('rntf_day_bogus', 'usr_test', 'not_a_kind');
+    `)).rejects.toThrow(/check constraint/i);
+  });
+
+  it("keeps check-ins, extensions, and calendar exports append-only", async () => {
+    await db.exec(`
+      INSERT INTO rooms_reservation_check_ins
+        (id, reservation_id, member_user_id, booking_date)
+      VALUES ('rchk_test', 'rrsv_override_target', 'usr_test', '2026-08-01');
+      INSERT INTO rooms_reservation_extensions
+        (id, reservation_id, extended_by_user_id, resource_unit_id, resource_type,
+         booking_date, previous_ends_at, new_ends_at, added_minutes, version_before)
+      VALUES ('rext_test', 'rrsv_override_target', 'usr_test', 'room-1', 'room',
+              '2026-08-01', '2026-08-01 14:00-07', '2026-08-01 14:30-07', 30, 1);
+      INSERT INTO rooms_calendar_exports(id, reservation_id, user_id, include_purpose)
+      VALUES ('rcal_test', 'rrsv_override_target', 'usr_test', FALSE);
+    `);
+    for (const statement of [
+      "UPDATE rooms_reservation_check_ins SET member_user_id = 'usr_test' WHERE id = 'rchk_test'",
+      "DELETE FROM rooms_reservation_check_ins WHERE id = 'rchk_test'",
+      "UPDATE rooms_reservation_extensions SET added_minutes = 60 WHERE id = 'rext_test'",
+      "UPDATE rooms_calendar_exports SET include_purpose = TRUE WHERE id = 'rcal_test'",
+    ]) {
+      await expect(db.exec(statement)).rejects.toThrow(/append-only/i);
+    }
+    // Extensions are 30-minute increments at the database boundary too.
+    await expect(db.exec(`
+      INSERT INTO rooms_reservation_extensions
+        (id, reservation_id, extended_by_user_id, resource_unit_id, resource_type,
+         booking_date, previous_ends_at, new_ends_at, added_minutes, version_before)
+      VALUES ('rext_bad', 'rrsv_override_target', 'usr_test', 'room-1', 'room',
+              '2026-08-01', '2026-08-01 14:00-07', '2026-08-01 14:20-07', 20, 1);
+    `)).rejects.toThrow(/check constraint/i);
+  });
+
+  it("freezes a resolved transfer offer and an acknowledged issue report", async () => {
+    await db.exec(`
+      INSERT INTO rooms_reservation_transfers
+        (id, reservation_id, offered_by_user_id, reservation_version_at_offer,
+         booking_date, starts_at, ends_at)
+      VALUES ('rtrf_test', 'rrsv_override_target', 'usr_test', 1,
+              '2026-08-01', '2026-08-01 13:00-07', '2026-08-01 14:00-07');
+      INSERT INTO rooms_resource_issue_reports
+        (id, resource_unit_id, resource_type, reported_by_user_id, report_text)
+      VALUES ('riss_test', 'room-1', 'room', 'usr_test',
+              'The projector cable is missing from this room.');
+    `);
+    await expect(db.exec("UPDATE rooms_reservation_transfers SET starts_at = '2026-08-01 12:00-07' WHERE id = 'rtrf_test'"))
+      .rejects.toThrow(/immutable/i);
+    await expect(db.exec("DELETE FROM rooms_reservation_transfers WHERE id = 'rtrf_test'"))
+      .rejects.toThrow(/permanent/i);
+    await expect(db.exec("UPDATE rooms_reservation_transfers SET state = 'revoked', responded_at = CURRENT_TIMESTAMP, responded_by_user_id = 'usr_test' WHERE id = 'rtrf_test'"))
+      .resolves.toBeDefined();
+    await expect(db.exec("UPDATE rooms_reservation_transfers SET state = 'accepted' WHERE id = 'rtrf_test'"))
+      .rejects.toThrow(/already resolved/i);
+
+    await expect(db.exec("UPDATE rooms_resource_issue_reports SET report_text = 'rewritten' WHERE id = 'riss_test'"))
+      .rejects.toThrow(/immutable/i);
+    await expect(db.exec("UPDATE rooms_resource_issue_reports SET status = 'acknowledged', acknowledged_by_user_id = 'usr_test', acknowledged_at = CURRENT_TIMESTAMP WHERE id = 'riss_test'"))
+      .resolves.toBeDefined();
+    await expect(db.exec("UPDATE rooms_resource_issue_reports SET status = 'open' WHERE id = 'riss_test'"))
+      .rejects.toThrow(/already acknowledged/i);
+    await expect(db.exec("DELETE FROM rooms_resource_issue_reports WHERE id = 'riss_test'"))
+      .rejects.toThrow(/permanent/i);
+  });
+
+  it("lets only the named member accept a directed transfer offer", async () => {
+    await db.exec(`
+      INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+      VALUES ('usr_named', 'Named Member', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+             ('usr_other', 'Other Member', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+      INSERT INTO rooms_reservation_transfers
+        (id, reservation_id, offered_by_user_id, offered_to_user_id,
+         reservation_version_at_offer, booking_date, starts_at, ends_at)
+      VALUES ('rtrf_directed', 'rrsv_override_target', 'usr_test', 'usr_named', 1,
+              '2026-08-01', '2026-08-01 13:00-07', '2026-08-01 14:00-07');
+    `);
+    // Somebody other than the named recipient cannot land the acceptance, even
+    // by writing the row directly.
+    await expect(db.exec(`
+      UPDATE rooms_reservation_transfers
+         SET state = 'accepted', accepted_by_user_id = 'usr_other',
+             responded_at = CURRENT_TIMESTAMP, responded_by_user_id = 'usr_other'
+       WHERE id = 'rtrf_directed'
+    `)).rejects.toThrow(/directed at another member/i);
+    await expect(db.exec(`
+      UPDATE rooms_reservation_transfers
+         SET state = 'accepted', accepted_by_user_id = 'usr_named',
+             responded_at = CURRENT_TIMESTAMP, responded_by_user_id = 'usr_named'
+       WHERE id = 'rtrf_directed'
+    `)).resolves.toBeDefined();
+  });
+
+  it("ties an extension to a real numbered unit", async () => {
+    await expect(db.exec(`
+      INSERT INTO rooms_reservation_extensions
+        (id, reservation_id, extended_by_user_id, resource_unit_id, resource_type,
+         booking_date, previous_ends_at, new_ends_at, added_minutes, version_before)
+      VALUES ('rext_ghost', 'rrsv_override_target', 'usr_test', 'room-99', 'room',
+              '2026-08-01', '2026-08-01 14:00-07', '2026-08-01 14:30-07', 30, 1);
+    `)).rejects.toThrow(/foreign key/i);
+  });
+
+  it("refuses to let day-of evidence be truncated away", async () => {
+    for (const table of [
+      "rooms_reservation_check_ins",
+      "rooms_reservation_extensions",
+      "rooms_reservation_reminders",
+      "rooms_calendar_exports",
+      "rooms_reservation_transfers",
+      "rooms_resource_issue_reports",
+    ]) {
+      await expect(db.exec(`TRUNCATE TABLE ${table} CASCADE`))
+        .rejects.toThrow(/cannot be truncated/i);
+    }
   });
 
   it("rejects duplicate requested resource types", async () => {

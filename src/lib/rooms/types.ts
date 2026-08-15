@@ -50,6 +50,69 @@ export type RoomOverrideAppealStatus =
 
 export type RoomRestorationHoldState = "open" | "claimed" | "expired" | "released";
 
+/** Section 5 day-of tools. */
+export type RoomTransferOfferState = "pending" | "accepted" | "revoked" | "superseded";
+
+export type RoomIssueReportStatus = "open" | "acknowledged";
+
+/** The locked default is 30 minutes before the reservation. */
+export const ROOM_REMINDER_LEAD_MINUTES = [10, 15, 30, 60, 120] as const;
+export type RoomReminderLeadMinutes = (typeof ROOM_REMINDER_LEAD_MINUTES)[number];
+export const ROOM_DEFAULT_REMINDER_LEAD_MINUTES: RoomReminderLeadMinutes = 30;
+
+/** One reservation's day-of state, owner-scoped. */
+export interface RoomDayOfReservationState {
+  reservationId: string;
+  date: string;
+  start: string;
+  end: string;
+  resourceType: RoomResourceType;
+  unitId: string | null;
+  unitLabel: string;
+  version: number;
+  checkedInAt: string | null;
+  checkInAvailable: boolean;
+  reminder: { enabled: boolean; leadMinutes: RoomReminderLeadMinutes; remindAt: string } | null;
+  extension: { available: boolean; nextEnd: string | null; reason: string | null };
+  transferOffer: {
+    id: string;
+    state: RoomTransferOfferState;
+    /** Whether the offer names a recipient. Never who — that is server-only. */
+    directed: boolean;
+  } | null;
+}
+
+/** A transfer offer as another member is allowed to see it. */
+export interface RoomTransferOfferView {
+  id: string;
+  reservationId: string;
+  state: RoomTransferOfferState;
+  date: string;
+  start: string;
+  end: string;
+  resourceType: RoomResourceType;
+  unitLabel: string;
+  purposeLabel: string;
+  /** Abbreviated only. A full name never crosses this boundary. */
+  offeredByPublicName: string;
+  directed: boolean;
+  mine: boolean;
+}
+
+export interface RoomIssueReportView {
+  id: string;
+  resourceUnitId: string;
+  resourceType: RoomResourceType;
+  unitLabel: string;
+  status: RoomIssueReportStatus;
+  reportedAt: string;
+  acknowledgedAt: string | null;
+  /** Present only for the reporter and for coordinators. */
+  reportText?: string;
+  reporterPublicName?: string;
+  acknowledgementNote?: string;
+}
+
 export type RoomNotificationDeliveryOutcome =
   | "recorded"
   | "queued"

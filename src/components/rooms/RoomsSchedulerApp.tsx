@@ -21,13 +21,31 @@ import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type {
   RoomActivityUpdate,
+  RoomDayOfReservationState,
+  RoomIssueReportView,
   RoomPurpose,
   RoomResourceType,
+  RoomTransferOfferView,
   RoomUnit,
 } from "@/lib/rooms/types";
 
 import type { RoomReservationView, RoomsSnapshotView } from "./RoomsApp";
 import styles from "./design/rooms-unified-prototype.module.css";
+
+/**
+ * Section 5 day-of tools. The server decides whether they exist at all: the
+ * projection route is behind the disabled `dayOfEnhancements` child flag, so a
+ * `null` here — which is what the page passes when the flag is off — means the
+ * scheduler draws none of these controls.
+ */
+export type RoomsDayOfView = {
+  enabled: true;
+  defaultReminderLeadMinutes: number;
+  reminderLeadOptions: number[];
+  reservations: RoomDayOfReservationState[];
+  transferOffers: { mine: RoomTransferOfferView[]; open: RoomTransferOfferView[] };
+  issueReports: RoomIssueReportView[];
+};
 
 export type RoomsSchedulerMode = "public" | "access-request" | "member";
 export type RoomsSchedulerScreen =
@@ -223,6 +241,7 @@ export function RoomsSchedulerApp({
   bookingEnabled,
   initialScreen = "availability",
   previewMode = false,
+  initialDayOf = null,
 }: {
   initialSnapshot: RoomsSnapshotView;
   mode: RoomsSchedulerMode;
@@ -230,8 +249,10 @@ export function RoomsSchedulerApp({
   bookingEnabled: boolean;
   initialScreen?: RoomsSchedulerScreen;
   previewMode?: boolean;
+  initialDayOf?: RoomsDayOfView | null;
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const [dayOf, setDayOf] = useState<RoomsDayOfView | null>(initialDayOf);
   const [screen, setScreen] = useState<RoomsSchedulerScreen>(initialScreen);
   const [resource, setResource] = useState<RoomResourceType>("room");
   const [start, setStart] = useState("10:00");
@@ -251,6 +272,11 @@ export function RoomsSchedulerApp({
   const submittingAccess = useRef(false);
   const reservationsInFlight = useRef<Set<string>>(new Set());
   const [pendingReservationIds, setPendingReservationIds] = useState<string[]>([]);
+  // Day-of controls are guarded by their own key — a reservation id for the
+  // per-card tools, an offer id for a transfer response — so one saving control
+  // never freezes an unrelated one.
+  const dayOfInFlight = useRef<Set<string>>(new Set());
+  const [pendingDayOfKeys, setPendingDayOfKeys] = useState<string[]>([]);
 
   const units = useMemo(
     () => snapshot.units.filter((unit) => unit.resourceType === resource),
@@ -431,6 +457,147 @@ export function RoomsSchedulerApp({
     }
   }
 
+  async function refreshDayOf() {
+    if (previewMode || mode !== "member" || !dayOf) return;
+    setDayOf(await partnerFetch<RoomsDayOfView>("/api/rooms/day-of"));
+  }
+
+  /**
+   * One guarded runner for every day-of control. `key` is the reservation or
+   * offer the control belongs to, so a second tap on the same control is
+   * dropped while the first is still in flight.
+   *
+   * It RETURNS whether the change actually landed. Swallowing that was a real
+   * defect: the issue-report form cleared and collapsed on a rejected report,
+   * so a member whose wording tripped the sensitive-content screen lost
+   * everything they had typed and had to write it again from memory.
+   */
+  async function runDayOf(
+    key: string,
+    successNotice: string,
+    work: () => Promise<void>,
+  ): Promise<boolean> {
+    if (previewMode) {
+      setNotice(successNotice);
+      return true;
+    }
+    if (dayOfInFlight.current.has(key)) return false;
+    dayOfInFlight.current.add(key);
+    setPendingDayOfKeys((current) => [...current, key]);
+    setError("");
+    try {
+      await work();
+      await refresh();
+      await refreshDayOf();
+      setNotice(successNotice);
+      return true;
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "That change could not be saved.");
+      return false;
+    } finally {
+      dayOfInFlight.current.delete(key);
+      setPendingDayOfKeys((current) => current.filter((item) => item !== key));
+    }
+  }
+
+  const dayOfHandlers: DayOfHandlers = {
+    checkIn: (id) => runDayOf(id, "Check-in recorded. Nothing else changes.", async () => {
+      await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/check-in`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    }),
+    extend: (id, version) => runDayOf(id, "Reservation extended by 30 minutes.", async () => {
+      await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/extend`, {
+        method: "POST",
+        body: JSON.stringify({ additionalMinutes: 30, version }),
+      });
+    }),
+    setReminder: (id, enabled, leadMinutes) => runDayOf(
+      id,
+      // Honest about what just happened: the preference is stored now, and
+      // delivery starts when Study Rooms notifications go live.
+      enabled
+        ? `Saved: remind me ${leadMinutes} minutes before. Reminders start arriving when Study Rooms notifications launch.`
+        : "Reminder turned off.",
+      async () => {
+        await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/reminder`, {
+          method: "POST",
+          body: JSON.stringify({ enabled, leadMinutes }),
+        });
+      },
+    ),
+    addToCalendar: (id, includePurpose) => runDayOf(
+      `calendar:${id}`,
+      includePurpose
+        ? "Calendar file downloaded with your purpose included."
+        : "Calendar file downloaded with time and resource only.",
+      async () => {
+        const response = await fetch(
+          `/api/rooms/reservations/${encodeURIComponent(id)}/calendar`,
+          {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ includePurpose }),
+          },
+        );
+        if (!response.ok) {
+          // Say what the server actually said — "not your reservation" and
+          // "this reservation is no longer active" are different problems, and
+          // a flat message left the member with no idea which one they hit.
+          const detail = await response.json().catch(() => null) as
+            { error?: { message?: string } } | null;
+          throw new Error(
+            detail?.error?.message || "The calendar file could not be created.",
+          );
+        }
+        const blob = await response.blob();
+        // jsdom and any browser without object URLs simply skips the download;
+        // the export itself already succeeded on the server.
+        if (typeof URL.createObjectURL !== "function") return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "lv-zion-study-rooms.ics";
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+    ),
+    offerTransfer: (id, version) => runDayOf(
+      id,
+      "Transfer offered. Your reservation is unchanged until another approved member accepts.",
+      async () => {
+        await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/transfer`, {
+          method: "POST",
+          body: JSON.stringify({ version }),
+        });
+      },
+    ),
+    revokeTransfer: (offerId) => runDayOf(offerId, "Transfer offer withdrawn.", async () => {
+      await partnerFetch(`/api/rooms/transfer-offers/${encodeURIComponent(offerId)}/revoke`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    }),
+    acceptTransfer: (offerId) => runDayOf(offerId, "The reservation is now yours.", async () => {
+      await partnerFetch(`/api/rooms/transfer-offers/${encodeURIComponent(offerId)}/accept`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    }),
+    reportIssue: (unitId, reservationId, reportText) => runDayOf(
+      `issue:${reservationId}`,
+      "Report sent to the coordinators. Availability is unchanged.",
+      async () => {
+        await partnerFetch("/api/rooms/issue-reports", {
+          method: "POST",
+          body: JSON.stringify({ resourceUnitId: unitId, reservationId, reportText }),
+        });
+      },
+    ),
+  };
+
   function go(next: RoomsSchedulerScreen) {
     setScreen(next);
     setError("");
@@ -538,6 +705,9 @@ export function RoomsSchedulerApp({
             action={reservationAction}
             pendingIds={pendingReservationIds}
             back={() => go("availability")}
+            dayOf={dayOf}
+            dayOfHandlers={dayOfHandlers}
+            dayOfPendingKeys={pendingDayOfKeys}
           /> : null}
           {screen === "error" ? <Success eyebrow="SCHEDULE UNAVAILABLE" title="The latest schedule could not be verified." body="No reservation was changed. Retry when your connection returns." actionLabel="Try again" onAction={() => go("availability")} /> : null}
         </main>
@@ -653,7 +823,7 @@ function Success({ eyebrow, title, body, actionLabel, onAction, secondaryLabel, 
  * them, so showing only the first one hid a real booking together with the only
  * controls that could cancel or shorten it.
  */
-function MyReservations({ snapshot, empty, action, pendingIds, back }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; pendingIds: string[]; back: () => void }) {
+function MyReservations({ snapshot, empty, action, pendingIds, back, dayOf, dayOfHandlers, dayOfPendingKeys }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; pendingIds: string[]; back: () => void; dayOf: RoomsDayOfView | null; dayOfHandlers: DayOfHandlers; dayOfPendingKeys: string[] }) {
   const reservations = orderedReservations(snapshot.myReservations);
   const history = snapshot.recentHistory ?? [];
   const activity: RoomActivityUpdate[] = snapshot.recentActivity ?? [];
@@ -668,6 +838,223 @@ function MyReservations({ snapshot, empty, action, pendingIds, back }: { snapsho
     const earlyEndOptions = actionable
       ? END_MINUTES.map(timeValue).filter((value) => minutes(value) > minutes(reservation.start) && minutes(value) < minutes(reservation.end))
       : [];
-    return <article className={styles.reservationCard} key={reservation.id} data-reservation-id={reservation.id}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status === "pending_legacy" ? "Legacy request" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{unitLabel}</h2><p>{timeLabel(reservation.start)}–{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small>{actionable ? <div className={styles.cardActions}><button type="button" className={styles.dangerButton} disabled={saving} aria-busy={saving || undefined} aria-label={`Cancel ${spanName}`} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label={`New ending for ${spanName}`} disabled={saving} defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div> : null}</article>;
-  })}</div><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: primary.date, start: primary.start, end: primary.end, resourceLabel: primary.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(primary.purpose), occurredAt: primary.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: primary.date, start: primary.start, end: primary.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: primary.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}–${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
+    // Day-of tools exist only when the server says the child flag is on AND
+    // this exact reservation is one it returned state for.
+    const dayOfState = actionable
+      ? dayOf?.reservations.find((item) => item.reservationId === reservation.id) ?? null
+      : null;
+    return <article className={styles.reservationCard} key={reservation.id} data-reservation-id={reservation.id}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status === "pending_legacy" ? "Legacy request" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{unitLabel}</h2><p>{timeLabel(reservation.start)}–{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small>{actionable ? <div className={styles.cardActions}><button type="button" className={styles.dangerButton} disabled={saving} aria-busy={saving || undefined} aria-label={`Cancel ${spanName}`} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label={`New ending for ${spanName}`} disabled={saving} defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div> : null}{dayOfState ? <DayOfTools state={dayOfState} spanName={spanName} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} leadOptions={dayOf?.reminderLeadOptions ?? []} defaultLead={dayOf?.defaultReminderLeadMinutes ?? 30} /> : null}</article>;
+  })}</div><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: primary.date, start: primary.start, end: primary.end, resourceLabel: primary.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(primary.purpose), occurredAt: primary.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: primary.date, start: primary.start, end: primary.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: primary.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}{dayOf ? <TransferInbox offers={dayOf.transferOffers.open} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} /> : null}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}–${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
+}
+
+/** Each handler resolves to whether the change actually landed on the server. */
+export type DayOfHandlers = {
+  checkIn: (reservationId: string) => Promise<boolean>;
+  extend: (reservationId: string, version: number) => Promise<boolean>;
+  setReminder: (reservationId: string, enabled: boolean, leadMinutes: number) => Promise<boolean>;
+  addToCalendar: (reservationId: string, includePurpose: boolean) => Promise<boolean>;
+  offerTransfer: (reservationId: string, version: number) => Promise<boolean>;
+  revokeTransfer: (offerId: string) => Promise<boolean>;
+  acceptTransfer: (offerId: string) => Promise<boolean>;
+  reportIssue: (unitId: string, reservationId: string, reportText: string) => Promise<boolean>;
+};
+
+/**
+ * The day-of controls for one reservation the member owns.
+ *
+ * Every control here is optional and additive. Skipping the check-in costs
+ * nothing, a report changes no availability, and offering a transfer leaves the
+ * reservation exactly as it was until somebody accepts.
+ */
+function DayOfTools({
+  state,
+  spanName,
+  handlers,
+  pendingKeys,
+  leadOptions,
+  defaultLead,
+}: {
+  state: RoomDayOfReservationState;
+  spanName: string;
+  handlers: DayOfHandlers;
+  pendingKeys: string[];
+  leadOptions: number[];
+  defaultLead: number;
+}) {
+  const [includePurpose, setIncludePurpose] = useState(false);
+  const [reportText, setReportText] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const saving = pendingKeys.includes(state.reservationId);
+  const exporting = pendingKeys.includes(`calendar:${state.reservationId}`);
+  const reporting = pendingKeys.includes(`issue:${state.reservationId}`);
+  const leads = leadOptions.length ? leadOptions : [defaultLead];
+  const reminderLead = state.reminder?.leadMinutes ?? defaultLead;
+  const reminderOn = state.reminder?.enabled ?? false;
+  const offer = state.transferOffer;
+
+  return <div className={styles.cardActions} data-day-of-for={state.reservationId}>
+    {state.checkedInAt
+      ? <span className={styles.badgeMuted} data-checked-in="true">Checked in</span>
+      : <button
+        type="button"
+        className={styles.secondaryButton}
+        disabled={saving || !state.checkInAvailable}
+        aria-label={`I'm here for ${spanName}`}
+        onClick={() => void handlers.checkIn(state.reservationId)}
+      >I&rsquo;m here</button>}
+    <button
+      type="button"
+      className={styles.secondaryButton}
+      disabled={saving || !state.extension.available}
+      aria-describedby={state.extension.reason ? `rooms-extend-why-${state.reservationId}` : undefined}
+      aria-label={`Extend ${spanName} by 30 minutes`}
+      onClick={() => void handlers.extend(state.reservationId, state.version)}
+    >Extend 30 min</button>
+    {/* A `title` tooltip does not exist on a phone, which is where this app is
+        mostly used, so the reason a disabled Extend cannot be tapped is
+        rendered as text next to it. */}
+    {state.extension.reason
+      ? <small id={`rooms-extend-why-${state.reservationId}`} data-extend-reason={state.reservationId}>
+        {state.extension.reason}
+      </small>
+      : null}
+    <label className={styles.secondaryButton}>
+      <input
+        type="checkbox"
+        checked={reminderOn}
+        aria-label={`Remind me before ${spanName}`}
+        disabled={saving}
+        onChange={(event) => void handlers.setReminder(
+          state.reservationId,
+          event.target.checked,
+          reminderLead,
+        )}
+      />
+      Remind me
+      <select
+        aria-label={`Reminder lead time for ${spanName}`}
+        value={String(reminderLead)}
+        disabled={saving || !reminderOn}
+        onChange={(event) => void handlers.setReminder(
+          state.reservationId,
+          true,
+          Number(event.target.value),
+        )}
+      >{leads.map((value) => <option key={value} value={String(value)}>{value} min before</option>)}</select>
+    </label>
+    {/* The save notice disappears. A member coming back later must still be
+        able to tell that the box being ticked is a stored preference, not a
+        reminder that is already being delivered. Retire this line in Section 6
+        when live notifications actually send. */}
+    {reminderOn
+      ? <small data-reminder-caveat={state.reservationId}>
+        Saved. Reminders start arriving when Study Rooms notifications launch.
+      </small>
+      : null}
+    <label className={styles.secondaryButton}>
+      <input
+        type="checkbox"
+        checked={includePurpose}
+        aria-label={`Include the purpose in the calendar file for ${spanName}`}
+        onChange={(event) => setIncludePurpose(event.target.checked)}
+      />
+      Include purpose
+    </label>
+    <button
+      type="button"
+      className={styles.secondaryButton}
+      disabled={exporting}
+      aria-label={`Add ${spanName} to calendar`}
+      onClick={() => void handlers.addToCalendar(state.reservationId, includePurpose)}
+    >Add to calendar</button>
+    {offer
+      ? <button
+        type="button"
+        className={styles.secondaryButton}
+        disabled={pendingKeys.includes(offer.id)}
+        aria-label={`Withdraw the transfer offer for ${spanName}`}
+        onClick={() => void handlers.revokeTransfer(offer.id)}
+      >Withdraw transfer</button>
+      : <button
+        type="button"
+        className={styles.secondaryButton}
+        disabled={saving}
+        aria-label={`Offer ${spanName} to another approved member`}
+        onClick={() => void handlers.offerTransfer(state.reservationId, state.version)}
+      >Offer transfer</button>}
+    <button
+      type="button"
+      className={styles.linkButton}
+      aria-expanded={reportOpen}
+      aria-label={`Report a problem with ${spanName}`}
+      onClick={() => setReportOpen((current) => !current)}
+    >Report a problem</button>
+    {reportOpen ? <div className={styles.formCard} style={{ width: "100%" }}>
+      <label>Describe the problem
+        <textarea
+          value={reportText}
+          maxLength={500}
+          aria-label={`Problem with ${spanName}`}
+          onChange={(event) => setReportText(event.target.value)}
+        />
+      </label>
+      <div className={styles.notice}>
+        <Info aria-hidden="true" />
+        <span>Words only. Reporting a problem never changes availability, and never cancels or holds anything. Keep names, phone numbers, and study details out of it.</span>
+      </div>
+      <button
+        type="button"
+        className={styles.primaryButton}
+        disabled={reporting || reportText.trim().length < 10 || !state.unitId}
+        onClick={() => {
+          if (!state.unitId) return;
+          // Clear and collapse ONLY when the server accepted it. A rejected
+          // report — a phone number the screen caught, say — keeps every word
+          // the member typed so they can edit it instead of rewriting it.
+          void handlers.reportIssue(state.unitId, state.reservationId, reportText.trim())
+            .then((sent) => {
+              if (!sent) return;
+              setReportText("");
+              setReportOpen(false);
+            });
+        }}
+      >Send report</button>
+    </div> : null}
+  </div>;
+}
+
+/**
+ * Transfers other members have offered. Each row carries the window, resource,
+ * safe purpose label, and the offering member's abbreviated name — the same
+ * detail a signed-in shared board already shows, and nothing more.
+ */
+function TransferInbox({
+  offers,
+  handlers,
+  pendingKeys,
+}: {
+  offers: RoomTransferOfferView[];
+  handlers: DayOfHandlers;
+  pendingKeys: string[];
+}) {
+  if (!offers.length) return null;
+  return <div className={styles.formCard} data-transfer-inbox="true">
+    <strong>Reservations offered to you</strong>
+    {offers.map((offer) => <div className={styles.historyRows} key={offer.id} data-transfer-offer-id={offer.id}>
+      <span>{dateLabel(offer.date, false)}</span>
+      <strong>{offer.unitLabel}</strong>
+      <span>{timeLabel(offer.start)}–{timeLabel(offer.end)} · {offer.purposeLabel} · from {offer.offeredByPublicName}</span>
+      <button
+        type="button"
+        className={styles.primaryButton}
+        disabled={pendingKeys.includes(offer.id)}
+        aria-label={`Accept ${offer.unitLabel} on ${dateLabel(offer.date)} at ${timeLabel(offer.start)}`}
+        onClick={() => void handlers.acceptTransfer(offer.id)}
+      >Accept</button>
+    </div>)}
+    <div className={styles.notice}>
+      <ShieldCheck aria-hidden="true" />
+      <span>Accepting makes the reservation yours. Until then nothing changes for the member who offered it.</span>
+    </div>
+  </div>;
 }

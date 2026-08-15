@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RoomReservationView, RoomsSnapshotView } from "./RoomsApp";
-import { RoomsSchedulerApp } from "./RoomsSchedulerApp";
+import { RoomsSchedulerApp, type RoomsDayOfView } from "./RoomsSchedulerApp";
 
 // jsdom ships `crypto.getRandomValues` but no `crypto.subtle`, and the partner
 // client hashes every mutation signature with it to derive the stable
@@ -88,12 +88,18 @@ function render(node: Parameters<Root["render"]>[0]): Promise<void> {
 }
 
 /**
- * The partner client hashes the mutation signature before it calls `fetch`, so
- * the request leaves one macrotask after the click that started it.
+ * The partner client hashes the mutation signature with `crypto.subtle` before
+ * it calls `fetch`, so the request leaves at least one macrotask after the
+ * click that started it — and more than one when the machine is busy running
+ * other test files. Draining several ticks makes that wait deterministic; it
+ * cannot manufacture a second request, because every control that issues one
+ * is guarded against re-entry while its first is in flight.
  */
 function settle(): Promise<void> {
   return act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    for (let tick = 0; tick < 5; tick += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
   });
 }
 
@@ -257,4 +263,374 @@ test("the reservation POST carries partnerFetch's stable key, not a caller-set o
   const reposted = calls.filter((call) => call.path === "/api/rooms/reservations");
   expect(reposted).toHaveLength(2);
   expect(headerValue(reposted[1].init, "Idempotency-Key")).toBe(sent);
+});
+
+function dayOfView(reservationId: string, overrides: Partial<RoomsDayOfView["reservations"][number]> = {}): RoomsDayOfView {
+  return {
+    enabled: true,
+    defaultReminderLeadMinutes: 30,
+    reminderLeadOptions: [10, 15, 30, 60, 120],
+    reservations: [{
+      reservationId,
+      date: "2026-08-15",
+      start: "10:00",
+      end: "11:00",
+      resourceType: "room",
+      unitId: "room-1",
+      unitLabel: "Study Room 1",
+      version: 4,
+      checkedInAt: null,
+      checkInAvailable: true,
+      reminder: null,
+      extension: { available: true, nextEnd: "11:30", reason: null },
+      transferOffer: null,
+      ...overrides,
+    }],
+    transferOffers: { mine: [], open: [] },
+    issueReports: [],
+  };
+}
+
+function byLabel(prefix: string): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>("[aria-label]"))
+    .filter((node) => (node.getAttribute("aria-label") ?? "").startsWith(prefix));
+}
+
+function bodyOf(init: RequestInit): Record<string, unknown> {
+  return JSON.parse(String(init.body)) as Record<string, unknown>;
+}
+
+test("the day-of tools stay off the page until the server sends the projection", async () => {
+  deferredFetch();
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+
+  await render(
+    <RoomsSchedulerApp initialSnapshot={snapshot(mine)} mode="member" bookingEnabled initialScreen="mine" />,
+  );
+
+  // The flag is off, so the page carries no check-in, extension, reminder,
+  // calendar, transfer, or report control at all.
+  expect(container.querySelectorAll("[data-day-of-for]")).toHaveLength(0);
+  expect(byLabel("I'm here for ")).toHaveLength(0);
+  expect(byLabel("Extend ")).toHaveLength(0);
+  expect(byLabel("Report a problem with ")).toHaveLength(0);
+});
+
+/** A fetch mock that answers each Rooms route, so guarded controls settle. */
+function routedFetch(snapshotValue: RoomsSnapshotView, dayValue: RoomsDayOfView) {
+  const calls: Array<{ path: string; init: RequestInit }> = [];
+  const mock = vi.fn(async (path: string, init: RequestInit = {}) => {
+    calls.push({ path, init });
+    const body = path.startsWith("/api/rooms/snapshot")
+      ? snapshotValue
+      : path.startsWith("/api/rooms/day-of")
+        ? dayValue
+        : { ok: true };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  vi.stubGlobal("fetch", mock);
+  return { calls };
+}
+
+/** React tracks the DOM value itself, so a raw assignment is invisible to it. */
+function typeInto(field: HTMLTextAreaElement, value: string): void {
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLTextAreaElement.prototype,
+    "value",
+  )?.set;
+  setter?.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+test("check-in, extension, reminder, and transfer controls call their own routes", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  const { calls } = routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  expect(container.querySelectorAll("[data-day-of-for='rrsv_1']")).toHaveLength(1);
+
+  await act(async () => (byLabel("I'm here for ")[0] as HTMLButtonElement).click());
+  await settle();
+  expect(calls.some((call) => call.path === "/api/rooms/reservations/rrsv_1/check-in")).toBe(true);
+
+  await act(async () => (byLabel("Extend ")[0] as HTMLButtonElement).click());
+  await settle();
+  const extend = calls.find((call) => call.path === "/api/rooms/reservations/rrsv_1/extend");
+  expect(extend).toBeDefined();
+  // Thirty minutes, against the version the server handed the client.
+  expect(bodyOf(extend!.init)).toEqual({ additionalMinutes: 30, version: 4 });
+
+  await act(async () => (byLabel("Remind me before ")[0] as HTMLInputElement).click());
+  await settle();
+  const reminderCall = calls.find((call) => call.path === "/api/rooms/reservations/rrsv_1/reminder");
+  expect(reminderCall).toBeDefined();
+  // Opt-in, defaulting to 30 minutes before.
+  expect(bodyOf(reminderCall!.init)).toEqual({ enabled: true, leadMinutes: 30 });
+
+  await act(async () => (byLabel("Offer ")[0] as HTMLButtonElement).click());
+  await settle();
+  expect(calls.some((call) => call.path === "/api/rooms/reservations/rrsv_1/transfer")).toBe(true);
+});
+
+test("the calendar export sends the purpose only when the member ticks the box", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  const { calls } = routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  await act(async () => (byLabel("Add ")[0] as HTMLButtonElement).click());
+  await settle();
+  const plain = calls.find((call) => call.path === "/api/rooms/reservations/rrsv_1/calendar");
+  expect(bodyOf(plain!.init)).toEqual({ includePurpose: false });
+
+  await act(async () => (byLabel("Include the purpose in the calendar file for ")[0] as HTMLInputElement).click());
+  await act(async () => (byLabel("Add ")[0] as HTMLButtonElement).click());
+  await settle();
+  const chosen = calls.filter((call) => call.path === "/api/rooms/reservations/rrsv_1/calendar");
+  expect(chosen).toHaveLength(2);
+  expect(bodyOf(chosen[1].init)).toEqual({ includePurpose: true });
+});
+
+test("a transfer offered by somebody else shows an abbreviated name and one Accept", async () => {
+  const { calls } = deferredFetch();
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = dayOfView("rrsv_1");
+  view.transferOffers.open = [{
+    id: "rtrf_1",
+    reservationId: "rrsv_other",
+    state: "pending",
+    date: "2026-08-15",
+    start: "13:00",
+    end: "14:00",
+    resourceType: "room",
+    unitLabel: "Study Room 3",
+    purposeLabel: "Group study",
+    offeredByPublicName: "Grace L.",
+    directed: false,
+    mine: false,
+  }];
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={snapshot(mine)}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={view}
+    />,
+  );
+
+  const inbox = container.querySelector("[data-transfer-inbox]");
+  expect(inbox).not.toBeNull();
+  // Abbreviated only — a full name never reaches this surface.
+  expect(inbox?.textContent).toContain("Grace L.");
+  expect(inbox?.textContent).toContain("Group study");
+
+  await act(async () => (byLabel("Accept ")[0] as HTMLButtonElement).click());
+  await settle();
+  expect(calls.some((call) => call.path === "/api/rooms/transfer-offers/rtrf_1/accept")).toBe(true);
+});
+
+test("a resource problem is sent as text and says plainly that availability is unchanged", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  const { calls } = routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  await act(async () => (byLabel("Report a problem with ")[0] as HTMLButtonElement).click());
+  const field = byLabel("Problem with ")[0] as HTMLTextAreaElement;
+  expect(field).toBeDefined();
+  expect(container.textContent).toContain("never changes availability");
+
+  await act(async () => typeInto(field, "The projector cable is missing from this room."));
+  const send = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+    .find((button) => button.textContent?.includes("Send report"));
+  await act(async () => send!.click());
+  await settle();
+
+  const posted = calls.find((call) => call.path === "/api/rooms/issue-reports");
+  expect(posted).toBeDefined();
+  expect(bodyOf(posted!.init)).toEqual({
+    resourceUnitId: "room-1",
+    reservationId: "rrsv_1",
+    reportText: "The projector cable is missing from this room.",
+  });
+});
+
+test("a rejected problem report keeps every word the member typed", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  const calls: Array<{ path: string; init: RequestInit }> = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init: RequestInit = {}) => {
+    calls.push({ path, init });
+    if (path === "/api/rooms/issue-reports") {
+      // What the sensitive-content screen actually returns.
+      return new Response(JSON.stringify({
+        error: {
+          code: "sensitive_content",
+          message: "Problem description cannot include a phone number, an email address, or a person’s name.",
+        },
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
+    }
+    const body = path.startsWith("/api/rooms/snapshot")
+      ? view
+      : path.startsWith("/api/rooms/day-of") ? day : { ok: true };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }));
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  await act(async () => (byLabel("Report a problem with ")[0] as HTMLButtonElement).click());
+  const typed = "Please call 702-555-0134 about the broken projector.";
+  await act(async () => typeInto(byLabel("Problem with ")[0] as HTMLTextAreaElement, typed));
+  const send = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+    .find((button) => button.textContent?.includes("Send report"));
+  await act(async () => send!.click());
+  await settle();
+
+  expect(calls.some((call) => call.path === "/api/rooms/issue-reports")).toBe(true);
+  // The form is still open and still holds the text, so the member can edit the
+  // phone number out instead of writing the whole report again.
+  const field = byLabel("Problem with ")[0] as HTMLTextAreaElement | undefined;
+  expect(field).toBeDefined();
+  expect(field!.value).toBe(typed);
+  expect(container.textContent).toContain("cannot include a phone number");
+});
+
+test("a disabled Extend explains itself in visible text, not a hover tooltip", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1", {
+    extension: { available: false, nextEnd: null, reason: "That unit is not available for the next half hour." },
+  });
+  routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  const extend = byLabel("Extend ")[0] as HTMLButtonElement;
+  expect(extend.disabled).toBe(true);
+  const reason = container.querySelector("[data-extend-reason='rrsv_1']");
+  expect(reason?.textContent).toBe("That unit is not available for the next half hour.");
+  // The explanation is wired to the control for a screen reader as well.
+  expect(extend.getAttribute("aria-describedby")).toBe(reason?.id);
+});
+
+test("the reminder confirmation says the preference is saved, not that a push is coming", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  await act(async () => (byLabel("Remind me before ")[0] as HTMLInputElement).click());
+  await settle();
+  // Honest about a preference stored today and delivery that starts later.
+  expect(container.textContent).toContain("Saved: remind me 30 minutes before");
+  expect(container.textContent).toContain("when Study Rooms notifications launch");
+});
+
+test("an already-enabled reminder keeps its caveat visible on a later visit", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  // The member turned this on days ago; the save notice is long gone.
+  const day = dayOfView("rrsv_1", {
+    reminder: { enabled: true, leadMinutes: 30, remindAt: "2026-08-15T16:30:00.000Z" },
+  });
+  routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  expect((byLabel("Remind me before ")[0] as HTMLInputElement).checked).toBe(true);
+  const caveat = container.querySelector("[data-reminder-caveat='rrsv_1']");
+  expect(caveat?.textContent).toContain("Reminders start arriving when Study Rooms notifications launch");
+});
+
+test("no reminder caveat is shown when the member has not opted in", async () => {
+  const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
+  const view = snapshot(mine);
+  const day = dayOfView("rrsv_1");
+  routedFetch(view, day);
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={view}
+      mode="member"
+      bookingEnabled
+      initialScreen="mine"
+      initialDayOf={day}
+    />,
+  );
+
+  expect(container.querySelector("[data-reminder-caveat='rrsv_1']")).toBeNull();
 });

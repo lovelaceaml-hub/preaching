@@ -24,7 +24,7 @@ import {
 
 export type Row = Record<string, unknown>;
 
-export const REQUIRED_ROOMS_SCHEMA_VERSION = 1040;
+export const REQUIRED_ROOMS_SCHEMA_VERSION = 1041;
 
 export function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -74,6 +74,37 @@ export function requireRoomsModule(actor: PartnerActor): void {
       403,
     );
   }
+}
+
+/**
+ * Rooms approval is a database fact, never a session claim. Both the override
+ * engine and the Section 5 transfer path derive it from the live module grant so
+ * a stale or forged session can never stand in for it.
+ */
+export async function requireRoomsApprovedMember(
+  db: PartnerSql,
+  userId: string,
+): Promise<string> {
+  const row = await db.get<Row>(
+    `SELECT profile.display_name
+       FROM partner_profiles profile
+      WHERE profile.id = ? AND profile.active = 1 AND profile.deleted_at IS NULL
+        AND EXISTS (
+          SELECT 1 FROM partner_module_grants grant_row
+           WHERE grant_row.user_id = profile.id
+             AND grant_row.module = 'rooms'
+             AND grant_row.ended_at IS NULL
+        )`,
+    [userId],
+  );
+  if (!row) {
+    throw new RoomsDataError(
+      "member_not_approved",
+      "That member is not approved for Study Rooms.",
+      404,
+    );
+  }
+  return String(row.display_name);
 }
 
 /**
@@ -268,6 +299,61 @@ export async function assignUnit(
           })),
         ),
   };
+}
+
+/**
+ * Is one specific numbered unit open across a window?
+ *
+ * This is the extension question, and it deliberately reuses the exact reads
+ * `assignUnit` uses — the unit's own `active` flag, live allocations, and any
+ * restoration hold somebody else is owed — so an extension can never take a
+ * slot ordinary booking would have refused.
+ *
+ * `lockHeld` is not decoration. Pass `true` only from inside a transaction that
+ * already holds `rooms-schedule:{date}` (and its capacity lock); that answer is
+ * authoritative and may be acted on. Pass `false` for a read-only projection —
+ * the answer is then a hint that may be stale the instant it is returned, and
+ * the mutation itself must re-ask under the locks.
+ */
+export async function unitIsOpenForWindow(
+  db: PartnerSql,
+  input: {
+    resourceType: RoomResourceType;
+    unitId: string;
+    date: string;
+    start: string;
+    end: string;
+    lockHeld: boolean;
+    excludeReservationId?: string | null;
+    restorationBeneficiaryUserId?: string | null;
+  },
+): Promise<boolean> {
+  // A coordinator can take a unit out of service. `assignUnit` filters those
+  // out through `unitsForType`; asking about one named unit has to test it
+  // directly, or an extension would walk into a deactivated room.
+  const unit = await db.get<Row>(
+    `SELECT active FROM rooms_resource_units WHERE id = ? AND resource_type = ?`,
+    [input.unitId, input.resourceType],
+  );
+  if (!unit || !truthy(unit.active)) return false;
+  const allocationOverlaps = await overlappingAllocations(
+    db,
+    input.resourceType,
+    input.date,
+    input.start,
+    input.end,
+    input.excludeReservationId ?? null,
+  );
+  const holdOverlaps = await restorationHoldBlocks(
+    db,
+    input.resourceType,
+    input.date,
+    input.start,
+    input.end,
+    input.restorationBeneficiaryUserId ?? null,
+  );
+  return ![...allocationOverlaps, ...holdOverlaps]
+    .some((row) => String(row.resource_unit_id) === input.unitId);
 }
 
 export async function ensureScheduleIsOpen(

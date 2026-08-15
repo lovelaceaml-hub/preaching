@@ -30,7 +30,7 @@ class SchemaProbeDb implements PartnerSql {
     this.queries.push(query);
     if (query.includes("FROM partner_schema_migrations")) {
       return this.migrationApplied
-        ? ({ version: 1040 } as unknown as T)
+        ? ({ version: 1041 } as unknown as T)
         : undefined;
     }
     throw new Error(`Unexpected get query: ${query}`);
@@ -77,10 +77,10 @@ describe("Study Rooms schema probe caching", () => {
     const db = new SchemaProbeDb(false);
 
     await expect(getPublicRoomTvSnapshot(bookingDate, db)).rejects.toThrow(
-      /migration 1040 is required/,
+      /migration 1041 is required/,
     );
     await expect(getPublicRoomTvSnapshot(bookingDate, db)).rejects.toThrow(
-      /migration 1040 is required/,
+      /migration 1041 is required/,
     );
     expect(db.probes).toBe(2);
 

@@ -24,7 +24,15 @@ export type RoomNotificationKind =
   | "replacement_offered"
   | "priority_reclassified"
   | "restoration_offered"
-  | "appeal_decided";
+  | "appeal_decided"
+  // Section 5 day-of tools. Each carries the same privacy-safe body as the
+  // override kinds: dates, times, resource type, never a name or a reason.
+  | "reservation_reminder"
+  | "reservation_extended"
+  | "transfer_offered"
+  | "transfer_accepted"
+  | "transfer_revoked"
+  | "issue_acknowledged";
 
 export interface RoomNotificationInput {
   userId: string;

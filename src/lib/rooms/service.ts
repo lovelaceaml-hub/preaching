@@ -409,6 +409,11 @@ export async function cancelRoomReservation(
     await requireRoomManager(actor, db);
   }
   const result = await db.transaction(async (tx) => {
+    // Canonical reservation lock order, shared by every mutator in this module,
+    // the Section 4 override engine, and the Section 5 day-of tools:
+    // rooms-reservation advisory FIRST, then the row lock, then the day, then
+    // capacity. Two mutators that disagree about this pair deadlock.
+    await advisoryLock(tx, `rooms-reservation:${reservationId}`);
     const row = await lockedReservation(tx, reservationId);
     if (!options.manager) requireOwner(row, actor);
     if (row.status === "cancelled") {
@@ -493,6 +498,12 @@ export async function endRoomReservationEarly(
     await requireRoomManager(actor, db);
   }
   return db.transaction(async (tx) => {
+    // The advisory lock comes BEFORE the row lock. It used to sit after the
+    // `FOR UPDATE`, which inverted the order every other reservation mutator
+    // uses — an End Early and a Section 5 extension on the same reservation
+    // could each hold the lock the other was waiting for. Moving it up is
+    // behaviour-neutral and removes the cycle.
+    await advisoryLock(tx, `rooms-reservation:${reservationId}`);
     const row = await lockedReservation(tx, reservationId);
     if (!options.manager) requireOwner(row, actor);
     if (row.status !== "confirmed") {
@@ -505,7 +516,6 @@ export async function endRoomReservationEarly(
       requestedEnd,
     );
     if (problem) throw new RoomsDataError("invalid_end", problem, 409);
-    await advisoryLock(tx, `rooms-reservation:${reservationId}`);
     await scheduleDayLock(tx, String(row.booking_date_text ?? dateOnly(row.booking_date)));
     await ensureScheduleIsOpen(
       tx,
@@ -644,6 +654,8 @@ export async function approveLegacyRoomReservation(
   await requireRoomManager(actor, db);
   const reservationId = text(reservationIdValue, "Reservation ID", 80);
   return db.transaction(async (tx) => {
+    // Same canonical order as every other reservation mutator.
+    await advisoryLock(tx, `rooms-reservation:${reservationId}`);
     const row = await lockedReservation(tx, reservationId);
     if (row.status !== "pending_legacy") {
       throw new RoomsDataError("not_pending", "This legacy request is no longer pending.", 409);

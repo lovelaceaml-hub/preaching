@@ -15,6 +15,7 @@ import {
   insertReservation,
   iso,
   lockedReservation,
+  requireRoomsApprovedMember,
   requireRoomsModule,
   scheduleDayLock,
   text,
@@ -112,29 +113,6 @@ function assertNoBenefit(
       benefit: conflicted.label,
     });
   }
-}
-
-async function requireRoomsApprovedMember(db: PartnerSql, userId: string): Promise<string> {
-  const row = await db.get<Row>(
-    `SELECT profile.display_name
-       FROM partner_profiles profile
-      WHERE profile.id = ? AND profile.active = 1 AND profile.deleted_at IS NULL
-        AND EXISTS (
-          SELECT 1 FROM partner_module_grants grant_row
-           WHERE grant_row.user_id = profile.id
-             AND grant_row.module = 'rooms'
-             AND grant_row.ended_at IS NULL
-        )`,
-    [userId],
-  );
-  if (!row) {
-    throw new RoomsDataError(
-      "member_not_approved",
-      "That member is not approved for Study Rooms.",
-      404,
-    );
-  }
-  return String(row.display_name);
 }
 
 /**

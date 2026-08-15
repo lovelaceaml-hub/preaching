@@ -329,6 +329,10 @@ describe.sequential("Study Rooms priority override engine", () => {
       join(process.cwd(), "migrations/partner/040_rooms_priority_overrides.sql"),
       "utf8",
     ));
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/041_rooms_day_of_tools.sql"),
+      "utf8",
+    ));
     for (const [id, userId] of [
       ["rcor_ovr_1", ids.coordinator],
       ["rcor_ovr_2", ids.coordinator2],
