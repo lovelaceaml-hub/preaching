@@ -7,6 +7,7 @@ import {
   publicRoomsSnapshot,
   type RoomsDayOfView,
 } from "@/components/rooms/RoomsSchedulerApp";
+import { RoomsCoordinatorBoard } from "@/components/rooms/RoomsCoordinatorBoard";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
@@ -15,12 +16,14 @@ import { actorFromSessionToken } from "@/lib/partner/service";
 import { getRoomsDayOfProjection } from "@/lib/rooms/day-of";
 import {
   isRoomsDayOfEnhancementsEnabled,
+  isRoomsCoordinatorBoardEnabled,
   isRoomsMemberBookingEnabled,
+  isRoomsPriorityWorkflowEnabled,
   isStudyRoomsEnabled,
 } from "@/lib/rooms/flags";
 import { upcomingRoomDates } from "@/lib/rooms/policy";
-import { getPublicRoomsProjection, getRoomsSnapshot } from "@/lib/rooms/service";
-import type { RoomUnit } from "@/lib/rooms/types";
+import { getPublicRoomsProjection, getRoomsCoordinatorLiveProjection, getRoomsSnapshot } from "@/lib/rooms/service";
+import type { RoomCoordinatorLiveProjection, RoomUnit } from "@/lib/rooms/types";
 import type { RoomsSnapshotView } from "@/components/rooms/RoomsApp";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +67,26 @@ export default async function RoomsPage() {
         initialDayOf = null;
       }
     }
+    if (!unavailable && initialSnapshot.capabilities.canManage && isRoomsCoordinatorBoardEnabled()) {
+      let initialManagement: RoomCoordinatorLiveProjection = emptyCoordinatorSnapshot(date);
+      let managementVerified = false;
+      try {
+        initialManagement = await getRoomsCoordinatorLiveProjection(actor, date);
+        managementVerified = true;
+      } catch {
+        // The coordinator board stays visible with an explicitly stale state;
+        // it never falls back to a member mutation surface.
+      }
+      return <RoomsCoordinatorBoard initialSnapshot={initialManagement} initialVerified={managementVerified} />;
+    }
     return <RoomsSchedulerApp
       initialSnapshot={initialSnapshot}
       mode="member"
       displayName={actor.user.displayName}
       bookingEnabled={!unavailable && isRoomsMemberBookingEnabled()}
+      priorityWorkflowsEnabled={!unavailable && isRoomsPriorityWorkflowEnabled()}
+      roomsPushEnabled={!unavailable && (isRoomsPriorityWorkflowEnabled() || isRoomsDayOfEnhancementsEnabled())}
+      initialVerified={!unavailable}
       initialScreen={unavailable ? "error" : "availability"}
       initialDayOf={initialDayOf}
     />;
@@ -86,6 +104,8 @@ export default async function RoomsPage() {
     mode={actor ? "access-request" : "public"}
     displayName={actor?.user.displayName}
     bookingEnabled={false}
+    priorityWorkflowsEnabled={false}
+    initialVerified={!unavailable}
     initialScreen={unavailable ? "error" : actor ? "access-request" : "availability"}
   />;
 }
@@ -107,4 +127,8 @@ function emptyRoomsSnapshot(date: string) {
     services: [],
     closures: [],
   };
+}
+
+function emptyCoordinatorSnapshot(date: string): RoomCoordinatorLiveProjection {
+  return { date, lastUpdatedAt: null, reservations: [] };
 }

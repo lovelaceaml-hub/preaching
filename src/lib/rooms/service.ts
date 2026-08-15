@@ -14,7 +14,11 @@ import {
   roomServiceBlocks,
   upcomingRoomDates,
 } from "./policy";
-import { isRoomsMemberBookingEnabled, isRoomsPriorityWorkflowEnabled } from "./flags";
+import {
+  isRoomsCoordinatorBoardEnabled,
+  isRoomsMemberBookingEnabled,
+  isRoomsPriorityWorkflowEnabled,
+} from "./flags";
 import {
   activeRoomUnits,
   advisoryLock,
@@ -38,8 +42,13 @@ import {
 import { deliverRoomNotifications } from "./notifications";
 import { recordOverrideRestorationHold } from "./overrides";
 import {
+  processRoomWaitlist,
+  queueRoomWaitlistAdvancement,
+} from "./waitlist";
+import {
   RoomsDataError,
   type RoomActivityUpdate,
+  type RoomCoordinatorLiveProjection,
   type RoomProjection,
   type RoomPurpose,
   type RoomResourceType,
@@ -49,6 +58,12 @@ export { resetRoomsSchemaCacheForTests } from "./internals";
 
 function requireRoomsMemberBookingFeature(): void {
   if (!isRoomsMemberBookingEnabled()) {
+    throw new RoomsDataError("not_found", "Resource not found.", 404);
+  }
+}
+
+function requireRoomsCoordinatorBoardFeature(): void {
+  if (!isRoomsCoordinatorBoardEnabled()) {
     throw new RoomsDataError("not_found", "Resource not found.", 404);
   }
 }
@@ -203,6 +218,16 @@ function allocations(value: unknown): Array<Record<string, unknown>> {
   return [];
 }
 
+function latestUpdatedAt(rows: Row[]): string | null {
+  const values = rows
+    .map((row) => row.updated_at ?? row.created_at)
+    .filter(Boolean)
+    .map((value) => new Date(String(value)))
+    .filter((value) => !Number.isNaN(value.getTime()));
+  if (!values.length) return null;
+  return new Date(Math.max(...values.map((value) => value.getTime()))).toISOString();
+}
+
 function mapReservation(
   row: Row,
   userId: string,
@@ -274,6 +299,35 @@ async function reservationRows(db: PartnerSql, date: string, statuses: string[])
   );
 }
 
+/** Public occupancy rows deliberately omit member identity and purpose at the SQL boundary. */
+async function publicReservationRows(db: PartnerSql, date: string): Promise<Row[]> {
+  return db.all<Row>(
+    `SELECT reservation.id, reservation.booking_date,
+            to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            reservation.updated_at,
+            COALESCE(
+              jsonb_agg(
+                jsonb_build_object(
+                  'resourceType', allocation.resource_type,
+                  'unitId', allocation.resource_unit_id,
+                  'label', unit.label
+                ) ORDER BY unit.sort_order, unit.unit_number
+              ) FILTER (WHERE allocation.id IS NOT NULL),
+              '[]'::JSONB
+            ) AS allocations
+       FROM rooms_reservations reservation
+       LEFT JOIN rooms_reservation_allocations allocation
+         ON allocation.reservation_id = reservation.id
+       LEFT JOIN rooms_resource_units unit ON unit.id = allocation.resource_unit_id
+      WHERE reservation.booking_date = ?::DATE
+        AND reservation.status = 'confirmed'
+      GROUP BY reservation.id
+      ORDER BY reservation.starts_at, reservation.id`,
+    [date],
+  );
+}
+
 async function ownedHistoryRows(
   db: PartnerSql,
   userId: string,
@@ -332,7 +386,7 @@ export async function getRoomsSnapshot(
   const scheduleBlocks = await db.all<Row>(
     `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
             to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
-            label
+            label, updated_at
        FROM rooms_schedule_blocks
       WHERE booking_date = ?::DATE AND active
       ORDER BY starts_at, id`,
@@ -349,6 +403,7 @@ export async function getRoomsSnapshot(
   const historyRows = await ownedHistoryRows(db, actor.user.id);
   return {
     date,
+    lastUpdatedAt: latestUpdatedAt([...allUpcomingRows, ...historyRows, ...scheduleBlocks]),
     eligibleDates: upcomingRoomDates(),
     capabilities,
     units,
@@ -417,11 +472,25 @@ export async function cancelRoomReservation(
     const row = await lockedReservation(tx, reservationId);
     if (!options.manager) requireOwner(row, actor);
     if (row.status === "cancelled") {
-      return { id: reservationId, status: "cancelled" as const, alreadyCancelled: true };
+      return {
+        id: reservationId,
+        status: "cancelled" as const,
+        alreadyCancelled: true,
+        releaseWindows: [],
+        restorationHoldId: null,
+        notificationIds: [] as string[],
+      };
     }
     if (!['confirmed', 'pending_legacy'].includes(String(row.status))) {
       throw new RoomsDataError("not_active", "This reservation is no longer active.", 409);
     }
+    const allocations = await tx.all<Row>(
+      `SELECT DISTINCT resource_type
+         FROM rooms_reservation_allocations
+        WHERE reservation_id = ? AND active
+        ORDER BY resource_type`,
+      [reservationId],
+    );
     const reason = text(options.reason, "Cancellation reason", 500, false) || null;
     await tx.run(
       `UPDATE rooms_reservations
@@ -440,47 +509,45 @@ export async function cancelRoomReservation(
       after: { status: "cancelled" },
       reason,
     });
-    return { id: reservationId, status: "cancelled" as const, alreadyCancelled: false };
-  });
-
-  // Cancelling a reservation an override created returns the slot to the member
-  // it was taken from, for 15 minutes or until it starts.
-  //
-  // That courtesy is owed to a third party and must never cost this member
-  // their own cancellation, so it runs in its OWN transaction after the
-  // cancellation has committed. A failed statement aborts its transaction in
-  // PostgreSQL, so doing this inline would put the cancellation itself at risk.
-  let restorationHoldId: string | null = null;
-  if (!result.alreadyCancelled && isRoomsPriorityWorkflowEnabled()) {
-    try {
-      const restoration = await db.transaction(async (tx) => recordOverrideRestorationHold(tx, {
-        reservationId,
-        actorUserId: actor.user.id,
-      }));
-      restorationHoldId = restoration?.holdId ?? null;
-      if (restoration && restoration.notificationIds.length > 0) {
-        await deliverRoomNotifications(db, restoration.notificationIds);
-      }
-    } catch (error) {
-      // Best effort, in a fresh transaction, so a coordinator can see that a
-      // hold was owed and was not recorded.
-      try {
-        await db.transaction(async (tx) => audit(tx, {
+    const releaseWindows = allocations.map((allocation) => ({
+      date: String(row.booking_date_text ?? dateOnly(row.booking_date)),
+      start: String(row.start_time),
+      end: String(row.end_time),
+      resourceType: String(allocation.resource_type) as RoomResourceType,
+    }));
+    const restoration = isRoomsPriorityWorkflowEnabled()
+      ? await recordOverrideRestorationHold(tx, {
+          reservationId,
           actorUserId: actor.user.id,
-          action: "restoration_hold_failed",
-          resourceType: "reservation",
-          resourceId: reservationId,
-          after: {
-            reservationId,
-            failureCode: error instanceof RoomsDataError ? error.code : "restoration_hold_error",
-          },
-        }));
-      } catch {
-        // The cancellation is committed and correct; nothing here may undo it.
+        })
+      : null;
+    if (isRoomsPriorityWorkflowEnabled()) {
+      for (const release of releaseWindows) {
+        // The booking mutation, owed restoration, and release evidence commit
+        // as one unit. A later sweep may retry offer creation without undoing
+        // this already-committed cancellation.
+        await queueRoomWaitlistAdvancement(tx, release);
       }
     }
+    return {
+      id: reservationId,
+      status: "cancelled" as const,
+      alreadyCancelled: false,
+      releaseWindows,
+      restorationHoldId: restoration?.holdId ?? null,
+      notificationIds: restoration?.notificationIds ?? [],
+    };
+  });
+  await deliverRoomNotifications(db, result.notificationIds);
+  if (!result.alreadyCancelled && isRoomsPriorityWorkflowEnabled()) {
+    try {
+      await processRoomWaitlist(db);
+    } catch {
+      // Release rows are durable; a minute sweep can retry after a transient
+      // failure without making a committed cancellation look unsuccessful.
+    }
   }
-  return { id: result.id, status: result.status, restorationHoldId };
+  return { id: result.id, status: result.status, restorationHoldId: result.restorationHoldId };
 }
 
 export async function endRoomReservationEarly(
@@ -497,7 +564,7 @@ export async function endRoomReservationEarly(
   if (options.manager) {
     await requireRoomManager(actor, db);
   }
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     // The advisory lock comes BEFORE the row lock. It used to sit after the
     // `FOR UPDATE`, which inverted the order every other reservation mutator
     // uses — an End Early and a Section 5 extension on the same reservation
@@ -540,8 +607,40 @@ export async function endRoomReservationEarly(
       before: { end: row.end_time, originalEnd: row.original_end_time },
       after: { end: requestedEnd, originalEnd: row.original_end_time },
     });
-    return { id: reservationId, status: "confirmed" as const, end: requestedEnd };
+    const allocations = await tx.all<Row>(
+      `SELECT DISTINCT resource_type
+         FROM rooms_reservation_allocations
+        WHERE reservation_id = ? AND active
+        ORDER BY resource_type`,
+      [reservationId],
+    );
+    const releaseWindows = allocations.map((allocation) => ({
+      date: String(row.booking_date_text ?? dateOnly(row.booking_date)),
+      start: requestedEnd,
+      end: String(row.end_time),
+      resourceType: String(allocation.resource_type) as RoomResourceType,
+    }));
+    if (isRoomsPriorityWorkflowEnabled()) {
+      for (const release of releaseWindows) {
+        await queueRoomWaitlistAdvancement(tx, release);
+      }
+    }
+    return {
+      id: reservationId,
+      status: "confirmed" as const,
+      end: requestedEnd,
+      releaseWindows,
+    };
   });
+  if (isRoomsPriorityWorkflowEnabled()) {
+    try {
+      await processRoomWaitlist(db);
+    } catch {
+      // The queue row is the retry evidence; do not throw after the shortened
+      // reservation has committed.
+    }
+  }
+  return { id: result.id, status: result.status, end: result.end };
 }
 
 export async function createManagedRoomReservation(
@@ -722,17 +821,20 @@ export async function approveLegacyRoomReservation(
       if (previous) {
         await tx.run(
           `UPDATE rooms_reservation_allocations
-              SET resource_unit_id = ?, starts_at = CURRENT_TIMESTAMP,
-                  ends_at = CURRENT_TIMESTAMP + INTERVAL '30 minutes'
+              SET resource_unit_id = ?,
+                  starts_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+                  ends_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
             WHERE id = ? AND reservation_id = ?`,
-          [allocation.unitId, previous.id, reservationId],
+          [allocation.unitId, date, start, date, end, previous.id, reservationId],
         );
       } else {
         await tx.run(
           `INSERT INTO rooms_reservation_allocations
             (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
-           VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
-          [newId("ralc"), reservationId, allocation.unitId, allocation.type],
+           VALUES (?, ?, ?, ?,
+             ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+             ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'))`,
+          [newId("ralc"), reservationId, allocation.unitId, allocation.type, date, start, date, end],
         );
       }
     }
@@ -809,6 +911,7 @@ export async function getRoomsManagementSnapshot(
   ]));
   return {
     date,
+    lastUpdatedAt: latestUpdatedAt([...rows, ...noteRows]),
     units,
     reservations: rows.map((row) => ({
       ...mapReservation(row, actor.user.id, "coordinator"),
@@ -817,6 +920,84 @@ export async function getRoomsManagementSnapshot(
     members: members.map((row) => ({
       id: String(row.id),
       displayName: String(row.display_name),
+    })),
+  };
+}
+
+/**
+ * Read-only coordinator board projection. Keep this query intentionally
+ * narrower than the existing management workspace: the board renders only
+ * reservation names, safe purpose labels, allocations, status, and freshness.
+ * Private notes and the member directory stay behind the mutation-oriented
+ * management route and are never selected or decrypted here.
+ */
+export async function getRoomsCoordinatorLiveProjection(
+  actor: PartnerActor,
+  dateValue: string,
+  db: PartnerSql = getPartnerDb(),
+): Promise<RoomCoordinatorLiveProjection> {
+  requireRoomsCoordinatorBoardFeature();
+  requireRoomsModule(actor);
+  await ensureRoomsSchema(db);
+  await requireRoomManager(actor, db);
+  const date = validDate(dateValue);
+  const rows = await db.all<Row>(
+    `SELECT reservation.id,
+            reservation.booking_date,
+            COALESCE(profile.display_name, reservation.display_name_snapshot) AS display_name,
+            to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            MAX(CASE reservation.purpose
+              WHEN 'contact' THEN 'Contact study'
+              WHEN 'new-member' THEN 'New member'
+              WHEN 'group' THEN 'Group study'
+              WHEN 'study-member' THEN 'Member study'
+              WHEN 'meeting' THEN 'Meeting'
+              WHEN 'other' THEN 'Other'
+              ELSE 'Reserved'
+            END) AS purpose_label,
+            reservation.status,
+            reservation.updated_at,
+            COALESCE(
+              jsonb_agg(
+                jsonb_build_object(
+                  'resourceType', allocation.resource_type,
+                  'unitId', allocation.resource_unit_id,
+                  'label', unit.label
+                ) ORDER BY unit.sort_order, unit.unit_number
+              ) FILTER (WHERE allocation.id IS NOT NULL),
+              '[]'::JSONB
+            ) AS allocations
+       FROM rooms_reservations reservation
+       LEFT JOIN partner_profiles profile ON profile.id = reservation.owner_user_id
+       LEFT JOIN rooms_reservation_allocations allocation
+         ON allocation.reservation_id = reservation.id AND allocation.active
+       LEFT JOIN rooms_resource_units unit ON unit.id = allocation.resource_unit_id
+      WHERE reservation.booking_date = ?::DATE
+        AND reservation.status IN ('confirmed', 'pending_legacy', 'cancelled', 'declined')
+      GROUP BY reservation.id, profile.display_name,
+               reservation.display_name_snapshot, reservation.booking_date,
+               reservation.starts_at, reservation.ends_at,
+               reservation.status, reservation.updated_at
+      ORDER BY reservation.starts_at, reservation.id`,
+    [date],
+  );
+  return {
+    date,
+    lastUpdatedAt: latestUpdatedAt(rows),
+    reservations: rows.map((row) => ({
+      id: String(row.id),
+      date,
+      start: String(row.start_time),
+      end: String(row.end_time),
+      displayName: String(row.display_name ?? "Member reservation"),
+      purposeLabel: String(row.purpose_label ?? "Reserved"),
+      status: String(row.status) as RoomCoordinatorLiveProjection["reservations"][number]["status"],
+      allocations: allocations(row.allocations).map((allocation) => ({
+        resourceType: allocation.resourceType as RoomResourceType,
+        unitId: String(allocation.unitId),
+        label: String(allocation.label),
+      })),
     })),
   };
 }
@@ -1007,11 +1188,9 @@ export async function getPublicRoomTvSnapshot(
     `SELECT allocation.resource_unit_id,
             to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
             to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
-            COALESCE(profile.display_name, reservation.display_name_snapshot) AS display_name,
-            reservation.purpose
+            reservation.updated_at
        FROM rooms_reservation_allocations allocation
        JOIN rooms_reservations reservation ON reservation.id = allocation.reservation_id
-       LEFT JOIN partner_profiles profile ON profile.id = reservation.owner_user_id
       WHERE reservation.booking_date = ?::DATE
         AND reservation.status = 'confirmed'
         AND allocation.active
@@ -1021,6 +1200,7 @@ export async function getPublicRoomTvSnapshot(
   );
   return {
     date,
+    lastUpdatedAt: latestUpdatedAt(rows),
     reservations: rows.map((row) => {
       return {
         unitId: String(row.resource_unit_id),
@@ -1048,10 +1228,11 @@ export async function getPublicRoomsProjection(
     throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
   }
   const units = await activeRoomUnits(db);
-  const rows = await reservationRows(db, date, ["confirmed"]);
+  const rows = await publicReservationRows(db, date);
   const blocks = await db.all<Row>(
     `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
-            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time
+            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            updated_at
        FROM rooms_schedule_blocks
       WHERE booking_date = ?::DATE AND active
       ORDER BY starts_at, id`,
@@ -1059,6 +1240,7 @@ export async function getPublicRoomsProjection(
   );
   return {
     date,
+    lastUpdatedAt: latestUpdatedAt([...rows, ...blocks]),
     eligibleDates: upcomingRoomDates(),
     units,
     services: roomServiceBlocks(date),

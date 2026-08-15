@@ -721,11 +721,17 @@ and Vercel's `CRON_SECRET` have drifted apart; re-create the Vault secret rather
 than changing the app. The daily Vercel cron on the same route is left in place
 as a harmless fallback — the processor is idempotent.
 
-**Reminder processing is on the same footing as of August 7, 2026 (Section 6).**
-`/api/partner/reminders/process` is meant to run every ten minutes on Supabase
-Cron, with the daily Vercel cron kept as a harmless fallback (the processor is
-idempotent). The job SQL is an owner step — see "Owner steps to finish Section 6"
-below.
+**Section 6 reminder processing is implemented on the non-deploying branch only
+(August 15, 2026).** The authenticated `/api/internal/rooms-reminders` endpoint
+sequentially processes 10/15/30/60/120-minute Rooms reminder leads, restoration
+expiry, and waitlist offer expiry/advancement. Supabase Cron job `2`,
+`lv-zion-rooms-reminders`, is configured at one-minute cadence through the
+existing Vault/`pg_net` pattern but is intentionally dormant while migration
+`042` is unapplied and the three Rooms child flags remain absent. Its first
+verified run (`4228` at `2026-08-15 09:34:00Z`) completed with `1 row`; response
+`4229` was `404 not_found` with `timed_out=false`, as expected. Firebase remains
+authoritative. The daily-only Vercel cron is insufficient for 15-minute offers
+and reminder leads.
 
 ### How reminders decide whether to send anything
 
@@ -765,21 +771,19 @@ no partner, address, date or time — an inbox can be shared, forwarded, and
 outlive the account, so the mail says only that something is waiting and links
 to `/partner`, where the reader must be signed in to learn anything.
 
-### Web push: assessed, and deliberately not used for these reminders
+### Web push: module-scoped Rooms transport (branch-only)
 
 Web push is **already built and already live**, for Worship Duty: VAPID keys, an
 encrypted `worship_push_subscriptions` table, the in-app subscribe control
 (`WorshipNotificationControl`), and a queue processor on Supabase Cron every
 five minutes. A member with the PWA installed already gets duty pushes.
 
-It was not extended to Companion reminders in Section 6, for a concrete reason
-rather than a shrug: `worship_notifications` is worship-shaped — its
-`notification_type` is a closed list of worship events and its rows carry
-`service_id` / `assignment_id` foreign keys. Pushing a Companion reminder means
-a second subscription surface, a second consent UI, and a migration widening a
-worship table's meaning — a project, not a wire. Email reaches 100% of onboarded
-members today with no new surface at all. Revisit after go-live, when there are
-real members to ask whether they want it.
+Section 6 adds a separate encrypted `rooms_push_subscriptions` table and
+`RoomsPushControl`, preserving Worship's consent independently. Generic payloads
+contain only the module tag; lock-screen copy and service-worker clicks never
+carry names, purposes, endpoints, or arbitrary URLs. Dead provider subscriptions
+are revoked without disabling Worship. This transport is implemented on
+`codex/rooms-section-6` but is not deployed or enabled in production yet.
 
 ### Owner steps to finish Section 6
 
@@ -788,15 +792,21 @@ Nothing here sends anything — the gate stays shut until Anthony sets
 
 1. ✅ **Done August 7, 2026.** Migration `029` is applied to production.
 
-2. Create the ten-minute cron job, in the Supabase SQL editor for project
-   `cvuwdlmlukepwfffpgdu`:
+2. ✅ **Configured August 15, 2026 (dormant by design).** Supabase project
+   `cvuwdlmlukepwfffpgdu` has cron job `2`, named
+   `lv-zion-rooms-reminders`, owned by `postgres`, on `* * * * *` using the
+   existing Vault/`pg_net` pattern. Its first run and expected `404 not_found`
+   response are recorded above. Do not apply migration `042`, enable the child
+   flags, deploy, merge, or cut over Firebase as part of this setup guide.
+   The SQL shape remains here as historical reference for an owner-approved
+   release:
 
 ```sql
 select cron.schedule(
-  'lv-zion-partner-reminders',
-  '*/10 * * * *',
+  'lv-zion-rooms-reminders',
+  '* * * * *',
   $$select net.http_get(
-      url := 'https://lvzion.vercel.app/api/partner/reminders/process',
+      url := 'https://lvzion.vercel.app/api/internal/rooms-reminders',
       headers := jsonb_build_object('Authorization', 'Bearer ' ||
         (select decrypted_secret from vault.decrypted_secrets
           where name = 'lv_zion_cron_secret')),
@@ -805,10 +815,9 @@ select cron.schedule(
 
    Check it the same way as the Worship job: `select * from cron.job_run_details
    order by start_time desc` for the schedule, and `select status_code, content
-   from net._http_response order by id desc` for what the app answered. While
-   the gate is shut the body reads
-   `{"gate":{"live":false,"reason":"public_demo_mode"},...}` — that is success,
-   not a fault.
+   from net._http_response order by id desc` for what the app answered. The job
+   should remain dormant until migration `042` is in production and the child
+   flags are deliberately enabled by a separate owner-approved release.
 
 ## Section 7 — the song module
 

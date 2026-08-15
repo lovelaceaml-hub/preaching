@@ -227,11 +227,11 @@ Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no 
 
 ### Section 6 — Priority Waitlist, Push, and Live Updates
 
-Setup: frontier · xhigh (fallback: frontier · high) · Lane: Claude · Review: Sol + fresh Opus<br>
-Claude: Opus 5 · xhigh (fallback: Opus 5 · high)<br>
-Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
+Setup: gpt-5.6-sol · max planning; executor_luna / gpt-5.6-luna · max implementation (fallback: gpt-5.6-terra · high) · Lane: Codex · Review: Sol only — Anthony waived Opus on 2026-08-14<br>
+Claude: Opus 5 · xhigh (fallback: Opus 5 · high) — not selected for this section<br>
+Codex: gpt-5.6-sol · max planning; executor_luna / gpt-5.6-luna · max implementation (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
-Agents: Claude as the single writer; fresh read-only Sol and Opus reviewers; no fan-out.
+Agents: `executor_luna` as the bounded single writer; no fan-out. Fresh read-only Sol review only.
 
 - Implement priority/FIFO waitlist order, 15-minute claims, automatic advancement, withdrawal, expiry, and restoration precedence.
 - Reuse privacy-safe Web Push for overrides, waitlist offers, restoration, transfers, and optional reminders.
@@ -548,13 +548,103 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   names remain absent, so member booking, priority workflows, and day-of tools
   remain invisible. Old Firebase remains authoritative; no cutover, flag flip,
   or Firebase change occurred.
+- **Section 6 Codex lane kickoff (2026-08-14):** Anthony approved the replacement
+  execution block for this section: `gpt-5.6-sol · max` planning, one bounded
+  `executor_luna / gpt-5.6-luna · max` implementation capsule, Codex lane, and
+  fresh Sol-only review. Anthony explicitly waived Opus on 2026-08-14. Work uses
+  the normal local project folder on branch `codex/rooms-section-6`; no worktree
+  or fan-out is authorized. Production flags, Firebase, cutover, and deployment
+  remain outside this section.
+- **Section 6 — IMPLEMENTED LOCALLY (2026-08-15, branch-only):** additive Partner
+  migration `042_rooms_waitlist_push_live_updates.sql` raises the schema gate to
+  `1042`, adds server-only waitlist entries/offers and module-scoped Rooms push
+  subscriptions, and hardens the immutable schedule-lock helper. Waitlist offers
+  use server-derived priority then FIFO, 15-minute/start-time deadlines,
+  restoration precedence, advisory/day/capacity locks, unique pending-capacity
+  backstops, pass/withdraw/expiry, and automatic advancement. The authenticated
+  `/api/internal/rooms-reminders` sweep now processes reminder leads and waitlist
+  expiry sequentially. The production Supabase Cron/Vault/`pg_net` job is configured
+  at one-minute cadence but remains intentionally dormant while the child flags are
+  absent: its first verified request returned the expected `404 not_found`. Push delivery
+  uses the encrypted existing VAPID transport with generic module-safe payloads,
+  dead-subscription revocation, independent Rooms consent, and no browser-wide
+  unsubscribe. Member waitlist/offers, public/member/lobby/coordinator polling,
+  last-verified timestamps, stale/offline/reconnecting states, and the fixed
+  service-worker destination allow-list are covered by binding tests. Public and TV
+  SQL projections omit names and purposes structurally, not only by redaction.
+- **Section 6 advisor decision (2026-08-15):** Supabase's expected INFO notices
+  for server-only RLS tables remain accepted. The one WARN on
+  `public.rooms_schedule_block_lock()` is not materially exploitable today: it is
+  default `SECURITY INVOKER`, the table has no browser grants, and the body calls
+  only `pg_catalog` built-ins. We still pinned its `search_path` to the empty path
+  in additive migration `042` (039 remains immutable) and added a regression test
+  proving the `proconfig` pin and trigger locking behavior. The four new 042 trigger
+  helpers are pinned the same way to avoid introducing mutable-path warnings.
+- **Section 6 validation (2026-08-15):** Rooms suite `15 files / 163 tests PASS`;
+  full repository Vitest `79 files / 701 tests PASS`; route, migration, push/privacy,
+  waitlist concurrency/state-machine, member inbox, sequential-poll, stale/offline,
+  and fixed-service-worker bindings are included. Non-incremental TypeScript PASS;
+  ESLint PASS with only the two pre-existing design config warnings; migration
+  order/rehearsal PASS (`43` ordered Partner migrations); explicit Webpack production
+  build PASS; Rooms Playwright desktop/phone/Axe/offline journey PASS (`8/8`).
+  Frozen design verify recorded the existing target/reference fixture/date mismatch
+  (15 cases over the one-percent threshold); design review still generated its
+  report successfully. Performance verification stopped at the pre-existing invalid
+  `coldStart.measuredOn` config before starting a server. At this validation
+  checkpoint, repeat Sol review and production scheduling were still the controller
+  gate. Migration 042 is not applied to production; flags remain absent; Firebase
+  remains authoritative; no deploy, merge, or cutover occurred.
+- **Section 6 Sol correction capsule (2026-08-15):** the fresh Sol review returned
+  `CHANGES_REQUIRED`, not approval. The bounded follow-up keeps restoration expiry
+  and waitlist advancement in one locked transaction for both cron and late claim,
+  records one durable advancement row per released capacity unit (so two openings
+  in one span cannot collapse), and enqueues cancellation/end-early releases in
+  the booking transaction before best-effort post-commit delivery. Push consent and
+  the read-only coordinator board now follow the priority-or-day-of capability;
+  single-flight schedule/private-waitlist/lobby/coordinator polling prevents
+  overlapping max:1 reads. The correction is still branch-only and awaits the
+  controller's repeat Sol review; production schema remains `1041`, flags remain
+  absent, and no cron/deploy/merge/cutover occurred.
+- **Section 6 correction verification (2026-08-15):** focused correction bindings
+  and the full Vitest rerun remain green at `79 files / 701 tests`; the Rooms
+  subset is `15 files / 163 tests`. The initial member verification now uses one
+  deferred schedule-then-private-waitlist cycle, and coordinator reads use the
+  narrow OR-flagged live projection without private notes or member-directory
+  queries. Non-incremental TypeScript, ESLint, migration check/rehearsal, and
+  the Webpack build also pass.
+  Direct Rooms browser coverage is `8/8`; the package wrapper's Turbopack build
+  remains a pre-existing timeout. Design fidelity verify records the known
+  approved-target/reference fixture/date mismatch (all 15 cases exceed the
+  one-percent threshold) and review exits `0`; performance remains blocked before
+  server startup by the existing invalid `coldStart.measuredOn` value. These
+  harness limitations are recorded rather than changed in Section 6. This checkpoint
+  preceded the final release review; no production schema, deployment, merge,
+  cutover, or flag change occurred.
+- **Section 6 final release confirmation (2026-08-15):** fresh Sol-only review is
+  **APPROVED — GO**; Anthony's Opus waiver from August 14 remains in force. Production
+  remains deliberately dark: Supabase project `cvuwdlmlukepwfffpgdu` is schema
+  `1041`, migration `042` is not applied, and all three Rooms child flags remain
+  absent. Vault contains one cron secret. Supabase Cron job `2`,
+  `lv-zion-rooms-reminders`, is owned by `postgres` and runs at `* * * * *` through
+  the existing Vault/`pg_net` GET pattern. Its first verified run (`cron.job_run_details`
+  run `4228`, 2026-08-15 09:34:00Z) completed with `1 row`; response `4229` was
+  `404`, `timed_out=false`, body code `not_found`, which is the expected dormant
+  response while both child flags are off. Firebase remains authoritative; no
+  deploy, merge, cutover, or flag change occurred. Section 7 is next and has not
+  started. The known design target/reference fixture/date mismatch and the
+  pre-server `coldStart.measuredOn` performance harness limitation remain recorded.
 
 ## Next Action
 
-Next up: **Section 6 — Priority Waitlist, Push, and Live Updates** from the
-updated `main` branch in a fresh local Codex task. Use the normal
-`/Users/anthony/Projects/preaching` working folder — no worktree and no stacked
-unmerged section branch.
+Next up: **Section 7**. Do not start it in this handoff until the owner opens a
+new bounded task and records its setup line. Section 6 is complete on the
+non-deploying `codex/rooms-section-6` branch; migration `042` remains unapplied,
+all child flags remain absent, the one-minute cron is intentionally dormant, and
+Firebase remains authoritative. No deployment, merge, redirect, retirement, or
+cutover is authorized here.
+
+The Section 6 execution block and three inherited Section 5 handoffs below are
+retained as historical evidence for the completed unit.
 
 **Section 6 execution block**
 
@@ -576,10 +666,10 @@ unmerged section branch.
    acknowledgement through the Section 4 notification seam, which currently
    records every push as `unavailable`. Wire the real transport with the
    generic lock-screen copy.
-3. **Retire the reminder caveat copy.** Once delivery is live, remove the
-   persistent "Reminders start arriving when Study Rooms notifications launch"
-   line beside the enabled reminder control in `RoomsSchedulerApp.tsx` and its
-   two binding tests. It is honest only while delivery is pending.
+3. **Retire the reminder caveat copy (completed in Section 6).** The enabled
+   reminder control now uses the encrypted Rooms transport, so the launch-pending
+   sentence and its two binding assertions were removed from the scheduler UI and
+   test suite.
 
 Old Firebase remains authoritative, child write flags remain off, and no
 cutover work is authorized yet.

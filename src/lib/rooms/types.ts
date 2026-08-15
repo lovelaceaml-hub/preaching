@@ -55,6 +55,48 @@ export type RoomTransferOfferState = "pending" | "accepted" | "revoked" | "super
 
 export type RoomIssueReportStatus = "open" | "acknowledged";
 
+export type RoomWaitlistEntryStatus =
+  | "waiting"
+  | "offered"
+  | "claimed"
+  | "withdrawn"
+  | "expired";
+
+export type RoomWaitlistOfferState =
+  | "pending"
+  | "claimed"
+  | "passed"
+  | "expired"
+  | "withdrawn"
+  | "superseded";
+
+export interface RoomWaitlistEntryView {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  resourceType: RoomResourceType;
+  preferredUnitId: string | null;
+  purpose: RoomPurpose;
+  purposeLabel: string;
+  priorityLevel: RoomPriorityLevel;
+  status: RoomWaitlistEntryStatus;
+  requestedAt: string;
+  offer: RoomWaitlistOfferView | null;
+}
+
+export interface RoomWaitlistOfferView {
+  id: string;
+  entryId: string;
+  date: string;
+  start: string;
+  end: string;
+  resourceType: RoomResourceType;
+  unitLabel: string | null;
+  expiresAt: string;
+  state: RoomWaitlistOfferState;
+}
+
 /** The locked default is 30 minutes before the reservation. */
 export const ROOM_REMINDER_LEAD_MINUTES = [10, 15, 30, 60, 120] as const;
 export type RoomReminderLeadMinutes = (typeof ROOM_REMINDER_LEAD_MINUTES)[number];
@@ -133,6 +175,32 @@ export interface RoomUnit {
   unitNumber: number;
   label: string;
   features?: RoomFeatureTag[];
+}
+
+/**
+ * Least-privilege read-only coordinator board data. This deliberately does
+ * not share the mutation-oriented management snapshot: private notes, member
+ * directories, and reservation purpose details never cross this boundary.
+ */
+export interface RoomCoordinatorLiveReservation {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  displayName: string;
+  purposeLabel: string;
+  status: "confirmed" | "pending_legacy" | "cancelled" | "declined";
+  allocations: Array<{
+    resourceType: RoomResourceType;
+    unitId: string;
+    label: string;
+  }>;
+}
+
+export interface RoomCoordinatorLiveProjection {
+  date: string;
+  lastUpdatedAt: string | null;
+  reservations: RoomCoordinatorLiveReservation[];
 }
 
 export interface RoomAccessRequest {

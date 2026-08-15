@@ -24,7 +24,7 @@ import {
 
 export type Row = Record<string, unknown>;
 
-export const REQUIRED_ROOMS_SCHEMA_VERSION = 1041;
+export const REQUIRED_ROOMS_SCHEMA_VERSION = 1042;
 
 export function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -248,6 +248,39 @@ async function restorationHoldBlocks(
   );
 }
 
+/**
+ * A pending waitlist offer owns the exact numbered unit until its normal
+ * 15-minute/start-time deadline. Ordinary bookings must not take it while the
+ * member is deciding; the offer's own claimant is allowed to see past it.
+ */
+async function waitlistOfferBlocks(
+  db: PartnerSql,
+  type: RoomResourceType,
+  date: string,
+  start: string,
+  end: string,
+  beneficiaryUserId: string | null,
+): Promise<Row[]> {
+  if (!isRoomsPriorityWorkflowEnabled()) return [];
+  return db.all<Row>(
+    `SELECT offer.offered_unit_id AS resource_unit_id,
+            offer.resource_type,
+            to_char(offer.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start,
+            to_char(offer.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end
+       FROM rooms_waitlist_offers offer
+       JOIN rooms_waitlist_entries entry ON entry.id = offer.entry_id
+      WHERE offer.state = 'pending'
+        AND offer.expires_at > CURRENT_TIMESTAMP
+        AND offer.offered_unit_id IS NOT NULL
+        AND offer.resource_type = ?
+        AND offer.booking_date = ?::DATE
+        AND offer.starts_at < ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+        AND offer.ends_at > ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+        AND (?::TEXT IS NULL OR entry.user_id <> ?)`,
+    [type, date, date, end, date, start, beneficiaryUserId, beneficiaryUserId],
+  );
+}
+
 export async function assignUnit(
   db: PartnerSql,
   type: RoomResourceType,
@@ -256,7 +289,10 @@ export async function assignUnit(
   end: string,
   preferredUnitId: string | null = null,
   excludeReservationId: string | null = null,
-  options: { restorationBeneficiaryUserId?: string | null } = {},
+  options: {
+    restorationBeneficiaryUserId?: string | null;
+    waitlistOfferBeneficiaryUserId?: string | null;
+  } = {},
 ): Promise<{ unitId: string | null; suggestedEnd: string | null }> {
   const units = await unitsForType(db, type);
   const allocationOverlaps = await overlappingAllocations(
@@ -275,9 +311,17 @@ export async function assignUnit(
     end,
     options.restorationBeneficiaryUserId ?? null,
   );
+  const waitlistOverlaps = await waitlistOfferBlocks(
+    db,
+    type,
+    date,
+    start,
+    end,
+    options.waitlistOfferBeneficiaryUserId ?? null,
+  );
   // A held unit is occupied for availability AND for the shorter-ending
   // suggestion, so we never propose a window somebody else is owed.
-  const overlaps = [...allocationOverlaps, ...holdOverlaps];
+  const overlaps = [...allocationOverlaps, ...holdOverlaps, ...waitlistOverlaps];
   const occupied = new Set(overlaps.map((row) => String(row.resource_unit_id)));
   const selected = preferredUnitId
     ? units.find((unit) => unit.id === preferredUnitId && !occupied.has(String(unit.id)))
@@ -326,6 +370,7 @@ export async function unitIsOpenForWindow(
     lockHeld: boolean;
     excludeReservationId?: string | null;
     restorationBeneficiaryUserId?: string | null;
+    waitlistOfferBeneficiaryUserId?: string | null;
   },
 ): Promise<boolean> {
   // A coordinator can take a unit out of service. `assignUnit` filters those
@@ -352,7 +397,15 @@ export async function unitIsOpenForWindow(
     input.end,
     input.restorationBeneficiaryUserId ?? null,
   );
-  return ![...allocationOverlaps, ...holdOverlaps]
+  const waitlistOverlaps = await waitlistOfferBlocks(
+    db,
+    input.resourceType,
+    input.date,
+    input.start,
+    input.end,
+    input.waitlistOfferBeneficiaryUserId ?? null,
+  );
+  return ![...allocationOverlaps, ...holdOverlaps, ...waitlistOverlaps]
     .some((row) => String(row.resource_unit_id) === input.unitId);
 }
 
@@ -499,8 +552,13 @@ export async function insertReservation(
     await db.run(
       `INSERT INTO rooms_reservation_allocations
         (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
-       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
-      [newId("ralc"), input.id, allocation.unitId, allocation.type],
+       VALUES (?, ?, ?, ?,
+         ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+         ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'))`,
+      [
+        newId("ralc"), input.id, allocation.unitId, allocation.type,
+        input.date, input.start, input.date, input.end,
+      ],
     );
   }
   if (input.privateNote) {

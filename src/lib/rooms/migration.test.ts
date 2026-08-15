@@ -38,6 +38,10 @@ beforeAll(async () => {
     join(process.cwd(), "migrations/partner/041_rooms_day_of_tools.sql"),
     "utf8",
   ));
+  await db.exec(await readFile(
+    join(process.cwd(), "migrations/partner/042_rooms_waitlist_push_live_updates.sql"),
+    "utf8",
+  ));
 }, 30_000);
 
 afterAll(async () => db.close());
@@ -100,9 +104,9 @@ describe.sequential("Study Rooms migration", () => {
       { resource_unit_id: "wb-4", feature_key: "whiteboard_size", feature_value: "vertical" },
     ]));
     const migration = await db.query<{ version: number }>(
-      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040, 1041) ORDER BY version",
+      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040, 1041, 1042) ORDER BY version",
     );
-    expect(migration.rows).toEqual([{ version: 1039 }, { version: 1040 }, { version: 1041 }]);
+    expect(migration.rows).toEqual([{ version: 1039 }, { version: 1040 }, { version: 1041 }, { version: 1042 }]);
   });
 
   it("enforces exact half-open unit ranges in PostgreSQL", async () => {
@@ -130,6 +134,120 @@ describe.sequential("Study Rooms migration", () => {
          AND NOT tgisinternal
     `);
     expect(trigger.rows).toEqual([{ tgname: "rooms_schedule_blocks_lock" }]);
+  });
+
+  it("pins the schedule-lock search path without changing trigger behavior", async () => {
+    const functionConfig = await db.query<{ proconfig: string[] | null }>(`
+      SELECT proconfig
+        FROM pg_proc
+       WHERE oid = 'public.rooms_schedule_block_lock()'::regprocedure
+    `);
+    expect(functionConfig.rows[0]?.proconfig ?? []).toContain('search_path=""');
+
+    await db.exec(`
+      INSERT INTO rooms_schedule_blocks
+        (id, booking_date, starts_at, ends_at, block_type, label)
+      VALUES
+        ('rblk_search_path_regression', '2026-08-01',
+         '2026-08-01 10:00:00-07', '2026-08-01 11:00:00-07',
+         'maintenance', 'Search path regression')
+    `);
+    const block = await db.query<{ id: string }>(
+      `SELECT id FROM rooms_schedule_blocks WHERE id = 'rblk_search_path_regression'`,
+    );
+    expect(block.rows).toEqual([{ id: "rblk_search_path_regression" }]);
+  });
+
+  it("pins every new 042 trigger helper to an empty search path", async () => {
+    const functions = await db.query<{ oid: string; proconfig: string[] | null }>(`
+      SELECT oid::regprocedure::TEXT AS oid, proconfig
+        FROM pg_proc
+       WHERE oid IN (
+         'public.rooms_waitlist_entry_guard()'::regprocedure,
+         'public.rooms_waitlist_offer_guard()'::regprocedure,
+         'public.rooms_push_subscription_guard()'::regprocedure,
+         'public.rooms_waitlist_advancement_job_guard()'::regprocedure,
+         'public.rooms_reject_waitlist_truncate()'::regprocedure
+       )
+       ORDER BY oid::regprocedure::TEXT
+    `);
+    expect(functions.rows).toHaveLength(5);
+    for (const fn of functions.rows) {
+      expect(fn.proconfig ?? [], fn.oid).toContain('search_path=""');
+    }
+  });
+
+  it("keeps waitlist and Rooms push tables server-only with immutable evidence guards", async () => {
+    const tables = await db.query<{ tablename: string; relrowsecurity: boolean }>(`
+      SELECT class.relname AS tablename, class.relrowsecurity
+        FROM pg_class class
+        JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+       WHERE namespace.nspname = 'public' AND class.relkind = 'r'
+         AND class.relname IN ('rooms_waitlist_entries', 'rooms_waitlist_offers', 'rooms_waitlist_advancement_jobs', 'rooms_push_subscriptions')
+       ORDER BY class.relname
+    `);
+    expect(tables.rows).toEqual([
+      { tablename: "rooms_push_subscriptions", relrowsecurity: true },
+      { tablename: "rooms_waitlist_advancement_jobs", relrowsecurity: true },
+      { tablename: "rooms_waitlist_entries", relrowsecurity: true },
+      { tablename: "rooms_waitlist_offers", relrowsecurity: true },
+    ]);
+    const browserGrants = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM information_schema.role_table_grants
+       WHERE table_name IN ('rooms_waitlist_entries', 'rooms_waitlist_offers', 'rooms_waitlist_advancement_jobs', 'rooms_push_subscriptions')
+         AND grantee IN ('anon', 'authenticated')
+    `);
+    expect(Number(browserGrants.rows[0]?.count)).toBe(0);
+
+    await db.exec(`
+      INSERT INTO rooms_waitlist_entries
+        (id, user_id, booking_date, starts_at, ends_at, resource_type, purpose, priority_level)
+      VALUES ('rwl_guard', 'usr_test', '2026-08-01', '2026-08-01 10:00-07', '2026-08-01 10:30-07', 'room', 'meeting', 3);
+    `);
+    await expect(db.exec("UPDATE rooms_waitlist_entries SET purpose = 'contact' WHERE id = 'rwl_guard'"))
+      .rejects.toThrow(/immutable/i);
+    await db.exec("UPDATE rooms_waitlist_entries SET status = 'offered' WHERE id = 'rwl_guard'");
+    await db.exec("UPDATE rooms_waitlist_entries SET status = 'waiting' WHERE id = 'rwl_guard'");
+    await db.exec(`
+      INSERT INTO rooms_waitlist_offers
+        (id, entry_id, booking_date, starts_at, ends_at, resource_type,
+         offered_unit_id, offered_at, expires_at)
+      VALUES ('rwlo_guard', 'rwl_guard', '2026-08-01', '2026-08-01 10:00-07', '2026-08-01 10:30-07',
+              'room', 'room-1', CURRENT_TIMESTAMP,
+              (('2026-08-01'::DATE + '10:00'::TIME) AT TIME ZONE 'America/Los_Angeles') - INTERVAL '15 minutes');
+    `);
+    await expect(db.exec("UPDATE rooms_waitlist_offers SET resource_type = 'tv' WHERE id = 'rwlo_guard'"))
+      .rejects.toThrow(/immutable/i);
+    await db.exec("UPDATE rooms_waitlist_offers SET state = 'passed', responded_at = CURRENT_TIMESTAMP WHERE id = 'rwlo_guard'");
+    await expect(db.exec("UPDATE rooms_waitlist_offers SET state = 'pending' WHERE id = 'rwlo_guard'"))
+      .rejects.toThrow(/already resolved|status transition/i);
+    await expect(db.exec("TRUNCATE TABLE rooms_waitlist_entries CASCADE"))
+      .rejects.toThrow(/cannot be truncated/i);
+    await expect(db.exec("TRUNCATE TABLE rooms_push_subscriptions CASCADE"))
+      .rejects.toThrow(/cannot be truncated|cannot be truncated/i);
+    await db.exec(`
+      INSERT INTO rooms_waitlist_advancement_jobs
+        (id, booking_date, starts_at, ends_at, resource_type)
+      VALUES ('rwlj_guard', '2026-08-01', '2026-08-01 10:00-07', '2026-08-01 10:30-07', 'room');
+    `);
+    await expect(db.exec("UPDATE rooms_waitlist_advancement_jobs SET booking_date = '2026-08-02' WHERE id = 'rwlj_guard'"))
+      .rejects.toThrow(/immutable/i);
+    await db.exec("UPDATE rooms_waitlist_advancement_jobs SET state = 'completed', completed_at = CURRENT_TIMESTAMP WHERE id = 'rwlj_guard'");
+    await expect(db.exec("UPDATE rooms_waitlist_advancement_jobs SET state = 'pending' WHERE id = 'rwlj_guard'"))
+      .rejects.toThrow(/status transition|completed/i);
+    await expect(db.exec("TRUNCATE TABLE rooms_waitlist_advancement_jobs CASCADE"))
+      .rejects.toThrow(/cannot be truncated/i);
+
+    await expect(db.exec(`
+      INSERT INTO rooms_notifications(id, user_id, kind)
+      VALUES ('rntf_waitlist_offer', 'usr_test', 'waitlist_offer'),
+             ('rntf_waitlist_claimed', 'usr_test', 'waitlist_claimed');
+    `)).resolves.toBeDefined();
+    await expect(db.exec(`
+      INSERT INTO rooms_notifications(id, user_id, kind)
+      VALUES ('rntf_invalid_kind', 'usr_test', 'private_note');
+    `)).rejects.toThrow(/kind|check/i);
   });
 
   it("releases the excluded range on cancellation and preserves append-only audit", async () => {

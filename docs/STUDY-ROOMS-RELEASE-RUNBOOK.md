@@ -1,6 +1,6 @@
 # Study Rooms — Migration, Release, and Rollback Runbook
 
-Last updated: August 9, 2026
+Last updated: August 15, 2026
 
 > **Current-release note — August 9, 2026:** The live LV Zion
 > [Study Rooms board](https://lvzion.vercel.app/rooms) is public, redacted, and
@@ -8,6 +8,18 @@ Last updated: August 9, 2026
 > the current page has no booking or management controls. [lvrooms.web.app](https://lvrooms.web.app)
 > remains the separate booking scheduler. Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md)
 > for the compact live contract.
+
+> **Section 6 branch boundary — August 15, 2026:** The implementation and bounded
+> Sol correction capsule are on `codex/rooms-section-6` only, and fresh Sol-only
+> confirmation is **APPROVED — GO**. Migration `042` / schema `1042` is not applied
+> to production and the three Rooms child flags remain absent. Supabase Cron job `2`,
+> `lv-zion-rooms-reminders`, is configured at `* * * * *` through the existing
+> Vault/`pg_net` pattern but is intentionally dormant: its first verified run
+> completed with `1 row` and the HTTP response was the expected `404 not_found`
+> while both child flags were off. No deployment, merge, Firebase change, or
+> cutover is authorized. Its waitlist, Rooms Web Push, and live-freshness behavior
+> must not be described as available on the live page until a separate
+> owner-approved release applies the migration and enables the flags.
 
 ## Current boundary
 
@@ -21,6 +33,30 @@ availability from one as availability in the other.
 Never commit an export, backup, database URL, encryption key, member name, or
 other real church data. Store exports and encrypted backups outside the
 repository with restricted local permissions.
+
+### Section 6 scheduler verification (configured but dormant)
+
+The production Supabase Cron/Vault/`pg_net` job is already configured at
+**one-minute cadence** for `GET https://lvzion.vercel.app/api/internal/rooms-reminders`
+using the existing `lv_zion_cron_secret` Vault secret. It runs reminder leads
+(10/15/30/60/120 minutes) and waitlist expiry/advancement sequentially. Job `2`
+(`lv-zion-rooms-reminders`) is intentionally dormant while migration `042` is not
+applied and the child flags are absent: its first verified run (`4228`,
+2026-08-15 09:34:00Z) completed with `1 row`, and response `4229` was
+`404 not_found` with `timed_out=false`. Do not use a daily Vercel cron for this
+job; it cannot honor the offer and reminder deadlines. Verify
+`cron.job_run_details` and `net._http_response` after any future owner-approved
+release; do not apply migration `042`, enable flags, or cut over Firebase in this
+runbook step.
+
+Section 6 verification is complete on the branch: Rooms `15 files / 163 tests`,
+full Vitest `79 files / 701 tests`, and direct Rooms browser/Axe/offline coverage
+`8/8` passed; non-incremental TypeScript, ESLint, ordered migration check and
+empty rehearsal, and the Webpack production build passed. The frozen design
+report retains the approved-target/reference fixture/date mismatch, and
+performance verification remains blocked before server startup by the existing
+invalid `coldStart.measuredOn` value. Those harness limitations are not release
+approval for production behavior.
 
 ### August 1, 2026 preparation record
 

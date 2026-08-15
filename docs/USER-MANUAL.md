@@ -1,6 +1,6 @@
 # LV Zion — User Manual
 
-Last updated: August 10, 2026
+Last updated: August 15, 2026
 
 Worship Duty and Study Rooms are the live member modules in the shared LV Zion
 app. Preaching Companion is parked for a later release. Study Rooms is at
@@ -11,12 +11,15 @@ calendars: a reservation in one does not appear in the other.
 Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the compact live route and
 permission map.
 
-> **Current release note — August 9, 2026:** the live LV Zion `/rooms` page is a
+> **Current release note — August 15, 2026:** the live LV Zion `/rooms` page is a
 > public, redacted, read-only board. The authenticated `/api/rooms/*` endpoints
 > enforce a Rooms grant, but the current page does not expose member booking or
 > management controls. Use the established [Firebase Study Rooms scheduler](https://lvrooms.web.app)
 > for actual booking while the two calendars remain dual-live. Do not treat the
 > booking steps below as proof that the public LV Zion board can book a room.
+> Section 6's priority waitlist, Rooms Web Push, and live-freshness behavior are
+> implemented on branch `codex/rooms-section-6` only; migration `042` is not in
+> production, the child flags remain absent, and no cron or deployment changed.
 
 ## Open LV Zion
 
@@ -316,7 +319,9 @@ confirmation and same-service double-duty rules. Auto Assign never publishes.
 
 Members configure browser notifications in **More**. Lock-screen messages are
 generic and never include a person, duty, schedule, or private note. Open the
-authenticated app to see the details.
+authenticated app to see the details. The separate Rooms consent and generic
+waitlist/override/reminder transport is ready only in the unreleased Section 6
+branch; do not expect a Rooms alert control on the live page yet.
 
 ## Preaching Companion
 

@@ -266,6 +266,11 @@ function configuredVapid(): WorshipPushConfig {
   return { publicKey, privateKey, subject };
 }
 
+/** Shared server-side VAPID configuration for module-scoped push transports. */
+export function worshipVapidConfig(): WorshipPushConfig {
+  return configuredVapid();
+}
+
 function requirePostgres(db: PartnerSql): void {
   if (db.dialect !== "postgres") {
     throw new Error("Worship push delivery requires PostgreSQL.");

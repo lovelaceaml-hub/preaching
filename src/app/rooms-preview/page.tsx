@@ -57,6 +57,9 @@ export default async function RoomsPreviewPage({
         displayName="Grace Lee"
         mode={mode}
         bookingEnabled={mode === "member"}
+        priorityWorkflowsEnabled={mode === "member"}
+        roomsPushEnabled={mode === "member"}
+        initialVerified
         initialScreen={schedulerScreen}
         previewMode
       />

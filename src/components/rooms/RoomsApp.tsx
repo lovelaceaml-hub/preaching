@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type { RoomCapabilities, RoomPurpose, RoomPublicServiceBand, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
@@ -58,6 +58,7 @@ export type RoomReservationView = {
 
 export type RoomsSnapshotView = {
   date: string;
+  lastUpdatedAt?: string | null;
   eligibleDates: string[];
   capabilities: RoomCapabilities;
   units: RoomUnit[];
@@ -78,8 +79,9 @@ export type RoomsSnapshotView = {
   }>;
 };
 
-type ManagementSnapshot = {
+export type ManagementSnapshot = {
   date: string;
+  lastUpdatedAt?: string | null;
   reservations: Array<RoomReservationView & { privateNote?: string }>;
   members: Array<{ id: string; displayName: string }>;
 };
@@ -273,6 +275,7 @@ export function RoomsApp({
   initialStart = "10:00",
   initialEnd = "10:30",
   initialAssignedLabel = "Study Room 4",
+  initialVerified = true,
 }: {
   initialSnapshot: RoomsSnapshotView;
   displayName: string;
@@ -283,10 +286,13 @@ export function RoomsApp({
   initialStart?: string;
   initialEnd?: string;
   initialAssignedLabel?: string;
+  initialVerified?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [screen, setScreen] = useState<RoomsScreen>(initialScreen);
-  const [verified, setVerified] = useState(!initialUnavailable);
+  const [verified, setVerified] = useState(initialVerified && !initialUnavailable);
+  const [lastVerifiedAt, setLastVerifiedAt] = useState<number | null>(() => initialVerified && !initialUnavailable ? Date.now() : null);
+  const [stale, setStale] = useState(!initialVerified || initialUnavailable);
   const [resource, setResource] = useState<RoomResourceType>("room");
   const [windowStart, setWindowStart] = useState(0);
   const [start, setStart] = useState(initialStart);
@@ -302,6 +308,7 @@ export function RoomsApp({
   const [management, setManagement] = useState<ManagementSnapshot | null>(null);
   const [coordinators, setCoordinators] = useState<CoordinatorAppointment[]>([]);
   const [candidates, setCandidates] = useState<CoordinatorCandidate[]>([]);
+  const pollInFlight = useRef<Promise<void> | null>(null);
 
   const units = useMemo(
     () => snapshot.units.filter((unit) => unit.resourceType === resource),
@@ -316,9 +323,12 @@ export function RoomsApp({
       const next = await partnerFetch<RoomsSnapshotView>(`/api/rooms/snapshot?date=${encodeURIComponent(date)}`);
       setSnapshot(next);
       setVerified(true);
+      setLastVerifiedAt(Date.now());
+      setStale(false);
       setNotice("");
       return true;
     } catch (error) {
+      setStale(true);
       setNotice(error instanceof Error ? error.message : "The latest schedule could not be verified.");
       return false;
     } finally {
@@ -327,16 +337,58 @@ export function RoomsApp({
   }, [previewMode, publicSchedule, snapshot.date]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (lastVerifiedAt && Date.now() - lastVerifiedAt > 15_000) setStale(true);
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [lastVerifiedAt]);
+
+  const poll = useCallback(() => {
+    if (previewMode || publicSchedule) return Promise.resolve();
+    if (pollInFlight.current) return pollInFlight.current;
+    const work = (async () => {
+      if (!online) {
+        setStale(true);
+        return;
+      }
+      // The shared server pool is max:1. Schedule and coordinator reads stay
+      // in one single-flight cycle, in this order.
+      const refreshed = await refreshSnapshot(snapshot.date, true);
+      if (!refreshed) return;
+      if (screen === "manage") {
+        try {
+          const next = await partnerFetch<ManagementSnapshot>(`/api/rooms/manage?date=${encodeURIComponent(snapshot.date)}`);
+          setManagement(next);
+        } catch {
+          setStale(true);
+          setNotice("Room Coordinator details could not be verified. The schedule is stale.");
+        }
+      }
+    })().catch(() => {
+      setStale(true);
+      setNotice("The latest schedule could not be verified.");
+    });
+    const tracked = work.finally(() => {
+      if (pollInFlight.current === tracked) pollInFlight.current = null;
+    });
+    pollInFlight.current = tracked;
+    return tracked;
+  }, [online, previewMode, publicSchedule, refreshSnapshot, screen, snapshot.date]);
+
+  useEffect(() => {
     // `useOnline` reports the connection; this only catches up the schedule
     // once the connection returns.
-    const handleOnline = () => void refreshSnapshot(snapshot.date, true);
+    const handleOnline = () => void poll();
+    const handleOffline = () => setStale(true);
     window.addEventListener("online", handleOnline);
-    const timer = window.setInterval(() => void refreshSnapshot(snapshot.date, true), 30_000);
+    window.addEventListener("offline", handleOffline);
+    const timer = window.setInterval(() => { void poll(); }, 8_000);
     return () => {
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
       window.clearInterval(timer);
     };
-  }, [refreshSnapshot, snapshot.date]);
+  }, [poll]);
 
   async function changeDate(index: number) {
     const date = snapshot.eligibleDates[index];
@@ -432,6 +484,7 @@ export function RoomsApp({
         setCandidates(coordinatorData.candidates ?? []);
       }
     } catch (error) {
+      setStale(true);
       setNotice(error instanceof Error ? error.message : "Room Coordinator details are unavailable.");
     } finally {
       setBusy(false);
@@ -467,7 +520,8 @@ export function RoomsApp({
             <span><small>LV Zion</small><strong>Study Rooms</strong></span>
           </Link>
           <div className={approved.headerContext}>
-            <span>{publicSchedule ? "Live schedule · read-only" : previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
+            <span>{publicSchedule ? "Public schedule · read-only" : previewMode ? "See the open path through the day, then reserve it." : `${displayName} · choose a calm, clear opening.`}</span>
+            {!previewMode ? <small role="status">{!online ? "Offline · last verified" : stale || !verified ? "Stale · verify before acting" : "Verified schedule"}{snapshot.lastUpdatedAt ? ` · Data updated ${new Date(snapshot.lastUpdatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}{lastVerifiedAt ? ` · Last verified ${new Date(lastVerifiedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}</small> : null}
             <button type="button" onClick={publicSchedule ? () => window.location.reload() : previewMode ? resetJourney : () => void (verified ? refreshSnapshot(snapshot.date) : retrySchedule())} disabled={loading && !previewMode}>
               {publicSchedule ? <RefreshCw aria-hidden="true" /> : previewMode ? <RotateCcw aria-hidden="true" /> : <RefreshCw aria-hidden="true" />} {publicSchedule ? "Refresh" : previewMode ? "Reset" : "Refresh"}
             </button>
@@ -866,7 +920,7 @@ function MobileTimeline({
                     aria-label={`${unit.label}, reserved by ${occupied.displayName}${publicSchedule ? "" : ` for ${purposeLabel(occupied.purpose)}`}, ${timeLabel(occupied.start)} to ${timeLabel(occupied.end)}`}
                   >
                     <strong>{occupied.displayName}</strong>
-                  <small>{publicSchedule ? "Live schedule" : purposeLabel(occupied.purpose)}</small>
+                  <small>{publicSchedule ? "Schedule view" : purposeLabel(occupied.purpose)}</small>
                     <span>{compactRange(occupied.start, occupied.end)}</span>
                   </div>
                 );

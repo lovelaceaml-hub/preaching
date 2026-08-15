@@ -1,6 +1,6 @@
 # UI Quality Report — LV Zion
 
-Last updated: August 10, 2026 (Worship redesign implementation opened)
+Last updated: August 15, 2026 (Study Rooms Section 6 branch verification)
 
 > **Current-release note — August 9, 2026:** This report preserves dated visual
 > and accessibility evidence. The live contract is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md):
@@ -32,6 +32,15 @@ Last updated: August 10, 2026 (Worship redesign implementation opened)
   accessibility, and security evidence remains a parked release record.
 - **Anthony’s private Companion:** the real Mac/iPhone-sized app completed the full fictional plan → confirmation → report → contact → follow-up/study journey and persisted it through a supervised restart. The phone and desktop layouts passed a fresh qualitative visual review, reflow/accessibility browser coverage, and the private performance checks described below.
 - **Fictional preview:** sample-only and safe to explore.
+- **Study Rooms Section 6 branch evidence (not production):** the member waitlist
+  inbox exposes offer claim/pass/withdraw and expiry copy only when the server
+  capability is enabled; public/member/lobby/coordinator surfaces show explicit
+  last-verified, stale, offline, and reconnecting states. Binding component tests
+  cover <=8-second polling, sequential max:1 reads, privacy-safe public/TV
+  projections, generic push consent, and the fixed `/rooms`/`/worship` service-worker
+  destination allow-list. Migration `042` and the three child flags remain absent
+  in production, so the live page remains the redacted read-only board and
+  `lvrooms.web.app` remains authoritative.
 
 ## Private Mac/iPhone evidence
 

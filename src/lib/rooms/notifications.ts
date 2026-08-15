@@ -7,11 +7,10 @@ import type { RoomNotificationDeliveryOutcome } from "./types";
  * Study Rooms notification records and the push seam.
  *
  * Section 4 persists what the congregation must be told and what happened when
- * we tried to tell them. Real Web Push wiring is Section 6; here the sender is
- * an injectable hook so a failing device can be exercised in tests. A push that
- * fails must never block or roll back an override — the send is attempted only
- * after the override transaction has committed, and its outcome is recorded on
- * its own.
+ * we tried to tell them. The default sender is the module-scoped encrypted Web
+ * Push transport; tests can inject a deterministic sender. A push that fails
+ * must never block or roll back an override — delivery is attempted only after
+ * the mutation transaction has committed.
  */
 
 export type RoomNotificationKind =
@@ -32,7 +31,11 @@ export type RoomNotificationKind =
   | "transfer_offered"
   | "transfer_accepted"
   | "transfer_revoked"
-  | "issue_acknowledged";
+  | "issue_acknowledged"
+  | "waitlist_offer"
+  | "waitlist_claimed"
+  | "waitlist_passed"
+  | "waitlist_expired";
 
 export interface RoomNotificationInput {
   userId: string;
@@ -41,6 +44,8 @@ export interface RoomNotificationInput {
   decisionId?: string | null;
   reservationId?: string | null;
   restorationHoldId?: string | null;
+  waitlistEntryId?: string | null;
+  waitlistOfferId?: string | null;
   /** The safe purpose label. Never the private operational reason. */
   priorityCategory?: string | null;
   /** The abbreviated requester name. Never a full name. */
@@ -65,16 +70,8 @@ export type RoomsPushSender = (attempt: RoomPushAttempt) => Promise<void>;
 export const ROOMS_GENERIC_PUSH_TAG = "lv-zion-update";
 
 export function genericRoomsPushPayload(): string {
-  return JSON.stringify({ tag: ROOMS_GENERIC_PUSH_TAG });
+  return JSON.stringify({ tag: ROOMS_GENERIC_PUSH_TAG, module: "rooms" });
 }
-
-/**
- * Section 6 replaces this with the real Web Push queue. Until then every push
- * is recorded as `unavailable` rather than pretended to be sent.
- */
-const unavailableSender: RoomsPushSender = async () => {
-  throw new RoomsPushUnavailableError();
-};
 
 export class RoomsPushUnavailableError extends Error {
   readonly code = "push_unavailable";
@@ -85,10 +82,18 @@ export class RoomsPushUnavailableError extends Error {
   }
 }
 
-let pushSender: RoomsPushSender = unavailableSender;
+// Keep the default transport lazy. `push.ts` imports the generic payload and
+// sender types from this module; loading it eagerly here would create a
+// route-time circular dependency under the Webpack production bundle.
+const defaultRoomsPushSender: RoomsPushSender = async (attempt) => {
+  const { sendRoomsPushAttempt } = await import("./push");
+  return sendRoomsPushAttempt(attempt);
+};
+
+let pushSender: RoomsPushSender = defaultRoomsPushSender;
 
 export function setRoomsPushSenderForTests(sender: RoomsPushSender | null): void {
-  pushSender = sender ?? unavailableSender;
+  pushSender = sender ?? defaultRoomsPushSender;
 }
 
 function failureCode(error: unknown): { outcome: RoomNotificationDeliveryOutcome; code: string } {
@@ -114,9 +119,9 @@ export async function recordRoomNotification(
   await db.run(
     `INSERT INTO rooms_notifications
       (id, user_id, kind, request_id, decision_id, reservation_id,
-       restoration_hold_id, priority_category, requester_public_name,
-       last_minute, body_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::JSONB)`,
+       restoration_hold_id, waitlist_entry_id, waitlist_offer_id,
+       priority_category, requester_public_name, last_minute, body_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::JSONB)`,
     [
       id,
       input.userId,
@@ -125,6 +130,8 @@ export async function recordRoomNotification(
       input.decisionId ?? null,
       input.reservationId ?? null,
       input.restorationHoldId ?? null,
+      input.waitlistEntryId ?? null,
+      input.waitlistOfferId ?? null,
       input.priorityCategory ?? null,
       input.requesterPublicName ?? null,
       input.lastMinute ?? false,

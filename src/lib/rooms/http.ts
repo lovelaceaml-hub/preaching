@@ -22,11 +22,14 @@ function roomsUnavailable(): NextResponse {
 }
 
 function roomsFeatureEnabled(
-  feature: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements" | undefined,
+  feature: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements" | "priorityWorkflowsOrDayOf" | undefined,
 ): boolean {
   if (!feature) return true;
   if (feature === "memberBooking") return isRoomsMemberBookingEnabled();
   if (feature === "priorityWorkflows") return isRoomsPriorityWorkflowEnabled();
+  if (feature === "priorityWorkflowsOrDayOf") {
+    return isRoomsPriorityWorkflowEnabled() || isRoomsDayOfEnhancementsEnabled();
+  }
   return isRoomsDayOfEnhancementsEnabled();
 }
 
@@ -54,7 +57,7 @@ export function roomsRoute(
   options: {
     write?: boolean;
     requireIdempotency?: boolean;
-    feature?: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements";
+    feature?: "memberBooking" | "priorityWorkflows" | "dayOfEnhancements" | "priorityWorkflowsOrDayOf";
   } = {},
 ) {
   const wrapped: PartnerHandler = async (request, actor) => {

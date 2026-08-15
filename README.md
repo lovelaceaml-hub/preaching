@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 14, 2026
+Last reviewed: August 15, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -58,7 +58,24 @@ Preaching Companion release is parked for later.
   [Firebase scheduler](https://lvrooms.web.app) remains authoritative and does
   not synchronize with LV Zion. The complete evidence and Section 6 handoff are
   in [PLAN-ROOMS-UNIFICATION.md](docs/PLAN-ROOMS-UNIFICATION.md). Anthony waived
-  a new Opus release review on August 14; the Sol-only release review approved.
+  a new Opus release review on August 14; the fresh Section 6 Sol-only review is
+  now **APPROVED — GO** after its bounded correction capsule. Section 6 remains
+  branch-only until a separate owner-approved release.
+- **Section 6 is implemented on the non-deploying branch only (August 15).**
+  Additive migration `042` / schema `1042` adds server-only priority/FIFO
+  waitlists, 15-minute offers and advancement, encrypted module-scoped Rooms
+  Web Push, and <=10-second polling with explicit last-verified/stale/offline
+  states. Coordinator reads use a separate narrow live projection; mutation
+  management remains on its existing route. Migration `042` / schema `1042` is
+  not applied to production and all three child flags remain absent. Supabase
+  Cron job `2` (`lv-zion-rooms-reminders`) is configured at `* * * * *` through
+  the existing Vault/`pg_net` pattern but is intentionally dormant: its first
+  verified run returned `1 row`, and response `4229` was the expected `404`
+  `not_found` while both child flags were off. No deployment, merge, or cutover
+  occurred; [lvrooms.web.app](https://lvrooms.web.app) remains the authoritative
+  booking scheduler. Final Section 6 evidence is Rooms `15 files / 163 tests`,
+  full Vitest `79 files / 701 tests`, browser `8/8`, TypeScript, lint, migration
+  checks/rehearsal, and Webpack build green. See [the Section 6 plan and evidence](docs/PLAN-ROOMS-UNIFICATION.md).
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is

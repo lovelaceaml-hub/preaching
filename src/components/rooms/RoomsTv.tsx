@@ -17,6 +17,7 @@ type PublicReservation = {
 
 type TvSnapshot = {
   date: string;
+  lastUpdatedAt?: string | null;
   reservations: PublicReservation[];
 };
 
@@ -27,7 +28,7 @@ type CacheEntry = {
 };
 
 const UNIT_IDS = ["room-1", "room-2", "room-3", "room-4"];
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 8_000;
 
 function minutes(value: string): number {
   const [hours, minute] = value.split(":").map(Number);
@@ -134,14 +135,20 @@ export function RoomsTv({
   const [selectedDate, setSelectedDate] = useState(eligibleDates[0]);
   const [snapshot, setSnapshot] = useState<TvSnapshot>({ date: eligibleDates[0], reservations: [] });
   const [etag, setEtag] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [lastVerifiedAt, setLastVerifiedAt] = useState<number | null>(null);
   const [notice, setNotice] = useState("Opening the live Study Rooms display…");
   const online = useOnline();
   const [live, setLive] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const [offlineNotice, setOfflineNotice] = useState(false);
   const [now, setNow] = useState(losAngelesNow);
   const selectedDateRef = useRef(eligibleDates[0]);
+  const refreshInFlight = useRef<Promise<void> | null>(null);
 
-  const refresh = useCallback(async (date: string, currentEtag: string | null) => {
+  const refresh = useCallback((date: string, currentEtag: string | null) => {
+    if (refreshInFlight.current) return refreshInFlight.current;
+    const work = (async () => {
     try {
       const response = await fetch(`${endpoint}?date=${encodeURIComponent(date)}`, {
         cache: "no-store",
@@ -149,9 +156,10 @@ export function RoomsTv({
       });
       if (response.status === 304) {
         if (selectedDateRef.current !== date) return;
-        setLastUpdated(Date.now());
+        setLastVerifiedAt(Date.now());
         setNotice("");
         setLive(true);
+        setReadFailed(false);
         return;
       }
       const payload = await response.json() as TvSnapshot | { error?: { message?: string } };
@@ -161,26 +169,36 @@ export function RoomsTv({
       if (payload.date !== date) throw new Error("The live schedule returned the wrong day.");
       if (selectedDateRef.current !== date) return;
       const nextEtag = response.headers.get("ETag");
-      const savedAt = Date.now();
+      const verifiedAt = Date.now();
       setSnapshot(payload);
       setEtag(nextEtag);
-      setLastUpdated(savedAt);
+      setLastUpdatedAt(payload.lastUpdatedAt ?? null);
+      setLastVerifiedAt(verifiedAt);
       setNotice("");
       setLive(true);
-      writeCache({ etag: nextEtag, savedAt, snapshot: payload });
+      setReadFailed(false);
+      writeCache({ etag: nextEtag, savedAt: verifiedAt, snapshot: payload });
     } catch (error) {
       if (selectedDateRef.current !== date) return;
       setLive(false);
+      setReadFailed(true);
       const cached = readCache(date);
       if (cached) {
         setSnapshot(cached.snapshot);
         setEtag(cached.etag);
-        setLastUpdated(cached.savedAt);
+        setLastUpdatedAt(cached.snapshot.lastUpdatedAt ?? null);
+        setLastVerifiedAt(cached.savedAt);
         setNotice("Showing the last verified lobby schedule while the connection returns.");
       } else {
         setNotice(error instanceof Error ? error.message : "The live schedule is unavailable.");
       }
     }
+    })();
+    const tracked = work.finally(() => {
+      if (refreshInFlight.current === tracked) refreshInFlight.current = null;
+    });
+    refreshInFlight.current = tracked;
+    return tracked;
   }, [endpoint]);
 
   function chooseDate(date: string) {
@@ -189,8 +207,10 @@ export function RoomsTv({
     const cached = readCache(date);
     setSnapshot(cached?.snapshot ?? { date, reservations: [] });
     setEtag(cached?.etag ?? null);
-    setLastUpdated(cached?.savedAt ?? null);
+    setLastUpdatedAt(cached?.snapshot.lastUpdatedAt ?? null);
+    setLastVerifiedAt(cached?.savedAt ?? null);
     setLive(false);
+    setReadFailed(false);
     setNotice(cached ? "Showing the last verified lobby schedule while the live day loads." : "Opening the live Study Rooms display…");
   }
 
@@ -202,7 +222,8 @@ export function RoomsTv({
       if (cached) {
         setSnapshot(cached.snapshot);
         setEtag(cached.etag);
-        setLastUpdated(cached.savedAt);
+        setLastUpdatedAt(cached.snapshot.lastUpdatedAt ?? null);
+        setLastVerifiedAt(cached.savedAt);
       }
       void refresh(selectedDate, cached?.etag ?? null);
     });
@@ -215,10 +236,13 @@ export function RoomsTv({
     // `useOnline` reports the connection; these only move the board's own
     // liveness and notice with it.
     const handleOnline = () => {
+      setOfflineNotice(false);
       void refresh(selectedDate, etag);
     };
     const handleOffline = () => {
+      setOfflineNotice(true);
       setLive(false);
+      setReadFailed(false);
       setNotice("Showing the last verified lobby schedule while the connection returns.");
     };
     window.addEventListener("online", handleOnline);
@@ -256,8 +280,8 @@ export function RoomsTv({
           {eligibleDates.map((date) => <button key={date} type="button" aria-pressed={selectedDate === date} onClick={() => chooseDate(date)}>{compactDate(date)}</button>)}
         </nav>
         <div className={styles.connection} role="status" aria-live="polite">
-          <strong>{online && live ? "Live lobby schedule" : "Reconnecting"}</strong>
-          <span>{lastUpdated ? `Verified ${new Date(lastUpdated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Checking now"}</span>
+          <strong>{offlineNotice || !online ? "Offline · last verified" : live ? "Live lobby schedule" : readFailed ? "Stale · last verified" : "Reconnecting"}</strong>
+          <span>{lastUpdatedAt ? `Data updated ${new Date(lastUpdatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Data update unknown"}{lastVerifiedAt ? ` · Verified ${new Date(lastVerifiedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : " · Checking now"}</span>
         </div>
       </header>
 

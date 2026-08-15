@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const roomsEnvNames = [
   "STUDY_ROOMS_ENABLED",
   "ROOMS_DAY_OF_ENHANCEMENTS_ENABLED",
+  "ROOMS_PRIORITY_WORKFLOWS_ENABLED",
   "CRON_SECRET",
 ] as const;
 const originalEnv = Object.fromEntries(
@@ -24,13 +25,14 @@ const originalEnv = Object.fromEntries(
 
 const BASE = "https://lvzion.example";
 
-function request(path: string, method = "POST"): NextRequest {
+function request(path: string, method = "POST", signed = false): NextRequest {
   return new NextRequest(`${BASE}${path}`, {
     method,
     headers: {
       origin: BASE,
       "content-type": "application/json",
       "idempotency-key": "test-key-flag-off",
+      ...(signed ? { cookie: "partner_session=signed-but-disabled" } : {}),
     },
     ...(method === "GET" ? {} : { body: "{}" }),
   });
@@ -45,6 +47,7 @@ beforeAll(() => {
   // is the exact production state this branch must be safe in.
   process.env.STUDY_ROOMS_ENABLED = "true";
   delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+  delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
   process.env.CRON_SECRET = "test-cron-secret";
 });
 
@@ -134,12 +137,72 @@ describe.sequential("Study Rooms day-of route bindings", () => {
         import("@/app/api/rooms/check-ins/route")
           .then((route) => route.GET(request("/api/rooms/check-ins?date=2026-08-01", "GET"))),
       ],
+      [
+        "waitlist:list",
+        import("@/app/api/rooms/waitlist/route")
+          .then((route) => route.GET(request("/api/rooms/waitlist", "GET"))),
+      ],
+      [
+        "waitlist:create",
+        import("@/app/api/rooms/waitlist/route")
+          .then((route) => route.POST(request("/api/rooms/waitlist"))),
+      ],
+      [
+        "waitlist-withdraw",
+        import("@/app/api/rooms/waitlist/[entryId]/withdraw/route")
+          .then((route) => route.POST(
+            request("/api/rooms/waitlist/rwl_missing/withdraw"),
+            params({ entryId: "rwl_missing" }),
+          )),
+      ],
+      [
+        "waitlist-claim",
+        import("@/app/api/rooms/waitlist/offers/[offerId]/claim/route")
+          .then((route) => route.POST(
+            request("/api/rooms/waitlist/offers/rwlo_missing/claim"),
+            params({ offerId: "rwlo_missing" }),
+          )),
+      ],
+      [
+        "waitlist-pass",
+        import("@/app/api/rooms/waitlist/offers/[offerId]/pass/route")
+          .then((route) => route.POST(
+            request("/api/rooms/waitlist/offers/rwlo_missing/pass"),
+            params({ offerId: "rwlo_missing" }),
+          )),
+      ],
+      [
+        "push-config",
+        import("@/app/api/rooms/push/config/route")
+          .then((route) => route.GET(request("/api/rooms/push/config", "GET"))),
+      ],
+      [
+        "coordinator-live",
+        import("@/app/api/rooms/coordinator-live/route")
+          .then((route) => route.GET(request("/api/rooms/coordinator-live?date=2026-08-01", "GET"))),
+      ],
+      [
+        "push-subscription",
+        import("@/app/api/rooms/push/subscriptions/route")
+          .then((route) => route.POST(request("/api/rooms/push/subscriptions"))),
+      ],
+      [
+        "push-subscription-revoke",
+        import("@/app/api/rooms/push/subscriptions/route")
+          .then((route) => route.DELETE(request("/api/rooms/push/subscriptions"))),
+      ],
     ];
 
     for (const [name, pending] of cases) {
       const response = await pending;
       expect(`${name}:${response.status}`).toBe(`${name}:404`);
     }
+    const signedWaitlist = await import("@/app/api/rooms/waitlist/route");
+    const signedPush = await import("@/app/api/rooms/push/config/route");
+    const signedCoordinator = await import("@/app/api/rooms/coordinator-live/route");
+    expect((await signedWaitlist.GET(request("/api/rooms/waitlist", "GET", true))).status).toBe(404);
+    expect((await signedPush.GET(request("/api/rooms/push/config", "GET", true))).status).toBe(404);
+    expect((await signedCoordinator.GET(request("/api/rooms/coordinator-live?date=2026-08-01", "GET", true))).status).toBe(404);
   });
 
   it("keeps the reminder sweep route unauthorized first and 404 second", async () => {
@@ -172,5 +235,33 @@ describe.sequential("Study Rooms day-of route bindings", () => {
     } finally {
       delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
     }
+  });
+
+  it("exposes push consent when either Rooms workflow child is enabled", async () => {
+    const route = await import("@/app/api/rooms/push/config/route");
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    expect((await route.GET(request("/api/rooms/push/config", "GET"))).status).toBe(404);
+
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+    expect((await route.GET(request("/api/rooms/push/config", "GET"))).status).not.toBe(404);
+
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    expect((await route.GET(request("/api/rooms/push/config", "GET"))).status).not.toBe(404);
+
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+  });
+
+  it("exposes the coordinator live projection when either child is enabled", async () => {
+    const route = await import("@/app/api/rooms/coordinator-live/route");
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+    expect((await route.GET(request("/api/rooms/coordinator-live?date=2026-08-01", "GET"))).status).not.toBe(404);
+
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    expect((await route.GET(request("/api/rooms/coordinator-live?date=2026-08-01", "GET"))).status).not.toBe(404);
+
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
   });
 });

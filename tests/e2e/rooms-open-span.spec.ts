@@ -81,7 +81,7 @@ test("public TV stays privacy-filtered and keeps its last schedule offline", asy
 
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
-  await expect(page.getByText("Reconnecting")).toBeVisible();
+  await expect(page.getByText("Offline · last verified")).toBeVisible();
   await expect(page.getByText("Elena M.").first()).toBeVisible();
   await context.setOffline(false);
 

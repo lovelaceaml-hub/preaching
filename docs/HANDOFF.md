@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 14, 2026 (Study Rooms Sections 4–5 production integration)
+Last updated: August 15, 2026 (Study Rooms Section 6 approved branch checkpoint)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
@@ -45,7 +45,7 @@ page, form, API, and bypass were deleted in Step B1, so there is no current shar
 PIN path into Worship. `/worship/admin-access` returns `404`; keep the variable
 absent and remove the obsolete public-access variable after the B1 deployment.
 
-## Where the launch stands right now (verified through August 14, 2026)
+## Where the launch stands right now (verified through August 15, 2026)
 
 **0a. STUDY ROOMS SECTIONS 4–5 ARE IN THE CURRENT `main` RELEASE, BUT THEIR
 CHILD FEATURES ARE DARK (August 14).** Production migrations `039`, `040`, and
@@ -62,9 +62,33 @@ The production variable list contains none of
 `ROOMS_DAY_OF_ENHANCEMENTS_ENABLED`, so the new booking, priority, and day-of
 routes remain fail-closed. The public board stays available; the separate
 [Firebase scheduler](https://lvrooms.web.app) remains authoritative for booking
-until the final owner-approved cutover. Sol approved the integration release;
-Anthony explicitly waived a new Opus review. Section 6 starts from updated
-`main` in the normal local project folder, not a worktree.
+until the final owner-approved cutover. Sections 4–5 were Sol-approved, and the
+fresh Section 6 Sol-only review on August 15 is **APPROVED — GO** after its bounded
+correction capsule. Anthony explicitly waived a new Opus review on August 14.
+Section 6 remains branch-only in the normal local project folder, not a worktree.
+
+Section 6 implementation is currently branch-only on `codex/rooms-section-6`:
+additive migration `042` / schema `1042` is not applied, and no deployment, merge,
+flag change, or cutover occurred. The production Supabase Cron job
+`lv-zion-rooms-reminders` (job `2`, owned by `postgres`) is configured at
+`* * * * *` through the existing Vault/`pg_net` GET pattern but is intentionally
+dormant while the child flags are absent. Its first verified run (`4228` at
+`2026-08-15 09:34:00Z`) completed with `1 row`; response `4229` returned `404`
+with body code `not_found` and `timed_out=false`, as expected. The branch adds
+priority/FIFO waitlist offers, encrypted module-scoped Rooms Web Push, and
+<=10-second schedule/waitlist/lobby/coordinator freshness handling. The
+coordinator board reads the narrow `/api/rooms/coordinator-live` projection;
+the existing `/api/rooms/manage` surface remains the mutation workspace. The
+Firebase scheduler at https://lvrooms.web.app remains authoritative. Section 7
+is next and has not started.
+
+Section 6 final branch evidence is Rooms `15 files / 163 tests`, full repository
+Vitest `79 files / 701 tests`, direct Rooms browser/Axe/offline coverage `8/8`,
+non-incremental TypeScript, ESLint, ordered migration check/rehearsal, and the
+Webpack production build all passing. The frozen design report retains the
+approved-target/reference fixture/date mismatch, and performance verification
+remains blocked before server startup by the existing invalid
+`coldStart.measuredOn` value; both are documented harness limitations.
 
 **0. LV ZION IS LIVE TO THE CONGREGATION. Public demo mode ended on August 7,
 2026 (Section 10).** `LV_ZION_PUBLIC_DEMO` is set to `false` in Vercel Production

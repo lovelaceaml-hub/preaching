@@ -6,6 +6,7 @@ import type { PartnerActor } from "@/lib/partner/types";
 
 import {
   isRoomsDayOfEnhancementsEnabled,
+  isRoomsCoordinatorBoardEnabled,
   isRoomsMemberBookingEnabled,
   isRoomsPriorityWorkflowEnabled,
   isStudyRoomsEnabled,
@@ -63,6 +64,7 @@ describe("Study Rooms route boundary", () => {
     expect(isRoomsMemberBookingEnabled()).toBe(false);
     expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
     expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
+    expect(isRoomsCoordinatorBoardEnabled()).toBe(false);
 
     process.env.ROOMS_BOOKING_ENABLED = "true";
     process.env.STUDY_ROOMS_MEMBER_BOOKING_ENABLED = "true";
@@ -82,11 +84,20 @@ describe("Study Rooms route boundary", () => {
     expect(isRoomsMemberBookingEnabled()).toBe(true);
     expect(isRoomsPriorityWorkflowEnabled()).toBe(true);
     expect(isRoomsDayOfEnhancementsEnabled()).toBe(true);
+    expect(isRoomsCoordinatorBoardEnabled()).toBe(true);
+
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    expect(isRoomsCoordinatorBoardEnabled()).toBe(true);
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    expect(isRoomsCoordinatorBoardEnabled()).toBe(true);
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
 
     process.env.STUDY_ROOMS_ENABLED = "false";
     expect(isRoomsMemberBookingEnabled()).toBe(false);
     expect(isRoomsPriorityWorkflowEnabled()).toBe(false);
     expect(isRoomsDayOfEnhancementsEnabled()).toBe(false);
+    expect(isRoomsCoordinatorBoardEnabled()).toBe(false);
   });
 
   it("requires the shared LV Zion session on authenticated routes", async () => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { withStudyRoomsEnabled } from "@/lib/rooms/http";
@@ -11,10 +12,21 @@ export const GET = withStudyRoomsEnabled(async (request: NextRequest) => {
   try {
     const date = request.nextUrl.searchParams.get("date") ?? upcomingRoomDates()[0];
     const payload = await getPublicRoomsProjection(date);
-    const response = Response.json(payload);
-    response.headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-    response.headers.delete("Vary");
-    return response;
+    const body = JSON.stringify(payload);
+    const etag = `"${createHash("sha256").update(body).digest("base64url")}"`;
+    if (request.headers.get("if-none-match") === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: { ETag: etag, "Cache-Control": "public, max-age=0, must-revalidate" },
+      });
+    }
+    return new Response(body, {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=0, must-revalidate",
+        ETag: etag,
+      },
+    });
   } catch (error) {
     if (error instanceof RoomsDataError) {
       return Response.json(

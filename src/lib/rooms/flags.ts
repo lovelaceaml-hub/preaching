@@ -30,6 +30,11 @@ export function isRoomsDayOfEnhancementsEnabled(): boolean {
   return isStudyRoomsEnabled() && exactTrue("ROOMS_DAY_OF_ENHANCEMENTS_ENABLED");
 }
 
+/** Section 6 read-only coordinator freshness follows either released child. */
+export function isRoomsCoordinatorBoardEnabled(): boolean {
+  return isRoomsPriorityWorkflowEnabled() || isRoomsDayOfEnhancementsEnabled();
+}
+
 export function roomsFeatureFlags() {
   return {
     memberBooking: isRoomsMemberBookingEnabled(),

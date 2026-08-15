@@ -12,6 +12,10 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3216",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // The public TV offline assertion exercises the board's stale/offline
+    // state directly; the service-worker navigation fallback is covered by
+    // the fixed SW regression tests and must not replace the app under test.
+    serviceWorkers: "block",
   },
   projects: [
     { name: "desktop-chromium", use: { ...devices["Desktop Chrome"] } },

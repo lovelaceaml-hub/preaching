@@ -14,11 +14,23 @@ import {
   endRoomReservationEarly,
   getPublicRoomsProjection,
   getPublicRoomTvSnapshot,
+  getRoomsCoordinatorLiveProjection,
   getRoomsManagementSnapshot,
   getRoomsSnapshot,
   listRoomCoordinators,
   approveLegacyRoomReservation,
 } from "./service";
+import {
+  advanceRoomWaitlistForOpening,
+  claimRoomWaitlistOffer,
+  joinRoomWaitlist,
+  listRoomWaitlist,
+  passRoomWaitlistOffer,
+  processRoomWaitlist,
+  withdrawRoomWaitlist,
+} from "./waitlist";
+import { setRoomsPushSenderForTests } from "./notifications";
+import { expireDueRoomRestorationHolds } from "./overrides";
 import { RoomsDataError } from "./types";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
@@ -101,6 +113,8 @@ const roomsFeatureEnvNames = [
   "ROOMS_MEMBER_BOOKING_ENABLED",
   "ROOMS_BOOKING_ENABLED",
   "STUDY_ROOMS_MEMBER_BOOKING_ENABLED",
+  "ROOMS_PRIORITY_WORKFLOWS_ENABLED",
+  "ROOMS_DAY_OF_ENHANCEMENTS_ENABLED",
 ] as const;
 const originalRoomsFeatureEnv = Object.fromEntries(
   roomsFeatureEnvNames.map((name) => [name, process.env[name]]),
@@ -123,6 +137,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     vi.setSystemTime(new Date("2026-07-31T19:00:00.000Z"));
     process.env.STUDY_ROOMS_ENABLED = "true";
     process.env.ROOMS_MEMBER_BOOKING_ENABLED = "true";
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
     delete process.env.ROOMS_BOOKING_ENABLED;
     delete process.env.STUDY_ROOMS_MEMBER_BOOKING_ENABLED;
     process.env.ROOMS_ENCRYPTION_KEY_V1 = Buffer.alloc(32, 7).toString("base64");
@@ -168,6 +183,12 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         user_id TEXT NOT NULL REFERENCES partner_profiles(id),
         active INTEGER NOT NULL DEFAULT 1
       );
+      CREATE TABLE partner_module_grants (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        module TEXT NOT NULL,
+        ended_at TIMESTAMPTZ
+      );
       CREATE TABLE partner_scoped_role_appointments (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES partner_profiles(id),
@@ -194,6 +215,11 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         ('mem_rooms_other', '${ids.other}'),
         ('mem_rooms_limited', '${ids.limited}'),
         ('mem_rooms_requester', '${ids.requester}');
+      INSERT INTO partner_module_grants(id, user_id, module)
+      VALUES
+        ('grant_rooms_member', '${ids.member}', 'rooms'),
+        ('grant_rooms_other', '${ids.other}', 'rooms'),
+        ('grant_rooms_requester', '${ids.requester}', 'rooms');
       INSERT INTO partner_webauthn_credentials(id, user_id)
       VALUES ('cred_rooms_admin', '${ids.admin}');
       INSERT INTO partner_sessions(id, user_id, last_authenticated_at, authentication_method)
@@ -218,6 +244,10 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     ));
     await database.exec(await readFile(
       join(process.cwd(), "migrations/partner/041_rooms_day_of_tools.sql"),
+      "utf8",
+    ));
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/042_rooms_waitlist_push_live_updates.sql"),
       "utf8",
     ));
     sql = new PGliteRoomsSql(database, database);
@@ -455,6 +485,15 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       displayName: "Brother Anthony Smith",
     });
     expect(management.members[0]).not.toHaveProperty("username");
+    const coordinatorLive = await getRoomsCoordinatorLiveProjection(admin, "2026-08-01", sql);
+    const liveReservation = coordinatorLive.reservations.find((item) => item.id === managed.id);
+    expect(liveReservation).toMatchObject({
+      displayName: "Brother Anthony Smith",
+      purposeLabel: "Other",
+      status: "confirmed",
+    });
+    expect(liveReservation).not.toHaveProperty("purpose");
+    expect(JSON.stringify(coordinatorLive)).not.toMatch(/pastoral|Private purpose|privateNote|members|email|phone/i);
     const memberSnapshot = await getRoomsSnapshot(member, "2026-08-01", sql);
     expect(memberSnapshot.myReservations.some((item) => item.id === managed.id)).toBe(true);
 
@@ -509,6 +548,29 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     expect(projection.reservations.map((item) => item.allocation.resourceType))
       .toEqual(expect.arrayContaining(["room", "whiteboard", "tv"]));
     expect(JSON.stringify(projection)).not.toMatch(/Brother Anthony|Private purpose|pastoral|purposeDetails/i);
+  });
+
+  it("enforces the coordinator live projection's priority-or-day-of guard in the service", async () => {
+    const originalPriority = process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    const originalDayOf = process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    try {
+      delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+      delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+      await expect(getRoomsCoordinatorLiveProjection(admin, "2026-08-01", sql))
+        .rejects.toMatchObject({ code: "not_found", status: 404 });
+
+      process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+      await expect(getRoomsCoordinatorLiveProjection(admin, "2026-08-01", sql)).resolves.toMatchObject({ date: "2026-08-01" });
+
+      delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+      process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+      await expect(getRoomsCoordinatorLiveProjection(admin, "2026-08-01", sql)).resolves.toMatchObject({ date: "2026-08-01" });
+    } finally {
+      if (originalPriority === undefined) delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+      else process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = originalPriority;
+      if (originalDayOf === undefined) delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+      else process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = originalDayOf;
+    }
   });
 
   it("allows unlimited bookings per member while preserving capacity", async () => {
@@ -644,5 +706,278 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       resourceType: "room",
       purpose: "meeting",
     }, sql)).rejects.toMatchObject({ code: "schedule_blocked", status: 409 });
+  });
+
+  it("advances one priority/FIFO waitlist offer after a concurrent opening", async () => {
+    const date = "2026-08-04";
+    const start = "22:00";
+    const end = "22:30";
+    const holds = [];
+    for (const [unit, label] of [["tv-1", "TV hold one"], ["tv-2", "TV hold two"], ["tv-3", "TV hold three"]] as const) {
+      holds.push(await createManagedRoomReservation(admin, {
+        date, start, end, resourceType: "tv", unitIds: { tv: unit },
+        displayName: label, purpose: "blocked",
+      }, sql));
+    }
+    const memberEntry = (await joinRoomWaitlist(member, {
+      date, start, end, resourceType: "tv", purpose: "meeting",
+    }, sql)).entry;
+    const otherEntry = (await joinRoomWaitlist(other, {
+      date, start, end, resourceType: "tv", purpose: "group",
+    }, sql)).entry;
+    const requesterEntry = (await joinRoomWaitlist(requester, {
+      date, start, end, resourceType: "tv", purpose: "contact",
+    }, sql)).entry;
+    const before = await listRoomWaitlist(member, sql);
+    expect(before.entries.find((entry) => entry.id === memberEntry.id)).toMatchObject({ priorityLevel: 3, status: "waiting" });
+
+    await cancelRoomReservation(admin, holds[0]!.id, { manager: true }, sql);
+    const memberAfter = await listRoomWaitlist(member, sql);
+    const otherAfter = await listRoomWaitlist(other, sql);
+    const requesterAfter = await listRoomWaitlist(requester, sql);
+    expect(memberAfter.entries.find((entry) => entry.id === memberEntry.id)?.status).toBe("waiting");
+    expect(otherAfter.entries.find((entry) => entry.id === otherEntry.id)?.status).toBe("waiting");
+    expect(requesterAfter.entries.find((entry) => entry.id === requesterEntry.id)).toMatchObject({ status: "offered" });
+    expect(requesterAfter.entries.find((entry) => entry.id === requesterEntry.id)?.offer).toMatchObject({ state: "pending", resourceType: "tv" });
+
+    const offerId = requesterAfter.entries.find((entry) => entry.id === requesterEntry.id)?.offer?.id;
+    expect(offerId).toBeTruthy();
+    const claimed = await claimRoomWaitlistOffer(requester, offerId, sql);
+    expect(claimed.reservationId).toMatch(/^rrsv_/);
+    const claimedAgain = await listRoomWaitlist(requester, sql);
+    expect(claimedAgain.entries.find((entry) => entry.id === requesterEntry.id)).toMatchObject({ status: "claimed", offer: null });
+
+    // The next opening is still one exact capacity; only one pending offer is
+    // permitted even when callers race.
+    await cancelRoomReservation(admin, holds[1]!.id, { manager: true }, sql);
+    await sql.transaction((tx) => advanceRoomWaitlistForOpening(tx, {
+      date, start, end, resourceType: "tv",
+    }));
+    const pending = await sql.get<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count
+         FROM rooms_waitlist_offers
+        WHERE booking_date = ?::DATE AND resource_type = ? AND state = 'pending'
+          AND starts_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+          AND ends_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')`,
+      [date, "tv", date, start, date, end],
+    );
+    expect(Number(pending?.count)).toBe(1);
+  });
+
+  it("rejects a waitlist preference that is not an active unit of that resource", async () => {
+    await expect(joinRoomWaitlist(member, {
+      date: "2026-08-04",
+      start: "22:00",
+      end: "22:30",
+      resourceType: "room",
+      preferredUnitId: "does-not-exist",
+      purpose: "meeting",
+    }, sql)).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+    });
+  });
+
+  it("keeps restoration precedence until expiry, then advances the queued member", async () => {
+    const date = "2026-08-04";
+    const start = "21:00";
+    const end = "21:30";
+    const source = await createManagedRoomReservation(admin, {
+      date, start, end, resourceType: "tv", unitIds: { tv: "tv-1" },
+      displayName: "Restoration source", purpose: "blocked",
+    }, sql);
+    await cancelRoomReservation(admin, source.id, { manager: true }, sql);
+    await sql.run(
+      `INSERT INTO rooms_waitlist_entries
+        (id, user_id, booking_date, starts_at, ends_at, resource_type, purpose, priority_level)
+       VALUES (?, ?,
+         ?::DATE, ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+         ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'), 'tv', 'contact', 1)`,
+      ["rwl_restoration_precedence", ids.member, date, date, start, date, end],
+    );
+    await sql.run(
+      `INSERT INTO rooms_restoration_holds
+        (id, source_reservation_id, displaced_user_id, booking_date, starts_at, ends_at,
+         resource_type, resource_unit_id, purpose, expires_at)
+       VALUES (?, ?, ?, ?::DATE,
+         ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+         ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
+         'tv', 'tv-1', 'contact', ?::TIMESTAMPTZ)`,
+      ["rhld_precedence", source.id, ids.other, date, date, start, date, end, "2026-08-04T14:00:00.000Z"],
+    );
+    const blocked = await sql.transaction((tx) => advanceRoomWaitlistForOpening(tx, {
+      date, start, end, resourceType: "tv",
+    }));
+    expect(blocked).toBeNull();
+    expect((await listRoomWaitlist(member, sql)).entries.find((entry) => entry.id === "rwl_restoration_precedence")?.status).toBe("waiting");
+
+    const expired = await expireDueRoomRestorationHolds(sql, new Date("2026-08-04T14:01:00.000Z"));
+    expect(expired.expired).toBe(1);
+    expect((await listRoomWaitlist(member, sql)).entries.find((entry) => entry.id === "rwl_restoration_precedence")?.status).toBe("offered");
+  });
+
+  it("creates one pending offer when opening advancement calls race", async () => {
+    const date = "2026-08-04";
+    const start = "10:00";
+    const end = "10:30";
+    const holds = [];
+    for (const unit of ["tv-1", "tv-2", "tv-3"] as const) {
+      holds.push(await createManagedRoomReservation(admin, {
+        date, start, end, resourceType: "tv", unitIds: { tv: unit },
+        displayName: `Concurrent opening ${unit}`, purpose: "blocked",
+      }, sql));
+    }
+    await joinRoomWaitlist(member, { date, start, end, resourceType: "tv", purpose: "meeting" }, sql);
+    await sql.run(
+      `UPDATE rooms_reservations
+          SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP,
+              cancelled_by_user_id = ?
+        WHERE id = ?`,
+      [ids.admin, holds[0]!.id],
+    );
+    const attempts = await Promise.allSettled([
+      sql.transaction((tx) => advanceRoomWaitlistForOpening(tx, {
+        date, start, end, resourceType: "tv",
+      })),
+      sql.transaction((tx) => advanceRoomWaitlistForOpening(tx, {
+        date, start, end, resourceType: "tv",
+      })),
+    ]);
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(2);
+    expect(attempts
+      .filter((attempt): attempt is PromiseFulfilledResult<{ offerId: string; notificationIds: string[] } | null> => attempt.status === "fulfilled")
+      .filter((attempt) => attempt.value !== null)).toHaveLength(1);
+    const pending = await sql.get<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count
+         FROM rooms_waitlist_offers
+        WHERE booking_date = ?::DATE AND resource_type = ? AND state = 'pending'
+          AND starts_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+          AND ends_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')`,
+      [date, "tv", date, start, date, end],
+    );
+    expect(Number(pending?.count)).toBe(1);
+  });
+
+  it("retains two distinct releases while the first offer is pending", async () => {
+    const date = "2026-08-04";
+    const start = "10:30";
+    const end = "11:00";
+    const holds = [];
+    for (const unit of ["tv-1", "tv-2", "tv-3"] as const) {
+      holds.push(await createManagedRoomReservation(admin, {
+        date, start, end, resourceType: "tv", unitIds: { tv: unit },
+        displayName: `Two-release hold ${unit}`, purpose: "blocked",
+      }, sql));
+    }
+    const first = (await joinRoomWaitlist(member, { date, start, end, resourceType: "tv", purpose: "meeting" }, sql)).entry;
+    const second = (await joinRoomWaitlist(other, { date, start, end, resourceType: "tv", purpose: "group" }, sql)).entry;
+
+    await cancelRoomReservation(admin, holds[0]!.id, { manager: true }, sql);
+    await cancelRoomReservation(admin, holds[1]!.id, { manager: true }, sql);
+    const firstView = await listRoomWaitlist(member, sql);
+    const secondView = await listRoomWaitlist(other, sql);
+    const firstOffer = firstView.entries.find((entry) => entry.id === first.id)?.offer?.id
+      ?? secondView.entries.find((entry) => entry.id === second.id)?.offer?.id;
+    expect(firstOffer).toBeTruthy();
+    const firstOwner = firstView.entries.find((entry) => entry.offer?.id === firstOffer)?.id === first.id ? member : other;
+    const claimed = await claimRoomWaitlistOffer(firstOwner, firstOffer, sql);
+    expect(claimed.reservationId).toMatch(/^rrsv_/);
+
+    const afterFirstClaim = await listRoomWaitlist(firstOwner === member ? other : member, sql);
+    const nextEntry = afterFirstClaim.entries.find((entry) => entry.id === (firstOwner === member ? second.id : first.id));
+    expect(nextEntry?.status).toBe("offered");
+    expect(nextEntry?.offer?.state).toBe("pending");
+    const pending = await sql.get<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count
+         FROM rooms_waitlist_offers
+        WHERE booking_date = ?::DATE AND resource_type = ? AND state = 'pending'
+          AND starts_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+          AND ends_at = ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')`,
+      [date, "tv", date, start, date, end],
+    );
+    expect(Number(pending?.count)).toBe(1);
+  });
+
+  it("handles pass, withdrawal, expiry, and concurrent claims without duplicating a reservation", async () => {
+    const date = "2026-08-04";
+    const start = "18:00";
+    const end = "18:30";
+    const holds = [];
+    for (const unit of ["wb-1", "wb-2", "wb-3", "wb-4", "wb-5"] as const) {
+      holds.push(await createManagedRoomReservation(admin, {
+        date, start, end, resourceType: "whiteboard", unitIds: { whiteboard: unit },
+        displayName: `Waitlist hold ${unit}`, purpose: "blocked",
+      }, sql));
+    }
+    vi.setSystemTime(new Date("2026-07-31T19:00:00.000Z"));
+    const memberEntry = (await joinRoomWaitlist(member, { date, start, end, resourceType: "whiteboard", purpose: "meeting" }, sql)).entry;
+    vi.setSystemTime(new Date("2026-07-31T18:59:00.000Z"));
+    const otherEntry = (await joinRoomWaitlist(other, { date, start, end, resourceType: "whiteboard", purpose: "group" }, sql)).entry;
+    vi.setSystemTime(new Date("2026-07-31T19:01:00.000Z"));
+    const requesterEntry = (await joinRoomWaitlist(requester, { date, start, end, resourceType: "whiteboard", purpose: "study-member" }, sql)).entry;
+    vi.setSystemTime(new Date("2026-07-31T19:00:00.000Z"));
+    setRoomsPushSenderForTests(async () => { throw new Error("push down"); });
+
+    // Release one board, pass its offer, and verify the entry returns to waiting.
+    await cancelRoomReservation(admin, holds[0]!.id, { manager: true }, sql);
+    let listed = await listRoomWaitlist(member, sql);
+    const firstOffer = listed.entries.find((entry) => entry.id === memberEntry.id)?.offer?.id;
+    expect(firstOffer).toBeTruthy();
+    await passRoomWaitlistOffer(member, firstOffer, sql);
+    expect((await listRoomWaitlist(member, sql)).entries.find((entry) => entry.id === memberEntry.id)?.status).toBe("waiting");
+
+    // The next release lets the next FIFO member withdraw a live offer.
+    await cancelRoomReservation(admin, holds[1]!.id, { manager: true }, sql);
+    listed = await listRoomWaitlist(other, sql);
+    const second = listed.entries.find((entry) => entry.id === otherEntry.id);
+    const secondOffer = second?.offer?.id;
+    expect(secondOffer).toBeTruthy();
+    const failedPush = await sql.get<{ outcome: string }>(
+      `SELECT delivery.outcome
+         FROM rooms_notification_deliveries delivery
+         JOIN rooms_notifications notification ON notification.id = delivery.notification_id
+        WHERE delivery.channel = 'push' AND notification.waitlist_offer_id = ?`,
+      [secondOffer],
+    );
+    expect(failedPush?.outcome).toBe("failed");
+    await withdrawRoomWaitlist(other, otherEntry.id, sql);
+    expect((await listRoomWaitlist(other, sql)).entries.find((entry) => entry.id === otherEntry.id)?.status).toBe("withdrawn");
+
+    // Two claims race the same row; one commits the reservation and one sees a
+    // resolved offer. The push failure above is post-commit and cannot alter it.
+    await cancelRoomReservation(admin, holds[2]!.id, { manager: true }, sql);
+    const otherOffer = (await listRoomWaitlist(requester, sql)).entries.find((entry) => entry.id === requesterEntry.id)?.offer?.id;
+    expect(otherOffer).toBeTruthy();
+    const claims = await Promise.allSettled([
+      claimRoomWaitlistOffer(requester, otherOffer, sql),
+      claimRoomWaitlistOffer(requester, otherOffer, sql),
+    ]);
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
+    expect(claims.filter((claim) => claim.status === "rejected")).toHaveLength(1);
+
+    // A separate opening expires through the cron sweep and advances the next
+    // waiting member even though push delivery remains unavailable.
+    const expiryStart = "21:30";
+    const expiryEnd = "22:00";
+    const expiryHolds = [];
+    for (const unit of ["tv-1", "tv-2", "tv-3"] as const) {
+      expiryHolds.push(await createManagedRoomReservation(admin, {
+        date, start: expiryStart, end: expiryEnd, resourceType: "tv", unitIds: { tv: unit },
+        displayName: `Expiry hold ${unit}`, purpose: "blocked",
+      }, sql));
+    }
+    const expiryEntry = (await joinRoomWaitlist(requester, { date, start: expiryStart, end: expiryEnd, resourceType: "tv", purpose: "meeting" }, sql)).entry;
+    await cancelRoomReservation(admin, expiryHolds[0]!.id, { manager: true }, sql);
+    const expiringOffer = (await listRoomWaitlist(requester, sql)).entries.find((entry) => entry.id === expiryEntry.id)?.offer?.id;
+    expect(expiringOffer).toBeTruthy();
+    const expiryNow = new Date("2026-08-04T15:00:00.000Z");
+    vi.setSystemTime(expiryNow);
+    const expiryRace = await Promise.allSettled([
+      claimRoomWaitlistOffer(requester, expiringOffer, sql),
+      processRoomWaitlist(sql, { now: expiryNow }),
+    ]);
+    expect(expiryRace.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(1);
+    expect((await listRoomWaitlist(requester, sql)).entries.find((entry) => entry.id === expiryEntry.id)?.status).toBe("waiting");
+    setRoomsPushSenderForTests(null);
   });
 });

@@ -28,6 +28,7 @@ import {
   recordRoomNotification,
   type RoomNotificationKind,
 } from "./notifications";
+import { advanceRoomWaitlistForOpening } from "./waitlist";
 import {
   parseRoomMinutes,
   publicPurpose,
@@ -2188,9 +2189,10 @@ export async function liftRoomOverrideSuspension(
 }
 
 /**
- * Called by `cancelRoomReservation` in its own follow-up transaction. When the
- * reservation just cancelled is one an override created, the displaced member
- * is owed the slot back for 15 minutes or until it starts, whichever is first.
+ * Called inside `cancelRoomReservation`'s booking mutation transaction. When
+ * the reservation just cancelled is one an override created, the displaced
+ * member is owed the slot back for 15 minutes or until it starts, whichever is
+ * first; keeping the hold in the same transaction preserves precedence.
  */
 export async function recordOverrideRestorationHold(
   tx: PartnerSql,
@@ -2303,6 +2305,65 @@ function holdState(row: Row, now: Date): string {
   return tsz(row.expires_at).getTime() <= now.getTime() ? "expired" : "open";
 }
 
+/** Expire restoration windows from the scheduler sweep, then release capacity to the waitlist. */
+export async function expireDueRoomRestorationHolds(
+  db: PartnerSql = getPartnerDb(),
+  now = new Date(),
+): Promise<{ expired: number }> {
+  if (!isRoomsPriorityWorkflowEnabled()) return { expired: 0 };
+  await ensureRoomsSchema(db);
+  const rows = await db.all<Row>(
+    `SELECT id FROM rooms_restoration_holds
+      WHERE state = 'open' AND expires_at <= ?::TIMESTAMPTZ
+      ORDER BY expires_at, id`,
+    [now.toISOString()],
+  );
+  let expired = 0;
+  for (const row of rows) {
+    const result = await db.transaction(async (tx) => {
+      const hold = await tx.get<Row>(
+        `SELECT id, booking_date, resource_type,
+                to_char(booking_date, 'YYYY-MM-DD') AS booking_date_text,
+                to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+                to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time
+           FROM rooms_restoration_holds
+          WHERE id = ? AND state = 'open' AND expires_at <= ?::TIMESTAMPTZ
+          FOR UPDATE`,
+        [String(row.id), now.toISOString()],
+      );
+      if (!hold) return null;
+      await scheduleDayLock(tx, String(hold.booking_date_text ?? hold.booking_date));
+      await advisoryLock(tx, `rooms-capacity:${String(hold.booking_date_text ?? hold.booking_date)}:${String(hold.resource_type)}`);
+      await tx.run(
+        `UPDATE rooms_restoration_holds SET state = 'expired' WHERE id = ? AND state = 'open'`,
+        [String(hold.id)],
+      );
+      await audit(tx, {
+        action: "restoration_hold_expired",
+        resourceType: "restoration_hold",
+        resourceId: String(hold.id),
+        after: { state: "expired" },
+      });
+      const next = await advanceRoomWaitlistForOpening(tx, {
+        date: String(hold.booking_date_text ?? hold.booking_date),
+        start: String(hold.start_time),
+        end: String(hold.end_time),
+        resourceType: String(hold.resource_type) as RoomResourceType,
+        openingAt: now,
+      });
+      return {
+        notificationIds: next?.notificationIds ?? [],
+      };
+    });
+    if (!result) continue;
+    expired += 1;
+    // The hold expiry and first ordinary offer committed together. Push is
+    // deliberately best-effort and therefore happens only after that commit.
+    await deliverRoomNotifications(db, result.notificationIds);
+  }
+  return { expired };
+}
+
 /** The displaced member's own restoration holds, with live expiry applied. */
 export async function listRoomRestorationHolds(
   actor: PartnerActor,
@@ -2370,6 +2431,12 @@ export async function claimRoomRestorationHold(
     }
     const now = new Date();
     if (tsz(hold.expires_at).getTime() <= now.getTime()) {
+      const date = String(hold.booking_date_text);
+      const start = String(hold.start_time);
+      const end = String(hold.end_time);
+      const resourceType = String(hold.resource_type) as RoomResourceType;
+      await scheduleDayLock(tx, date);
+      await advisoryLock(tx, `rooms-capacity:${date}:${resourceType}`);
       await tx.run(
         `UPDATE rooms_restoration_holds SET state = 'expired' WHERE id = ? AND state = 'open'`,
         [holdId],
@@ -2382,9 +2449,14 @@ export async function claimRoomRestorationHold(
         before: { state: "open" },
         after: { state: "expired" },
       });
-      // Commit the expiry, then refuse. Throwing here would roll the state
-      // change back and leave the hold looking open forever.
-      return { expired: true as const };
+      const next = await advanceRoomWaitlistForOpening(tx, {
+        date,
+        start,
+        end,
+        resourceType,
+        openingAt: now,
+      });
+      return { expired: true as const, notificationIds: next?.notificationIds ?? [] };
     }
     const date = String(hold.booking_date_text);
     const start = String(hold.start_time);
@@ -2444,6 +2516,7 @@ export async function claimRoomRestorationHold(
     });
     return {
       expired: false as const,
+      notificationIds: [] as string[],
       id: holdId,
       state: "claimed" as const,
       reservationId,
@@ -2453,6 +2526,7 @@ export async function claimRoomRestorationHold(
       end,
     };
   });
+  await deliverRoomNotifications(db, outcome.notificationIds);
   if (outcome.expired) {
     throw new RoomsDataError("restoration_expired", "That restoration offer has expired.", 409);
   }

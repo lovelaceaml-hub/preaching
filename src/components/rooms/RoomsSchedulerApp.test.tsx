@@ -6,7 +6,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { RoomReservationView, RoomsSnapshotView } from "./RoomsApp";
+import type { RoomWaitlistEntryView } from "@/lib/rooms/types";
 import { RoomsSchedulerApp, type RoomsDayOfView } from "./RoomsSchedulerApp";
+import { RoomsTv } from "./RoomsTv";
 
 // jsdom ships `crypto.getRandomValues` but no `crypto.subtle`, and the partner
 // client hashes every mutation signature with it to derive the stable
@@ -107,6 +109,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   window.localStorage.clear();
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
 });
 
 afterEach(async () => {
@@ -117,6 +120,7 @@ afterEach(async () => {
   }
   container.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   window.localStorage.clear();
 });
 
@@ -334,6 +338,245 @@ function routedFetch(snapshotValue: RoomsSnapshotView, dayValue: RoomsDayOfView)
   vi.stubGlobal("fetch", mock);
   return { calls };
 }
+
+test("priority waitlist and Rooms push controls stay absent when the child flag is off", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ entries: [] }), { status: 200 })));
+  await render(<RoomsSchedulerApp initialSnapshot={snapshot([])} mode="member" bookingEnabled initialScreen="availability" />);
+  expect(container.textContent).not.toContain("Join priority waitlist");
+  expect(container.textContent).not.toContain("My waitlist");
+  expect(container.textContent).not.toContain("Turn on Rooms alerts");
+});
+
+test("Rooms push consent renders for the day-of-only capability", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ entries: [] }), { status: 200 })));
+  await render(<RoomsSchedulerApp
+    initialSnapshot={snapshot([])}
+    mode="member"
+    bookingEnabled
+    priorityWorkflowsEnabled={false}
+    roomsPushEnabled
+    initialScreen="availability"
+  />);
+  expect(container.textContent).toContain("Turn on Rooms alerts");
+  expect(container.textContent).not.toContain("Join priority waitlist");
+});
+
+test("the member waitlist inbox lists an offer and exposes claim, pass, and withdraw actions", async () => {
+  const entry: RoomWaitlistEntryView = {
+    id: "rwl_member",
+    date: "2026-08-15",
+    start: "10:00",
+    end: "11:00",
+    resourceType: "room",
+    preferredUnitId: null,
+    purpose: "meeting",
+    purposeLabel: "Meeting",
+    priorityLevel: 3,
+    status: "offered",
+    requestedAt: "2026-08-14T18:00:00.000Z",
+    offer: {
+      id: "rwlo_member",
+      entryId: "rwl_member",
+      date: "2026-08-15",
+      start: "10:00",
+      end: "11:00",
+      resourceType: "room",
+      unitLabel: "Study Room 1",
+      expiresAt: "2026-08-15T09:15:00.000Z",
+      state: "pending",
+    },
+  };
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    calls.push(path);
+    const body = path.startsWith("/api/rooms/snapshot")
+      ? snapshot([], "2026-08-15")
+      : path === "/api/rooms/waitlist" ? { entries: [entry] } : { ok: true };
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  await render(<RoomsSchedulerApp initialSnapshot={snapshot([])} mode="member" bookingEnabled priorityWorkflowsEnabled initialScreen="waitlist-inbox" />);
+  await settle();
+  expect(container.textContent).toContain("Offer ready");
+  expect(container.textContent).toContain("Claim by");
+  expect(container.textContent).toContain("Pass");
+  expect(container.textContent).toContain("Withdraw");
+  const claim = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find((button) => button.textContent?.includes("Claim offer"));
+  expect(claim).toBeDefined();
+  await act(async () => claim!.click());
+  await settle();
+  expect(calls).toContain("/api/rooms/waitlist/offers/rwlo_member/claim");
+});
+
+test("waitlist polling follows the schedule read and marks private data stale on failure", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const date = "2026-08-15";
+  let healthy = true;
+  const order: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    order.push(path);
+    if (path.startsWith("/api/rooms/snapshot")) {
+      return new Response(JSON.stringify(snapshot([], date)), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (!healthy) {
+      return new Response(JSON.stringify({ error: { message: "The private waitlist is unavailable." } }), { status: 503, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ entries: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(<RoomsSchedulerApp initialSnapshot={snapshot([], date)} mode="member" bookingEnabled priorityWorkflowsEnabled initialScreen="waitlist-inbox" />);
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+  order.length = 0;
+  healthy = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+
+  expect(order.map((path) => path.startsWith("/api/rooms/snapshot") ? "snapshot" : "waitlist")).toEqual(["snapshot", "waitlist"]);
+  expect(container.textContent).toContain("Stale · verify before acting");
+  expect(container.textContent).toContain("private waitlist is unavailable");
+});
+
+test("the deferred initial member cycle serializes schedule and waitlist across the first timer", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const date = "2026-08-15";
+  const calls: string[] = [];
+  let resolveSchedule: ((response: Response) => void) | null = null;
+  let resolveWaitlist: ((response: Response) => void) | null = null;
+  vi.stubGlobal("fetch", vi.fn((path: string) => {
+    calls.push(path);
+    return new Promise<Response>((resolve) => {
+      if (path.startsWith("/api/rooms/snapshot")) resolveSchedule = resolve;
+      else resolveWaitlist = resolve;
+    });
+  }));
+
+  await render(<RoomsSchedulerApp initialSnapshot={snapshot([], date)} mode="member" bookingEnabled priorityWorkflowsEnabled initialScreen="availability" />);
+  await act(async () => { await Promise.resolve(); });
+  expect(calls).toEqual([`/api/rooms/snapshot?date=${date}`]);
+  expect(container.textContent).not.toContain("Live schedule");
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  expect(calls).toEqual([`/api/rooms/snapshot?date=${date}`]);
+
+  await act(async () => {
+    resolveSchedule?.(new Response(JSON.stringify(snapshot([], date)), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await Promise.resolve();
+  });
+  expect(calls).toEqual([
+    `/api/rooms/snapshot?date=${date}`,
+    "/api/rooms/waitlist",
+  ]);
+  expect(container.textContent).not.toContain("Live schedule");
+
+  await act(async () => {
+    resolveWaitlist?.(new Response(JSON.stringify({ entries: [] }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await Promise.resolve();
+  });
+  expect(container.textContent).toContain("Live schedule");
+});
+
+test("member and public schedules converge on the next eight-second poll and stay honest when it fails", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const date = "2026-08-15";
+  const initial = snapshot([], date);
+  const updated = {
+    ...snapshot([], date),
+    schedule: [reservation({ id: "rrsv_live", date, start: "10:00", end: "11:00", unitId: "room-1" })],
+  };
+  let healthy = true;
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    calls.push(path);
+    if (!healthy) return new Response(JSON.stringify({ error: { message: "unavailable" } }), { status: 503 });
+    return new Response(JSON.stringify(updated), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(<RoomsSchedulerApp initialSnapshot={initial} mode="member" bookingEnabled initialScreen="availability" />);
+  expect(container.textContent).toContain("Live schedule");
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+  expect(calls.filter((path) => path.startsWith("/api/rooms/snapshot"))).toHaveLength(1);
+  expect(container.textContent).toContain("Grace L.");
+
+  healthy = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  expect(container.textContent).toContain("Stale · verify before acting");
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  expect(container.textContent).toContain("Offline · last verified");
+});
+
+test("the public schedule polls the redacted projection within eight seconds", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const date = "2026-08-15";
+  const initial = snapshot([], date);
+  const projection = {
+    date,
+    lastUpdatedAt: "2026-08-15T12:00:00.000Z",
+    eligibleDates: [date],
+    units,
+    services: [],
+    closures: [],
+    reservations: [{
+      id: "rrsv_public_live",
+      date,
+      start: "10:00",
+      end: "11:00",
+      displayName: "Private Member Name",
+      purpose: "private purpose",
+      allocation: { resourceType: "room" as const, unitId: "room-1", label: "Study Room 1" },
+    }],
+  };
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    calls.push(path);
+    return new Response(JSON.stringify(projection), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(<RoomsSchedulerApp initialSnapshot={initial} mode="public" bookingEnabled={false} initialScreen="availability" />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+  expect(calls.filter((path) => path.startsWith("/api/rooms/public-snapshot"))).toHaveLength(1);
+  expect(container.textContent).toContain("Reserved");
+  expect(container.textContent).not.toContain("Private Member Name");
+  expect(container.textContent).not.toContain("private purpose");
+});
+
+test("the lobby board refreshes within eight seconds and distinguishes stale from offline", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  const date = "2026-08-15";
+  let healthy = true;
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    calls.push(path);
+    if (!healthy) return new Response(JSON.stringify({ error: { message: "unavailable" } }), { status: 503 });
+    return new Response(JSON.stringify({
+      date,
+      reservations: [{ unitId: "room-1", start: "10:00", end: "11:00", name: "Reserved", purpose: "Shared schedule" }],
+    }), { status: 200, headers: { ETag: '"rooms-live"', "Content-Type": "application/json" } });
+  }));
+
+  await render(<RoomsTv eligibleDates={[date]} />);
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+  expect(container.textContent).toContain("Live lobby schedule");
+  healthy = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+  await act(async () => { for (let tick = 0; tick < 5; tick += 1) await Promise.resolve(); });
+  expect(calls.filter((path) => path.startsWith("/api/rooms/tv"))).toHaveLength(2);
+  expect(container.textContent).toContain("Stale · last verified");
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  expect(container.textContent).toContain("Offline · last verified");
+});
 
 /** React tracks the DOM value itself, so a raw assignment is invisible to it. */
 function typeInto(field: HTMLTextAreaElement, value: string): void {
@@ -569,7 +812,7 @@ test("a disabled Extend explains itself in visible text, not a hover tooltip", a
   expect(extend.getAttribute("aria-describedby")).toBe(reason?.id);
 });
 
-test("the reminder confirmation says the preference is saved, not that a push is coming", async () => {
+test("the reminder confirmation reflects the live generic push delivery", async () => {
   const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
   const view = snapshot(mine);
   const day = dayOfView("rrsv_1");
@@ -587,15 +830,13 @@ test("the reminder confirmation says the preference is saved, not that a push is
 
   await act(async () => (byLabel("Remind me before ")[0] as HTMLInputElement).click());
   await settle();
-  // Honest about a preference stored today and delivery that starts later.
   expect(container.textContent).toContain("Saved: remind me 30 minutes before");
-  expect(container.textContent).toContain("when Study Rooms notifications launch");
+  expect(container.textContent).toContain("generic LV Zion update");
 });
 
-test("an already-enabled reminder keeps its caveat visible on a later visit", async () => {
+test("an already-enabled reminder keeps its live delivery status visible on a later visit", async () => {
   const mine = [reservation({ id: "rrsv_1", date: "2026-08-15", start: "10:00", end: "11:00", unitId: "room-1" })];
   const view = snapshot(mine);
-  // The member turned this on days ago; the save notice is long gone.
   const day = dayOfView("rrsv_1", {
     reminder: { enabled: true, leadMinutes: 30, remindAt: "2026-08-15T16:30:00.000Z" },
   });
@@ -612,8 +853,8 @@ test("an already-enabled reminder keeps its caveat visible on a later visit", as
   );
 
   expect((byLabel("Remind me before ")[0] as HTMLInputElement).checked).toBe(true);
-  const caveat = container.querySelector("[data-reminder-caveat='rrsv_1']");
-  expect(caveat?.textContent).toContain("Reminders start arriving when Study Rooms notifications launch");
+  const status = container.querySelector("[data-reminder-status='rrsv_1']");
+  expect(status?.textContent).toContain("generic LV Zion lock-screen update");
 });
 
 test("no reminder caveat is shown when the member has not opted in", async () => {

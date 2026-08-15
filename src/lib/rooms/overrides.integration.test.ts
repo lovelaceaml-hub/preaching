@@ -24,6 +24,7 @@ import {
   suspendRoomOverridePrivileges,
 } from "./overrides";
 import { cancelRoomReservation, createManagedRoomReservation, createRoomReservation } from "./service";
+import { joinRoomWaitlist, listRoomWaitlist } from "./waitlist";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -331,6 +332,10 @@ describe.sequential("Study Rooms priority override engine", () => {
     ));
     await database.exec(await readFile(
       join(process.cwd(), "migrations/partner/041_rooms_day_of_tools.sql"),
+      "utf8",
+    ));
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/042_rooms_waitlist_push_live_updates.sql"),
       "utf8",
     ));
     for (const [id, userId] of [
@@ -928,6 +933,13 @@ describe.sequential("Study Rooms priority override engine", () => {
     const holds = await listRoomRestorationHolds(owner, sql);
     const hold = holds.holds.find((item) => item.start === "21:30" && item.state === "open");
     expect(hold).toBeDefined();
+    await joinRoomWaitlist(bystander, {
+      date: "2026-08-04",
+      start: "21:30",
+      end: "22:00",
+      resourceType: "room",
+      purpose: "meeting",
+    }, sql);
 
     vi.setSystemTime(new Date(Date.now() + 16 * 60 * 1000));
     await expect(claimRoomRestorationHold(owner, hold!.id, sql))
@@ -937,15 +949,9 @@ describe.sequential("Study Rooms priority override engine", () => {
       [hold!.id],
     );
     expect(String(after?.state)).toBe("expired");
-
-    // Once the hold lapses the slot belongs to whoever asks first.
-    await expect(createRoomReservation(bystander, {
-      date: "2026-08-04",
-      start: "21:30",
-      end: "22:00",
-      resourceType: "room",
-      purpose: "group",
-    }, sql)).resolves.toMatchObject({ status: "confirmed" });
+    // The late claim path expires the hold and advances the ordinary queue in
+    // this same locked transaction; a cron race reaches the same state.
+    expect((await listRoomWaitlist(bystander, sql)).entries[0]).toMatchObject({ status: "offered", offer: { state: "pending" } });
   });
 
   it("offers recovery with equivalent resources, nearby times, and the original purpose", async () => {

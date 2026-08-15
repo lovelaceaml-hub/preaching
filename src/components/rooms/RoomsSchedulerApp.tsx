@@ -16,7 +16,7 @@ import {
   Tv,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type {
@@ -27,9 +27,12 @@ import type {
   RoomResourceType,
   RoomTransferOfferView,
   RoomUnit,
+  RoomWaitlistEntryView,
 } from "@/lib/rooms/types";
 
 import type { RoomReservationView, RoomsSnapshotView } from "./RoomsApp";
+import { RoomsPushControl } from "./RoomsPushControl";
+import { useOnline } from "@/lib/use-online";
 import styles from "./design/rooms-unified-prototype.module.css";
 
 /**
@@ -57,11 +60,14 @@ export type RoomsSchedulerScreen =
   | "confirmation"
   | "success"
   | "mine"
+  | "waitlist"
+  | "waitlist-inbox"
   | "empty"
   | "error";
 
 type PublicProjection = {
   date: string;
+  lastUpdatedAt?: string | null;
   eligibleDates: string[];
   units: RoomUnit[];
   services: Array<{ start: string; end: string; label: string }>;
@@ -97,6 +103,7 @@ export function publicRoomsSnapshot(projection: PublicProjection): RoomsSnapshot
   }));
   return {
     date: projection.date,
+    lastUpdatedAt: projection.lastUpdatedAt,
     eligibleDates: projection.eligibleDates,
     capabilities: {
       userId: "public-schedule",
@@ -242,6 +249,9 @@ export function RoomsSchedulerApp({
   initialScreen = "availability",
   previewMode = false,
   initialDayOf = null,
+  priorityWorkflowsEnabled = false,
+  roomsPushEnabled = false,
+  initialVerified = true,
 }: {
   initialSnapshot: RoomsSnapshotView;
   mode: RoomsSchedulerMode;
@@ -250,6 +260,9 @@ export function RoomsSchedulerApp({
   initialScreen?: RoomsSchedulerScreen;
   previewMode?: boolean;
   initialDayOf?: RoomsDayOfView | null;
+  priorityWorkflowsEnabled?: boolean;
+  roomsPushEnabled?: boolean;
+  initialVerified?: boolean;
 }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [dayOf, setDayOf] = useState<RoomsDayOfView | null>(initialDayOf);
@@ -270,6 +283,9 @@ export function RoomsSchedulerApp({
   // re-entry guard; the `disabled` attributes below are the visible half.
   const submittingReservation = useRef(false);
   const submittingAccess = useRef(false);
+  const pollInFlight = useRef<Promise<void> | null>(null);
+  const initialCycleStarted = useRef(false);
+  const waitlistInFlight = useRef<Promise<void> | null>(null);
   const reservationsInFlight = useRef<Set<string>>(new Set());
   const [pendingReservationIds, setPendingReservationIds] = useState<string[]>([]);
   // Day-of controls are guarded by their own key — a reservation id for the
@@ -277,6 +293,15 @@ export function RoomsSchedulerApp({
   // never freezes an unrelated one.
   const dayOfInFlight = useRef<Set<string>>(new Set());
   const [pendingDayOfKeys, setPendingDayOfKeys] = useState<string[]>([]);
+  const [lastVerifiedAt, setLastVerifiedAt] = useState<number | null>(() => initialVerified ? Date.now() : null);
+  const [freshness, setFreshness] = useState<"live" | "stale" | "offline" | "reconnecting">(
+    initialVerified && !(mode === "member" && priorityWorkflowsEnabled) ? "live" : "stale",
+  );
+  const [waitlistEntries, setWaitlistEntries] = useState<RoomWaitlistEntryView[]>([]);
+  const [waitlistError, setWaitlistError] = useState("");
+  const [waitlistBusy, setWaitlistBusy] = useState(false);
+  const [offlineNotice, setOfflineNotice] = useState(false);
+  const online = useOnline();
 
   const units = useMemo(
     () => snapshot.units.filter((unit) => unit.resourceType === resource),
@@ -292,11 +317,134 @@ export function RoomsSchedulerApp({
     [end, snapshot, start, units],
   );
 
-  async function refresh(date = snapshot.date) {
+  const refresh = useCallback(async (date = snapshot.date) => {
     if (previewMode || mode !== "member") return;
+    if (!online) {
+      setFreshness("offline");
+      throw new Error("You are offline. The last verified schedule remains visible.");
+    }
     const next = await partnerFetch<RoomsSnapshotView>(`/api/rooms/snapshot?date=${encodeURIComponent(date)}`);
     setSnapshot(next);
-  }
+    setLastVerifiedAt(Date.now());
+  }, [mode, online, previewMode, snapshot.date]);
+
+  const refreshWaitlist = useCallback(() => {
+    if (previewMode || mode !== "member" || !priorityWorkflowsEnabled) return Promise.resolve();
+    if (waitlistInFlight.current) return waitlistInFlight.current;
+    const work = (async () => {
+      if (!online) {
+        const message = "Your private waitlist could not be verified while you are offline.";
+        setWaitlistError(message);
+        setFreshness("offline");
+        throw new Error(message);
+      }
+      try {
+        const response = await partnerFetch<{ entries: RoomWaitlistEntryView[] }>("/api/rooms/waitlist");
+        setWaitlistEntries(response.entries);
+        setWaitlistError("");
+      } catch (nextError) {
+        const message = nextError instanceof Error ? nextError.message : "Your private waitlist could not be verified.";
+        setWaitlistError(message);
+        setFreshness(online ? "stale" : "offline");
+        throw nextError;
+      }
+    })();
+    const tracked = work.finally(() => {
+      if (waitlistInFlight.current === tracked) waitlistInFlight.current = null;
+    });
+    waitlistInFlight.current = tracked;
+    return tracked;
+  }, [mode, online, priorityWorkflowsEnabled, previewMode]);
+
+  const refreshPublic = useCallback(async (date = snapshot.date) => {
+    if (previewMode || mode === "member") return;
+    if (!online) {
+      setFreshness("offline");
+      throw new Error("You are offline. The last verified schedule remains visible.");
+    }
+    const response = await fetch(`/api/rooms/public-snapshot?date=${encodeURIComponent(date)}`, {
+      cache: "no-store",
+    });
+    if (response.status === 304) {
+      setLastVerifiedAt(Date.now());
+      setFreshness("live");
+      return;
+    }
+    if (!response.ok) throw new Error("The public schedule could not be refreshed.");
+    const next = publicRoomsSnapshot(await response.json() as PublicProjection);
+    setSnapshot(next);
+    setLastVerifiedAt(Date.now());
+  }, [mode, online, previewMode, snapshot.date]);
+
+  const poll = useCallback(() => {
+    if (previewMode) return Promise.resolve();
+    if (pollInFlight.current) return pollInFlight.current;
+    const work = (async () => {
+      if (!online) {
+        setFreshness("offline");
+        return;
+      }
+      setFreshness((current) => current === "live" ? "reconnecting" : current);
+      try {
+        if (mode === "member") {
+          // The shared server pool is max:1. Verify the schedule first, then
+          // the private waitlist; never start both reads in the same tick.
+          await refresh(snapshot.date);
+          await refreshWaitlist();
+        } else {
+          await refreshPublic(snapshot.date);
+        }
+        setFreshness("live");
+      } catch {
+        setFreshness(online ? "stale" : "offline");
+      }
+    })();
+    const tracked = work.finally(() => {
+      if (pollInFlight.current === tracked) pollInFlight.current = null;
+    });
+    pollInFlight.current = tracked;
+    return tracked;
+  }, [mode, online, previewMode, refresh, refreshPublic, refreshWaitlist, snapshot.date]);
+
+  useEffect(() => {
+    if (previewMode) return;
+    const timer = window.setInterval(() => { void poll(); }, 8_000);
+    const handleOnline = () => {
+      setOfflineNotice(false);
+      setFreshness("reconnecting");
+      void poll();
+    };
+    const handleOffline = () => {
+      setOfflineNotice(true);
+      setFreshness("offline");
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [poll, previewMode]);
+
+  useEffect(() => {
+    if (previewMode || mode !== "member" || !priorityWorkflowsEnabled || initialCycleStarted.current) return;
+    initialCycleStarted.current = true;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void poll();
+    });
+    return () => { cancelled = true; };
+  }, [mode, poll, priorityWorkflowsEnabled, previewMode]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (lastVerifiedAt && Date.now() - lastVerifiedAt > 15_000) {
+        setFreshness((current) => current === "live" ? "stale" : current);
+      }
+    }, 1_000);
+    return () => window.clearInterval(timer);
+  }, [lastVerifiedAt]);
 
   async function changeDate(date: string) {
     if (date === snapshot.date) return;
@@ -313,13 +461,10 @@ export function RoomsSchedulerApp({
       }
       setBusy(true);
       try {
-        const response = await fetch(`/api/rooms/public-snapshot?date=${encodeURIComponent(date)}`, {
-          cache: "no-store",
-        });
-        if (!response.ok) throw new Error("The public schedule could not be refreshed.");
-        setSnapshot(publicRoomsSnapshot(await response.json() as PublicProjection));
+        await refreshPublic(date);
       } catch (nextError) {
         setError(nextError instanceof Error ? nextError.message : "The schedule could not be refreshed.");
+        setFreshness(online ? "stale" : "offline");
       } finally {
         setBusy(false);
       }
@@ -330,6 +475,7 @@ export function RoomsSchedulerApp({
       await refresh(date);
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "The schedule could not be refreshed.");
+      setFreshness(online ? "stale" : "offline");
     } finally {
       setBusy(false);
     }
@@ -429,6 +575,51 @@ export function RoomsSchedulerApp({
     }
   }
 
+  async function submitWaitlist() {
+    if (previewMode) {
+      setNotice("You are on the priority waitlist. We will offer the next opening in order.");
+      setScreen("availability");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await partnerFetch("/api/rooms/waitlist", {
+        method: "POST",
+        body: JSON.stringify({
+          date: snapshot.date,
+          start,
+          end,
+          resourceType: resource,
+          purpose,
+          purposeDetails,
+          preferredUnitId: preferredUnitId || undefined,
+        }),
+      });
+      await refreshWaitlist();
+      setNotice("You are on the priority waitlist. We will offer the next opening in order.");
+      setScreen("availability");
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "The waitlist request could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function runWaitlistAction(path: string, success: string): Promise<void> {
+    setWaitlistBusy(true);
+    setError("");
+    try {
+      await partnerFetch(path, { method: "POST", body: JSON.stringify({}) });
+      await refreshWaitlist();
+      setNotice(success);
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : "That waitlist change could not be saved.");
+    } finally {
+      setWaitlistBusy(false);
+    }
+  }
+
   async function reservationAction(id: string, action: "cancel" | "end", nextEnd?: string) {
     if (previewMode) {
       setNotice(action === "cancel" ? "Reservation cancelled and its time is open again." : "Reservation ended early and its released time is open again.");
@@ -515,10 +706,8 @@ export function RoomsSchedulerApp({
     }),
     setReminder: (id, enabled, leadMinutes) => runDayOf(
       id,
-      // Honest about what just happened: the preference is stored now, and
-      // delivery starts when Study Rooms notifications go live.
       enabled
-        ? `Saved: remind me ${leadMinutes} minutes before. Reminders start arriving when Study Rooms notifications launch.`
+        ? `Saved: remind me ${leadMinutes} minutes before. Push delivery uses a generic LV Zion update.`
         : "Reminder turned off.",
       async () => {
         await partnerFetch(`/api/rooms/reservations/${encodeURIComponent(id)}/reminder`, {
@@ -617,12 +806,20 @@ export function RoomsSchedulerApp({
           </Link>
           <div className={styles.headerMeta}>
             <span>Next service days · Tue + Sat</span>
+            <span className={styles.liveDot} role="status" aria-live="polite">
+              <span aria-hidden="true" />
+              {offlineNotice || freshness === "offline" ? "Offline · last verified" : freshness === "live" ? "Live schedule" : freshness === "reconnecting" ? "Reconnecting" : "Stale · verify before acting"}
+              {snapshot.lastUpdatedAt ? ` · Data updated ${new Date(snapshot.lastUpdatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}
+              {lastVerifiedAt ? ` · Last verified ${new Date(lastVerifiedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}
+            </span>
             {publicMode ? <Link className={styles.primaryButton} href="/signin?returnTo=/rooms">Sign in to book</Link> : <span className={styles.liveDot}><span aria-hidden="true" /> {displayName ?? "Rooms account"}</span>}
+            {mode === "member" && roomsPushEnabled && !previewMode ? <RoomsPushControl /> : null}
           </div>
         </header>
         <nav className={styles.nav} aria-label="Study Rooms navigation">
           <button type="button" aria-current={screen === "availability" ? "page" : undefined} className={screen === "availability" ? styles.navActive : ""} onClick={() => go("availability")}><LayoutGrid aria-hidden="true" /> Availability</button>
           {mode === "member" ? <button type="button" aria-current={screen === "mine" ? "page" : undefined} className={screen === "mine" ? styles.navActive : ""} onClick={() => go(snapshot.myReservations.length ? "mine" : "empty")}><CalendarDays aria-hidden="true" /> My reservations</button> : null}
+          {mode === "member" && priorityWorkflowsEnabled ? <button type="button" aria-current={screen === "waitlist-inbox" ? "page" : undefined} className={screen === "waitlist-inbox" ? styles.navActive : ""} onClick={() => go("waitlist-inbox")}><ListChecks aria-hidden="true" /> My waitlist</button> : null}
           {accessMode ? <button type="button" aria-current={screen === "access-request" ? "page" : undefined} className={screen === "access-request" ? styles.navActive : ""} onClick={() => go("access-request")}><ShieldCheck aria-hidden="true" /> Request access</button> : null}
         </nav>
         <main id="rooms-scheduler-main" className={styles.main} tabIndex={-1}>
@@ -635,9 +832,36 @@ export function RoomsSchedulerApp({
             setResource={(value) => { setResource(value); setPreferredUnitId(""); }}
             mode={mode}
             bookingEnabled={bookingEnabled}
+            priorityWorkflowsEnabled={priorityWorkflowsEnabled}
             changeDate={changeDate}
             chooseStart={chooseStart}
             onRequestAccess={() => go("access-request")}
+            onJoinWaitlist={() => go("waitlist")}
+          /> : null}
+          {screen === "waitlist" ? <WaitlistForm
+            snapshot={snapshot}
+            resource={resource}
+            setResource={setResource}
+            start={start}
+            end={end}
+            setStart={setStart}
+            setEnd={setEnd}
+            purpose={purpose}
+            setPurpose={setPurpose}
+            purposeDetails={purposeDetails}
+            setPurposeDetails={setPurposeDetails}
+            submit={submitWaitlist}
+            back={() => go("availability")}
+            busy={busy}
+          /> : null}
+          {screen === "waitlist-inbox" ? <WaitlistInbox
+            entries={waitlistEntries}
+            error={waitlistError}
+            busy={waitlistBusy}
+            claim={(offerId) => runWaitlistAction(`/api/rooms/waitlist/offers/${encodeURIComponent(offerId)}/claim`, "Offer claimed. Your reservation is confirmed.")}
+            pass={(offerId) => runWaitlistAction(`/api/rooms/waitlist/offers/${encodeURIComponent(offerId)}/pass`, "Offer passed. You remain in the queue for a later opening.")}
+            withdraw={(entryId) => runWaitlistAction(`/api/rooms/waitlist/${encodeURIComponent(entryId)}/withdraw`, "You left the waitlist.")}
+            back={() => go("availability")}
           /> : null}
           {screen === "access-request" ? <AccessRequest
             reason={accessReason}
@@ -722,18 +946,22 @@ function Availability({
   setResource,
   mode,
   bookingEnabled,
+  priorityWorkflowsEnabled,
   changeDate,
   chooseStart,
   onRequestAccess,
+  onJoinWaitlist,
 }: {
   snapshot: RoomsSnapshotView;
   resource: RoomResourceType;
   setResource: (value: RoomResourceType) => void;
   mode: RoomsSchedulerMode;
   bookingEnabled: boolean;
+  priorityWorkflowsEnabled: boolean;
   changeDate: (date: string) => void;
   chooseStart: (value: string) => void;
   onRequestAccess: () => void;
+  onJoinWaitlist: () => void;
 }) {
   const currentResource = RESOURCES.find((item) => item.id === resource) ?? RESOURCES[0];
   const dates = snapshot.eligibleDates;
@@ -791,13 +1019,89 @@ function Availability({
           </div>;
         })}
       </div>
-      <div className={styles.actionStrip}><div><Info aria-hidden="true" /><span>{publicMode ? "Names and purposes never appear on this public board." : accessMode ? "Your account needs a Rooms grant before it can reserve." : "The server confirms one numbered unit for the complete span."}</span></div>{accessMode ? <button type="button" className={styles.primaryButton} onClick={onRequestAccess}>Request Rooms access <ArrowRight aria-hidden="true" /></button> : publicMode ? <Link className={styles.primaryButton} href="/signin?returnTo=/rooms">Sign in to request a booking <ArrowRight aria-hidden="true" /></Link> : null}</div>
+      <div className={styles.actionStrip}><div><Info aria-hidden="true" /><span>{publicMode ? "Names and purposes never appear on this public board." : accessMode ? "Your account needs a Rooms grant before it can reserve." : "The server confirms one numbered unit for the complete span."}</span></div>{accessMode ? <button type="button" className={styles.primaryButton} onClick={onRequestAccess}>Request Rooms access <ArrowRight aria-hidden="true" /></button> : publicMode ? <Link className={styles.primaryButton} href="/signin?returnTo=/rooms">Sign in to request a booking <ArrowRight aria-hidden="true" /></Link> : priorityWorkflowsEnabled ? <button type="button" className={styles.secondaryButton} onClick={onJoinWaitlist}>Join priority waitlist <ArrowRight aria-hidden="true" /></button> : null}</div>
     </section>
   );
 }
 
 function AccessRequest({ reason, setReason, submit, go, busy }: { reason: string; setReason: (value: string) => void; submit: () => void; go: () => void; busy: boolean }) {
   return <section className={styles.contentNarrow} aria-labelledby="rooms-access-title"><p className={styles.kicker}>ROOMS ACCESS · SIGNED IN</p><h1 id="rooms-access-title">Request access before you reserve.</h1><p className={styles.lede}>A coordinator reviews the request. You do not need to re-enter your name or email.</p><div className={styles.formCard}><label>Why do you need Study Rooms access?<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} placeholder="Optional context for the coordinator" /></label><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Keep names, phone numbers, and private study details out of this note.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={go}><ArrowLeft aria-hidden="true" /> Back to availability</button><button type="button" className={styles.primaryButton} onClick={submit} disabled={busy}>Submit request <ArrowRight aria-hidden="true" /></button></div></div></section>;
+}
+
+function WaitlistInbox({
+  entries,
+  error,
+  busy,
+  claim,
+  pass,
+  withdraw,
+  back,
+}: {
+  entries: RoomWaitlistEntryView[];
+  error: string;
+  busy: boolean;
+  claim: (offerId: string) => void;
+  pass: (offerId: string) => void;
+  withdraw: (entryId: string) => void;
+  back: () => void;
+}) {
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-waitlist-inbox-title">
+    <p className={styles.kicker}>MY WAITLIST · PRIVATE</p>
+    <h1 id="rooms-waitlist-inbox-title">Your place in line.</h1>
+    <p className={styles.lede}>Priority category is set by the server. A live offer stays open for 15 minutes or until the span starts.</p>
+    {error ? <div className={styles.warning} role="status"><Info aria-hidden="true" /><span>{error} The schedule is stale until the next verified update.</span></div> : null}
+    {!entries.length ? <div className={styles.statePanel}><p className={styles.kicker}>MY WAITLIST</p><h2>No active waitlist entries.</h2><p>Join from an unavailable span to keep your place for the next opening.</p></div> : <div className={styles.reservationList}>
+      {entries.map((entry) => {
+        const offer = entry.offer;
+        return <article className={styles.reservationCard} key={entry.id} data-waitlist-entry-id={entry.id}>
+          <div className={styles.cardTop}><span className={styles.badge}>{entry.status === "offered" ? "Offer ready" : entry.status === "waiting" ? "Waiting" : entry.status}</span><span>Priority {entry.priorityLevel}</span></div>
+          <h2>{resourceLabel(entry.resourceType)}</h2>
+          <p>{dateLabel(entry.date)} · {timeLabel(entry.start)}–{timeLabel(entry.end)}</p>
+          <small>{offer?.state === "pending" ? `Claim by ${new Date(offer.expiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.` : entry.status === "expired" ? "This offer expired; the queue was advanced." : entry.status === "withdrawn" ? "You left this waitlist." : entry.status === "claimed" ? "Claimed — your Study Rooms reservation is confirmed." : "You remain in priority/FIFO order for the next opening."}</small>
+          {offer?.state === "pending" ? <div className={styles.cardActions}>
+            <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => claim(offer.id)}>Claim offer</button>
+            <button type="button" className={styles.secondaryButton} disabled={busy} onClick={() => pass(offer.id)}>Pass</button>
+            <button type="button" className={styles.linkButton} disabled={busy} onClick={() => withdraw(entry.id)}>Withdraw</button>
+          </div> : entry.status === "waiting" ? <div className={styles.cardActions}><button type="button" className={styles.linkButton} disabled={busy} onClick={() => withdraw(entry.id)}>Withdraw</button></div> : null}
+        </article>;
+      })}
+    </div>}
+    <button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button>
+  </section>;
+}
+
+function WaitlistForm({
+  snapshot, resource, setResource, start, end, setStart, setEnd, purpose,
+  setPurpose, purposeDetails, setPurposeDetails, submit, back, busy,
+}: {
+  snapshot: RoomsSnapshotView;
+  resource: RoomResourceType;
+  setResource: (value: RoomResourceType) => void;
+  start: string;
+  end: string;
+  setStart: (value: string) => void;
+  setEnd: (value: string) => void;
+  purpose: Exclude<RoomPurpose, "blocked">;
+  setPurpose: (value: Exclude<RoomPurpose, "blocked">) => void;
+  purposeDetails: string;
+  setPurposeDetails: (value: string) => void;
+  submit: () => void;
+  back: () => void;
+  busy: boolean;
+}) {
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-waitlist-title">
+    <p className={styles.kicker}>PRIORITY WAITLIST · {dateLabel(snapshot.date)}</p>
+    <h1 id="rooms-waitlist-title">Keep your place for the next opening.</h1>
+    <p className={styles.lede}>Offers follow the server-derived priority category, then the time you joined. An offer stays open for 15 minutes or until the span starts.</p>
+    <div className={styles.formCard}>
+      <label>Resource<select value={resource} onChange={(event) => setResource(event.target.value as RoomResourceType)}>{RESOURCES.map((item) => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
+      <div className={styles.confirmSummary}><label><small>Start</small><select value={start} onChange={(event) => setStart(event.target.value)}>{START_MINUTES.map((value) => <option value={timeValue(value)} key={value}>{timeLabel(timeValue(value))}</option>)}</select></label><label><small>End</small><select value={end} onChange={(event) => setEnd(event.target.value)}>{END_MINUTES.filter((value) => value > minutes(start)).map((value) => <option value={timeValue(value)} key={value}>{timeLabel(timeValue(value))}</option>)}</select></label></div>
+      <fieldset><legend>Purpose</legend><div className={styles.choiceGrid}>{PURPOSES.map((item) => <button type="button" key={item.id} className={purpose === item.id ? styles.choiceActive : styles.choiceButton} aria-pressed={purpose === item.id} onClick={() => setPurpose(item.id)}><strong>{item.label}</strong></button>)}</div></fieldset>
+      {purpose === "other" ? <label>Briefly describe the purpose<textarea value={purposeDetails} onChange={(event) => setPurposeDetails(event.target.value)} maxLength={240} required /></label> : null}
+      <div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>We will never put your name, purpose, or room details in a push payload or lock-screen notification.</span></div>
+      <div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back</button><button type="button" className={styles.primaryButton} onClick={submit} disabled={busy || minutes(end) <= minutes(start)}>Join waitlist <ArrowRight aria-hidden="true" /></button></div>
+    </div>
+  </section>;
 }
 
 function Ending({ snapshot, resource, start, end, validEnds, setEnd, next, back }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; validEnds: string[]; setEnd: (value: string) => void; next: () => void; back: () => void }) {
@@ -942,13 +1246,9 @@ function DayOfTools({
         )}
       >{leads.map((value) => <option key={value} value={String(value)}>{value} min before</option>)}</select>
     </label>
-    {/* The save notice disappears. A member coming back later must still be
-        able to tell that the box being ticked is a stored preference, not a
-        reminder that is already being delivered. Retire this line in Section 6
-        when live notifications actually send. */}
     {reminderOn
-      ? <small data-reminder-caveat={state.reservationId}>
-        Saved. Reminders start arriving when Study Rooms notifications launch.
+      ? <small data-reminder-status={state.reservationId}>
+        Saved. Reminders use the generic LV Zion lock-screen update when delivered.
       </small>
       : null}
     <label className={styles.secondaryButton}>

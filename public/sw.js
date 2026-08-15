@@ -1,4 +1,4 @@
-const SAFE_DESTINATION = "/worship";
+const SAFE_DESTINATIONS = Object.freeze({ worship: "/worship", rooms: "/rooms" });
 // Bump this whenever the cached assets or offline page change.
 const VERSION = "2026-08-10-worship-a";
 const OFFLINE_CACHE_PREFIX = "lv-zion-offline-";
@@ -121,6 +121,9 @@ self.addEventListener("push", (event) => {
     typeof data.tag === "string" && /^[a-z0-9:_-]{1,100}$/i.test(data.tag)
       ? data.tag
       : "lv-zion-update";
+  const destination = data.module === "rooms"
+    ? SAFE_DESTINATIONS.rooms
+    : SAFE_DESTINATIONS.worship;
   event.waitUntil(
     self.registration.showNotification("LV Zion update", {
       body: "Open LV Zion to see the latest details.",
@@ -128,7 +131,7 @@ self.addEventListener("push", (event) => {
       badge: "/icon-192.png",
       tag,
       renotify: false,
-      data: { url: SAFE_DESTINATION },
+      data: { url: destination },
     }),
   );
 });
@@ -140,11 +143,17 @@ self.addEventListener("notificationclick", (event) => {
       .then((windows) => {
         for (const client of windows) {
           if (new URL(client.url).origin === self.location.origin) {
-            client.navigate(SAFE_DESTINATION);
+            const destination = event.notification?.data?.url === SAFE_DESTINATIONS.rooms
+              ? SAFE_DESTINATIONS.rooms
+              : SAFE_DESTINATIONS.worship;
+            client.navigate(destination);
             return client.focus();
           }
         }
-        return self.clients.openWindow(SAFE_DESTINATION);
+        const destination = event.notification?.data?.url === SAFE_DESTINATIONS.rooms
+          ? SAFE_DESTINATIONS.rooms
+          : SAFE_DESTINATIONS.worship;
+        return self.clients.openWindow(destination);
       }),
   );
 });
