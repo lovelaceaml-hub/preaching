@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 11, 2026
+Last reviewed: August 14, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -9,8 +9,8 @@ Preaching Companion release is parked for later.
 
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
-  The currently published baseline is commit `8a3334a` on `main`; production
-  Partner schema is `1032`.
+  Production follows `main`; the Partner database is current through migration
+  `041` / schema `1041`.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
   - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
     published schedule and your own duties
@@ -48,26 +48,17 @@ Preaching Companion release is parked for later.
   live-state reference. The ordered work and its evidence remain in
   [PLAN-SIMPLE-SIGNIN-STEPS.md](docs/PLAN-SIMPLE-SIGNIN-STEPS.md); read its Build log
   before changing anything. The previous plans are history.
-- **Study Rooms unification review (local-only):** the controller-approved
-  [Rooms unification plan](docs/PLAN-ROOMS-UNIFICATION.md) and the fictional
-  clickable review route at `http://127.0.0.1:3021/rooms-unification-preview` are
-  preserved as the Section 1 visual target. Section 2's access, resource, and
-  scheduling foundation is now implemented on the Codex task branch. Fresh
-  reviewer_terra correction review and controller Sol review passed with no
-  blocker; required Opus review remains pending because the local `claude` CLI
-  returned `Not logged in · Please run /login`. It is not deployed, Partner
-  migration `039` is not applied to production; the live parent Rooms read board
-  remains available, while all authenticated child write flags remain fail-closed.
-  Anthony approved the complete
-  phone/desktop revision on August 10, 2026; the separate Revision 4 fidelity
-  package is frozen with 15 references and a SHA-256 manifest in commit
-  `8c775fbc97812f63d6ba6faefe287f606574cb56`. The old Firebase scheduler remains
-  authoritative and the live `/rooms` board remains the existing public read board;
-  its new authenticated writes remain disabled and unsynchronized. Anthony
-  transferred Section 2 closure and all remaining Rooms sections to the Claude
-  desktop app on August 11, 2026, then directly asked Codex to review Section 2 and
-  continue Section 3 in this chat on August 14, 2026. Section 3 is local-only on
-  this non-deploying branch; Section 4 has not started.
+- **Study Rooms unification (Sections 4–5 integrated dark):** the reviewed
+  priority-override and day-of reservation tools are included in the current
+  `main` release. Production migrations `039` → `040` → `041` were applied first
+  and verified at schema `1041`. The child flags
+  `ROOMS_MEMBER_BOOKING_ENABLED`, `ROOMS_PRIORITY_WORKFLOWS_ENABLED`, and
+  `ROOMS_DAY_OF_ENHANCEMENTS_ENABLED` remain absent, so none of the new member
+  writes or workflows are available yet. The established
+  [Firebase scheduler](https://lvrooms.web.app) remains authoritative and does
+  not synchronize with LV Zion. The complete evidence and Section 6 handoff are
+  in [PLAN-ROOMS-UNIFICATION.md](docs/PLAN-ROOMS-UNIFICATION.md). Anthony waived
+  a new Opus release review on August 14; the Sol-only release review approved.
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is
@@ -394,7 +385,7 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by the checked-in Partner migrations through `032_module_grants.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through Partner migration `032` / schema `1032`, with the module-grants table under RLS and zero grant rows at rollout. The Rooms module is enabled and holds 18 imported active future reservations (4 account-linked, 14 unclaimed). Legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by the checked-in Partner migrations through `041_rooms_day_of_tools.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through Partner migration `041` / schema `1041`. The 18 tables added by Rooms migrations `039`–`041` have RLS enabled and no direct browser-role grants; only the ten approved resource feature tags were seeded, and all new workflow tables began empty. The Rooms domain still holds the 18 imported reservations, allocations, and audits; legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
 For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
 

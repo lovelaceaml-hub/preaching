@@ -525,22 +525,44 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   and passed in the final full run; both files are untouched by this diff, and
   this matches the Section 4 pattern under parallel load. No deploy, no
   production migration, no flag change, no Firebase action.
+- **Sections 4–5 production integration (2026-08-14):** Anthony chose the
+  integrate-first route and explicitly waived a new Opus release review. A fresh
+  Sol-only release review returned **APPROVED — GO**. The exact candidate
+  (`98265fd` → `b04d121` → `565a925`) passed the full repository suite **76 files /
+  674 tests**, focused Rooms **12 files / 136 tests** after one transient
+  load-sensitive timing rerun, TypeScript, ESLint (**0 errors; 2 existing design
+  warnings**), all 42 ordered migration checks, empty migration rehearsal, the
+  31-page Webpack production build, and `git diff --check`.
+- **Production migration evidence (2026-08-14):** a fresh encrypted backup
+  completed **7/7** and Google Drive verified **110 encrypted files**. The
+  canonical single-connection runner then applied `039` → `040` → `041` before
+  the code release. Production is schema `1041` with 42 contiguous ordered
+  ledger rows and exact new checksums `9422c75e…`, `e79fe7ee…`, and
+  `58d98f0b…`. All 18 new tables have RLS enabled and zero browser-role grants;
+  the ten expected resource feature tags exist, every new workflow table began
+  empty, all constraints validate, and the six profiles / 18 reservations / 18
+  allocations / 12 resource units / 18 Rooms audits remained unchanged.
+- **Release boundary (2026-08-14):** the two reviewed section commits were
+  fast-forwarded onto local `main` after the database verification and are
+  shipped by this release's single `main` push. The three production child flag
+  names remain absent, so member booking, priority workflows, and day-of tools
+  remain invisible. Old Firebase remains authoritative; no cutover, flag flip,
+  or Firebase change occurred.
 
 ## Next Action
 
-Section 4 is complete on branch `claude/rooms-section-4` (pushed, NOT merged).
-Merging to `main` deploys production and requires migration `040` applied
-first — that decision is Anthony's. Section 5 — Day-of Reservation Tools is
-implemented, reviewed, corrected, and left uncommitted on branch
-`claude/rooms-section-5`.
+Next up: **Section 6 — Priority Waitlist, Push, and Live Updates** from the
+updated `main` branch in a fresh local Codex task. Use the normal
+`/Users/anthony/Projects/preaching` working folder — no worktree and no stacked
+unmerged section branch.
 
-**⚠️ Migrations `039`, `040`, and `041` must be applied to the production
-database, in that order, BEFORE any of this reaches `main`. The schema gate
-now requires `1041` and is checked on every Study Rooms read; merging first
-takes the whole module down, and the disabled child flags will not save it.**
+**Section 6 execution block**
 
-Next up: Section 6 — Priority Waitlist, Push, and Live Updates, in a fresh chat
-per the Steps rule, Claude lane.
+- Planning: `gpt-5.6-sol · max`
+- Implementation: `executor_luna / gpt-5.6-luna · max`
+- Lane: `Codex`
+- Review: `Sol only` — Anthony waived Opus on August 14, 2026
+- Agents: `executor_luna` single executor; no fan-out
 
 **Section 6 inherits three concrete Section 5 handoffs:**
 

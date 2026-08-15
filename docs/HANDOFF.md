@@ -1,10 +1,10 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 9, 2026 (Step E2 result recorded)
+Last updated: August 14, 2026 (Study Rooms Sections 4–5 production integration)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
-> August 6–9, 2026 and outrank any older statement further down this file. The
+> August 6–14, 2026 and outrank any older statement further down this file. The
 > compact version is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md).
 
 ## −1. HOW PEOPLE SIGN IN CHANGED COMPLETELY ON THE EVENING OF AUGUST 7, 2026
@@ -45,7 +45,26 @@ page, form, API, and bypass were deleted in Step B1, so there is no current shar
 PIN path into Worship. `/worship/admin-access` returns `404`; keep the variable
 absent and remove the obsolete public-access variable after the B1 deployment.
 
-## Where the launch stands right now (verified August 7, 2026)
+## Where the launch stands right now (verified through August 14, 2026)
+
+**0a. STUDY ROOMS SECTIONS 4–5 ARE IN THE CURRENT `main` RELEASE, BUT THEIR
+CHILD FEATURES ARE DARK (August 14).** Production migrations `039`, `040`, and
+`041` were applied in order before the code release. The database is schema
+`1041` with 42 checksum-matching Partner migrations. All 18 new Rooms tables
+have RLS enabled and zero `PUBLIC`, `anon`, or `authenticated` grants; the ten
+approved feature tags are present and every new workflow table began empty.
+Existing counts remained six profiles, 18 reservations, 18 allocations, 12
+resource units, and 18 Rooms audits. A fresh encrypted backup completed 7/7 and
+Google Drive verified 110 encrypted files before the migration.
+
+The production variable list contains none of
+`ROOMS_MEMBER_BOOKING_ENABLED`, `ROOMS_PRIORITY_WORKFLOWS_ENABLED`, or
+`ROOMS_DAY_OF_ENHANCEMENTS_ENABLED`, so the new booking, priority, and day-of
+routes remain fail-closed. The public board stays available; the separate
+[Firebase scheduler](https://lvrooms.web.app) remains authoritative for booking
+until the final owner-approved cutover. Sol approved the integration release;
+Anthony explicitly waived a new Opus review. Section 6 starts from updated
+`main` in the normal local project folder, not a worktree.
 
 **0. LV ZION IS LIVE TO THE CONGREGATION. Public demo mode ended on August 7,
 2026 (Section 10).** `LV_ZION_PUBLIC_DEMO` is set to `false` in Vercel Production
@@ -161,17 +180,11 @@ blocked on Anthony's walkthrough results, not on owner recognition.
 log is the authoritative history for the simple sign-in work. The older plans in
 `/Users/anthony/.claude/plans/` are **closed** — read them for history only.
 
-**5a. Study Rooms Section 2 is implemented locally but is NOT deployed.** The
-access, resource, and scheduling foundation is recorded in
-[PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md). Partner migration `039`,
-the new authenticated write flags, and migration application remain off in
-production; the existing public `/rooms` read board is live, while the Firebase
-scheduler remains authoritative and the two calendars do not sync. The current
-branch also contains the Section 3 public/member scheduler locally; Section 4 and
-later workflows have not started. Focused Rooms and importer tests, migration
-rehearsal, TypeScript, lint, and the Webpack build pass before the current Section 3
-verification pass. The required fresh Opus review is still pending because the local
-Claude CLI is not authenticated.
+**5a. The older local-only Rooms handoff is superseded by fact 0a.** Sections 4
+and 5 are integrated in `main`, production is current through migration `041` /
+schema `1041`, and all three authenticated child flags remain absent. Section 6
+is next; no final cutover, Firebase retirement, or child-flag enablement is
+authorized.
 
 **6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
 49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
