@@ -322,10 +322,25 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
 - **Section 3 — IMPLEMENTED LOCALLY (2026-08-14):** `/rooms` now selects public, signed-in access-request, and Rooms-approved member modes from the current session. The scheduler carries two eligible dates, resource tabs for rooms/whiteboards/TVs, feature labels, service/closure bands, public Open/Reserved privacy, full-day starts, exact ending, purpose/details, preferred unit, confirmation/success, My Reservations, history, two recent updates, cancellation, and End Early. A public snapshot route supports date changes without authentication, and the deterministic `/rooms-preview` target uses the same scheduler for Section 3 states while preserving the coordinator and later-workflow preview paths.
 - **Section 3 validation (2026-08-14):** production Webpack build PASS with `/api/rooms/public-snapshot`; dedicated Section 3 Playwright `6/6` desktop+phone PASS with public privacy, access request, date navigation, booking, My Reservations, overflow, and serious Axe coverage; existing Rooms preview suite `8/8` PASS, including TV privacy/offline and coordinator references. Migration ordering/check and rehearsal PASS. No production server, database, flag, Firebase, or deployment state was changed.
 
+- **Lane switch to Claude and merge to main (2026-08-14, evening):** Anthony
+  directed "merge everything, Claude take over and finish." Claude (Fable
+  coordinator) is now the implementation lane for the remaining sections.
+  Sections 1–3 had already reached `origin/main`; this pass merged the two
+  remaining stranded commits — the historical handoff doc reference fix from
+  `codex/section9-skill-reference` and the `useOnline`/`useSyncExternalStore`
+  public-Rooms server-render fix from `Lovelace/bold-germain-fae8e7` — into
+  `main`, verified (full Vitest, ESLint, non-incremental TypeScript, Webpack
+  production build), and pushed, which deploys. Migration `039` remains
+  unapplied in production and every child write flag remains off, so the
+  deployed Section 2–3 code stays inert by design; old Firebase remains
+  authoritative for reservations. An in-flight Section 3 polish (double-submit
+  guards in `RoomsSchedulerApp.tsx`) exists uncommitted in the primary
+  worktree and stays owned by its session; it was not touched or merged here.
+
 ## Next Action
 
-Section 3 is complete locally on this non-deploying branch; stop before Section 4.
-The Opus review remains blocked by the unauthenticated local Claude CLI, so do not
-claim Opus approval. Old Firebase remains authoritative, migration `039` remains
-off/unapplied in production, child write flags remain off, and no cutover or
-deployment work is authorized.
+Claude owns the remaining sections as of 2026-08-14. Next up: Section 4, in a
+fresh chat per the Steps rule, after the in-flight Section 3 polish in the
+primary worktree lands. Old Firebase remains authoritative, migration `039`
+remains off/unapplied in production, child write flags remain off, and no
+cutover work is authorized yet.
