@@ -3,9 +3,8 @@ import { newId } from "@/lib/partner/crypto";
 import type { PartnerActor } from "@/lib/partner/types";
 
 import { getRoomCapabilities, requireRoomAdmin, requireRoomManager } from "./authorization";
-import { decryptRoomNote, encryptRoomNote } from "./crypto";
+import { decryptRoomNote } from "./crypto";
 import {
-  longestShorterEnding,
   publicPurpose,
   publicRoomName,
   roomBookingError,
@@ -15,148 +14,43 @@ import {
   roomServiceBlocks,
   upcomingRoomDates,
 } from "./policy";
-import { isRoomsMemberBookingEnabled } from "./flags";
+import { isRoomsMemberBookingEnabled, isRoomsPriorityWorkflowEnabled } from "./flags";
 import {
-  ROOM_RESOURCE_TYPES,
+  activeRoomUnits,
+  advisoryLock,
+  assignUnit,
+  audit,
+  dateOnly,
+  ensureRoomsSchema,
+  ensureScheduleIsOpen,
+  insertReservation,
+  iso,
+  lockedReservation,
+  parseResourceTypes,
+  requireRoomsModule,
+  scheduleDayLock,
+  stringArray,
+  text,
+  truthy,
+  validDate,
+  type Row,
+} from "./internals";
+import { deliverRoomNotifications } from "./notifications";
+import { recordOverrideRestorationHold } from "./overrides";
+import {
   RoomsDataError,
-  type RoomFeatureTag,
   type RoomActivityUpdate,
   type RoomProjection,
   type RoomPurpose,
   type RoomResourceType,
 } from "./types";
 
-type Row = Record<string, unknown>;
-const REQUIRED_ROOMS_SCHEMA_VERSION = 1039;
-
-function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
-
-function iso(value: unknown): string {
-  return new Date(String(value)).toISOString();
-}
-
-function dateOnly(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  const raw = String(value ?? "");
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  const parsed = new Date(raw);
-  return Number.isNaN(parsed.getTime()) ? raw : parsed.toISOString().slice(0, 10);
-}
-
-function text(value: unknown, label: string, maximum: number, required = true): string {
-  const result = typeof value === "string" ? value.trim() : "";
-  if (required && !result) throw new RoomsDataError("invalid_request", `${label} is required.`);
-  if (result.length > maximum) throw new RoomsDataError("invalid_request", `${label} is too long.`);
-  return result;
-}
-
-function validDate(value: unknown): string {
-  return text(value, "Date", 10);
-}
-
-function stringArray(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String);
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-      return Array.isArray(parsed) ? parsed.map(String) : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
-function requireRoomsModule(actor: PartnerActor): void {
-  if (!actor.modules.rooms) {
-    throw new RoomsDataError(
-      "account_not_included",
-      "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",
-      403,
-    );
-  }
-}
+export { resetRoomsSchemaCacheForTests } from "./internals";
 
 function requireRoomsMemberBookingFeature(): void {
   if (!isRoomsMemberBookingEnabled()) {
     throw new RoomsDataError("not_found", "Resource not found.", 404);
   }
-}
-
-/**
- * Every Study Rooms read re-checks this migration. Only a POSITIVE result is
- * cached — an applied migration is never unapplied, but a missing one arrives
- * during the window between a deploy and the migration run, and re-probing
- * until then lets the module come up on its own instead of after a redeploy.
- */
-let roomsSchemaReady = false;
-
-export function resetRoomsSchemaCacheForTests(): void {
-  roomsSchemaReady = false;
-}
-
-async function ensureRoomsSchema(db: PartnerSql): Promise<void> {
-  if (db.dialect !== "postgres") {
-    throw new Error("Study Rooms requires the shared PostgreSQL database; SQLite is not supported.");
-  }
-  if (roomsSchemaReady) return;
-  const migration = await db.get<Row>(
-    "SELECT version FROM partner_schema_migrations WHERE version = ?",
-    [REQUIRED_ROOMS_SCHEMA_VERSION],
-  );
-  if (!migration) throw new Error(`Study Rooms database migration ${REQUIRED_ROOMS_SCHEMA_VERSION} is required.`);
-  roomsSchemaReady = true;
-}
-
-async function audit(
-  db: PartnerSql,
-  input: {
-    actorUserId?: string | null;
-    action: string;
-    resourceType: string;
-    resourceId?: string | null;
-    before?: unknown;
-    after?: unknown;
-    reason?: string | null;
-  },
-): Promise<void> {
-  await db.run(
-    `INSERT INTO rooms_audit_events
-      (id, actor_user_id, action, resource_type, resource_id,
-       before_json, after_json, reason)
-     VALUES (?, ?, ?, ?, ?, ?::JSONB, ?::JSONB, ?)`,
-    [
-      newId("raud"),
-      input.actorUserId ?? null,
-      input.action,
-      input.resourceType,
-      input.resourceId ?? null,
-      input.before === undefined ? null : JSON.stringify(input.before),
-      input.after === undefined ? null : JSON.stringify(input.after),
-      input.reason ?? null,
-    ],
-  );
-}
-
-async function advisoryLock(db: PartnerSql, key: string): Promise<void> {
-  await db.run("SELECT pg_advisory_xact_lock(hashtext(?))", [key]);
-}
-
-async function scheduleDayLock(db: PartnerSql, date: string): Promise<void> {
-  await advisoryLock(db, `rooms-schedule:${date}`);
-}
-
-function parseResourceTypes(value: unknown): RoomResourceType[] {
-  if (!Array.isArray(value)) throw new RoomsDataError("invalid_request", "Choose at least one resource.");
-  const types = [...new Set(value.map(roomResourceType))];
-  if (types.some((type) => type === null) || types.length < 1 || types.length > 3) {
-    throw new RoomsDataError("invalid_request", "Choose a study room, whiteboard, or TV.");
-  }
-  return (types as RoomResourceType[]).sort(
-    (left, right) => ROOM_RESOURCE_TYPES.indexOf(left) - ROOM_RESOURCE_TYPES.indexOf(right),
-  );
 }
 
 function parseBookingInput(
@@ -217,223 +111,6 @@ function parseBookingInput(
   };
 }
 
-async function unitsForType(db: PartnerSql, type: RoomResourceType): Promise<Row[]> {
-  return db.all<Row>(
-    `SELECT id, resource_type, unit_number, label
-       FROM rooms_resource_units
-      WHERE resource_type = ? AND active
-      ORDER BY sort_order, unit_number, id`,
-    [type],
-  );
-}
-
-async function overlappingAllocations(
-  db: PartnerSql,
-  type: RoomResourceType,
-  date: string,
-  start: string,
-  end: string,
-  excludeReservationId: string | null = null,
-): Promise<Row[]> {
-  return db.all<Row>(
-    `SELECT allocation.resource_unit_id, allocation.resource_type,
-            to_char(allocation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start,
-            to_char(allocation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end
-       FROM rooms_reservation_allocations allocation
-      WHERE allocation.active
-        AND allocation.resource_type = ?
-        AND allocation.starts_at < ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
-        AND allocation.ends_at > ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
-        AND (?::TEXT IS NULL OR allocation.reservation_id <> ?)`,
-    [type, date, end, date, start, excludeReservationId, excludeReservationId],
-  );
-}
-
-async function assignUnit(
-  db: PartnerSql,
-  type: RoomResourceType,
-  date: string,
-  start: string,
-  end: string,
-  preferredUnitId: string | null = null,
-  excludeReservationId: string | null = null,
-): Promise<{ unitId: string | null; suggestedEnd: string | null }> {
-  const units = await unitsForType(db, type);
-  const overlaps = await overlappingAllocations(db, type, date, start, end, excludeReservationId);
-  const occupied = new Set(overlaps.map((row) => String(row.resource_unit_id)));
-  const selected = preferredUnitId
-    ? units.find((unit) => unit.id === preferredUnitId && !occupied.has(String(unit.id)))
-    : units.find((unit) => !occupied.has(String(unit.id)));
-  return {
-    unitId: selected ? String(selected.id) : null,
-    suggestedEnd: selected
-      ? null
-      : longestShorterEnding(
-          type,
-          start,
-          end,
-          units.map((unit) => String(unit.id)),
-          overlaps.map((row) => ({
-            resourceType: row.resource_type as RoomResourceType,
-            resourceUnitId: String(row.resource_unit_id),
-            start: String(row.start),
-            end: String(row.end),
-          })),
-        ),
-  };
-}
-
-async function ensureScheduleIsOpen(
-  db: PartnerSql,
-  date: string,
-  start: string,
-  end: string,
-): Promise<void> {
-  const block = await db.get<Row>(
-    `SELECT block_type, label
-       FROM rooms_schedule_blocks
-      WHERE booking_date = ?::DATE
-        AND active
-        AND starts_at < ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
-        AND ends_at > ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
-      ORDER BY starts_at, id
-      LIMIT 1`,
-    [date, date, end, date, start],
-  );
-  if (block) {
-    const label = String(block.label ?? "").trim();
-    throw new RoomsDataError(
-      "schedule_blocked",
-      label ? `This time is unavailable: ${label}.` : "This time is unavailable.",
-      409,
-      { blockType: String(block.block_type ?? "closure") },
-    );
-  }
-}
-
-async function featureTagsForUnits(
-  db: PartnerSql,
-  unitIds: readonly string[],
-): Promise<Map<string, RoomFeatureTag[]>> {
-  const result = new Map<string, RoomFeatureTag[]>();
-  if (unitIds.length === 0) return result;
-  const rows = await db.all<Row>(
-    `SELECT resource_unit_id, feature_key, feature_value, feature_label
-       FROM rooms_resource_feature_tags
-      WHERE resource_unit_id = ANY(?::TEXT[])
-      ORDER BY resource_unit_id, feature_key`,
-    [unitIds],
-  );
-  for (const row of rows) {
-    const unitId = String(row.resource_unit_id);
-    const list = result.get(unitId) ?? [];
-    list.push({
-      key: String(row.feature_key),
-      value: String(row.feature_value),
-      label: String(row.feature_label),
-    });
-    result.set(unitId, list);
-  }
-  return result;
-}
-
-async function activeRoomUnits(db: PartnerSql) {
-  const rows = await db.all<Row>(
-    `SELECT id, resource_type, unit_number, label
-       FROM rooms_resource_units WHERE active
-      ORDER BY CASE resource_type WHEN 'room' THEN 1 WHEN 'whiteboard' THEN 2 ELSE 3 END,
-               sort_order, unit_number`,
-  );
-  const featureTags = await featureTagsForUnits(db, rows.map((row) => String(row.id)));
-  return rows.map((unit) => ({
-    id: String(unit.id),
-    resourceType: unit.resource_type as RoomResourceType,
-    unitNumber: Number(unit.unit_number),
-    label: String(unit.label),
-    features: featureTags.get(String(unit.id)) ?? [],
-  }));
-}
-
-async function insertReservation(
-  db: PartnerSql,
-  input: {
-    id: string;
-    ownerUserId: string | null;
-    displayName: string;
-    date: string;
-    start: string;
-    end: string;
-    resourceTypes: RoomResourceType[];
-    preferredUnitId?: string | null;
-    purpose: RoomPurpose;
-    purposeDetails: string | null;
-    source: "member" | "coordinator";
-    actorUserId: string;
-    allocationIds: Array<{ type: RoomResourceType; unitId: string }>;
-    privateNote?: string;
-  },
-): Promise<void> {
-  await db.run(
-    `INSERT INTO rooms_reservations
-      (id, owner_user_id, display_name_snapshot, booking_date,
-       starts_at, ends_at, original_ends_at, requested_resource_types,
-       preferred_unit_id, legacy_bundle,
-       purpose, purpose_details, status, source, created_by_user_id,
-       decided_at, decided_by_user_id)
-     VALUES (
-       ?, ?, ?, ?::DATE,
-       ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
-       ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
-       ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles'),
-       ?::TEXT[], ?, FALSE, ?, ?, 'confirmed', ?, ?, CURRENT_TIMESTAMP, ?
-     )`,
-    [
-      input.id,
-      input.ownerUserId,
-      input.displayName,
-      input.date,
-      input.date,
-      input.start,
-      input.date,
-      input.end,
-      input.date,
-      input.end,
-      input.resourceTypes,
-      input.preferredUnitId ?? null,
-      input.purpose,
-      input.purposeDetails,
-      input.source,
-      input.actorUserId,
-      input.actorUserId,
-    ],
-  );
-  for (const allocation of input.allocationIds) {
-    await db.run(
-      `INSERT INTO rooms_reservation_allocations
-        (id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at)
-       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
-      [newId("ralc"), input.id, allocation.unitId, allocation.type],
-    );
-  }
-  if (input.privateNote) {
-    const encrypted = encryptRoomNote(input.privateNote, input.id);
-    await db.run(
-      `INSERT INTO rooms_private_notes
-        (reservation_id, encrypted_payload, encryption_iv,
-         encryption_auth_tag, encryption_key_version, updated_by_user_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        input.id,
-        encrypted.ciphertext,
-        encrypted.iv,
-        encrypted.authTag,
-        encrypted.keyVersion,
-        input.actorUserId,
-      ],
-    );
-  }
-}
-
 export async function createRoomReservation(
   actor: PartnerActor,
   rawInput: Row,
@@ -456,6 +133,8 @@ export async function createRoomReservation(
       input.start,
       input.end,
       input.preferredUnitId,
+      null,
+      { restorationBeneficiaryUserId: actor.user.id },
     );
     if (!assignment.unitId) {
       if (input.preferredUnitId) {
@@ -711,21 +390,6 @@ export async function getRoomsSnapshot(
   };
 }
 
-async function lockedReservation(db: PartnerSql, reservationId: string): Promise<Row> {
-  const row = await db.get<Row>(
-    `SELECT reservation.*,
-            to_char(reservation.booking_date, 'YYYY-MM-DD') AS booking_date_text,
-            to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
-            to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
-            to_char(reservation.original_ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS original_end_time
-       FROM rooms_reservations reservation
-      WHERE reservation.id = ? FOR UPDATE`,
-    [reservationId],
-  );
-  if (!row) throw new RoomsDataError("not_found", "Reservation not found.", 404);
-  return row;
-}
-
 function requireOwner(row: Row, actor: PartnerActor): void {
   if (row.owner_user_id !== actor.user.id) {
     throw new RoomsDataError("forbidden", "You may change only your own reservation.", 403);
@@ -744,10 +408,12 @@ export async function cancelRoomReservation(
   if (options.manager) {
     await requireRoomManager(actor, db);
   }
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const row = await lockedReservation(tx, reservationId);
     if (!options.manager) requireOwner(row, actor);
-    if (row.status === "cancelled") return { id: reservationId, status: "cancelled" as const };
+    if (row.status === "cancelled") {
+      return { id: reservationId, status: "cancelled" as const, alreadyCancelled: true };
+    }
     if (!['confirmed', 'pending_legacy'].includes(String(row.status))) {
       throw new RoomsDataError("not_active", "This reservation is no longer active.", 409);
     }
@@ -769,8 +435,47 @@ export async function cancelRoomReservation(
       after: { status: "cancelled" },
       reason,
     });
-    return { id: reservationId, status: "cancelled" as const };
+    return { id: reservationId, status: "cancelled" as const, alreadyCancelled: false };
   });
+
+  // Cancelling a reservation an override created returns the slot to the member
+  // it was taken from, for 15 minutes or until it starts.
+  //
+  // That courtesy is owed to a third party and must never cost this member
+  // their own cancellation, so it runs in its OWN transaction after the
+  // cancellation has committed. A failed statement aborts its transaction in
+  // PostgreSQL, so doing this inline would put the cancellation itself at risk.
+  let restorationHoldId: string | null = null;
+  if (!result.alreadyCancelled && isRoomsPriorityWorkflowEnabled()) {
+    try {
+      const restoration = await db.transaction(async (tx) => recordOverrideRestorationHold(tx, {
+        reservationId,
+        actorUserId: actor.user.id,
+      }));
+      restorationHoldId = restoration?.holdId ?? null;
+      if (restoration && restoration.notificationIds.length > 0) {
+        await deliverRoomNotifications(db, restoration.notificationIds);
+      }
+    } catch (error) {
+      // Best effort, in a fresh transaction, so a coordinator can see that a
+      // hold was owed and was not recorded.
+      try {
+        await db.transaction(async (tx) => audit(tx, {
+          actorUserId: actor.user.id,
+          action: "restoration_hold_failed",
+          resourceType: "reservation",
+          resourceId: reservationId,
+          after: {
+            reservationId,
+            failureCode: error instanceof RoomsDataError ? error.code : "restoration_hold_error",
+          },
+        }));
+      } catch {
+        // The cancellation is committed and correct; nothing here may undo it.
+      }
+    }
+  }
+  return { id: result.id, status: result.status, restorationHoldId };
 }
 
 export async function endRoomReservationEarly(
@@ -879,6 +584,8 @@ export async function createManagedRoomReservation(
       input.start,
       input.end,
       preferredUnitId,
+      null,
+      { restorationBeneficiaryUserId: ownerUserId },
     );
     if (!assignment.unitId) {
       if (preferredUnitId) {
@@ -975,11 +682,18 @@ export async function approveLegacyRoomReservation(
     for (const type of types) {
       await advisoryLock(tx, `rooms-capacity:${date}:${type}`);
       const previous = pendingByType.get(type);
-      let assignment = await assignUnit(tx, type, date, start, end, previous?.unitId ?? null, reservationId);
+      const holdBeneficiary = row.owner_user_id ? String(row.owner_user_id) : null;
+      let assignment = await assignUnit(
+        tx, type, date, start, end, previous?.unitId ?? null, reservationId,
+        { restorationBeneficiaryUserId: holdBeneficiary },
+      );
       // A previous source assignment is a preference, never an authority. If
       // another confirmed reservation now occupies it, use any open unit.
       if (!assignment.unitId && previous) {
-        assignment = await assignUnit(tx, type, date, start, end, null, reservationId);
+        assignment = await assignUnit(
+          tx, type, date, start, end, null, reservationId,
+          { restorationBeneficiaryUserId: holdBeneficiary },
+        );
       }
       if (!assignment.unitId) {
         throw new RoomsDataError(

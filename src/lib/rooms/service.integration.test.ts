@@ -212,6 +212,10 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       join(process.cwd(), "migrations/partner/039_rooms_access_resource_foundations.sql"),
       "utf8",
     ));
+    await database.exec(await readFile(
+      join(process.cwd(), "migrations/partner/040_rooms_priority_overrides.sql"),
+      "utf8",
+    ));
     sql = new PGliteRoomsSql(database, database);
     setPartnerDbForTests(sql);
   }, 30_000);

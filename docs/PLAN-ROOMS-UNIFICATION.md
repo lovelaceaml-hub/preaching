@@ -339,10 +339,79 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   guards in `RoomsSchedulerApp.tsx`) exists uncommitted in the primary
   worktree and stays owned by its session; it was not touched or merged here.
 
+- **Section 4 — IMPLEMENTED AND REVIEWED (2026-08-14, branch `claude/rooms-section-4`, not merged):**
+  the Priority Override Engine is complete behind the disabled
+  `ROOMS_PRIORITY_WORKFLOWS_ENABLED` child flag. Claude lane (Fable
+  coordinator dispatching an Opus 5 single writer). Additive migration
+  `040_rooms_priority_overrides.sql` (schema `1040`) adds nine RLS-protected
+  tables — override requests (immutable original priority plus effective
+  priority and preserved corrected classification), append-only decisions with
+  competing-request comparison evidence, replacement offers, restoration
+  holds, appeals (`UNIQUE` one per request), append-only reclassifications,
+  admin-only suspensions, and privacy-safe notifications with per-channel
+  delivery outcomes — with status-transition whitelists, terminal-row
+  immutability, append-only and `BEFORE TRUNCATE` guards. `src/lib/rooms/`
+  gains `priority.ts` (server-derived `RoomPriorityLevel` 1–4,
+  sensitive-content screening), `overrides.ts` (submission, alternatives,
+  decision with server-enforced least-disruptive ladder, equal-priority
+  exceptional-need gate, benefit prohibitions including on-behalf submitters
+  and competing requesters, appeals with conflict-safe-only reversal,
+  suspensions, restoration, recovery), `notifications.ts` (post-commit push
+  seam; failure never blocks an override), `internals.ts` (extraction from
+  `service.ts`, verified byte-identical, plus restoration-hold capacity
+  blocking), and 12 flag-gated API routes. Concurrency: request/offer/
+  reservation/schedule/capacity lock order, reservation `version` checks under
+  `FOR UPDATE`, per-unit GiST exclusion as backstop; decisions and offer
+  acceptance reject once the target has started and re-compare competition.
+- **Section 4 review (2026-08-14):** independent Sol (Codex `gpt-5.6-sol`,
+  xhigh, read-only) and fresh Opus reviews ran on the full diff; 24 findings
+  triaged, 17 accepted and fixed (suspension-lifecycle lockout, declined-offer
+  acceptance, server-side ladder enforcement with a new optional requested
+  sub-window on submission, restoration holds now excluding booking capacity
+  for non-beneficiaries, appeal-reversal geometry, benefit-test gaps,
+  post-start boundary, migration-guard tightening, and more). A second
+  read-only Opus pass on the fix delta confirmed 8/10 areas (flag-off booking
+  path proven byte-identical) and raised two blockers — sensitive-content
+  false positives on real church vocabulary and a request/offer lock-order
+  inversion — both fixed with the church-vocabulary exempt list, date-form
+  exclusion, and a shared `rooms-override-request` advisory lock heading both
+  transactions.
+- **Section 4 validation (2026-08-14):** focused rooms suite 86 tests PASS;
+  full `npx vitest run` 73 files / 628 tests PASS; ESLint 0 errors;
+  non-incremental `tsc` clean; `migrate:partner:check` 41 ordered migrations
+  and `rehearse` from empty PASS; `next build --webpack` PASS (31 pages, 12
+  new routes). Under parallel load the worship `roster-lifecycle` and
+  `song-ingest` integration files flaked twice and passed 51/51 in isolation;
+  both are untouched by this diff. No deploy, no production migration, no
+  flag change, no Firebase action; old Firebase remains authoritative.
+- **Section 4 recorded notes (deliberate, no code):** (1) deploying this code
+  requires migration `040` applied to the production database first — same
+  sequencing rule as Section 2's `1039` bump; do not merge to `main` before
+  applying `040`. (2) `exceptional_justification` is permanent append-only
+  audit evidence by design. (3) Suspensions have no maximum duration —
+  Anthony's call if "temporary" needs a cap. (4) The `restoration_hold_failed`
+  audit record has no coordinator-facing reader until Section 7's console; a
+  process death between a cancellation commit and its hold write loses the
+  hold silently (inherent to post-commit compensation). (5) A coordinator who
+  filed an on-behalf request cannot decide competitors for the same capacity;
+  with only two involved coordinators a third manager or admin must decide —
+  deliberate widening of the self-approval rule. (6) A shortening releases the
+  tail beyond the requester's window (single-span reservations cannot split);
+  the member is told their retained window. (7) The post-start boundary uses
+  the strict reading: no mutation of an in-progress reservation, including
+  shortening its remaining time — flagged in case Anthony wants the looser
+  reading. (8) The PGlite adapter cannot reproduce a true Postgres deadlock,
+  so the N2 fix is proven structurally (single lock order) and pinned by a
+  contract test. (9) The sensitive-content screen stays deliberately coarse;
+  coordinator review is the real control. (10) Sol also flagged that member
+  UI surfaces (override form, recovery screens) are not in this section —
+  they belong to Sections 5–7 per the section split.
+
 ## Next Action
 
-Claude owns the remaining sections as of 2026-08-14. Next up: Section 4, in a
-fresh chat per the Steps rule, after the in-flight Section 3 polish in the
-primary worktree lands. Old Firebase remains authoritative, migration `039`
-remains off/unapplied in production, child write flags remain off, and no
-cutover work is authorized yet.
+Section 4 is complete on branch `claude/rooms-section-4` (pushed, NOT merged).
+Merging to `main` deploys production and requires migration `040` applied
+first — that decision is Anthony's. Next up: Section 5 — Day-of Reservation
+Tools, in a fresh chat per the Steps rule, Claude lane. Old Firebase remains
+authoritative, migrations `039`/`040` remain unapplied in production, child
+write flags remain off, and no cutover work is authorized yet.

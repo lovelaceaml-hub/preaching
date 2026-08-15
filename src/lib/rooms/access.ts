@@ -6,7 +6,7 @@ import { requireRoomAdmin } from "./authorization";
 import { RoomsDataError, type RoomAccessRequest } from "./types";
 
 type Row = Record<string, unknown>;
-const REQUIRED_ROOMS_SCHEMA_VERSION = 1039;
+const REQUIRED_ROOMS_SCHEMA_VERSION = 1040;
 
 function text(value: unknown, label: string, maximum: number, required = true): string {
   const result = typeof value === "string" ? value.trim() : "";

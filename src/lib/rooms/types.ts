@@ -20,6 +20,43 @@ export const ROOM_PURPOSES = [
 ] as const;
 export type RoomPurpose = (typeof ROOM_PURPOSES)[number];
 
+/**
+ * The locked priority ladder, derived on the server from the purpose a member
+ * chose. Clients never submit a numeric priority; `blocked` and every
+ * non-member row (services, closures, maintenance holds, inactive units) sit
+ * outside the ladder entirely and can never be displaced.
+ */
+export const ROOM_PRIORITY_LEVELS = [1, 2, 3, 4] as const;
+export type RoomPriorityLevel = (typeof ROOM_PRIORITY_LEVELS)[number];
+
+export type RoomOverrideResolution =
+  | "equivalent_move"
+  | "shortening"
+  | "cancellation"
+  | "replacement_offer";
+
+export type RoomOverrideRequestStatus =
+  | "pending"
+  | "awaiting_owner"
+  | "approved"
+  | "declined"
+  | "withdrawn";
+
+export type RoomOverrideAppealStatus =
+  | "pending"
+  | "upheld"
+  | "reversed"
+  | "reversal_blocked";
+
+export type RoomRestorationHoldState = "open" | "claimed" | "expired" | "released";
+
+export type RoomNotificationDeliveryOutcome =
+  | "recorded"
+  | "queued"
+  | "sent"
+  | "failed"
+  | "unavailable";
+
 export interface RoomCapabilities {
   userId: string;
   accountRole: "admin" | "coordinator" | "member";
