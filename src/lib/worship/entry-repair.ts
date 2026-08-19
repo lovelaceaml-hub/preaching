@@ -355,6 +355,18 @@ function parseSourceDate(value: string): string | null {
   return date;
 }
 
+const MONTH_DIVIDER_PATTERN = /^(January|February|March|April|May|June|July|August|September|October|November|December)\s+2026$/i;
+
+function isStandaloneMonthDividerRow(
+  dateText: string,
+  row: readonly unknown[],
+): boolean {
+  return Boolean(
+    MONTH_DIVIDER_PATTERN.test(dateText.trim()) &&
+      row.every((value, index) => index === 1 || !asText(value)),
+  );
+}
+
 function parseSlot(dateText: string, serviceText: string): EntryRepairServiceSlot | null {
   const service = serviceText.toLocaleLowerCase("en-US");
   if (dateText.startsWith("Tue,")) return service === "evening" ? "tuesday" : null;
@@ -433,6 +445,8 @@ export function parseEntryRepairSource(
     const row = rawRow.map((value) => value);
     const dateText = asText(row[1]);
     if (!dateText) continue;
+    const serviceText = asText(row[2]);
+    if (isStandaloneMonthDividerRow(dateText, row)) continue;
     const serviceDate = parseSourceDate(dateText);
     if (!serviceDate) {
       errors.push(`Source row ${rowNumber} has an invalid date: ${dateText}.`);
@@ -442,7 +456,6 @@ export function parseEntryRepairSource(
       ignoredOutOfMonthRowCount += 1;
       continue;
     }
-    const serviceText = asText(row[2]);
     const serviceSlot = parseSlot(dateText, serviceText);
     if (!serviceSlot) {
       errors.push(`Source row ${rowNumber} has an unsupported August service slot: ${serviceText}.`);

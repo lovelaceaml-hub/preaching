@@ -7,10 +7,12 @@ Last updated: August 19, 2026 (Section 2 repair implementation checkpoint)
 The month-bounded `2026 Entry` repair flow is implemented and the original
 release was Terra-approved. Its first production read-only preview then stopped
 cleanly before any write because the human grid exposes a merged category banner
-on row 1 and the actual duty labels on row 2. The working-tree fix now combines
-those two read-only header rows, starts data at row 3, and preserves real Sheet
-row numbers in every cell key; fresh review and redeployment are pending. The
-canonical `LV Zion Schedule` import is unchanged.
+on row 1 and the actual duty labels on row 2. A second preview found a blank
+repeated `August 2026` divider at source row 80; the reviewed correction now
+combines the two read-only header rows, starts data at row 3, preserves real
+Sheet row numbers in every cell key, and ignores only a fully blank divider row.
+The corrected code has fresh Terra follow-up approval; redeployment is pending.
+The canonical `LV Zion Schedule` import is unchanged.
 
 No production backup or database write has occurred. The production backup,
 corrected authenticated preview, one guarded production apply, idempotent

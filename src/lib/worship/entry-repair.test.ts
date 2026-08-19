@@ -148,6 +148,30 @@ describe("2026 Entry repair source", () => {
     expect(parsed.revision).toMatch(/^sha256:[a-f0-9]{64}$/);
   });
 
+  it("ignores a blank repeated month divider while keeping malformed data rows blocked", () => {
+    const divider = Array.from({ length: headers.length }, () => "");
+    divider[1] = "August 2026";
+    const parsed = parseEntryRepairSource([
+      headers,
+      row("Sat, Aug 01", "Morning", "B.Davidson"),
+      divider,
+      row("Sat, Sep 05", "Morning", "B.September"),
+    ]);
+
+    expect(parsed.sourceRowCount).toBe(1);
+    expect(parsed.mappings[0]).toMatchObject({ sourceRowNumber: 2, serviceDate: "2026-08-01" });
+
+    for (const populatedIndex of [0, 2, 4]) {
+      const malformedDivider = [...divider];
+      malformedDivider[populatedIndex] = "B.Unknown";
+      expect(() => parseEntryRepairSource([
+        headers,
+        row("Sat, Aug 01", "Morning", "B.Davidson"),
+        malformedDivider,
+      ])).toThrow("Source row 3 has an invalid date: August 2026.");
+    }
+  });
+
   it("uses a read-only gateway contract and never needs a Sheet write", async () => {
     let readCalls = 0;
     const source = await readEntryRepairSource({

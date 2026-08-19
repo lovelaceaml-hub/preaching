@@ -53,16 +53,17 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - The GPT-5.6-Luna executor capsule was closed after it remained running without writing code. No files or production state changed.
 - A GPT-5.6-Terra fallback capsule was also closed after it remained running without writing code. Sol is implementing the bounded code scope locally; Terra remains the required independent reviewer.
 - Implemented the read-only, August-bounded source reader, complete mapping preview, exact 248-cell/25-unmatched production shape gate, explicit same-department resolutions, Media-empty protection, verified idempotent apply, API routes, admin UI, and focused unit/integration coverage.
-- Final local gates passed: targeted repair tests 12/12, full Vitest 81 files / 713 tests, non-incremental TypeScript, ESLint (two pre-existing Rooms-config warnings only), production build, and `git diff --check`.
+- Current local gates for the merged-header and blank-divider correction passed: targeted repair tests 13/13, full Vitest 78 files / 687 tests, non-incremental TypeScript, ESLint (two pre-existing Rooms-config warnings only), production build, and `git diff --check`.
 
 ### Review log
 
 - Fresh Terra review approved the final implementation on 2026-08-19 with no actionable P0–P3 findings. The review verified source/database revalidation, shared department advisory locking for Media, immutable resolution manifests, the 248/25 gate, authorization/accessibility, and no Rooms paths changed.
+- Terra's follow-up review found and the controller corrected one P2 edge case in the standalone month-divider guard: column A is now checked along with Service and all assignment cells. The follow-up review found no functional P0–P2 issues; the stale 12/12 test count in this log was corrected to the current 13/13 result.
 
 ### Production log
 
 - The reviewed commit `2ebd948` was exposed on production `main` and Vercel deployment `dpl_C1csXDmDp8A7CfWa1tkJ7WUMBSzH` became Ready. The first authenticated read-only preview stopped before any write with `The 2026 Entry tab must contain exactly one Presider column.` This identified the live Sheet layout: merged category banner on row 1, actual field labels on row 2, and data beginning on row 3. No backup or production database write occurred.
-- The working-tree correction now reads the two header rows read-only, combines them for suffix matching, scans `B3:C2001`, and keeps real row numbers in source cell keys. Focused repair tests (12/12), the full suite (78 files / 686 tests), type-check, lint, and production build pass. Fresh Terra re-review and corrected redeployment are pending.
+- The correction now reads the two header rows read-only, combines them for suffix matching, scans `B3:C2001`, keeps real row numbers in source cell keys, and ignores only a completely blank repeated month-label row. Focused repair tests (13/13), the full suite (78 files / 687 tests), type-check, lint, and production build pass. Corrected redeployment is pending; no backup or database write has occurred.
 
 ## Required verification commands
 
