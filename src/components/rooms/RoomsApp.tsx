@@ -22,7 +22,7 @@ import Link from "next/link";
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
-import type { RoomCapabilities, RoomPurpose, RoomPublicServiceBand, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
+import type { RoomCapabilities, RoomHoldOccupancy, RoomPurpose, RoomPublicServiceBand, RoomResourceType, RoomUnit } from "@/lib/rooms/types";
 import { useOnline } from "@/lib/use-online";
 
 import approved from "./design/rooms-directions.module.css";
@@ -63,6 +63,7 @@ export type RoomsSnapshotView = {
   capabilities: RoomCapabilities;
   units: RoomUnit[];
   schedule: RoomReservationView[];
+  holds?: RoomHoldOccupancy[];
   myReservations: RoomReservationView[];
   services?: RoomPublicServiceBand[];
   closures?: Array<{ start: string; end: string; label: string }>;

@@ -99,3 +99,42 @@ test("public TV stays privacy-filtered and keeps its last schedule offline", asy
     }
   }
 });
+
+test("coordinator operations console renders every queue and passes Axe on phone and desktop", async ({ page }, testInfo) => {
+  const viewport = testInfo.project.name === "phone-chromium"
+    ? { width: 390, height: 844 }
+    : { width: 1440, height: 900 };
+  await page.setViewportSize(viewport);
+  await page.goto("/rooms-preview?role=coordinator&screen=console");
+  await expect(page.getByRole("heading", { name: "See the whole day at once." })).toBeVisible();
+
+  for (const label of [
+    "Access requests",
+    "Priority overrides",
+    "Appeals",
+    "Waitlist offers",
+    "Transfers",
+    "Resource issues",
+    "Push failures",
+    "Restorations",
+    "Misuse",
+  ]) {
+    await expect(page.getByRole("button", { name: new RegExp(label) })).toBeVisible();
+  }
+
+  await expect(page.getByRole("region", { name: /Study rooms full-day coordinator schedule/i })).toBeVisible();
+  const holdCell = page.getByRole("region", { name: /full-day coordinator schedule/i }).getByRole("button", { name: /Projector safety check hold/ }).first();
+  await expect(holdCell).toContainText("Hold");
+
+  await page.getByRole("button", { name: "TUE 4 AUG" }).click();
+  await expect(page.getByRole("button", { name: "TUE 4 AUG" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /Push failures/ }).click();
+  await page.getByRole("button", { name: "Edit reservation" }).click();
+  await expect(page.getByRole("heading", { name: "Edit reservation" })).toBeVisible();
+  await expect(page.getByText("Started — only the private note can change")).toBeVisible();
+
+  const dimensions = await page.evaluate(() => ({ documentWidth: document.documentElement.scrollWidth, viewportWidth: window.innerWidth }));
+  expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.filter((violation) => ["critical", "serious"].includes(violation.impact ?? ""))).toEqual([]);
+});

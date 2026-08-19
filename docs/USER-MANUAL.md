@@ -100,6 +100,23 @@ early, and save an encrypted private note. Every privileged change creates an
 immutable audit event. Only administrators appoint or end coordinator
 appointments.
 
+### Coordinator operations console
+
+Open the protected [Study Rooms console](https://lvzion.vercel.app/rooms) to
+see the full day, numbered resources, and private operations queues. Access
+requests, priority overrides, appeals, waitlist offers, transfers, resource
+issues, push failures, restorations (open restoration holds owed to displaced
+members), and misuse each have their own queue;
+administrator-only actions show a count to coordinators but keep the item
+controls hidden. The operations summary contains counts only.
+
+Reservation edits are same-day and audited. To move a reservation to another
+day, cancel it and use **Direct add**. Manual holds are separate from issue
+reports: acknowledging an issue does not create a hold, and a hold never moves
+or cancels a reservation. Check-in status is shown only for the current Las
+Vegas day. If the schedule is stale or offline, mutation controls pause until
+the schedule is verified again.
+
 ## Use the lobby display
 
 The public lobby route is `/rooms/tv`. It shows Study Rooms 1–4 only, service

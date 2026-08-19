@@ -22,7 +22,8 @@ class SchemaProbeDb implements PartnerSql {
 
   async all<T extends Row>(query: string): Promise<T[]> {
     this.queries.push(query);
-    if (query.includes("FROM rooms_reservation_allocations")) return [] as T[];
+    if (query.includes("FROM rooms_reservation_allocations")
+      || query.includes("FROM rooms_resource_holds")) return [] as T[];
     throw new Error(`Unexpected all query: ${query}`);
   }
 
@@ -30,7 +31,7 @@ class SchemaProbeDb implements PartnerSql {
     this.queries.push(query);
     if (query.includes("FROM partner_schema_migrations")) {
       return this.migrationApplied
-        ? ({ version: 1042 } as unknown as T)
+        ? ({ version: 1043 } as unknown as T)
         : undefined;
     }
     throw new Error(`Unexpected get query: ${query}`);
@@ -77,10 +78,10 @@ describe("Study Rooms schema probe caching", () => {
     const db = new SchemaProbeDb(false);
 
     await expect(getPublicRoomTvSnapshot(bookingDate, db)).rejects.toThrow(
-      /migration 1042 is required/,
+      /migration 1043 is required/,
     );
     await expect(getPublicRoomTvSnapshot(bookingDate, db)).rejects.toThrow(
-      /migration 1042 is required/,
+      /migration 1043 is required/,
     );
     expect(db.probes).toBe(2);
 

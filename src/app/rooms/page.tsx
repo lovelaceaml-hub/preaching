@@ -7,13 +7,14 @@ import {
   publicRoomsSnapshot,
   type RoomsDayOfView,
 } from "@/components/rooms/RoomsSchedulerApp";
-import { RoomsCoordinatorBoard } from "@/components/rooms/RoomsCoordinatorBoard";
+import { RoomsOperationsConsole } from "@/components/rooms/RoomsOperationsConsole";
 import {
   PARTNER_LEGACY_SESSION_COOKIE,
   PARTNER_SESSION_COOKIE,
 } from "@/lib/partner/http";
 import { actorFromSessionToken } from "@/lib/partner/service";
 import { getRoomsDayOfProjection } from "@/lib/rooms/day-of";
+import { getRoomsConsoleMap } from "@/lib/rooms/console";
 import {
   isRoomsDayOfEnhancementsEnabled,
   isRoomsCoordinatorBoardEnabled,
@@ -22,8 +23,8 @@ import {
   isStudyRoomsEnabled,
 } from "@/lib/rooms/flags";
 import { upcomingRoomDates } from "@/lib/rooms/policy";
-import { getPublicRoomsProjection, getRoomsCoordinatorLiveProjection, getRoomsSnapshot } from "@/lib/rooms/service";
-import type { RoomCoordinatorLiveProjection, RoomUnit } from "@/lib/rooms/types";
+import { getPublicRoomsProjection, getRoomsSnapshot } from "@/lib/rooms/service";
+import type { RoomConsoleMapProjection, RoomUnit } from "@/lib/rooms/types";
 import type { RoomsSnapshotView } from "@/components/rooms/RoomsApp";
 
 export const dynamic = "force-dynamic";
@@ -68,16 +69,21 @@ export default async function RoomsPage() {
       }
     }
     if (!unavailable && initialSnapshot.capabilities.canManage && isRoomsCoordinatorBoardEnabled()) {
-      let initialManagement: RoomCoordinatorLiveProjection = emptyCoordinatorSnapshot(date);
-      let managementVerified = false;
+      let initialMap: RoomConsoleMapProjection = emptyConsoleMap(date, initialSnapshot);
+      let mapVerified = false;
       try {
-        initialManagement = await getRoomsCoordinatorLiveProjection(actor, date);
-        managementVerified = true;
+        initialMap = await getRoomsConsoleMap(actor, date);
+        mapVerified = true;
       } catch {
-        // The coordinator board stays visible with an explicitly stale state;
-        // it never falls back to a member mutation surface.
+        // The console stays visible with an explicitly stale state; it never
+        // falls back to a member mutation surface with live controls.
       }
-      return <RoomsCoordinatorBoard initialSnapshot={initialManagement} initialVerified={managementVerified} />;
+      return <RoomsOperationsConsole
+        initialMap={initialMap}
+        initialQueues={null}
+        initialSummary={null}
+        initialVerified={mapVerified}
+      />;
     }
     return <RoomsSchedulerApp
       initialSnapshot={initialSnapshot}
@@ -129,6 +135,31 @@ function emptyRoomsSnapshot(date: string) {
   };
 }
 
-function emptyCoordinatorSnapshot(date: string): RoomCoordinatorLiveProjection {
-  return { date, lastUpdatedAt: null, reservations: [] };
+function emptyConsoleMap(date: string, snapshot: RoomsSnapshotView): RoomConsoleMapProjection {
+  return {
+    date,
+    dates: upcomingRoomDates(),
+    today: date,
+    lastUpdatedAt: null,
+    capabilities: {
+      ...snapshot.capabilities,
+      features: {
+        memberBooking: isRoomsMemberBookingEnabled(),
+        priorityWorkflows: isRoomsPriorityWorkflowEnabled(),
+        dayOfEnhancements: isRoomsDayOfEnhancementsEnabled(),
+      },
+    },
+    units: snapshot.units,
+    serviceBands: snapshot.services ?? [],
+    closures: (snapshot.closures ?? []).map((closure, index) => ({
+      id: `fallback-closure-${index}`,
+      start: closure.start,
+      end: closure.end,
+      label: closure.label,
+      blockType: "closure",
+    })),
+    reservations: [],
+    holds: [],
+    restorationHolds: [],
+  };
 }

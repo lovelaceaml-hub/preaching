@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
 import { RoomsApp, type RoomsScreen } from "@/components/rooms/RoomsApp";
+import { RoomsOperationsConsole } from "@/components/rooms/RoomsOperationsConsole";
 import { RoomsSchedulerApp, type RoomsSchedulerScreen } from "@/components/rooms/RoomsSchedulerApp";
-import { roomsPreviewSnapshot } from "@/components/rooms/preview-fixture";
+import { roomsConsolePreviewFixture, roomsPreviewSnapshot } from "@/components/rooms/preview-fixture";
 import { assertPreviewRouteAvailable } from "@/lib/preview-routes";
 
 const screens: RoomsScreen[] = [
@@ -30,6 +31,17 @@ export default async function RoomsPreviewPage({
 }) {
   await assertPreviewRouteAvailable();
   const { screen, role, journey } = await searchParams;
+  if (role === "coordinator" && screen === "console") {
+    const fixture = roomsConsolePreviewFixture();
+    return <RoomsOperationsConsole
+      initialMap={fixture.map}
+      initialQueues={fixture.queues}
+      initialSummary={fixture.summary}
+      initialVerified
+      previewMode
+      previewFixtures={{ details: fixture.details, holds: fixture.holds, members: fixture.members }}
+    />;
+  }
   const selectedScreen = screens.includes(screen as RoomsScreen)
     ? (screen as RoomsScreen)
     : "availability";

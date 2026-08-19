@@ -42,6 +42,10 @@ beforeAll(async () => {
     join(process.cwd(), "migrations/partner/042_rooms_waitlist_push_live_updates.sql"),
     "utf8",
   ));
+  await db.exec(await readFile(
+    join(process.cwd(), "migrations/partner/043_rooms_coordinator_console.sql"),
+    "utf8",
+  ));
 }, 30_000);
 
 afterAll(async () => db.close());
@@ -104,9 +108,12 @@ describe.sequential("Study Rooms migration", () => {
       { resource_unit_id: "wb-4", feature_key: "whiteboard_size", feature_value: "vertical" },
     ]));
     const migration = await db.query<{ version: number }>(
-      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040, 1041, 1042) ORDER BY version",
+      "SELECT version FROM partner_schema_migrations WHERE version IN (1039, 1040, 1041, 1042, 1043) ORDER BY version",
     );
-    expect(migration.rows).toEqual([{ version: 1039 }, { version: 1040 }, { version: 1041 }, { version: 1042 }]);
+    expect(migration.rows).toEqual([
+      { version: 1039 }, { version: 1040 }, { version: 1041 },
+      { version: 1042 }, { version: 1043 },
+    ]);
   });
 
   it("enforces exact half-open unit ranges in PostgreSQL", async () => {
@@ -248,6 +255,27 @@ describe.sequential("Study Rooms migration", () => {
       INSERT INTO rooms_notifications(id, user_id, kind)
       VALUES ('rntf_invalid_kind', 'usr_test', 'private_note');
     `)).rejects.toThrow(/kind|check/i);
+
+    const notificationKinds = [
+      "override_submitted", "override_approved", "override_declined",
+      "override_displaced", "override_moved", "override_shortened",
+      "replacement_offered", "priority_reclassified", "restoration_offered",
+      "appeal_decided", "reservation_reminder", "reservation_extended",
+      "transfer_offered", "transfer_accepted", "transfer_revoked",
+      "issue_acknowledged", "waitlist_offer", "waitlist_claimed",
+      "waitlist_passed", "waitlist_expired", "coordinator_reservation_edited",
+    ];
+    for (const [index, kind] of notificationKinds.entries()) {
+      await expect(db.exec(
+        `INSERT INTO rooms_notifications(id, user_id, kind)
+         VALUES ('rntf_whitelist_${index}', 'usr_test', '${kind}')`,
+      )).resolves.toBeDefined();
+    }
+    await db.exec("INSERT INTO rooms_notifications(id, user_id, kind) VALUES ('rntf_followup_check', 'usr_test', 'transfer_revoked')");
+    await expect(db.exec(`
+      INSERT INTO rooms_push_follow_ups(id, notification_id, action, actor_user_id)
+      VALUES ('rpfu_missing_reason', 'rntf_followup_check', 'resolved', 'usr_test')
+    `)).rejects.toThrow(/reason|check/i);
   });
 
   it("releases the excluded range on cancellation and preserves append-only audit", async () => {
@@ -590,5 +618,78 @@ describe.sequential("Study Rooms migration", () => {
         'meeting', 'confirmed', 'member'
       );
     `)).rejects.toThrow(/check constraint/i);
+  });
+
+  it("adds the coordinator console tables with a server-only boundary", async () => {
+    const tables = await db.query<{ tablename: string; relrowsecurity: boolean }>(`
+      SELECT class.relname AS tablename, class.relrowsecurity
+        FROM pg_class class
+        JOIN pg_namespace namespace ON namespace.oid = class.relnamespace
+       WHERE namespace.nspname = 'public' AND class.relkind = 'r'
+         AND class.relname IN ('rooms_resource_holds', 'rooms_push_follow_ups')
+       ORDER BY class.relname
+    `);
+    expect(tables.rows).toEqual([
+      { tablename: "rooms_push_follow_ups", relrowsecurity: true },
+      { tablename: "rooms_resource_holds", relrowsecurity: true },
+    ]);
+    const browserGrants = await db.query<{ count: number }>(`
+      SELECT COUNT(*)::INTEGER AS count
+        FROM information_schema.role_table_grants
+       WHERE table_name IN ('rooms_resource_holds', 'rooms_push_follow_ups')
+         AND grantee IN ('anon', 'authenticated')
+    `);
+    expect(Number(browserGrants.rows[0]?.count)).toBe(0);
+  });
+
+  it("keeps manual hold terms immutable, ending one-way, and push follow-ups append-only with one resolution per notification", async () => {
+    await db.exec(`
+      INSERT INTO rooms_resource_holds
+        (id, resource_type, resource_unit_id, booking_date, starts_at, ends_at,
+         hold_kind, label, reason, created_by_user_id)
+      VALUES ('rhld_guard', 'room', 'room-1', '2026-08-01',
+              '2026-08-01 15:00-07', '2026-08-01 16:00-07',
+              'maintenance', 'Maintenance', 'A long enough hold reason.', 'usr_test');
+      INSERT INTO rooms_notifications(id, user_id, kind)
+      VALUES ('rntf_follow_guard', 'usr_test', 'coordinator_reservation_edited');
+      INSERT INTO rooms_push_follow_ups(id, notification_id, action, actor_user_id)
+      VALUES ('rpfu_retry_guard', 'rntf_follow_guard', 'retried', 'usr_test');
+    `);
+    await expect(db.exec("UPDATE rooms_resource_holds SET label = 'Changed' WHERE id = 'rhld_guard'"))
+      .rejects.toThrow(/immutable/i);
+    await expect(db.exec("UPDATE rooms_resource_holds SET active = FALSE, ended_at = CURRENT_TIMESTAMP, ended_by_user_id = 'usr_test', ending_reason = 'No longer needed' WHERE id = 'rhld_guard'"))
+      .resolves.toBeDefined();
+    await expect(db.exec("UPDATE rooms_resource_holds SET active = TRUE WHERE id = 'rhld_guard'"))
+      .rejects.toThrow(/one-way|ended|only/i);
+    await expect(db.exec("UPDATE rooms_push_follow_ups SET action = 'resolved' WHERE id = 'rpfu_retry_guard'"))
+      .rejects.toThrow(/append-only/i);
+    await db.exec("INSERT INTO rooms_push_follow_ups(id, notification_id, action, reason, actor_user_id) VALUES ('rpfu_resolve_guard', 'rntf_follow_guard', 'resolved', 'Resolved after review', 'usr_test')");
+    await expect(db.exec("INSERT INTO rooms_push_follow_ups(id, notification_id, action, reason, actor_user_id) VALUES ('rpfu_resolve_guard_2', 'rntf_follow_guard', 'resolved', 'Second resolution', 'usr_test')"))
+      .rejects.toThrow(/duplicate|unique/i);
+  });
+
+  it("refuses to truncate console evidence", async () => {
+    for (const table of ["rooms_resource_holds", "rooms_push_follow_ups"]) {
+      await expect(db.exec(`TRUNCATE TABLE ${table} CASCADE`))
+        .rejects.toThrow(/cannot be truncated/i);
+    }
+  });
+
+  it("pins every new 043 helper to an empty search path", async () => {
+    const functions = await db.query<{ oid: string; proconfig: string[] | null }>(`
+      SELECT oid::regprocedure::TEXT AS oid, proconfig
+        FROM pg_proc
+       WHERE oid IN (
+         'public.rooms_resource_hold_lock()'::regprocedure,
+         'public.rooms_resource_hold_guard()'::regprocedure,
+         'public.rooms_push_follow_up_guard()'::regprocedure,
+         'public.rooms_reject_console_truncate()'::regprocedure
+       )
+       ORDER BY oid::regprocedure::TEXT
+    `);
+    expect(functions.rows).toHaveLength(4);
+    for (const fn of functions.rows) {
+      expect(fn.proconfig ?? [], fn.oid).toContain('search_path=""');
+    }
   });
 });

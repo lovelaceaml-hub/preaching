@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 15, 2026 (Study Rooms Section 6 approved branch checkpoint)
+Last updated: August 19, 2026 (Study Rooms Section 7 approved branch checkpoint)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
@@ -79,8 +79,25 @@ priority/FIFO waitlist offers, encrypted module-scoped Rooms Web Push, and
 <=10-second schedule/waitlist/lobby/coordinator freshness handling. The
 coordinator board reads the narrow `/api/rooms/coordinator-live` projection;
 the existing `/api/rooms/manage` surface remains the mutation workspace. The
-Firebase scheduler at https://lvrooms.web.app remains authoritative. Section 7
-is next and has not started.
+Firebase scheduler at https://lvrooms.web.app remains authoritative.
+
+**0b. STUDY ROOMS SECTION 7 (COORDINATOR OPERATIONS CONSOLE) IS COMPLETE AND
+REVIEWED ON BRANCH `codex/rooms-section-7` (August 19, 2026), NOT MERGED.** That
+branch (pushed to origin) carries Section 6 (`042`) and Section 7 (`043`,
+schema `1043`): unit-scoped manual coordinator holds (absolute, participate in
+every availability check and render as generic Reserved everywhere), append-only
+push follow-ups, and the `/rooms` coordinator console (`RoomsOperationsConsole`)
+behind the existing `priorityWorkflowsOrDayOf` seam with 12 `/api/rooms/console/**`
+routes; the read-only Section 6 board component is no longer mounted. Reviewed
+Sol (spec critique) + fresh Opus (server, UI, confirmation) — APPROVED, evidence in
+the plan's Build log. **Deploy order is unchanged in spirit from Section 5:** apply
+`042` then `043` to production BEFORE this branch reaches `main`; the schema gate
+runs before any flag. Section 7 was built in a fresh clone at
+`/Users/anthony/Projects/preaching-rooms-s7` because a concurrent Worship Codex
+session owned the normal folder and committed onto its local
+`codex/rooms-section-7`; that local branch diverges from origin and must be
+reconciled (the Worship commit belongs on a Worship branch) before Section 8.
+Section 8 is next and has not started.
 
 Section 6 final branch evidence is Rooms `15 files / 163 tests`, full repository
 Vitest `79 files / 701 tests`, direct Rooms browser/Axe/offline coverage `8/8`,

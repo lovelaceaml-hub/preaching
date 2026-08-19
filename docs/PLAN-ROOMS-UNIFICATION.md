@@ -654,17 +654,124 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   `codex/worship-monthly-roster` (cut from `main`, pushed) so the Rooms tree is
   clean; only `src/lib/worship/push.ts` differs between the two bases and the
   Worship change does not touch it. Section 7 implementation has not started.
+- **Section 7 — IMPLEMENTED AND REVIEWED (2026-08-19, branch `codex/rooms-section-7`,
+  not merged):** the Coordinator Operations Console is complete behind the existing
+  coordinator seam (`priorityWorkflowsOrDayOf`). Codex lane, dispatched from a Claude
+  Code chat through `codex-dispatch` (Fable coordinating; `executor_luna /
+  gpt-5.6-luna · max` as the single writer across three sequential capsules: server,
+  UI, corrections; no fallback was needed). Additive migration
+  `043_rooms_coordinator_console.sql` (schema `1043`) adds `rooms_resource_holds`
+  (unit-scoped manual coordinator holds — maintenance / safety / coordinator-reserved —
+  with immutable terms, one-way ending, per-unit GiST exclusions, the 039-style
+  per-day lock trigger, RLS/REVOKE, TRUNCATE guard) and append-only
+  `rooms_push_follow_ups` (one resolution per notification, resolved requires a
+  reason), and widens the notification-kind whitelist to 21 (`coordinator_reservation_edited`).
+  Manual holds are **absolute**: `manualHoldBlocks` (no flag guard) now participates in
+  `assignUnit`, `unitIsOpenForWindow`, and the override engine's `unitIsFree`, and
+  holds render as generic "Reserved" on member, public, and TV boards. New
+  `src/lib/rooms/console.ts` carries the map/queues/summary/members/detail reads and
+  the audited mutators (same-date reservation edit of time/unit/owner/purpose/details
+  with trigger-safe delete→update→insert allocation rewrite, encrypted private note
+  upsert, hold create/end with generic conflict lists and waitlist release, push retry
+  (60-second rate limit, one-time resolve), coordinator transfer revoke, waitlist
+  sweep) behind 12 `/api/rooms/console/**` routes; the three hold list/detail/end
+  routes gate on `STUDY_ROOMS_ENABLED` + manager only so holds stay endable with child
+  flags off. `RoomsOperationsConsole.tsx` replaces the read-only Section 6 board on
+  `/rooms` for managers: prototype-faithful hero → full-day map (resource tabs, sticky
+  axes, full-width service bands, check-in badges from server state) → queue rail with
+  PRIVATE SUMMARY and nine queues (Access, Priority overrides, Appeals, Waitlist,
+  Transfers, Resource issues, Push failures, Restorations, Misuse) → queue detail →
+  edit/hold panels; single-flight map (10 s) and queues (30 s) polling with
+  generation+date matching and hidden-tab pause, fail-closed controls unless `live`,
+  an explicit "Unverified" map state, and a new fictional preview at
+  `/rooms-preview?role=coordinator&screen=console` (the frozen
+  `?screen=manage` reference and `roomsPreviewSnapshot()` are byte-identical).
+- **Section 7 deliberate decisions (recorded, no code):** (1) coordinator edits are
+  same-date only — moving a booking to another day is an audited Cancel + Direct add;
+  (2) the reservation row is immutable (note-only) once started, while a priority
+  request targets it, while a transfer offer is pending, for legacy multi-resource
+  bundles, and for legacy `blocked` reservations; (3) access review, appeal decisions,
+  suspensions, and coordinator appointments stay admin-only (counts for every manager,
+  actions for admins); (4) coordinators cannot force-expire a live waitlist offer or
+  approve a transfer; they can run the sweep and revoke a pending offer with a reason;
+  (5) holds never cancel or move bookings — conflicts are resolved first; the rollback
+  runbook step for rolling code back past Section 7 is "end every active manual hold
+  first", because Section 6 code ignores them; (6) `rooms_schedule_blocks` get no
+  create/end UI this section (deferred); (7) the Section 4 note claiming a
+  `restoration_hold_failed` audit exists was inaccurate — nothing writes it; the
+  Restorations queue lists open restoration holds instead and no repair path was
+  invented; (8) `listRoomOverrideQueue`'s Section 4 `pushFailures` field is left
+  as-is; the console uses a stricter definition (failed/unavailable/stale-queued, no
+  resolved follow-up), so the two counts may differ; (9) accepted `max: 1` residual:
+  ~7 sequential reads per 10 s plus ~10 per 30 s per coordinator; (10) the
+  `RecordingSql` lock-order contract test pins advisory → row → day → capacity for the
+  edit, hold end, and push retry.
+- **Section 7 review evidence:** plan-tier **Sol + Opus**. Sol (`gpt-5.6-sol · high`,
+  read-only) critiqued the implementation specification and returned 20 material
+  findings (6 blockers: holds missing from public/TV/member boards and the override
+  engine, wrong column names, no waitlist release on edits, legacy bundles, an
+  impossible stale-queued query, flag-off stranding); an Opus verification pass of the
+  revision found 5 more blockers (cross-date UPDATE vs the `booking_date` CHECK, the
+  026 allocation trigger vs the write order, a fifth `unitIsFree` call site, a
+  lock-order contradiction, flag-gated holds defeating absolute safety holds). All 25
+  were resolved in revision 3 before any code was written; none rejected. Capsule A
+  reported its one honest blocker (026's `rooms_prepare_allocation` BEFORE trigger
+  overwrites allocation times) and was resumed with the delete→update→insert sequence.
+  Fresh read-only Opus code reviews of the server diff (4 majors: a reader for an audit
+  nothing writes, an unauthorized broadening of `requireRoomsApprovedMember` across 11
+  Section 4–6 call sites, a weakened `access.ts` gate, test gaps) and the UI diff (6
+  majors: `suggestedEnd` never rendered, preview going stale after 15 s, preview date
+  switch destroying the fixture, a tautological stale-response test, ended coordinator
+  appointments shown active, restorations built on removed data) both returned CHANGES
+  REQUIRED; one correction capsule fixed every S/U/P item; the Opus confirmation pass
+  returned 24/25 RESOLVED with one test-strength item (U4) fixed by the coordinator and
+  proven by mutation (guard removed → test fails). **Final verdict: APPROVED with no
+  blocker/major open** — the three non-blocking notes (the now-unmounted
+  `RoomsCoordinatorBoard.tsx` is a follow-up deletion; the band-occupant rule is
+  verified by inspection only; a transient poll failure blanks the map to "Unverified"
+  rather than keeping the last verified grid) are recorded here, not fixed.
+- **Section 7 validation (2026-08-19, final):** Rooms `vitest run src/lib/rooms
+  src/components/rooms` **17 files / 201 tests PASS**; full repository `vitest run`
+  **79 files / 735 tests PASS + 1 skipped** with the known load-sensitive worship
+  `song-ingest` file passing 25/25 in isolation (untouched by this diff, same pattern
+  as Sections 4–6); non-incremental `tsc` clean; `eslint .` **0 errors** (the two
+  pre-existing design-config warnings); `migrate:partner:check` **44** ordered
+  migrations and `rehearse` from empty PASS; `next build --webpack` PASS; Rooms
+  Playwright **10/10** (8 existing + the new console journey on desktop and phone with
+  Axe serious/critical = none after a one-value contrast correction on the service-band
+  caption, an accessibility-only allowed deviation); `git diff --check` clean. Harness
+  limitations recorded, not fixed: legacy `rooms-design-fidelity` verify shows the
+  same 7 member-screen mismatches (6–15 %) on the untouched baseline commit as on this
+  tree (proven by a throwaway baseline worktree; `manage-desktop`, `loading`, `error`
+  pass), the unification fixture/date mismatch persists (review report still generates),
+  and `performance:verify` stops at the pre-existing invalid `coldStart.measuredOn`.
+  Migration `042`/`043` are not applied to production; all three child flags remain
+  absent; the cron stays dormant; Firebase remains authoritative; no deploy, merge, or
+  cutover occurred.
+- **Section 7 lane/workspace note (2026-08-19):** at kickoff a concurrent interactive
+  Codex session (Worship "August 2026 Entry repair", Section 2) began writing into the
+  normal project folder and committed onto the local `codex/rooms-section-7` branch
+  (`b1eb2e1`). Anthony chose to move Rooms to a fresh clone: Section 7 was built,
+  verified, and committed in `/Users/anthony/Projects/preaching-rooms-s7` on
+  `codex/rooms-section-7` cut from the Section 6 tip `516ba0b` and pushed to origin.
+  The main folder's local `codex/rooms-section-7` (with the Worship commit) therefore
+  diverges from origin; that Worship commit belongs on a Worship branch and must not be
+  pushed over the Rooms branch. Setup line was accurate (Luna · max single executor,
+  Sol critique + Opus review); the split into three capsules and the fresh-clone
+  workspace are the only deviations.
 
 ## Next Action
 
-Next up: **Section 7 — Coordinator Operations Console**, on the **Codex lane**
-per the 2026-08-19 kickoff entry above (setup block there). Start it only in a
-fresh chat with the kickoff prompt; branch `codex/rooms-section-7` from
-`codex/rooms-section-6`. Section 6 is complete on the non-deploying
-`codex/rooms-section-6` branch; migration `042` remains unapplied, all child
-flags remain absent, the one-minute cron is intentionally dormant, and Firebase
-remains authoritative. No deployment, merge, redirect, retirement, or cutover is
-authorized in Section 7.
+Next up: **Section 8 — Old Scheduler Retirement and Migration Rehearsal** (plan
+lane Claude; Anthony may switch at the boundary). Start it only in a fresh chat
+with the kickoff prompt. Sections 6–7 are complete but unmerged on
+`codex/rooms-section-7` (origin), which contains Section 6 (`042`) and Section 7
+(`043`); production is schema `1041`, all child flags remain absent, the cron is
+dormant, and Firebase remains authoritative. Before Section 8 begins, decide the
+Section 6–7 integration route (apply `042` then `043` to production before any merge
+to `main`, exactly as Sections 4–5 were sequenced) and reconcile the main folder's
+diverged local `codex/rooms-section-7` with the Worship entry-repair branch. No
+deployment, merge, redirect, retirement, or cutover is authorized until then.
 
 The Section 6 execution block and three inherited Section 5 handoffs below are
 retained as historical evidence for the completed unit.

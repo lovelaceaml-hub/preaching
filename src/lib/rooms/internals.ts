@@ -24,7 +24,7 @@ import {
 
 export type Row = Record<string, unknown>;
 
-export const REQUIRED_ROOMS_SCHEMA_VERSION = 1042;
+export const REQUIRED_ROOMS_SCHEMA_VERSION = 1043;
 
 export function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -281,6 +281,109 @@ async function waitlistOfferBlocks(
   );
 }
 
+/**
+ * Manual coordinator holds are absolute capacity blocks. Unlike restoration
+ * holds and pending waitlist offers, they do not have a beneficiary and never
+ * consult a feature flag: an active safety or maintenance hold remains real
+ * while a child workflow is being rolled out or rolled back.
+ */
+export async function manualHoldBlocks(
+  db: PartnerSql,
+  type: RoomResourceType,
+  date: string,
+  start: string,
+  end: string,
+): Promise<Row[]> {
+  return db.all<Row>(
+    `SELECT hold.resource_unit_id, hold.resource_type,
+            to_char(hold.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start,
+            to_char(hold.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end
+       FROM rooms_resource_holds hold
+      WHERE hold.active
+        AND hold.resource_type = ?
+        AND hold.booking_date = ?::DATE
+        AND hold.starts_at < ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+        AND hold.ends_at > ((?::DATE + ?::TIME) AT TIME ZONE 'America/Los_Angeles')
+      ORDER BY hold.starts_at, hold.id
+      LIMIT 500`,
+    [type, date, date, end, date, start],
+  );
+}
+
+/** Active manual holds for the manager-only console map, without reasons. */
+export async function manualHoldsForDate(
+  db: PartnerSql,
+  date: string,
+): Promise<Array<{
+  id: string;
+  resourceType: RoomResourceType;
+  unitId: string;
+  unitLabel: string;
+  date: string;
+  start: string;
+  end: string;
+  kind: "maintenance" | "safety" | "coordinator_reserved";
+  label: string;
+  createdAt: string;
+  createdByUserId: string;
+  updatedAt: string;
+}>> {
+  const rows = await db.all<Row>(
+    `SELECT hold.id, hold.resource_type, hold.resource_unit_id,
+            unit.label AS unit_label,
+            to_char(hold.booking_date, 'YYYY-MM-DD') AS booking_date_text,
+            to_char(hold.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(hold.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            hold.hold_kind, hold.label, hold.created_by_user_id, hold.created_at,
+            GREATEST(hold.created_at, hold.ended_at) AS updated_at
+       FROM rooms_resource_holds hold
+       JOIN rooms_resource_units unit
+         ON unit.id = hold.resource_unit_id
+        AND unit.resource_type = hold.resource_type
+      WHERE hold.active AND hold.booking_date = ?::DATE
+      ORDER BY hold.starts_at, hold.resource_unit_id, hold.id
+      LIMIT 500`,
+    [date],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    resourceType: String(row.resource_type) as RoomResourceType,
+    unitId: String(row.resource_unit_id),
+    unitLabel: String(row.unit_label),
+    date: String(row.booking_date_text),
+    start: String(row.start_time),
+    end: String(row.end_time),
+    kind: String(row.hold_kind) as "maintenance" | "safety" | "coordinator_reserved",
+    label: String(row.label),
+    createdAt: iso(row.created_at),
+    createdByUserId: String(row.created_by_user_id),
+    updatedAt: iso(row.updated_at),
+  }));
+}
+
+/** Minimal hold occupancy used by member, public, and TV-safe projections. */
+export async function manualHoldOccupancyForDate(
+  db: PartnerSql,
+  date: string,
+): Promise<Array<{ resourceType: RoomResourceType; unitId: string; start: string; end: string }>> {
+  const rows = await db.all<Row>(
+    `SELECT resource_type, resource_unit_id,
+            to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time
+       FROM rooms_resource_holds
+      WHERE active AND booking_date = ?::DATE
+      ORDER BY starts_at, resource_unit_id, id
+      LIMIT 500`,
+    [date],
+  );
+  return rows.map((row) => ({
+    resourceType: String(row.resource_type) as RoomResourceType,
+    unitId: String(row.resource_unit_id),
+    start: String(row.start_time),
+    end: String(row.end_time),
+  }));
+}
+
 export async function assignUnit(
   db: PartnerSql,
   type: RoomResourceType,
@@ -321,7 +424,13 @@ export async function assignUnit(
   );
   // A held unit is occupied for availability AND for the shorter-ending
   // suggestion, so we never propose a window somebody else is owed.
-  const overlaps = [...allocationOverlaps, ...holdOverlaps, ...waitlistOverlaps];
+  const manualOverlaps = await manualHoldBlocks(db, type, date, start, end);
+  const overlaps = [
+    ...allocationOverlaps,
+    ...holdOverlaps,
+    ...waitlistOverlaps,
+    ...manualOverlaps,
+  ];
   const occupied = new Set(overlaps.map((row) => String(row.resource_unit_id)));
   const selected = preferredUnitId
     ? units.find((unit) => unit.id === preferredUnitId && !occupied.has(String(unit.id)))
@@ -405,7 +514,19 @@ export async function unitIsOpenForWindow(
     input.end,
     input.waitlistOfferBeneficiaryUserId ?? null,
   );
-  return ![...allocationOverlaps, ...holdOverlaps, ...waitlistOverlaps]
+  const manualOverlaps = await manualHoldBlocks(
+    db,
+    input.resourceType,
+    input.date,
+    input.start,
+    input.end,
+  );
+  return ![
+    ...allocationOverlaps,
+    ...holdOverlaps,
+    ...waitlistOverlaps,
+    ...manualOverlaps,
+  ]
     .some((row) => String(row.resource_unit_id) === input.unitId);
 }
 

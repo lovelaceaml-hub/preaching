@@ -177,6 +177,202 @@ export interface RoomUnit {
   features?: RoomFeatureTag[];
 }
 
+export type RoomHoldKind = "maintenance" | "safety" | "coordinator_reserved";
+
+export interface RoomHoldOccupancy {
+  resourceType: RoomResourceType;
+  unitId: string;
+  start: string;
+  end: string;
+}
+
+export interface RoomManualHold extends RoomHoldOccupancy {
+  id: string;
+  unitLabel: string;
+  date: string;
+  kind: RoomHoldKind;
+  label: string;
+  createdAt: string;
+  createdByUserId: string;
+}
+
+export interface RoomManualHoldDetail extends RoomManualHold {
+  reason: string;
+}
+
+export type RoomConsoleCheckInState = "checked_in" | "not_checked_in" | "pending";
+
+export interface RoomConsoleReservation {
+  id: string;
+  version: number;
+  date: string;
+  start: string;
+  end: string;
+  status: "confirmed" | "pending_legacy" | "cancelled" | "declined";
+  ownerUserId: string | null;
+  ownerDisplayName: string;
+  purpose: string;
+  purposeLabel: string;
+  hasDetails: boolean;
+  hasPrivateNote: boolean;
+  legacyBundle: boolean;
+  allocations: Array<{ resourceType: RoomResourceType; unitId: string; label: string }>;
+  checkInState: RoomConsoleCheckInState | null;
+  pendingOverride: boolean;
+  pendingTransfer: boolean;
+  started: boolean;
+  editable: {
+    note: boolean;
+    row: boolean;
+    blockedReason:
+      | "started"
+      | "override_pending"
+      | "transfer_pending"
+      | "legacy_bundle_read_only"
+      | "legacy_hold"
+      | "not_confirmed"
+      | null;
+  };
+}
+
+export interface RoomConsoleReservationDetail extends RoomConsoleReservation {
+  details: string;
+  privateNote: string | null;
+}
+
+export interface RoomConsoleMapProjection {
+  date: string;
+  dates: string[];
+  today: string;
+  lastUpdatedAt: string | null;
+  capabilities: RoomCapabilities & {
+    features: {
+      memberBooking: boolean;
+      priorityWorkflows: boolean;
+      dayOfEnhancements: boolean;
+    };
+  };
+  units: RoomUnit[];
+  serviceBands: RoomPublicServiceBand[];
+  closures: Array<{ id: string; start: string; end: string; label: string; blockType: string }>;
+  reservations: RoomConsoleReservation[];
+  holds: RoomManualHold[];
+  restorationHolds: RoomConsoleRestorationHold[];
+}
+
+export interface RoomConsoleQueueState<T> {
+  available: boolean;
+  count: number;
+  items: T[];
+  oldestAgeMinutes: number | null;
+}
+
+export interface RoomConsolePushFailure {
+  notificationId: string;
+  kind: string;
+  recipientPublicName: string;
+  lastMinute: boolean;
+  outcome: "queued" | "failed" | "unavailable";
+  failureCode: string | null;
+  createdAt: string;
+  attemptedAt: string;
+  retries: number;
+  lastRetryAt: string | null;
+  reservationId: string | null;
+}
+
+export interface RoomConsoleWaitlistItem {
+  entryId: string;
+  publicName: string;
+  priorityLevel: RoomPriorityLevel;
+  resourceType: RoomResourceType;
+  date: string;
+  start: string;
+  end: string;
+  state: string;
+  position: number;
+  offer: { offerId: string; unitId: string; expiresAt: string; state: string } | null;
+}
+
+export interface RoomConsoleTransferItem {
+  offerId: string;
+  reservationId: string;
+  date: string;
+  start: string;
+  end: string;
+  resourceLabel: string;
+  fromPublicName: string;
+  toPublicName: string | null;
+  createdAt: string;
+}
+
+export interface RoomConsoleAppealItem {
+  appealId: string;
+  requestId: string;
+  priorityCategory: string;
+  submittedAt: string;
+  requesterPublicName: string;
+}
+
+export interface RoomConsoleRestorationHold {
+  holdId: string;
+  publicName: string;
+  displacedUserId: string;
+  resourceType: RoomResourceType;
+  unitId: string | null;
+  date: string;
+  start: string;
+  end: string;
+  expiresAt: string;
+}
+
+export interface RoomConsoleSuspension {
+  suspensionId: string;
+  userId: string;
+  displayName: string;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface RoomConsoleQueuesProjection {
+  date: string;
+  generatedAt: string;
+  queues: {
+    access: RoomConsoleQueueState<RoomAccessRequest>;
+    overrides: RoomConsoleQueueState<unknown>;
+    appeals: RoomConsoleQueueState<RoomConsoleAppealItem>;
+    waitlist: RoomConsoleQueueState<RoomConsoleWaitlistItem>;
+    transfers: RoomConsoleQueueState<RoomConsoleTransferItem>;
+    issues: RoomConsoleQueueState<unknown>;
+    pushFailures: RoomConsoleQueueState<RoomConsolePushFailure>;
+    restorations: RoomConsoleQueueState<RoomConsoleRestorationHold>;
+    misuse: RoomConsoleQueueState<RoomConsoleSuspension>;
+  };
+  coordinators: { available: boolean; items: unknown[]; candidates: unknown[] };
+}
+
+export interface RoomConsoleMember {
+  id: string;
+  displayName: string;
+}
+
+export interface RoomConsoleSummary {
+  windowDays: number;
+  generatedAt: string;
+  queueAges: Record<
+    "access" | "overrides" | "appeals" | "waitlist" | "transfers" | "issues" | "pushFailures" | "restorations" | "misuse",
+    { pending: number; oldestAgeMinutes: number | null }
+  >;
+  outcomesByCategory: Array<{ priorityLevel: RoomPriorityLevel; outcome: string; count: number }>;
+  lastMinuteChanges: number;
+  pushFailures: { open: number; retried: number; resolved: number };
+  restorations: { holdsCreated: number; claimed: number; expired: number };
+  misuseFlags: { activeSuspensions: number; suspensionsInWindow: number };
+  coordinatorEdits: number;
+  manualHoldsCreated: number;
+  activeManualHolds: number;
+}
+
 /**
  * Least-privilege read-only coordinator board data. This deliberately does
  * not share the mutation-oriented management snapshot: private notes, member

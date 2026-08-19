@@ -354,6 +354,7 @@ describe.sequential("Study Rooms day-of reservation tools", () => {
       "040_rooms_priority_overrides.sql",
       "041_rooms_day_of_tools.sql",
       "042_rooms_waitlist_push_live_updates.sql",
+      "043_rooms_coordinator_console.sql",
     ]) {
       await database.exec(await readFile(join(process.cwd(), "migrations/partner", file), "utf8"));
     }

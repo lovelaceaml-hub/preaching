@@ -76,6 +76,17 @@ Preaching Companion release is parked for later.
   booking scheduler. Final Section 6 evidence is Rooms `15 files / 163 tests`,
   full Vitest `79 files / 701 tests`, browser `8/8`, TypeScript, lint, migration
   checks/rehearsal, and Webpack build green. See [the Section 6 plan and evidence](docs/PLAN-ROOMS-UNIFICATION.md).
+- **Section 7 (Coordinator Operations Console) is implemented and reviewed on
+  the same non-deploying branch `codex/rooms-section-7` (August 19).** Additive
+  migration `043` / schema `1043` adds absolute unit-scoped manual coordinator
+  holds and append-only push follow-ups; `/rooms` now mounts the full operations
+  console for managers behind the existing coordinator seam (full-day map, nine
+  queues, audited edits, private operations summary). Reviewed Sol + fresh Opus
+  (APPROVED); Rooms `17 files / 201 tests`, full Vitest `79 files / 735 tests`,
+  browser `10/10` with Axe, TypeScript, lint, migration checks/rehearsal, and
+  Webpack build green. Not applied to production; flags remain absent; no
+  deployment, merge, or cutover. Deploy order: apply `042` then `043` before any
+  merge to `main`. See [the plan's Build log](docs/PLAN-ROOMS-UNIFICATION.md).
 - **The shared temporary Worship admin PIN is GONE (August 7, 2026).**
   `WORSHIP_TEMPORARY_ADMIN_PIN` was removed from Vercel Production at the flip, so
   `/worship/admin-access` answers `404` and every session it had already issued is

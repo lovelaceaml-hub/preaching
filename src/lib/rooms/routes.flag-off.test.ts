@@ -205,6 +205,108 @@ describe.sequential("Study Rooms day-of route bindings", () => {
     expect((await signedCoordinator.GET(request("/api/rooms/coordinator-live?date=2026-08-01", "GET", true))).status).toBe(404);
   });
 
+  it("answers 404 for every child-flag-gated coordinator console route", async () => {
+    const reservationParams = params({ reservationId: "rrsv_console_missing" });
+    const notificationParams = params({ notificationId: "rnot_console_missing" });
+    const offerParams = params({ offerId: "rtrf_console_missing" });
+    const cases: Array<[string, Promise<Response>]> = [
+      [
+        "console-map",
+        import("@/app/api/rooms/console/route")
+          .then((route) => route.GET(request("/api/rooms/console?date=2026-08-01", "GET"))),
+      ],
+      [
+        "console-queues",
+        import("@/app/api/rooms/console/queues/route")
+          .then((route) => route.GET(request("/api/rooms/console/queues?date=2026-08-01", "GET"))),
+      ],
+      [
+        "console-summary",
+        import("@/app/api/rooms/console/summary/route")
+          .then((route) => route.GET(request("/api/rooms/console/summary", "GET"))),
+      ],
+      [
+        "console-members",
+        import("@/app/api/rooms/console/members/route")
+          .then((route) => route.GET(request("/api/rooms/console/members", "GET"))),
+      ],
+      [
+        "console-reservation-get",
+        import("@/app/api/rooms/console/reservations/[reservationId]/route")
+          .then((route) => route.GET(request("/api/rooms/console/reservations/rrsv_console_missing", "GET"), reservationParams)),
+      ],
+      [
+        "console-reservation-patch",
+        import("@/app/api/rooms/console/reservations/[reservationId]/route")
+          .then((route) => route.PATCH(request("/api/rooms/console/reservations/rrsv_console_missing", "PATCH"), reservationParams)),
+      ],
+      [
+        "console-hold-create",
+        import("@/app/api/rooms/console/holds/route")
+          .then((route) => route.POST(request("/api/rooms/console/holds"))),
+      ],
+      [
+        "console-push-retry",
+        import("@/app/api/rooms/console/push-failures/[notificationId]/retry/route")
+          .then((route) => route.POST(request("/api/rooms/console/push-failures/rnot_console_missing/retry"), notificationParams)),
+      ],
+      [
+        "console-push-resolve",
+        import("@/app/api/rooms/console/push-failures/[notificationId]/resolve/route")
+          .then((route) => route.POST(request("/api/rooms/console/push-failures/rnot_console_missing/resolve"), notificationParams)),
+      ],
+      [
+        "console-transfer-revoke",
+        import("@/app/api/rooms/console/transfers/[offerId]/revoke/route")
+          .then((route) => route.POST(request("/api/rooms/console/transfers/rtrf_console_missing/revoke"), offerParams)),
+      ],
+      [
+        "console-waitlist-process",
+        import("@/app/api/rooms/console/waitlist/process/route")
+          .then((route) => route.POST(request("/api/rooms/console/waitlist/process"))),
+      ],
+    ];
+
+    for (const [name, pending] of cases) {
+      const response = await pending;
+      expect(`${name}:${response.status}`).toBe(`${name}:404`);
+    }
+  });
+
+  it("requires day-of for transfer revoke even when priority workflows alone are enabled", async () => {
+    process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED = "true";
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+    const route = await import("@/app/api/rooms/console/transfers/[offerId]/revoke/route");
+    expect((await route.POST(
+      request("/api/rooms/console/transfers/rtrf_console_missing/revoke"),
+      params({ offerId: "rtrf_console_missing" }),
+    )).status).toBe(404);
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+  });
+
+  it("requires priority workflows for waitlist processing even when day-of alone is enabled", async () => {
+    delete process.env.ROOMS_PRIORITY_WORKFLOWS_ENABLED;
+    process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED = "true";
+    const route = await import("@/app/api/rooms/console/waitlist/process/route");
+    expect((await route.POST(request("/api/rooms/console/waitlist/process"))).status).toBe(404);
+    delete process.env.ROOMS_DAY_OF_ENHANCEMENTS_ENABLED;
+  });
+
+  it("keeps the three manual-hold routes authenticated and reachable with child flags off", async () => {
+    const holdParams = params({ holdId: "rhld_console_missing" });
+    const cases: Array<Promise<Response>> = [
+      import("@/app/api/rooms/console/holds/route")
+        .then((route) => route.GET(request("/api/rooms/console/holds?date=2026-08-01", "GET"))),
+      import("@/app/api/rooms/console/holds/[holdId]/route")
+        .then((route) => route.GET(request("/api/rooms/console/holds/rhld_console_missing", "GET"), holdParams)),
+      import("@/app/api/rooms/console/holds/[holdId]/end/route")
+        .then((route) => route.POST(request("/api/rooms/console/holds/rhld_console_missing/end"), holdParams)),
+    ];
+    for (const pending of cases) {
+      expect((await pending).status).toBe(401);
+    }
+  });
+
   it("keeps the reminder sweep route unauthorized first and 404 second", async () => {
     const route = await import("@/app/api/internal/rooms-reminders/route");
 

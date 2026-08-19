@@ -549,6 +549,20 @@ test("the public schedule polls the redacted projection within eight seconds", a
   expect(container.textContent).not.toContain("private purpose");
 });
 
+test("a held unit is not offered and renders Reserved", async () => {
+  const view = {
+    ...snapshot([]),
+    holds: [{ resourceType: "room" as const, unitId: "room-1", start: "10:00", end: "11:00" }],
+  };
+
+  await render(
+    <RoomsSchedulerApp initialSnapshot={view} mode="member" bookingEnabled initialScreen="availability" />,
+  );
+
+  expect(container.textContent).toContain("Reserved");
+  expect(container.querySelector("[aria-label='Choose 10:00 AM start for Study Room 1']")).toBeNull();
+});
+
 test("the lobby board refreshes within eight seconds and distinguishes stale from offline", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-08-15T12:00:00.000Z"));

@@ -15,6 +15,7 @@ import {
   insertReservation,
   iso,
   lockedReservation,
+  manualHoldBlocks,
   requireRoomsApprovedMember,
   requireRoomsModule,
   scheduleDayLock,
@@ -184,7 +185,20 @@ async function unitIsFree(
       LIMIT 1`,
     [unitId, date, end, date, start, excludeReservationIds],
   );
-  return !row;
+  if (row) return false;
+  const unit = await db.get<Row>(
+    `SELECT resource_type FROM rooms_resource_units WHERE id = ?`,
+    [unitId],
+  );
+  if (!unit) return true;
+  const holds = await manualHoldBlocks(
+    db,
+    String(unit.resource_type) as RoomResourceType,
+    date,
+    start,
+    end,
+  );
+  return !holds.some((hold) => String(hold.resource_unit_id) === unitId);
 }
 
 async function reservationAllocation(db: PartnerSql, reservationId: string): Promise<Row> {

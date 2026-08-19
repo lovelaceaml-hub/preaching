@@ -22,6 +22,7 @@ import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import type {
   RoomActivityUpdate,
   RoomDayOfReservationState,
+  RoomHoldOccupancy,
   RoomIssueReportView,
   RoomPurpose,
   RoomResourceType,
@@ -190,11 +191,39 @@ function allocationFor(reservation: RoomReservationView, unitId: string) {
 
 function reservationAt(snapshot: RoomsSnapshotView, unitId: string, slot: string) {
   const slotStart = minutes(slot);
-  return snapshot.schedule.find((reservation) => (
-    reservation.date === snapshot.date
-    && allocationFor(reservation, unitId)
-    && overlaps(slotStart, slotStart + 30, minutes(reservation.start), minutes(reservation.end))
+  const reservation = snapshot.schedule.find((item) => (
+    item.date === snapshot.date
+    && allocationFor(item, unitId)
+    && overlaps(slotStart, slotStart + 30, minutes(item.start), minutes(item.end))
   ));
+  if (reservation) return reservation;
+  const hold = snapshot.holds?.find((item: RoomHoldOccupancy) => (
+    item.resourceType === snapshot.units.find((unit) => unit.id === unitId)?.resourceType
+    && item.unitId === unitId
+    && overlaps(slotStart, slotStart + 30, minutes(item.start), minutes(item.end))
+  ));
+  if (!hold) return undefined;
+  return {
+    id: `hold_${hold.unitId}_${hold.start}`,
+    date: snapshot.date,
+    start: hold.start,
+    end: hold.end,
+    originalEnd: hold.end,
+    displayName: "Reserved",
+    purpose: "blocked" as const,
+    purposeLabel: "Reserved",
+    status: "confirmed" as const,
+    isMine: false,
+    allocations: [{
+      resourceType: hold.resourceType,
+      unitId: hold.unitId,
+      label: "Reserved",
+    }],
+    endedEarlyAt: null,
+    cancelledAt: null,
+    createdAt: "",
+    version: 1,
+  };
 }
 
 function availableFor(snapshot: RoomsSnapshotView, unitId: string, start: string, end: string): boolean {
@@ -204,11 +233,16 @@ function availableFor(snapshot: RoomsSnapshotView, unitId: string, start: string
   const service = snapshot.services?.some((block) => overlaps(
     minutes(start), minutes(end), minutes(block.start), minutes(block.end),
   ));
-  return !closure && !service && !snapshot.schedule.some((reservation) => (
+  const reservationOccupied = snapshot.schedule.some((reservation) => (
     reservation.date === snapshot.date
     && allocationFor(reservation, unitId)
     && overlaps(minutes(start), minutes(end), minutes(reservation.start), minutes(reservation.end))
   ));
+  const holdOccupied = snapshot.holds?.some((hold) => (
+    hold.unitId === unitId
+    && overlaps(minutes(start), minutes(end), minutes(hold.start), minutes(hold.end))
+  )) ?? false;
+  return !closure && !service && !reservationOccupied && !holdOccupied;
 }
 
 const ACTIVE_RESERVATION_STATUSES: ReadonlyArray<RoomReservationView["status"]> = ["confirmed", "pending_legacy"];

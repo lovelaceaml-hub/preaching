@@ -30,6 +30,7 @@ import {
   insertReservation,
   iso,
   lockedReservation,
+  manualHoldOccupancyForDate,
   parseResourceTypes,
   requireRoomsModule,
   scheduleDayLock,
@@ -68,7 +69,7 @@ function requireRoomsCoordinatorBoardFeature(): void {
   }
 }
 
-function parseBookingInput(
+export function parseBookingInput(
   input: Row,
   options: { multiple?: boolean; privateNote?: boolean; allowBlocked?: boolean } = {},
 ) {
@@ -228,7 +229,7 @@ function latestUpdatedAt(rows: Row[]): string | null {
   return new Date(Math.max(...values.map((value) => value.getTime()))).toISOString();
 }
 
-function mapReservation(
+export function mapReservation(
   row: Row,
   userId: string,
   projection: RoomProjection = "member",
@@ -382,6 +383,15 @@ export async function getRoomsSnapshot(
   }
   const capabilities = await getRoomCapabilities(actor.user.id, db);
   const units = await activeRoomUnits(db);
+  const holds = await manualHoldOccupancyForDate(db, date);
+  const holdTimestamps = await db.all<Row>(
+    `SELECT GREATEST(created_at, ended_at) AS updated_at
+       FROM rooms_resource_holds
+      WHERE booking_date = ?::DATE
+      ORDER BY GREATEST(created_at, ended_at) DESC
+      LIMIT 500`,
+    [date],
+  );
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled"]);
   const scheduleBlocks = await db.all<Row>(
     `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
@@ -403,11 +413,17 @@ export async function getRoomsSnapshot(
   const historyRows = await ownedHistoryRows(db, actor.user.id);
   return {
     date,
-    lastUpdatedAt: latestUpdatedAt([...allUpcomingRows, ...historyRows, ...scheduleBlocks]),
+    lastUpdatedAt: latestUpdatedAt([
+      ...allUpcomingRows,
+      ...historyRows,
+      ...scheduleBlocks,
+      ...holdTimestamps,
+    ]),
     eligibleDates: upcomingRoomDates(),
     capabilities,
     units,
     services: roomServiceBlocks(date),
+    holds,
     closures: scheduleBlocks.map((row) => ({
       start: String(row.start_time),
       end: String(row.end_time),
@@ -1198,11 +1214,24 @@ export async function getPublicRoomTvSnapshot(
       ORDER BY allocation.resource_unit_id, reservation.starts_at`,
     [date],
   );
+  const holdRows = await db.all<Row>(
+    `SELECT resource_unit_id, active,
+            to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            GREATEST(created_at, ended_at) AS updated_at
+       FROM rooms_resource_holds
+      WHERE booking_date = ?::DATE AND resource_type = 'room'
+      ORDER BY starts_at, resource_unit_id, id
+      LIMIT 500`,
+    [date],
+  );
+  const holds = holdRows.filter((row) => truthy(row.active));
   return {
     date,
-    lastUpdatedAt: latestUpdatedAt(rows),
-    reservations: rows.map((row) => {
-      return {
+    lastUpdatedAt: latestUpdatedAt([...rows, ...holdRows]),
+    reservations: [
+      ...rows.map((row) => {
+        return {
         unitId: String(row.resource_unit_id),
         start: String(row.start_time),
         end: String(row.end_time),
@@ -1212,8 +1241,17 @@ export async function getPublicRoomTvSnapshot(
         // generic so no member identity or study context crosses the boundary.
         name: "Reserved",
         purpose: "Reserved",
-      };
-    }),
+        };
+      }),
+      ...holds.map((hold) => ({
+        unitId: String(hold.resource_unit_id),
+        start: String(hold.start_time),
+        end: String(hold.end_time),
+        status: "reserved" as const,
+        name: "Reserved",
+        purpose: "Reserved",
+      })),
+    ],
   };
 }
 
@@ -1229,6 +1267,23 @@ export async function getPublicRoomsProjection(
   }
   const units = await activeRoomUnits(db);
   const rows = await publicReservationRows(db, date);
+  const holdRows = await db.all<Row>(
+    `SELECT hold.id, hold.resource_type, hold.resource_unit_id,
+            hold.active,
+            to_char(hold.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
+            to_char(hold.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
+            unit.label AS unit_label, hold.created_at, hold.ended_at,
+            GREATEST(hold.created_at, hold.ended_at) AS updated_at
+       FROM rooms_resource_holds hold
+       JOIN rooms_resource_units unit
+         ON unit.id = hold.resource_unit_id
+        AND unit.resource_type = hold.resource_type
+      WHERE hold.booking_date = ?::DATE
+      ORDER BY hold.starts_at, hold.resource_unit_id, hold.id
+      LIMIT 500`,
+    [date],
+  );
+  const holds = holdRows.filter((row) => truthy(row.active));
   const blocks = await db.all<Row>(
     `SELECT to_char(starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
             to_char(ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
@@ -1240,7 +1295,7 @@ export async function getPublicRoomsProjection(
   );
   return {
     date,
-    lastUpdatedAt: latestUpdatedAt([...rows, ...blocks]),
+    lastUpdatedAt: latestUpdatedAt([...rows, ...blocks, ...holdRows]),
     eligibleDates: upcomingRoomDates(),
     units,
     services: roomServiceBlocks(date),
@@ -1249,7 +1304,8 @@ export async function getPublicRoomsProjection(
       end: String(row.end_time),
       label: "Unavailable",
     })),
-    reservations: rows.flatMap((row) => allocations(row.allocations).map((allocation) => ({
+    reservations: [
+      ...rows.flatMap((row) => allocations(row.allocations).map((allocation) => ({
       id: String(row.id),
       date,
       start: String(row.start_time),
@@ -1262,7 +1318,22 @@ export async function getPublicRoomsProjection(
         unitId: String(allocation.unitId),
         label: String(allocation.label),
       },
-    }))),
+      }))),
+      ...holds.map((hold) => ({
+        id: `hold_${String(hold.id)}`,
+        date,
+        start: String(hold.start_time),
+        end: String(hold.end_time),
+        status: "reserved" as const,
+        displayName: "Reserved",
+        purpose: "Reserved",
+        allocation: {
+          resourceType: String(hold.resource_type) as RoomResourceType,
+          unitId: String(hold.resource_unit_id),
+          label: String(hold.unit_label),
+        },
+      })),
+    ],
   };
 }
 

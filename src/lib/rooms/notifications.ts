@@ -35,7 +35,8 @@ export type RoomNotificationKind =
   | "waitlist_offer"
   | "waitlist_claimed"
   | "waitlist_passed"
-  | "waitlist_expired";
+  | "waitlist_expired"
+  | "coordinator_reservation_edited";
 
 export interface RoomNotificationInput {
   userId: string;
