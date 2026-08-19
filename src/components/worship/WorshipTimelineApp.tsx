@@ -2415,7 +2415,7 @@ export function WorshipTimelineApp({
       ) : null}
       {workspaceUpdateAvailable ? <aside role="status" className="sticky top-0 z-[80] flex flex-wrap items-center justify-between gap-3 bg-[#fff4d8] px-4 py-3 text-sm text-[#624817]"><span><strong>Schedule update available.</strong> Your current workspace and unsaved edits are unchanged.</span><button type="button" disabled={workspaceLoading} onClick={() => void loadWorkspace()} className="min-h-10 rounded-lg border border-[#b99656] bg-white px-4 font-semibold">Review update</button></aside> : null}
       {lockCoordinatorMode && !showReadiness && !preview && !publicDemo ? <button type="button" onClick={() => setShowReadiness(true)} className="fixed bottom-5 right-5 z-[85] min-h-11 rounded-xl bg-[#243746] px-4 font-semibold text-white shadow-lg">All departments</button> : null}
-      {showReadiness && lockCoordinatorMode && !preview && !publicDemo ? <WorshipCoordinatorReadiness onClose={() => setShowReadiness(false)} /> : null}
+      {showReadiness && lockCoordinatorMode && !preview && !publicDemo ? <WorshipCoordinatorReadiness snapshot={snapshot} onClose={() => setShowReadiness(false)} /> : null}
       <a className={styles.skipLink} href="#worship-content">
         Skip to Worship Duty
       </a>

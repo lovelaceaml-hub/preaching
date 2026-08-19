@@ -10,6 +10,7 @@ import {
   requirePublishedScheduleAccess,
 } from "./authorization";
 import { decryptWorshipPayload, encryptWorshipPayload } from "./crypto";
+import { canonicalWorshipRosterDisplayName } from "./roster-names";
 import { getWorshipTimelineRange, lasVegasDate } from "./service-calendar";
 import type {
   WorshipAppSnapshot,
@@ -157,7 +158,12 @@ function mapScheduleAssignment(
     departmentId: String(row.department_id),
     departmentName: String(row.department_name),
     memberUserId: row.member_user_id ? String(row.member_user_id) : null,
-    memberDisplayName: String(row.member_display_name),
+    memberDisplayName: canonicalWorshipRosterDisplayName(
+      String(row.member_display_name),
+      row.member_account_display_name
+        ? String(row.member_account_display_name)
+        : null,
+    ),
     isOwnDuty: row.member_user_id === userId,
     changeRequestedByMember: truthy(row.member_change_requested),
     guidance: row.guidance ? String(row.guidance) : null,
@@ -296,6 +302,7 @@ async function listPublishedServices(
             department.name AS department_name,
             roster.user_id AS member_user_id,
             roster.display_name AS member_display_name,
+            member_profile.display_name AS member_account_display_name,
             EXISTS (
               SELECT 1 FROM worship_change_requests change_request
                WHERE change_request.assignment_id = assignment.id
@@ -305,6 +312,8 @@ async function listPublishedServices(
        JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
        JOIN worship_departments department ON department.id = role.department_id
        JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+       LEFT JOIN partner_profiles member_profile
+         ON member_profile.id = roster.user_id
        LEFT JOIN worship_resource_links resource
          ON resource.id = role.resource_link_id
         AND resource.archived_at IS NULL
@@ -367,7 +376,8 @@ async function ownRosterEntries(
 ): Promise<WorshipAppSnapshot["ownRosterEntries"]> {
   const rows = await db.all<Row>(
     `SELECT membership.department_id, membership.roster_entry_id,
-            department.name AS department_name, roster.display_name
+            department.name AS department_name,
+            COALESCE(profile.display_name, roster.display_name) AS display_name
        FROM worship_department_memberships membership
        JOIN worship_departments department
          ON department.id = membership.department_id
@@ -377,10 +387,12 @@ async function ownRosterEntries(
         AND roster.department_id = membership.department_id
         AND roster.active = TRUE
         AND roster.archived_at IS NULL
+       LEFT JOIN partner_profiles profile ON profile.id = roster.user_id
       WHERE membership.user_id = ?
         AND membership.ended_at IS NULL
         AND membership.roster_entry_id IS NOT NULL
-      ORDER BY department.sort_order, department.name, roster.display_name`,
+      ORDER BY department.sort_order, department.name,
+               COALESCE(profile.display_name, roster.display_name)`,
     [userId],
   );
   return rows.map((row) => ({

@@ -547,6 +547,14 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
     );
     expect(linked.rows[0]?.user_id).toBe(MEMBER_ID);
 
+    const linkedRoster = await listWorshipRoster(
+      actorFor(ADMIN_ID),
+      WORSHIP_DEPARTMENT,
+    );
+    expect(linkedRoster.find((entry) => entry.id === rosterEntryId)?.displayName).toBe(
+      "Section Two Member",
+    );
+
     const membership = await db.query<{ roster_entry_id: string; membership_role: string }>(
       `SELECT roster_entry_id, membership_role
          FROM worship_department_memberships
@@ -583,6 +591,7 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
       .filter((assignment) => assignment.isOwnDuty);
     expect(mine).toHaveLength(1);
     expect(mine[0]?.roleName).toBe("Presider");
+    expect(mine[0]?.memberDisplayName).toBe("Section Two Member");
   });
 
   it("carries a member change request through to an approved replacement", async () => {

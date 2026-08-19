@@ -28,6 +28,7 @@ import {
   getWorshipTimelineRange,
   lasVegasDate,
 } from "./service-calendar";
+import { canonicalWorshipRosterDisplayName } from "./roster-names";
 import {
   validateWorshipSheetOwnedPatch,
   type WorshipSheetCellPatch,
@@ -255,7 +256,10 @@ function mapRoster(row: Row) {
     id: String(row.id),
     departmentId: String(row.department_id),
     userId: row.user_id ? String(row.user_id) : null,
-    displayName: String(row.display_name),
+    displayName: canonicalWorshipRosterDisplayName(
+      String(row.display_name),
+      row.account_display_name ? String(row.account_display_name) : null,
+    ),
     memberTitle: row.member_title ? String(row.member_title) : null,
     fixedOrder:
       row.fixed_order === null || row.fixed_order === undefined
@@ -277,10 +281,13 @@ export async function listWorshipRoster(
   await requireCoordinator(actor, departmentId, db);
   await activeDepartment(db, departmentId);
   const rows = await db.all<Row>(
-    `SELECT * FROM worship_roster_entries
-      WHERE department_id = ?
-        ${options.includeArchived ? "" : "AND archived_at IS NULL"}
-      ORDER BY active DESC, fixed_order NULLS LAST, display_name, id`,
+    `SELECT roster.*, profile.display_name AS account_display_name
+       FROM worship_roster_entries roster
+       LEFT JOIN partner_profiles profile ON profile.id = roster.user_id
+      WHERE roster.department_id = ?
+        ${options.includeArchived ? "" : "AND roster.archived_at IS NULL"}
+      ORDER BY roster.active DESC, roster.fixed_order NULLS LAST,
+               COALESCE(profile.display_name, roster.display_name), roster.id`,
     [departmentId],
   );
   return rows.map(mapRoster);
@@ -293,7 +300,7 @@ export async function createWorshipRosterEntry(
 ) {
   const departmentId = id(input.departmentId, "department");
   await requireCoordinator(actor, departmentId, db);
-  const displayName = text(input.displayName, "Display name", 2, 120);
+  let displayName = text(input.displayName, "Display name", 2, 120);
   const userId =
     input.userId === null || input.userId === undefined || input.userId === ""
       ? null
@@ -318,7 +325,7 @@ export async function createWorshipRosterEntry(
     await activeDepartment(tx, departmentId, true);
     if (userId) {
       const profile = await tx.get<Row>(
-        "SELECT id FROM partner_profiles WHERE id = ? AND active = TRUE",
+        "SELECT id, display_name FROM partner_profiles WHERE id = ? AND active = TRUE",
         [userId],
       );
       if (!profile) {
@@ -328,6 +335,7 @@ export async function createWorshipRosterEntry(
           404,
         );
       }
+      displayName = String(profile.display_name);
     }
     const rosterId = newId("wros");
     const now = new Date().toISOString();
@@ -398,10 +406,25 @@ export async function updateWorshipRosterEntry(
       409,
     );
   }
-  const displayName =
+  const linkedProfile = existing.user_id
+    ? await db.get<Row>(
+        "SELECT display_name FROM partner_profiles WHERE id = ?",
+        [existing.user_id],
+      )
+    : null;
+  const requestedDisplayName =
     input.displayName === undefined
       ? String(existing.display_name)
       : text(input.displayName, "Display name", 2, 120);
+  // Keep the imported source label in the database as an alias, while every
+  // user-facing read uses the linked account's exact display name.
+  const storedDisplayName = existing.user_id
+    ? String(existing.display_name)
+    : requestedDisplayName;
+  const displayName = canonicalWorshipRosterDisplayName(
+    storedDisplayName,
+    linkedProfile?.display_name ? String(linkedProfile.display_name) : null,
+  );
   const memberTitle =
     input.memberTitle === undefined
       ? existing.member_title
@@ -428,7 +451,7 @@ export async function updateWorshipRosterEntry(
       `UPDATE worship_roster_entries
           SET display_name = ?, member_title = ?, fixed_order = ?, updated_at = ?
         WHERE id = ?`,
-      [displayName, memberTitle, fixedOrder, now, rosterEntryId],
+      [storedDisplayName, memberTitle, fixedOrder, now, rosterEntryId],
     );
     await audit(tx, {
       actorUserId: actor.user.id,
@@ -436,7 +459,10 @@ export async function updateWorshipRosterEntry(
       action: "roster_entry_updated",
       resourceType: "roster_entry",
       resourceId: rosterEntryId,
-      before: mapRoster(existing),
+      before: mapRoster({
+        ...existing,
+        account_display_name: linkedProfile?.display_name ?? null,
+      }),
       after: { displayName, memberTitle, fixedOrder },
     });
   });
@@ -788,9 +814,12 @@ export async function getWorshipDepartmentWorkspace(
       [departmentId],
     );
     const roster = await db.all<Row>(
-      `SELECT * FROM worship_roster_entries
-        WHERE department_id = ? AND archived_at IS NULL
-        ORDER BY fixed_order NULLS LAST, display_name, id`,
+      `SELECT roster.*, profile.display_name AS account_display_name
+         FROM worship_roster_entries roster
+         LEFT JOIN partner_profiles profile ON profile.id = roster.user_id
+        WHERE roster.department_id = ? AND roster.archived_at IS NULL
+        ORDER BY roster.fixed_order NULLS LAST,
+                 COALESCE(profile.display_name, roster.display_name), roster.id`,
       [departmentId],
     );
     const services = await db.all<Row>(
@@ -3045,10 +3074,13 @@ export async function listWorshipUnavailability(
     );
   }
   const rows = await db.all<Row>(
-    `SELECT unavailable.*, roster.display_name, roster.user_id
+    `SELECT unavailable.*,
+            COALESCE(profile.display_name, roster.display_name) AS display_name,
+            roster.user_id
        FROM worship_unavailability unavailable
        JOIN worship_roster_entries roster
          ON roster.id = unavailable.roster_entry_id
+       LEFT JOIN partner_profiles profile ON profile.id = roster.user_id
       WHERE unavailable.department_id = ?
         AND unavailable.revoked_at IS NULL
         AND (? = TRUE OR roster.user_id = ?)
@@ -5710,12 +5742,14 @@ export async function listWorshipChangeRequests(
   const rows = await db.all<Row>(
     `SELECT request.*, assignment.service_id, assignment.duty_role_id,
             assignment.position, service.service_date, service.local_start_time,
-            role.name AS role_name, roster.display_name AS member_display_name
+            role.name AS role_name,
+            COALESCE(profile.display_name, roster.display_name) AS member_display_name
        FROM worship_change_requests request
        JOIN worship_assignments assignment ON assignment.id = request.assignment_id
        JOIN worship_duty_roles role ON role.id = assignment.duty_role_id
        JOIN worship_services service ON service.id = assignment.service_id
        JOIN worship_roster_entries roster ON roster.id = assignment.roster_entry_id
+       LEFT JOIN partner_profiles profile ON profile.id = roster.user_id
       WHERE role.department_id = ?
       ORDER BY CASE WHEN request.state = 'pending' THEN 0 ELSE 1 END,
                request.requested_at DESC
