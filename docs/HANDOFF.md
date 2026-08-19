@@ -11,8 +11,15 @@ on row 1 and the actual duty labels on row 2. A second preview found a blank
 repeated `August 2026` divider at source row 80; the reviewed correction now
 combines the two read-only header rows, starts data at row 3, preserves real
 Sheet row numbers in every cell key, and ignores only a fully blank divider row.
-The corrected code has fresh Terra follow-up approval; redeployment is pending.
-The canonical `LV Zion Schedule` import is unchanged.
+The corrected code has fresh Terra follow-up approval and production deployment
+`dpl_2SaJBbcbz3r2133mkBggkqT6N3vy` is Ready for commit `31c9988`. The live
+read-only preview now passes with 248 source cells, 25 unmatched, 25 explicit
+decisions, and Media empty at revision
+`sha256:908110151b184e3cfc471e8c7aa91bafd266897151afd954ad364e9fef5ce79e`.
+The required backup was attempted before Apply but production is missing
+`LV_ZION_BACKUP_DRIVE_FOLDER_ID`; it returned before snapshot/upload work, so
+there is no backup receipt and no production database or human Sheet write. The
+canonical `LV Zion Schedule` import is unchanged.
 
 No production backup or database write has occurred. The production backup,
 corrected authenticated preview, one guarded production apply, idempotent

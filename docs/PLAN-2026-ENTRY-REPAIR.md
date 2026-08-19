@@ -63,7 +63,13 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 ### Production log
 
 - The reviewed commit `2ebd948` was exposed on production `main` and Vercel deployment `dpl_C1csXDmDp8A7CfWa1tkJ7WUMBSzH` became Ready. The first authenticated read-only preview stopped before any write with `The 2026 Entry tab must contain exactly one Presider column.` This identified the live Sheet layout: merged category banner on row 1, actual field labels on row 2, and data beginning on row 3. No backup or production database write occurred.
-- The correction now reads the two header rows read-only, combines them for suffix matching, scans `B3:C2001`, keeps real row numbers in source cell keys, and ignores only a completely blank repeated month-label row. Focused repair tests (13/13), the full suite (78 files / 687 tests), type-check, lint, and production build pass. Corrected redeployment is pending; no backup or database write has occurred.
+- The correction now reads the two header rows read-only, combines them for suffix matching, scans `B3:C2001`, keeps real row numbers in source cell keys, and ignores only a completely blank repeated month-label row. Focused repair tests (13/13), the full suite (78 files / 687 tests), type-check, lint, and production build pass. Corrected production deployment `dpl_2SaJBbcbz3r2133mkBggkqT6N3vy` is Ready for commit `31c9988`.
+
+### Authenticated preview gate — 2026-08-19
+
+- The live read-only preview passed with revision `sha256:908110151b184e3cfc471e8c7aa91bafd266897151afd954ad364e9fef5ce79e`: 248 source cells, 223 exact matches, 25 unmatched, 25 explicit decisions, 19 August source rows, 173 out-of-month rows ignored, and Media empty.
+- The 25 decisions were entered in the admin UI using active same-department roster IDs where the roster offered the reviewed owner, and `leave_empty` with the required coordinator-review reason for the seven unmatched values with no active same-department choice. Revalidation kept the same revision and enabled Apply.
+- The required verified backup call was attempted before Apply but stopped immediately because production has no `LV_ZION_BACKUP_DRIVE_FOLDER_ID`. It returned a generic 500 before snapshot/upload work; no backup receipt exists and no production database or human Sheet write occurred. Do not apply until Anthony confirms the exact existing Drive folder ID and it is configured for the production service account.
 
 ## Required verification commands
 
