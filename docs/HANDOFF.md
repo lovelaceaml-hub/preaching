@@ -1,6 +1,22 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 14, 2026 (Study Rooms Sections 4–5 production integration)
+Last updated: August 19, 2026 (Section 2 repair implementation checkpoint)
+
+## Current Section 2 repair state — August 19, 2026
+
+The month-bounded `2026 Entry` repair flow is implemented and Terra-approved. It
+reads the human-maintained tab without writing it, previews every August app-duty
+mapping, requires the reviewed 248-cell / 25-unmatched source shape and an
+explicit disposition for each unmatched cell, preserves Media as empty, and
+applies only August assignments through verified, idempotent batches. The
+canonical `LV Zion Schedule` import is unchanged.
+
+The production backup, authenticated live preview, one guarded production apply,
+idempotent re-preview, live verification, and release deployment are still
+pending. The active release record is
+[PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated Rooms
+Section 7 work on the current working branch remains protected and is not part
+of this repair release.
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on

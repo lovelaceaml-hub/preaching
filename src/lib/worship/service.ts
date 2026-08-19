@@ -50,6 +50,11 @@ import {
 import worshipSongCatalog from "./song-catalog.json";
 import { incrementWorshipUsage } from "./administration";
 
+export {
+  applyWorshipEntryRepair,
+  previewWorshipEntryRepair,
+} from "./entry-repair";
+
 type Row = Record<string, unknown>;
 
 const ID_PATTERN = /^[a-z]+_[a-f0-9]{32}$/;
