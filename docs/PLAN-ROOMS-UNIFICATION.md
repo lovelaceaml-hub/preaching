@@ -760,9 +760,21 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   Sol critique + Opus review); the split into three capsules and the fresh-clone
   workspace are the only deviations.
 
+- **Owner directive (2026-08-19, Anthony, at the Section 7 → 8 boundary):** "Don't
+  retire anything until it's 100% running." Nothing in the old Firebase scheduler is
+  retired, redirected, frozen, or killed until the LV Zion scheduler is verified
+  100% running in production. Section 8 is therefore rehearsal-only: the write kill
+  switch ships disabled, the retirement shell and redirect stay unpublished, and
+  Firebase remains authoritative; actual retirement is Section 9, after cutover
+  verification. Branch housekeeping after Section 7: the normal folder's local
+  `codex/rooms-section-7` was re-pointed to origin (`f0734e3`); the Worship commit
+  `b1eb2e1` that had landed on it is preserved on
+  `codex/worship-entry-repair-b1eb2e1-backup` (the Worship session now works on
+  `codex/section-2-entry-repair`).
+
 ## Next Action
 
-Next up: **Section 8 — Old Scheduler Retirement and Migration Rehearsal** (plan
+Next up: **Section 8 — Old Scheduler Retirement and Migration Rehearsal** (rehearsal only — see the owner directive above) (plan
 lane Claude; Anthony may switch at the boundary). Start it only in a fresh chat
 with the kickoff prompt. Sections 6–7 are complete but unmerged on
 `codex/rooms-section-7` (origin), which contains Section 6 (`042`) and Section 7
