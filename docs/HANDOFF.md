@@ -4,16 +4,18 @@ Last updated: August 19, 2026 (Section 2 repair implementation checkpoint)
 
 ## Current Section 2 repair state — August 19, 2026
 
-The month-bounded `2026 Entry` repair flow is implemented and Terra-approved. It
-reads the human-maintained tab without writing it, previews every August app-duty
-mapping, requires the reviewed 248-cell / 25-unmatched source shape and an
-explicit disposition for each unmatched cell, preserves Media as empty, and
-applies only August assignments through verified, idempotent batches. The
+The month-bounded `2026 Entry` repair flow is implemented and the original
+release was Terra-approved. Its first production read-only preview then stopped
+cleanly before any write because the human grid exposes a merged category banner
+on row 1 and the actual duty labels on row 2. The working-tree fix now combines
+those two read-only header rows, starts data at row 3, and preserves real Sheet
+row numbers in every cell key; fresh review and redeployment are pending. The
 canonical `LV Zion Schedule` import is unchanged.
 
-The production backup, authenticated live preview, one guarded production apply,
-idempotent re-preview, live verification, and release deployment are still
-pending. The active release record is
+No production backup or database write has occurred. The production backup,
+corrected authenticated preview, one guarded production apply, idempotent
+re-preview, live verification, and final release confirmation remain pending.
+The active release record is
 [PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated Rooms
 Section 7 work on the current working branch remains protected and is not part
 of this repair release.

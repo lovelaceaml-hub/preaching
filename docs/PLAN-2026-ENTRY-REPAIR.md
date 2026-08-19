@@ -61,7 +61,8 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 
 ### Production log
 
-- No backup, production database write, deployment, or live repair has occurred yet.
+- The reviewed commit `2ebd948` was exposed on production `main` and Vercel deployment `dpl_C1csXDmDp8A7CfWa1tkJ7WUMBSzH` became Ready. The first authenticated read-only preview stopped before any write with `The 2026 Entry tab must contain exactly one Presider column.` This identified the live Sheet layout: merged category banner on row 1, actual field labels on row 2, and data beginning on row 3. No backup or production database write occurred.
+- The working-tree correction now reads the two header rows read-only, combines them for suffix matching, scans `B3:C2001`, and keeps real row numbers in source cell keys. Focused repair tests (12/12), the full suite (78 files / 686 tests), type-check, lint, and production build pass. Fresh Terra re-review and corrected redeployment are pending.
 
 ## Required verification commands
 

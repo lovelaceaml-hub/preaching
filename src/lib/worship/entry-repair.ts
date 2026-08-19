@@ -20,8 +20,8 @@ export const ENTRY_REPAIR_SOURCE_TAB = "2026 Entry" as const;
 export const ENTRY_REPAIR_MONTH = "2026-08" as const;
 export const ENTRY_REPAIR_START_DATE = "2026-08-01" as const;
 export const ENTRY_REPAIR_END_DATE_EXCLUSIVE = "2026-09-01" as const;
-export const ENTRY_REPAIR_HEADER_RANGE = "'2026 Entry'!A1:U1" as const;
-export const ENTRY_REPAIR_DATE_RANGE = "'2026 Entry'!B2:C2001" as const;
+export const ENTRY_REPAIR_HEADER_RANGE = "'2026 Entry'!A1:U2" as const;
+export const ENTRY_REPAIR_DATE_RANGE = "'2026 Entry'!B3:C2001" as const;
 export const ENTRY_REPAIR_EXPECTED_SOURCE_CELL_COUNT = 248 as const;
 export const ENTRY_REPAIR_EXPECTED_UNMATCHED_COUNT = 25 as const;
 
@@ -266,6 +266,29 @@ const ROLE_BINDINGS: readonly Omit<EntryRepairRoleBinding, "sourceColumnIndex">[
 
 function asText(value: unknown): string {
   return String(value ?? "").trim();
+}
+
+/**
+ * The human grid uses a merged category banner on row 1 and the actual field
+ * labels on row 2. Sheets API reads preserve those rows separately, while the
+ * public CSV view folds them together. Keep the same stable, suffix-matchable
+ * headers without writing to or otherwise normalizing the source tab.
+ */
+function combineEntryRepairHeaderRows(
+  headerRows: readonly (readonly unknown[])[],
+): string[] {
+  if (headerRows.length < 2) return (headerRows[0] ?? []).map(asText);
+  const categoryRow = headerRows[0] ?? [];
+  const labelRow = headerRows[1] ?? [];
+  const width = Math.max(categoryRow.length, labelRow.length);
+  let category = "";
+  return Array.from({ length: width }, (_, index) => {
+    const categoryCell = asText(categoryRow[index]);
+    if (categoryCell) category = categoryCell;
+    const label = asText(labelRow[index]);
+    if (!label) return category;
+    return category ? `${category} ${label}`.trim() : label;
+  });
 }
 
 function safeJson(value: unknown): string {
@@ -518,7 +541,7 @@ export async function readEntryRepairSource(gateway: EntryRepairReadGateway): Pr
     ENTRY_REPAIR_HEADER_RANGE,
     ENTRY_REPAIR_DATE_RANGE,
   ]);
-  const headers = headerResult?.values?.[0] ?? [];
+  const headers = combineEntryRepairHeaderRows(headerResult?.values ?? []);
   const dateRows = dateResult?.values ?? [];
   const augustRows: number[] = [];
   let ignoredOutOfMonthRowCount = 0;
@@ -530,11 +553,11 @@ export async function readEntryRepairSource(gateway: EntryRepairReadGateway): Pr
       if (parsedDate < ENTRY_REPAIR_START_DATE || parsedDate >= ENTRY_REPAIR_END_DATE_EXCLUSIVE) {
         ignoredOutOfMonthRowCount += 1;
       } else {
-        augustRows.push(index + 2);
+        augustRows.push(index + 3);
       }
     } else if (dateText.toLocaleLowerCase("en-US").includes("aug")) {
       // Include malformed August-looking rows so the parser reports the exact source error.
-      augustRows.push(index + 2);
+      augustRows.push(index + 3);
     }
   }
   if (!augustRows.length) {

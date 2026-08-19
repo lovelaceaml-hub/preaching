@@ -59,6 +59,54 @@ const headers = [
   "Media Booth #2",
 ];
 
+const categoryHeaders = [
+  "",
+  "2026 WORSHIP DUTY SCHEDULE",
+  "",
+  "",
+  "WORSHIP",
+  "",
+  "",
+  "",
+  "",
+  "USHER SISTERS",
+  "",
+  "",
+  "USHER BROTHERS",
+  "",
+  "",
+  "LOBBY",
+  "",
+  "TRANSLATION",
+  "",
+  "MEDIA",
+  "",
+];
+
+const fieldHeaders = [
+  "",
+  "Date May 2026 June 2026 July 2026 August 2026",
+  "Service",
+  "Worship",
+  "Presider",
+  "Sermon",
+  "Prayer of Thanks",
+  "Closing Prayer",
+  "Choir Song",
+  "Usher Door",
+  "Usher Front",
+  "Usher Back",
+  "Usher #1",
+  "Usher #2",
+  "Lobby Security",
+  "Lobby Desk #1",
+  "Lobby Desk #2",
+  "Translation #1",
+  "Translation #2",
+  "Media Booth #1",
+  "Media Booth #2",
+];
+
 function row(date: string, service: string, presider = ""): string[] {
   const values = Array.from({ length: headers.length }, () => "");
   values[1] = date;
@@ -106,19 +154,21 @@ describe("2026 Entry repair source", () => {
       async readRanges(ranges) {
         readCalls += 1;
         if (readCalls === 1) {
-          expect(ranges).toEqual(["'2026 Entry'!A1:U1", "'2026 Entry'!B2:C2001"]);
+          expect(ranges).toEqual(["'2026 Entry'!A1:U2", "'2026 Entry'!B3:C2001"]);
           return [
-            { range: ranges[0], values: [headers] },
+            { range: ranges[0], values: [categoryHeaders, fieldHeaders] },
             { range: ranges[1], values: [["Sat, Aug 01", "Morning"], ["Sat, Jul 25", "Morning"], ["Sat, Sep 05", "Morning"]] },
           ];
         }
-        expect(ranges).toEqual(["'2026 Entry'!A2:U2"]);
+        expect(ranges).toEqual(["'2026 Entry'!A3:U3"]);
         return [{ range: ranges[0], values: [row("Sat, Aug 01", "Morning", "B.Davidson")] }];
       },
     });
     expect(readCalls).toBe(2);
     expect(source.mappings).toHaveLength(1);
     expect(source.ignoredOutOfMonthRowCount).toBe(2);
+    expect(source.mappings[0]).toMatchObject({ sourceRowNumber: 3, cellKey: "3:E:1" });
+    expect(source.headers[4]).toBe("WORSHIP Presider");
   });
 
   it("blocks a source shape that is not the reviewed 248-cell, 25-unmatched snapshot", () => {

@@ -200,8 +200,8 @@ describe("August Entry repair apply", () => {
       month: "2026-08",
       expectedRevision: "sha256:" + "0".repeat(64),
       resolutions: {
-        "2:E:1": { decision: "assign", rosterEntryId: "wros_giomar" },
-        "2:F:1": { decision: "leave_empty", reason: "No active same-department roster entry." },
+        "3:E:1": { decision: "assign", rosterEntryId: "wros_giomar" },
+        "3:F:1": { decision: "leave_empty", reason: "No active same-department roster entry." },
       },
     };
     const previewGateway = gateway();
@@ -240,8 +240,8 @@ describe("August Entry repair apply", () => {
     );
     const manifest = batch?.write_manifest?.explicitResolutionManifest as Array<Record<string, unknown>> | undefined;
     expect(manifest).toEqual(expect.arrayContaining([
-      expect.objectContaining({ cellKey: "2:E:1", decision: "assign", selectedRosterEntryId: "wros_giomar" }),
-      expect.objectContaining({ cellKey: "2:F:1", decision: "leave_empty", leaveEmptyReason: "No active same-department roster entry." }),
+      expect.objectContaining({ cellKey: "3:E:1", decision: "assign", selectedRosterEntryId: "wros_giomar" }),
+      expect.objectContaining({ cellKey: "3:F:1", decision: "leave_empty", leaveEmptyReason: "No active same-department roster entry." }),
     ]));
   });
 
@@ -274,8 +274,8 @@ describe("August Entry repair apply", () => {
       },
     };
     const resolutions = {
-      "2:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
-      "2:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
+      "3:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
+      "3:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
     };
     const preview = await (await import("./entry-repair")).previewWorshipEntryRepair(
       actor,
@@ -302,8 +302,8 @@ describe("August Entry repair apply", () => {
   it("revalidates a source revision after database locks and before mutation", async () => {
     const db = adapter(database);
     const resolutions = {
-      "2:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
-      "2:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
+      "3:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
+      "3:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
     };
     const preview = await (await import("./entry-repair")).previewWorshipEntryRepair(
       actor,
