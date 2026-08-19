@@ -2147,6 +2147,87 @@
   border-top: 1px dotted var(--line);
 }
 
+.entryRepairTableWrap {
+  max-height: 34rem;
+  margin-top: 1rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.entryRepairTable {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.entryRepairTable caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.entryRepairTable th,
+.entryRepairTable td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.65rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.entryRepairTable th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.entryRepairTable td small {
+  color: var(--muted);
+}
+
+.entryRepairDecision {
+  display: grid;
+  min-width: 13rem;
+  gap: 0.4rem;
+}
+
+.entryRepairDecision select,
+.entryRepairDecision input {
+  width: 100%;
+  min-height: 2.5rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.45rem 0.55rem;
+  color: var(--ink);
+  font: inherit;
+}
+
+.entryRepairMatch {
+  color: var(--success, #1f6b4f);
+  font-weight: 700;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Direction C: Department Desk */
 
 .deskWorkspace {

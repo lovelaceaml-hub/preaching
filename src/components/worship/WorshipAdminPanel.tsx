@@ -65,6 +65,75 @@ type CanonicalImportPreview = {
   canApply: boolean;
 };
 
+type EntryRepairResolution =
+  | { decision: "assign"; rosterEntryId: string }
+  | { decision: "leave_empty"; reason: string };
+
+type EntryRepairChoice = { id: string; displayName: string };
+
+type EntryRepairMapping = {
+  cellKey: string;
+  sourceRowNumber: number;
+  sourceColumnLabel: string;
+  sourceColumnHeader: string;
+  rawValue: string;
+  normalizedValue: string;
+  serviceDate: string;
+  serviceSlot: string;
+  serviceName: string;
+  departmentName: string;
+  roleName: string;
+  position: number;
+  status: "matched" | "unmatched";
+  resolutionState: "not_needed" | "needs_resolution" | "resolved" | "leave_empty";
+  rosterChoices: EntryRepairChoice[];
+  currentAssignment: {
+    id: string;
+    rosterEntryId: string;
+    displayName: string;
+    state: string;
+  } | null;
+  proposedRosterEntryId: string | null;
+  proposedDisplayName: string | null;
+  proposedState: "published" | "empty" | null;
+  resolution: EntryRepairResolution | null;
+  blockingError: string | null;
+};
+
+type EntryRepairPreview = {
+  sourceTab: "2026 Entry";
+  month: "2026-08";
+  expectedRevision: string;
+  sourceRowCount: number;
+  ignoredOutOfMonthRowCount: number;
+  sourceCellCount: number;
+  matchedCount: number;
+  unmatchedCount: number;
+  resolvedCount: number;
+  leaveEmptyCount: number;
+  departmentCount: number;
+  serviceCount: number;
+  mediaCellCount: number;
+  mediaAssignmentCount: number;
+  mediaEmpty: boolean;
+  mappings: EntryRepairMapping[];
+  errors: Array<{ code: string; message: string; cellKey?: string }>;
+  canApply: boolean;
+  resolutions: Record<string, EntryRepairResolution>;
+};
+
+type EntryRepairApplyResult = {
+  applied: true;
+  noOp: boolean;
+  observedRevision: string;
+  changedAssignmentCount: number;
+  insertedAssignmentCount: number;
+  updatedAssignmentCount: number;
+  clearedAssignmentCount: number;
+  unchangedAssignmentCount: number;
+  publishBatchCount: number;
+};
+
 type UsageDay = {
   usageDate: string;
   opens: number;
@@ -146,6 +215,13 @@ export function WorshipAdminPanel({
     useState<ServiceSheetPreview | null>(null);
   const [importPreview, setImportPreview] =
     useState<CanonicalImportPreview | null>(null);
+  const [entryRepairPreview, setEntryRepairPreview] =
+    useState<EntryRepairPreview | null>(null);
+  const [entryRepairResolutions, setEntryRepairResolutions] =
+    useState<Record<string, EntryRepairResolution>>({});
+  const [entryRepairDirty, setEntryRepairDirty] = useState(false);
+  const [entryRepairResult, setEntryRepairResult] =
+    useState<EntryRepairApplyResult | null>(null);
   const [usage, setUsage] = useState<UsageDay[]>([]);
   const [backupReceipt, setBackupReceipt] = useState<BackupReceipt | null>(null);
   const [mergeDepartmentId, setMergeDepartmentId] = useState(departments[0]?.id ?? "");
@@ -391,6 +467,91 @@ export function WorshipAdminPanel({
       );
     } catch (reason) {
       fail(reason, "The master Sheet could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function previewEntryRepair() {
+    begin();
+    setEntryRepairResult(null);
+    try {
+      const result = await partnerFetch<EntryRepairPreview>(
+        "/api/worship/services/entry-repair-preview",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            month: "2026-08",
+            resolutions: entryRepairResolutions,
+          }),
+        },
+      );
+      setEntryRepairPreview(result);
+      setEntryRepairResolutions(result.resolutions);
+      setEntryRepairDirty(false);
+      setMessage(
+        result.canApply
+          ? "August Entry repair preview is clean and ready for the reviewed apply."
+          : `August Entry preview is blocked with ${result.unmatchedCount - result.resolvedCount - result.leaveEmptyCount} unresolved decision${result.unmatchedCount - result.resolvedCount - result.leaveEmptyCount === 1 ? "" : "s"}.`,
+      );
+    } catch (reason) {
+      fail(reason, "The August Entry tab could not be previewed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function setEntryRepairDecision(
+    cellKey: string,
+    decision: EntryRepairResolution | null,
+  ) {
+    setEntryRepairResolutions((current) => {
+      const next = { ...current };
+      if (decision) next[cellKey] = decision;
+      else delete next[cellKey];
+      return next;
+    });
+    setEntryRepairDirty(true);
+    setEntryRepairResult(null);
+  }
+
+  async function applyEntryRepair() {
+    if (!entryRepairPreview || entryRepairDirty || !entryRepairPreview.canApply) return;
+    begin("Applying the reviewed August assignments…");
+    setEntryRepairResult(null);
+    try {
+      const result = await partnerFetch<EntryRepairApplyResult>(
+        "/api/worship/services/entry-repair",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            month: "2026-08",
+            expectedRevision: entryRepairPreview.expectedRevision,
+            resolutions: entryRepairResolutions,
+          }),
+        },
+      );
+      setEntryRepairResult(result);
+      setMessage(
+        result.noOp
+          ? "The August Entry repair was already applied; the idempotent re-run made no database changes."
+          : `August Entry repair applied: ${result.changedAssignmentCount} assignment changes in ${result.publishBatchCount} verified batch${result.publishBatchCount === 1 ? "" : "es"}.`,
+      );
+      const refreshed = await partnerFetch<EntryRepairPreview>(
+        "/api/worship/services/entry-repair-preview",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            month: "2026-08",
+            resolutions: entryRepairResolutions,
+          }),
+        },
+      );
+      setEntryRepairPreview(refreshed);
+      setEntryRepairResolutions(refreshed.resolutions);
+      setEntryRepairDirty(false);
+    } catch (reason) {
+      fail(reason, "The August Entry repair was not applied.");
     } finally {
       setBusy(false);
     }
@@ -994,6 +1155,141 @@ export function WorshipAdminPanel({
                 Refresh preview
               </button>
             </div>
+          ) : null}
+        </section>
+
+        <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
+          <p>Month-bounded human-grid repair</p>
+          <h3>2026 Entry · August 2026</h3>
+          <p className={styles.securityNote}>
+            Read-only source: the human-maintained 2026 Entry tab is never written.
+            Review every August mapping below; unmatched cells need an explicit
+            same-department owner or a reason to leave the slot empty. Media must
+            remain empty.
+          </p>
+          <div className={styles.toolActions}>
+            <button type="button" disabled={busy} onClick={() => void previewEntryRepair()}>
+              {busy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+              {entryRepairPreview ? "Revalidate August mappings" : "Preview August mappings"}
+            </button>
+            {entryRepairPreview?.canApply ? (
+              <button
+                type="button"
+                disabled={busy || entryRepairDirty}
+                onClick={() => void applyEntryRepair()}
+              >
+                <FileCheck2 aria-hidden="true" />
+                Apply reviewed August repair
+              </button>
+            ) : null}
+          </div>
+          {entryRepairPreview ? (
+            <>
+              <div className={styles.reviewFacts}>
+                <span>{entryRepairPreview.sourceCellCount} source cells</span>
+                <span>{entryRepairPreview.matchedCount} exact matches</span>
+                <span>{entryRepairPreview.unmatchedCount} unmatched</span>
+                <span>{entryRepairPreview.resolvedCount + entryRepairPreview.leaveEmptyCount} explicit decisions</span>
+                <span>{entryRepairPreview.serviceCount} August services</span>
+                <span>{entryRepairPreview.mediaEmpty ? "Media empty" : "Media blocked"}</span>
+              </div>
+              <p className={styles.securityNote}>
+                Revision {entryRepairPreview.expectedRevision} · source rows {entryRepairPreview.sourceRowCount} · out-of-month rows ignored {entryRepairPreview.ignoredOutOfMonthRowCount}
+                {entryRepairDirty ? " · decisions changed — revalidate before applying" : ""}
+              </p>
+              {entryRepairResult ? (
+                <div className={styles.reviewFacts} role="status">
+                  <span>{entryRepairResult.noOp ? "Idempotent no-op" : "Applied"}</span>
+                  <span>{entryRepairResult.changedAssignmentCount} changed</span>
+                  <span>{entryRepairResult.publishBatchCount} verified batches</span>
+                </div>
+              ) : null}
+              {entryRepairPreview.errors.length ? (
+                <ul className={styles.csvErrors}>
+                  {entryRepairPreview.errors.map((item, index) => (
+                    <li key={`${item.code}:${item.cellKey ?? index}`}>
+                      {item.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <div className={styles.entryRepairTableWrap} role="region" aria-label="All August 2026 Entry mappings" tabIndex={0}>
+                <table className={styles.entryRepairTable}>
+                  <caption>All {entryRepairPreview.sourceCellCount} non-empty August app-duty cells</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Source</th>
+                      <th scope="col">Service</th>
+                      <th scope="col">Department / duty</th>
+                      <th scope="col">Source value</th>
+                      <th scope="col">Current app value</th>
+                      <th scope="col">Proposed value</th>
+                      <th scope="col">Explicit decision</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entryRepairPreview.mappings.map((mapping) => {
+                      const decision = entryRepairResolutions[mapping.cellKey];
+                      return (
+                        <tr key={mapping.cellKey}>
+                          <td>{mapping.sourceColumnLabel}{mapping.sourceRowNumber}</td>
+                          <td>{mapping.serviceDate.slice(5)} · {mapping.serviceSlot.replaceAll("_", " ")}</td>
+                          <td>{mapping.departmentName}<br /><small>{mapping.roleName} · position {mapping.position}</small></td>
+                          <td>{mapping.rawValue}</td>
+                          <td>{mapping.currentAssignment?.displayName ?? "Empty"}{mapping.currentAssignment?.state === "change_requested" ? " · pending" : ""}</td>
+                          <td>{mapping.proposedDisplayName ?? (mapping.proposedState === "empty" ? "Leave empty" : "Awaiting decision")}</td>
+                          <td>
+                            {mapping.status === "matched" ? (
+                              <span className={styles.entryRepairMatch}>Exact same-department match</span>
+                            ) : (
+                              <div className={styles.entryRepairDecision}>
+                                <label>
+                                  <span className={styles.visuallyHidden}>Decision for {mapping.rawValue} at {mapping.sourceColumnLabel}{mapping.sourceRowNumber}</span>
+                                  <select
+                                    value={decision?.decision === "leave_empty" ? "__leave_empty__" : decision?.decision === "assign" ? decision.rosterEntryId : ""}
+                                    onChange={(event) => {
+                                      const value = event.target.value;
+                                      if (value === "__leave_empty__") {
+                                        setEntryRepairDecision(mapping.cellKey, {
+                                          decision: "leave_empty",
+                                          reason: decision?.decision === "leave_empty" ? decision.reason : "",
+                                        });
+                                      } else if (value) {
+                                        setEntryRepairDecision(mapping.cellKey, { decision: "assign", rosterEntryId: value });
+                                      } else {
+                                        setEntryRepairDecision(mapping.cellKey, null);
+                                      }
+                                    }}
+                                  >
+                                    <option value="">Choose an explicit decision</option>
+                                    {mapping.rosterChoices.map((choice) => (
+                                      <option key={choice.id} value={choice.id}>{choice.displayName}</option>
+                                    ))}
+                                    <option value="__leave_empty__">Leave empty — reason required</option>
+                                  </select>
+                                </label>
+                                {decision?.decision === "leave_empty" ? (
+                                  <label>
+                                    <span className={styles.visuallyHidden}>Reason for leaving {mapping.rawValue} empty</span>
+                                    <input
+                                      value={decision.reason}
+                                      minLength={4}
+                                      maxLength={500}
+                                      placeholder="Required reason"
+                                      onChange={(event) => setEntryRepairDecision(mapping.cellKey, { decision: "leave_empty", reason: event.target.value })}
+                                    />
+                                  </label>
+                                ) : null}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : null}
         </section>
 

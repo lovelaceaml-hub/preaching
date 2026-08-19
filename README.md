@@ -45,8 +45,8 @@ Preaching Companion release is parked for later.
   Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
   front door and the join pages all close again in one move.
 - **Current contract:** [CURRENT-CONTRACT.md](docs/CURRENT-CONTRACT.md) is the compact
-  live-state reference. The ordered work and its evidence remain in
-  [PLAN-SIMPLE-SIGNIN-STEPS.md](docs/PLAN-SIMPLE-SIGNIN-STEPS.md); read its Build log
+  live-state reference. The active repair work and its evidence are in
+  [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md); read its Build log
   before changing anything. The previous plans are history.
 - **Study Rooms unification (Sections 4–5 integrated dark):** the reviewed
   priority-override and day-of reservation tools are included in the current
@@ -293,7 +293,7 @@ Worship references were settled at revision 2 and pass 9/9.
 The [Current Release Contract](docs/CURRENT-CONTRACT.md) is the shortest live
 reference. Use the [Handoff](docs/HANDOFF.md), [User Manual](docs/USER-MANUAL.md),
 [Setup Guide](docs/SETUP-GUIDE.md), [Troubleshooting](docs/TROUBLESHOOTING.md), and
-[Simple Sign-in Plan](docs/PLAN-SIMPLE-SIGNIN-STEPS.md) for current operations.
+[August 2026 Entry Repair Plan](docs/PLAN-2026-ENTRY-REPAIR.md) for current operations.
 
 The design, audit, research, and pre-launch planning documents are retained as
 dated records. Each now carries a current-contract note where its historical
