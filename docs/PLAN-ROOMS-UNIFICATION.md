@@ -633,15 +633,38 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   deploy, merge, cutover, or flag change occurred. Section 7 is next and has not
   started. The known design target/reference fixture/date mismatch and the
   pre-server `coldStart.measuredOn` performance harness limitation remain recorded.
+- **Section 7 kickoff and lane switch (2026-08-19):** Anthony asked to start the
+  next Rooms section and, on being told Section 6 was already complete, confirmed
+  **Section 7** and chose the **Codex lane** (the plan's original Section 7 setup
+  named the Claude lane; this switch is recorded here at the section boundary per
+  policy). Execution block: planning `gpt-5.6-sol · max` (Fable coordinates from a
+  Claude Code chat through the `codex-dispatch` skill), one bounded
+  `executor_luna / gpt-5.6-luna · max` implementation capsule (fallback:
+  `gpt-5.6-terra · high`, reported not silent), no fan-out; review = read-only Sol
+  critique of the work order plus a fresh read-only **Opus** code review of the
+  diff (plan tier `Sol + Opus`; the Section 6 Opus waiver does not carry over).
+  Work happens on new branch `codex/rooms-section-7`, cut from
+  `codex/rooms-section-6` because Section 6 remains unmerged (migration `042`,
+  schema gate `1042`); no worktree. Migration `042` is still not applied to
+  production, all three child flags remain absent, cron stays dormant, Firebase
+  remains authoritative; production schema, flags, Firebase, deploy, merge, and
+  cutover remain outside Section 7. Housekeeping done at this boundary: the
+  unrelated, uncommitted Worship monthly-roster Section 1 edits that had been made
+  in this working tree on `codex/rooms-section-6` were moved to their own branch
+  `codex/worship-monthly-roster` (cut from `main`, pushed) so the Rooms tree is
+  clean; only `src/lib/worship/push.ts` differs between the two bases and the
+  Worship change does not touch it. Section 7 implementation has not started.
 
 ## Next Action
 
-Next up: **Section 7**. Do not start it in this handoff until the owner opens a
-new bounded task and records its setup line. Section 6 is complete on the
-non-deploying `codex/rooms-section-6` branch; migration `042` remains unapplied,
-all child flags remain absent, the one-minute cron is intentionally dormant, and
-Firebase remains authoritative. No deployment, merge, redirect, retirement, or
-cutover is authorized here.
+Next up: **Section 7 — Coordinator Operations Console**, on the **Codex lane**
+per the 2026-08-19 kickoff entry above (setup block there). Start it only in a
+fresh chat with the kickoff prompt; branch `codex/rooms-section-7` from
+`codex/rooms-section-6`. Section 6 is complete on the non-deploying
+`codex/rooms-section-6` branch; migration `042` remains unapplied, all child
+flags remain absent, the one-minute cron is intentionally dormant, and Firebase
+remains authoritative. No deployment, merge, redirect, retirement, or cutover is
+authorized in Section 7.
 
 The Section 6 execution block and three inherited Section 5 handoffs below are
 retained as historical evidence for the completed unit.
