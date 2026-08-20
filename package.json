@@ -42,6 +42,7 @@
     "migrate:partner:rehearse": "node scripts/check-partner-migrations.mjs",
     "migrate:partner": "node scripts/migrate-partner.mjs",
     "rooms:import:firebase": "node scripts/import-study-rooms-firebase.mjs",
+    "rooms:migrate:rehearse": "node scripts/rehearse-rooms-migration.mjs",
     "songs:export": "node scripts/export-songs-firebase.mjs",
     "songs:import": "node scripts/import-songs-firebase.mjs",
     "songs:rehearse": "node scripts/rehearse-song-import.mjs",

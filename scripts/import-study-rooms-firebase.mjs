@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -41,7 +41,7 @@ function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function stableJson(value) {
+export function stableJson(value) {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
   if (value && typeof value === "object") {
     return `{${Object.keys(value).sort().map((key) => (
@@ -461,7 +461,7 @@ export function reconcileImport(prepared, existingReservations = [], existingAll
   return { ...prepared, toInsert, counts };
 }
 
-async function loadState(sql) {
+export async function loadState(sql) {
   const profiles = await sql`
     SELECT id, display_name, active
       FROM partner_profiles
@@ -480,7 +480,7 @@ async function loadState(sql) {
   return { profiles, existingReservations, existingAllocations };
 }
 
-function planWithState(raw, state, now) {
+export function planWithState(raw, state, now) {
   return reconcileImport(
     prepareImport(raw, state.profiles, { now }),
     state.existingReservations,
@@ -488,7 +488,20 @@ function planWithState(raw, state, now) {
   );
 }
 
-async function insertRecord(sql, record) {
+// `runNonce` keeps import audit evidence append-only across repeats: after a
+// documented rollback (DELETE of the imported reservations), a re-import must
+// write a SECOND audit row for the same source document rather than colliding
+// with the surviving first row — rooms_audit_events is append-only by trigger,
+// so the first row can never be removed. Each apply run passes a fresh nonce.
+export function importAuditId(record, runNonce) {
+  if (!runNonce) return record.auditId;
+  return `rooms-audit-import-${createHash("sha256")
+    .update(`${record.legacyFirestoreId}:${runNonce}`)
+    .digest("hex")
+    .slice(0, 32)}`;
+}
+
+export async function insertRecord(sql, record, runNonce = null) {
   await sql`
     INSERT INTO rooms_reservations (
       id, owner_user_id, display_name_snapshot, booking_date, starts_at, ends_at,
@@ -527,7 +540,7 @@ async function insertRecord(sql, record) {
       id, actor_user_id, action, resource_type, resource_id, before_json,
       after_json, reason, created_at
     ) VALUES (
-      ${record.auditId}, NULL, 'rooms.firebase_import', 'rooms_reservation',
+      ${importAuditId(record, runNonce)}, NULL, 'rooms.firebase_import', 'rooms_reservation',
       ${record.id}, NULL, ${sql.json(record.auditAfter)},
       'Imported from the retired Firebase scheduler export', CURRENT_TIMESTAMP
     )
@@ -550,10 +563,11 @@ export async function runDatabaseImport(raw, databaseUrl, options = {}) {
       fail("schema_missing", "The Study Rooms database migration has not been applied.");
     }
     if (!apply) return planWithState(raw, await loadState(db), now);
+    const runNonce = randomBytes(8).toString("hex");
     return await db.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('rooms_firebase_import'))`;
       const plan = planWithState(raw, await loadState(tx), now);
-      for (const record of plan.toInsert) await insertRecord(tx, record);
+      for (const record of plan.toInsert) await insertRecord(tx, record, runNonce);
       return plan;
     });
   } catch (error) {

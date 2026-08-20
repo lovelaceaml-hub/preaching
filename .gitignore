@@ -44,3 +44,6 @@ next-env.d.ts
 
 # local sqlite database
 /data/
+
+# Section 8 migration rehearsal artifacts (encrypted envelopes; local only)
+/.rooms-migration-rehearsal/
