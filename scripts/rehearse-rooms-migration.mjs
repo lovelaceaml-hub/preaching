@@ -53,9 +53,11 @@ import { PGlite } from "@electric-sql/pglite";
 
 import {
   StudyRoomsImportError,
+  applyImportInTransaction,
   insertRecord,
-  loadState,
-  planWithState,
+  mapImportDatabaseError,
+  normalizedDocuments,
+  prepareImport,
   stableJson,
 } from "./import-study-rooms-firebase.mjs";
 
@@ -73,15 +75,16 @@ function sha256(value) {
 
 // ——— Checksums ————————————————————————————————————————————————————————————
 
-/** Stable per-document and whole-export checksums for the freeze snapshot. */
+/**
+ * Stable per-document and whole-export checksums for the freeze snapshot.
+ * Runs over the importer's own normalization (`normalizedDocuments`), so every
+ * supported export shape — bookings array, documents container, Firestore
+ * REST, id→data map — checksums under its real Firestore document ID.
+ */
 export function exportChecksums(raw) {
-  const container = Array.isArray(raw) ? raw : raw.bookings ?? raw.documents ?? [];
-  const entries = Array.isArray(container)
-    ? container
-    : Object.entries(container).map(([id, data]) => ({ id, ...data }));
-  const documents = entries
+  const documents = normalizedDocuments(raw)
     .map((document) => ({
-      id: String(document.id ?? document.firestoreId ?? document.documentId ?? ""),
+      id: document.id,
       sha256: sha256(stableJson(document)),
     }))
     .sort((first, second) => first.id.localeCompare(second.id));
@@ -228,16 +231,17 @@ export async function seedRehearsalProfiles(db) {
 }
 
 async function applyPlan(sql, raw, now) {
+  // Same transaction body as production --apply (advisory lock, plan against
+  // in-transaction state, insert) and the same database error mapping.
   const runNonce = randomBytes(8).toString("hex");
   await sql`BEGIN`;
   try {
-    const plan = planWithState(raw, await loadState(sql), now);
-    for (const record of plan.toInsert) await insertRecord(sql, record, runNonce);
+    const plan = await applyImportInTransaction(sql, raw, now, runNonce);
     await sql`COMMIT`;
     return plan;
   } catch (error) {
     await sql`ROLLBACK`;
-    throw error;
+    throw mapImportDatabaseError(error);
   }
 }
 
@@ -324,9 +328,11 @@ async function rehearsalCycle(raw, frozenAt, log) {
     log("Idempotency: repeat apply inserted 0 and changed nothing.");
 
     // 7: drift — a mutated already-imported document must be refused whole.
-    const drifted = structuredClone(raw);
-    const driftTarget = drifted.bookings.find((booking) => booking.status === "approved");
-    driftTarget.end = driftTarget.end === "23:00" ? "22:30" : "23:00";
+    // Mutates the normalized form so this scenario runs for every supported
+    // export shape, not only the fixture's bookings array.
+    const drifted = structuredClone(normalizedDocuments(raw));
+    const driftTarget = drifted.find((document) => document.data.status === "approved");
+    driftTarget.data.end = driftTarget.data.end === "23:00" ? "22:30" : "23:00";
     let driftRefused = false;
     try {
       await applyPlan(sql, drifted, frozenAt);
@@ -369,28 +375,40 @@ async function rehearsalCycle(raw, frozenAt, log) {
 
 async function conflictCycle(raw, frozenAt, log) {
   // 8: an export row that collides with an existing LV Zion allocation must
-  // abort the whole import with no writes.
+  // abort the whole import with no writes. The collision is derived from the
+  // export itself — the first confirmed reservation with a unit assignment —
+  // so this scenario holds for any input, not only the committed fixture.
+  const prepared = prepareImport(raw, [], { now: frozenAt });
+  const target = prepared.records.find((record) => (
+    record.status === "confirmed" && Object.values(record.assignments).some(Boolean)
+  ));
+  if (!target) {
+    throw new Error("Conflict rehearsal impossible: the export has no confirmed reservation with a unit assignment.");
+  }
+  const [resourceType, unitId] = Object.entries(target.assignments).find(([, unit]) => unit);
   const db = await buildRehearsalDatabase();
   try {
     const sql = createPgliteSql(db);
     await seedRehearsalProfiles(db);
-    await db.exec(`
+    await sql`
       INSERT INTO rooms_reservations (
         id, owner_user_id, display_name_snapshot, booking_date, starts_at, ends_at,
         original_ends_at, requested_resource_types, purpose, status, source, created_at, updated_at
       ) VALUES (
-        'rehearsal-existing-lvzion', 'profile-grace-fixture', 'Grace Fixture',
-        '2030-01-01', '2030-01-01T18:30:00Z', '2030-01-01T19:30:00Z',
-        '2030-01-01T19:30:00Z', ARRAY['room'], 'meeting', 'confirmed', 'member',
+        'rehearsal-existing-lvzion', 'profile-grace-fixture', 'Existing Rehearsal',
+        ${target.bookingDate}, ${target.startsAt}, ${target.endsAt},
+        ${target.endsAt}, ${sql.array([resourceType])}, 'meeting', 'confirmed', 'member',
         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
-      );
+      )
+    `;
+    await sql`
       INSERT INTO rooms_reservation_allocations (
         id, reservation_id, resource_unit_id, resource_type, starts_at, ends_at
       ) VALUES (
-        'rehearsal-existing-allocation', 'rehearsal-existing-lvzion', 'room-1', 'room',
-        '2030-01-01T18:30:00Z', '2030-01-01T19:30:00Z'
-      );
-    `);
+        'rehearsal-existing-allocation', 'rehearsal-existing-lvzion', ${unitId}, ${resourceType},
+        ${target.startsAt}, ${target.endsAt}
+      )
+    `;
     let refused = false;
     try {
       await applyPlan(createPgliteSql(db), raw, frozenAt);
@@ -401,6 +419,38 @@ async function conflictCycle(raw, frozenAt, log) {
     const counts = await tableCounts(sql);
     if (counts.reservations !== 0) throw new Error("Conflict detection failed: partial writes occurred.");
     log("Conflict: an overlapping existing allocation aborted the import with no writes.");
+
+    // 8b: the DATABASE backstop. Bypass the in-memory reconciliation and
+    // insert the same overlapping allocation directly: the per-unit EXCLUDE
+    // constraints from migration 026 must refuse it, and the production
+    // error mapping must classify it as database_conflict. This is the layer
+    // that protects a pending_legacy collision in production, which the
+    // in-memory check deliberately does not cover.
+    const conflicting = {
+      ...structuredClone(target),
+      id: "rehearsal-backstop-reservation",
+      legacyFirestoreId: "fb-rehearsal-db-backstop",
+      ownerUserId: null,
+      endedEarlyByUserId: null,
+      assignments: { [resourceType]: unitId },
+    };
+    await sql`BEGIN`;
+    let backstop = null;
+    try {
+      await insertRecord(sql, conflicting, "db-backstop-nonce");
+    } catch (error) {
+      backstop = mapImportDatabaseError(error);
+    } finally {
+      await sql`ROLLBACK`;
+    }
+    if (backstop?.code !== "database_conflict") {
+      throw new Error("Database backstop failed: the EXCLUDE constraint did not refuse an overlapping allocation.");
+    }
+    const afterBackstop = await tableCounts(sql);
+    if (afterBackstop.reservations !== 0) {
+      throw new Error("Database backstop failed: partial writes survived the rollback.");
+    }
+    log("Conflict backstop: the database EXCLUDE constraint refused a bypassed overlap (database_conflict).");
   } finally {
     await db.close();
   }
@@ -411,9 +461,33 @@ async function conflictCycle(raw, frozenAt, log) {
 export async function runRehearsal(options = {}) {
   const log = options.log ?? (() => {});
   const inputPath = resolve(options.input ?? DEFAULT_INPUT);
+  const usingCommittedFixture = inputPath === resolve(DEFAULT_INPUT);
+
+  // A real export contains member names and purposes. Refuse to seal such an
+  // artifact under the repo-derivable development fallback key: the operator
+  // must supply the real 32-byte LV_ZION_BACKUP_ENCRYPTION_KEY_V1.
+  if (!usingCommittedFixture && !process.env.LV_ZION_BACKUP_ENCRYPTION_KEY_V1) {
+    throw new Error(
+      "Refusing to rehearse an external export without LV_ZION_BACKUP_ENCRYPTION_KEY_V1: "
+      + "the development fallback key is derivable from the repository and must never "
+      + "seal real member data.",
+    );
+  }
+
   const raw = JSON.parse(await readFile(inputPath, "utf8"));
-  const frozenAt = new Date(raw.frozenAt ?? options.frozenAt ?? Date.now());
-  if (Number.isNaN(frozenAt.getTime())) throw new Error("The export needs a valid frozenAt instant.");
+
+  // The freeze instant must be explicit — from the export itself or from
+  // --frozen-at. Falling back to "now" would silently drop reservations that
+  // were active at the real freeze but finished before the rehearsal ran.
+  const frozenAtRaw = raw.frozenAt ?? options.frozenAt;
+  if (!frozenAtRaw) {
+    throw new Error(
+      "An explicit freeze instant is required: put frozenAt in the export file "
+      + "or pass --frozen-at <ISO timestamp>.",
+    );
+  }
+  const frozenAt = new Date(frozenAtRaw);
+  if (Number.isNaN(frozenAt.getTime())) throw new Error("The freeze instant is not a valid timestamp.");
   log(`Freeze instant: ${frozenAt.toISOString()} (eligibility judged as of the freeze).`);
 
   // 2: checksums — deterministic across independent loads of the same file.
@@ -426,6 +500,16 @@ export async function runRehearsal(options = {}) {
 
   // 10: the full cycle twice, on fresh databases, must converge.
   const first = await rehearsalCycle(raw, frozenAt, log);
+
+  // Independent cross-check: the runner's own container walk and the
+  // importer's accounting must agree on how many source documents exist.
+  if (checksums.count !== first.accounting.input) {
+    throw new Error(
+      `Row accounting failed: the export contains ${checksums.count} documents `
+      + `but the importer accounted for ${first.accounting.input}.`,
+    );
+  }
+
   const second = await rehearsalCycle(raw, frozenAt, () => {});
   if (first.stateChecksum !== second.stateChecksum) {
     throw new Error("Repeatability failed: two full cycles produced different imported state.");
@@ -443,7 +527,10 @@ export async function runRehearsal(options = {}) {
     createdAt: frozenAt.toISOString(),
     databaseDialect: "postgres",
     tables: {
-      firebase_export_documents: Array.isArray(raw.bookings) ? raw.bookings : [],
+      // The importer's normalized {id, data} form, so every supported export
+      // shape (bookings array, documents container, REST, map) is preserved
+      // in full inside the sealed freeze snapshot.
+      firebase_export_documents: normalizedDocuments(raw),
       firebase_export_checksums: checksums.documents,
       reconciliation_report: report,
     },
@@ -474,6 +561,7 @@ function parseArguments(argv) {
     const argument = argv[index];
     if (argument === "--input") options.input = argv[++index];
     else if (argument === "--out") options.out = argv[++index];
+    else if (argument === "--frozen-at") options.frozenAt = argv[++index];
     else if (argument === "--help") options.help = true;
     else throw new Error(`Unsupported option: ${argument}`);
   }
@@ -484,8 +572,9 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const options = parseArguments(process.argv.slice(2));
   if (options.help) {
-    console.log("Usage: node scripts/rehearse-rooms-migration.mjs [--input <export.json>] [--out <dir>]");
+    console.log("Usage: node scripts/rehearse-rooms-migration.mjs [--input <export.json>] [--out <dir>] [--frozen-at <ISO>]");
     console.log("Offline rehearsal only. Counts are printed; names stay inside the encrypted artifact.");
+    console.log("External input requires LV_ZION_BACKUP_ENCRYPTION_KEY_V1 and an explicit freeze instant.");
     process.exit(0);
   }
   try {

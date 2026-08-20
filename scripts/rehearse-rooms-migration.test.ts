@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 
 import {
   accountForEveryRow,
@@ -21,6 +21,33 @@ const cleanups: string[] = [];
 afterAll(async () => {
   await Promise.all(cleanups.map((dir) => rm(dir, { recursive: true, force: true })));
 });
+
+const KEY_ENV = "LV_ZION_BACKUP_ENCRYPTION_KEY_V1";
+const originalKey = process.env[KEY_ENV];
+afterEach(() => {
+  if (originalKey === undefined) delete process.env[KEY_ENV];
+  else process.env[KEY_ENV] = originalKey;
+});
+
+function restExport() {
+  return {
+    documents: [{
+      name: "projects/example/databases/(default)/documents/bookings/rest-rehearsal-doc",
+      createTime: "2029-11-01T10:11:12.123456Z",
+      updateTime: "2029-11-02T10:11:12.654321Z",
+      fields: {
+        date: { stringValue: "2030-01-01" },
+        start: { stringValue: "20:00" },
+        end: { stringValue: "21:00" },
+        name: { stringValue: "Rest Fixture" },
+        needs: { mapValue: { fields: { tv: { booleanValue: true } } } },
+        assignments: { mapValue: { fields: { tv: { stringValue: "tv-3" } } } },
+        purpose: { stringValue: "meeting" },
+        status: { stringValue: "approved" },
+      },
+    }],
+  };
+}
 
 describe("Study Rooms migration rehearsal", () => {
   it("keeps the committed rehearsal fixture entirely fictional", async () => {
@@ -93,6 +120,50 @@ describe("Study Rooms migration rehearsal", () => {
     expect(importAuditId(record, "nonce-a")).toBe(runA);
     expect(runA).toMatch(/^rooms-audit-import-[a-f0-9]{32}$/);
   });
+
+  it("checksums Firestore REST exports under their real document IDs", () => {
+    const checksums = exportChecksums(restExport());
+    expect(checksums.count).toBe(1);
+    expect(checksums.documents[0].id).toBe("rest-rehearsal-doc");
+  });
+
+  it("refuses an external export without the real backup encryption key", async () => {
+    delete process.env[KEY_ENV];
+    const outDir = await mkdtemp(join(tmpdir(), "rooms-rehearsal-"));
+    cleanups.push(outDir);
+    const inputPath = join(outDir, "external-export.json");
+    await writeFile(inputPath, JSON.stringify(restExport()));
+    await expect(runRehearsal({ input: inputPath, out: outDir, frozenAt: "2029-12-01T00:00:00.000Z" }))
+      .rejects.toThrow(/LV_ZION_BACKUP_ENCRYPTION_KEY_V1/);
+  });
+
+  it("refuses to guess the freeze instant", async () => {
+    process.env[KEY_ENV] = Buffer.alloc(32, 7).toString("base64");
+    const outDir = await mkdtemp(join(tmpdir(), "rooms-rehearsal-"));
+    cleanups.push(outDir);
+    const inputPath = join(outDir, "external-export.json");
+    await writeFile(inputPath, JSON.stringify(restExport()));
+    await expect(runRehearsal({ input: inputPath, out: outDir }))
+      .rejects.toThrow(/freeze instant/i);
+  });
+
+  it("rehearses a Firestore REST export end-to-end with an explicit key and freeze instant", async () => {
+    process.env[KEY_ENV] = Buffer.alloc(32, 7).toString("base64");
+    const outDir = await mkdtemp(join(tmpdir(), "rooms-rehearsal-"));
+    cleanups.push(outDir);
+    const inputPath = join(outDir, "external-export.json");
+    await writeFile(inputPath, JSON.stringify(restExport()));
+    const summary = await runRehearsal({
+      input: inputPath,
+      out: outDir,
+      frozenAt: "2029-12-01T00:00:00.000Z",
+    });
+    expect(summary.accounting).toMatchObject({ input: 1, eligible: 1, toInsert: 1, unmatched: 1 });
+    expect(summary.checksums.count).toBe(1);
+    // The sealed snapshot preserves the normalized document under its real ID.
+    const artifact = JSON.parse(await readFile(summary.envelopePath, "utf8"));
+    expect(artifact.format).toBe("lv-zion-backup");
+  }, 240_000);
 
   it("runs the complete rehearsal offline: idempotent, accounted, conflict-safe, rolled back, repeatable, encrypted", async () => {
     const outDir = await mkdtemp(join(tmpdir(), "rooms-rehearsal-"));

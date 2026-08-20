@@ -547,6 +547,38 @@ export async function insertRecord(sql, record, runNonce = null) {
   `;
 }
 
+/**
+ * Every export shape the importer accepts (array, bookings/documents
+ * container, Firestore REST documents, id→data map), normalized to
+ * `{ id, data }` pairs. The Section 8 rehearsal runs its checksums, drift
+ * mutation, and encrypted backup over this normalized form so no supported
+ * shape can silently degrade to an empty or mis-keyed snapshot.
+ */
+export function normalizedDocuments(raw) {
+  return sourceDocuments(raw).map(decodedDocument);
+}
+
+/**
+ * The exact transaction body production `--apply` runs: advisory lock, plan
+ * against in-transaction state, insert. Exported so the offline rehearsal
+ * exercises the same code path rather than a re-implementation.
+ */
+export async function applyImportInTransaction(tx, raw, now, runNonce) {
+  await tx`SELECT pg_advisory_xact_lock(hashtext('rooms_firebase_import'))`;
+  const plan = planWithState(raw, await loadState(tx), now);
+  for (const record of plan.toInsert) await insertRecord(tx, record, runNonce);
+  return plan;
+}
+
+/** The production error mapping for a failed database import, exported for the rehearsal. */
+export function mapImportDatabaseError(error) {
+  if (error instanceof StudyRoomsImportError) return error;
+  if (error?.code === "23P01" || error?.code === "23505") {
+    return new StudyRoomsImportError("database_conflict", "The database detected a duplicate or allocation conflict; no changes were applied.");
+  }
+  return new StudyRoomsImportError("database_error", `The database operation failed${error?.code ? ` (${error.code})` : ""}; no changes were applied.`);
+}
+
 export async function runDatabaseImport(raw, databaseUrl, options = {}) {
   const apply = options.apply === true;
   const now = options.now instanceof Date ? options.now : new Date(options.now ?? Date.now());
@@ -564,18 +596,9 @@ export async function runDatabaseImport(raw, databaseUrl, options = {}) {
     }
     if (!apply) return planWithState(raw, await loadState(db), now);
     const runNonce = randomBytes(8).toString("hex");
-    return await db.begin(async (tx) => {
-      await tx`SELECT pg_advisory_xact_lock(hashtext('rooms_firebase_import'))`;
-      const plan = planWithState(raw, await loadState(tx), now);
-      for (const record of plan.toInsert) await insertRecord(tx, record, runNonce);
-      return plan;
-    });
+    return await db.begin(async (tx) => applyImportInTransaction(tx, raw, now, runNonce));
   } catch (error) {
-    if (error instanceof StudyRoomsImportError) throw error;
-    if (error?.code === "23P01" || error?.code === "23505") {
-      fail("database_conflict", "The database detected a duplicate or allocation conflict; no changes were applied.");
-    }
-    fail("database_error", `The database operation failed${error?.code ? ` (${error.code})` : ""}; no changes were applied.`);
+    throw mapImportDatabaseError(error);
   } finally {
     await db.end({ timeout: 5 });
   }
