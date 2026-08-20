@@ -6,6 +6,7 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import {
   accountForEveryRow,
   exportChecksums,
+  rawDocumentCount,
   reconciliationReport,
   runRehearsal,
 } from "./rehearse-rooms-migration.mjs";
@@ -119,6 +120,15 @@ describe("Study Rooms migration rehearsal", () => {
     expect(runA).not.toBe(runB);
     expect(importAuditId(record, "nonce-a")).toBe(runA);
     expect(runA).toMatch(/^rooms-audit-import-[a-f0-9]{32}$/);
+  });
+
+  it("counts documents independently of the importer for every container shape", async () => {
+    const raw = await fixture();
+    expect(rawDocumentCount(raw)).toBe(raw.bookings.length);
+    expect(rawDocumentCount(raw.bookings)).toBe(raw.bookings.length);
+    expect(rawDocumentCount(restExport())).toBe(1);
+    expect(rawDocumentCount({ bookings: { "map-doc-a": {}, "map-doc-b": {} } })).toBe(2);
+    expect(() => rawDocumentCount({ nothing: true })).toThrow(/bookings or documents/);
   });
 
   it("checksums Firestore REST exports under their real document IDs", () => {

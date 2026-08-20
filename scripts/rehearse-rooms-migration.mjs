@@ -92,6 +92,22 @@ export function exportChecksums(raw) {
   return { count: documents.length, documents, manifestSha256 };
 }
 
+/**
+ * Counts the export's documents WITHOUT the importer's normalization — a raw
+ * structural walk of whichever container shape the file uses. This is the
+ * independent side of the row-accounting cross-check: `exportChecksums` and
+ * `prepareImport` both flow through `sourceDocuments`, so comparing those two
+ * to each other could never fail.
+ */
+export function rawDocumentCount(raw) {
+  if (Array.isArray(raw)) return raw.length;
+  if (!raw || typeof raw !== "object") throw new Error("The export is not a JSON collection.");
+  const container = raw.bookings ?? raw.documents;
+  if (Array.isArray(container)) return container.length;
+  if (container && typeof container === "object") return Object.keys(container).length;
+  throw new Error("The export has no bookings or documents collection.");
+}
+
 // ——— Row accounting ————————————————————————————————————————————————————————
 
 /**
@@ -435,16 +451,24 @@ async function conflictCycle(raw, frozenAt, log) {
       assignments: { [resourceType]: unitId },
     };
     await sql`BEGIN`;
-    let backstop = null;
+    let backstopRaw = null;
     try {
       await insertRecord(sql, conflicting, "db-backstop-nonce");
     } catch (error) {
-      backstop = mapImportDatabaseError(error);
+      backstopRaw = error;
     } finally {
       await sql`ROLLBACK`;
     }
-    if (backstop?.code !== "database_conflict") {
-      throw new Error("Database backstop failed: the EXCLUDE constraint did not refuse an overlapping allocation.");
+    // Assert the RAW SQLSTATE, not only the mapped code: 23P01 is the
+    // exclusion-constraint violation, so this cannot pass on a mere unique
+    // collision (23505) or an unrelated database error.
+    if (backstopRaw?.code !== "23P01") {
+      throw new Error(
+        `Database backstop failed: expected the EXCLUDE constraint (23P01), got ${backstopRaw?.code ?? "no error"}.`,
+      );
+    }
+    if (mapImportDatabaseError(backstopRaw).code !== "database_conflict") {
+      throw new Error("Database backstop failed: the production error mapping did not classify the overlap.");
     }
     const afterBackstop = await tableCounts(sql);
     if (afterBackstop.reservations !== 0) {
@@ -501,12 +525,15 @@ export async function runRehearsal(options = {}) {
   // 10: the full cycle twice, on fresh databases, must converge.
   const first = await rehearsalCycle(raw, frozenAt, log);
 
-  // Independent cross-check: the runner's own container walk and the
-  // importer's accounting must agree on how many source documents exist.
-  if (checksums.count !== first.accounting.input) {
+  // Independent cross-check: a raw structural walk of the export container —
+  // deliberately NOT the importer's normalization path — must agree with the
+  // importer's accounting on how many source documents exist.
+  const independentCount = rawDocumentCount(raw);
+  if (independentCount !== first.accounting.input || independentCount !== checksums.count) {
     throw new Error(
-      `Row accounting failed: the export contains ${checksums.count} documents `
-      + `but the importer accounted for ${first.accounting.input}.`,
+      `Row accounting failed: the export contains ${independentCount} documents `
+      + `but the importer accounted for ${first.accounting.input} `
+      + `and the checksum manifest covers ${checksums.count}.`,
     );
   }
 
