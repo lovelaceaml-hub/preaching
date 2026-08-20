@@ -772,18 +772,114 @@ Implementation mode: **Steps**—one numbered section per fresh task. Anthony tr
   `codex/worship-entry-repair-b1eb2e1-backup` (the Worship session now works on
   `codex/section-2-entry-repair`).
 
+- **Section 8 — IMPLEMENTED AND REVIEWED, REHEARSAL ONLY (2026-08-19, not merged, nothing deployed):**
+  Claude lane (Fable coordinating; Opus 5 single writer per the setup line; read-only
+  explorer agents for grounding only). Two branches, both pushed, neither merged:
+  `claude/rooms-section-8` in this repository (commits `c9d7860` → `ff8bdec` →
+  `10fffc9`, cut from `origin/codex/rooms-section-7` `7d76ac0`) and
+  `claude/rooms-section-8-retirement-rehearsal` in
+  `/Users/anthony/Projects/study-room-scheduler` (commits `1081187` → `f8d1371` →
+  `1622ac5`, cut from its `main` `3d932e5`; the plan-required `AGENTS.md` project
+  instructions were added there before any edit). **The owner directive was honored
+  end-to-end: no deploy of any kind in either repository, no Firebase rules/functions/
+  hosting change reached production, no freeze document exists, no Supabase change
+  (production stays schema `1041`, migrations `042`/`043` still unapplied, child flags
+  absent, cron dormant), and https://lvrooms.web.app is untouched and authoritative.**
+  Deliverables: (1) a server-enforced Firebase write kill switch that SHIPS DISABLED —
+  one `app/writeFreeze` document (strict boolean, absent today) read inside every
+  mutating Cloud Function transaction plus a `writesFrozen()` gate on the one direct
+  client write (owner cancellation) in `firestore.rules`; admin sessions and rate-limit
+  state stay deliberately unguarded so admins can read during a freeze; the flip tool
+  `tools/freeze.mjs` is emulator-first and refuses production without
+  `--allow-production` + `--project lvz-rooms` + `STUDY_ROOMS_FREEZE_CONFIRM=lvz-rooms`.
+  (2) The retirement shell and service-worker cache retirement, built and tested but
+  NOT published: `cutover/sw.js` (served as `/sw.js` only by `firebase.cutover.json`)
+  deletes every `srs-v*` cache, unregisters, and reloads clients onto the redirect
+  shell; `firebase.json` now ignores `cutover/**` and `tools/**` so no ordinary deploy
+  can publish them (binding test). (3) The redirect plan as a document only:
+  `docs/RETIREMENT-PLAN.md` in the old repository, including the honest record that
+  the `/cutover/` notice page has been quietly reachable since the deliberate Aug 1
+  compatibility work (`c0430c8`) and that `firebase.cutover.json` was used once in the
+  Aug 1 cutover/rollback drill. (4) The offline migration rehearsal
+  (`npm run rooms:migrate:rehearse`, `scripts/rehearse-rooms-migration.mjs` + fictional
+  fixture): freeze instant required explicitly (embedded `frozenAt` wins over
+  `--frozen-at`), per-document and manifest checksums over the importer's own
+  normalization (every supported export shape), complete row accounting with an
+  independent structural count (input = eligible + ignored, eligible = inserted +
+  unchanged = linked + unmatched + ambiguous), owner linking and unclaimed history
+  verified in-database, legacy bundles preserved, idempotent second apply, drift
+  (`changed_duplicate`) refusal, allocation-conflict abort with no partial writes, a
+  database EXCLUDE backstop asserting raw SQLSTATE `23P01` through the production
+  error mapping, documented rollback (DELETE imported reservations; allocations
+  cascade; append-only audits persist) proven with a clean re-import, two-cycle
+  repeatability convergence, and an AES-256-GCM encrypted backup round trip — the
+  name-bearing reconciliation report exists ONLY inside the sealed envelope, stdout
+  carries counts alone, and an external (real) export is refused unless the real
+  32-byte `LV_ZION_BACKUP_ENCRYPTION_KEY_V1` is set. The importer gained exported
+  seams (`normalizedDocuments`, `applyImportInTransaction`, `mapImportDatabaseError`,
+  `loadState`, `insertRecord`, `stableJson`) and a per-run audit nonce so a
+  rollback re-import appends fresh audit evidence instead of colliding; flag-off
+  behavior is unchanged (no `src/` or migration files touched; **no migration 044 —
+  deliberate: nothing schema-shaped was needed and 026–043 stay untouched**).
+- **Section 8 review evidence (plan tier Sol + fresh Opus, both fresh and read-only):**
+  initial Sol critique returned 5 material findings and a fresh Opus code review of
+  both diffs returned 7 (including the pre-existing live `/cutover/` exposure and the
+  hosting ignore gap) — all 12 accepted and fixed across two fix commits, none
+  disputed; a Sol confirmation pass returned **APPROVED** (every finding CONFIRMED
+  FIXED, no new findings) and, after it raised two last items (a tautological
+  cross-check and two record inaccuracies, both fixed), the final read-only Opus
+  confirmation returned **APPROVED**. Recorded caveat from that final pass: the
+  independent row-count assertion is drift protection — today the raw walk and the
+  importer agree by construction, and the pathological inputs fail earlier with
+  their own errors.
+- **Section 8 validation (2026-08-19, final trees):** preaching — full `vitest run`
+  **82 files / 749 tests PASS** (an earlier mid-section run showed only the known
+  load-sensitive worship `roster-lifecycle`/`song-ingest` flakes, which passed
+  26/26 and 25/25 in isolation; both files untouched); scripts subset 44/44; Rooms
+  subset **221 tests PASS**; non-incremental `tsc` clean (after clearing a stale
+  `.next` from the other session's branch); `eslint .` 0 errors (2 pre-existing
+  design-config warnings); `migrate:partner:check` **44** ordered and `rehearse`
+  from empty PASS; `next build --webpack` PASS; Rooms Playwright **10/10**;
+  rehearsal CLI passes all ten phases. Old repository — root suite 18, cutover 7,
+  functions 21, and the emulator suites (Firestore emulator via `emulators:exec`,
+  Temurin JDK at `~/tools/jdk`) rules 9 + freeze-writes 6 PASS, three consecutive
+  clean runs after serializing the two suites into separate emulator projects;
+  `ui-smoke` PASS. The stale-client acceptance is proven server-side: the real
+  client SDK against the real rules cannot create (always) or cancel (while frozen),
+  the real function write paths refuse submit/end-early/cleanup while frozen — with
+  the freeze read inside each write transaction so a mid-flight flip retries and
+  refuses — the onCall wrapper answers frozen submissions with the read-only message
+  before touching the shared per-address rate counter, and lifting the freeze
+  restores writes immediately (switch rollback proof). Design-fidelity and
+  performance harnesses were not run: no UI surface changed; the known Section 7
+  limitations (legacy member-screen mismatches identical on baseline, the
+  unification fixture/date mismatch, invalid `coldStart.measuredOn`, the
+  load-sensitive `song-ingest` flake) remain recorded, not fixed.
+- **Section 8 workspace note:** the normal folder was on the idle Worship checkout
+  (`codex/section-2-entry-repair`, clean at `5ffaaf1`) at kickoff; Section 8 worked
+  on its own branch in this folder per the kickoff and checked the Worship branch
+  back out, clean and untouched, at close. Setup line was accurate (Opus 5 · xhigh,
+  Claude single writer, Sol + fresh Opus). The open Sections 6–7 release-route
+  decision (apply `042` then `043` to production before any merge to `main`, as
+  Sections 4–5 were sequenced) remains Anthony's and was not acted on.
+
 ## Next Action
 
-Next up: **Section 8 — Old Scheduler Retirement and Migration Rehearsal** (rehearsal only — see the owner directive above) (plan
-lane Claude; Anthony may switch at the boundary). Start it only in a fresh chat
-with the kickoff prompt. Sections 6–7 are complete but unmerged on
-`codex/rooms-section-7` (origin), which contains Section 6 (`042`) and Section 7
-(`043`); production is schema `1041`, all child flags remain absent, the cron is
-dormant, and Firebase remains authoritative. Before Section 8 begins, decide the
-Section 6–7 integration route (apply `042` then `043` to production before any merge
-to `main`, exactly as Sections 4–5 were sequenced) and reconcile the main folder's
-diverged local `codex/rooms-section-7` with the Worship entry-repair branch. No
-deployment, merge, redirect, retirement, or cutover is authorized until then.
+Next up: **Section 9 — Controlled Cutover, Verification, and Handoff** (plan lane
+Claude; Anthony may switch at the boundary). Start it only in a fresh chat with the
+kickoff prompt, and ONLY after Anthony confirms the LV Zion scheduler is verified
+100% running in production and gives the cutover go — the owner directive above
+stands, and Section 8 retired nothing: the kill switch ships disabled, the
+retirement shell/redirect stay unpublished, and Firebase remains authoritative.
+Sections 6–8 are complete but unmerged: `codex/rooms-section-7` (origin) carries
+migrations `042`/`043`, `claude/rooms-section-8` (origin) stacks the rehearsal on
+top, and `claude/rooms-section-8-retirement-rehearsal` (origin, old repository)
+carries the switch and shell. Production is schema `1041`, all child flags remain
+absent, the cron is dormant. Before or at the start of Section 9, Anthony must
+decide the Sections 6–8 release route (apply `042` then `043` to production before
+any merge to `main`, exactly as Sections 4–5 were sequenced) and the old-repo
+deploy sequencing in `study-room-scheduler/docs/RETIREMENT-PLAN.md`. No deployment,
+merge, redirect, retirement, or cutover is authorized until then.
 
 The Section 6 execution block and three inherited Section 5 handoffs below are
 retained as historical evidence for the completed unit.

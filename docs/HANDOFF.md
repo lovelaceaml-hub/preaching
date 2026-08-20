@@ -1,11 +1,26 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 19, 2026 (Study Rooms Section 7 approved branch checkpoint)
+Last updated: August 19, 2026 (Study Rooms Section 8 rehearsal approved — nothing retired)
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
 > August 6–14, 2026 and outrank any older statement further down this file. The
 > compact version is [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md).
+
+**Rooms Section 8 (2026-08-19, rehearsal only, reviews APPROVED):** the
+old-scheduler retirement rehearsal is complete on unmerged branches —
+`claude/rooms-section-8` here (`c9d7860` → `ff8bdec` → `10fffc9`, stacked on
+`codex/rooms-section-7`) and `claude/rooms-section-8-retirement-rehearsal` in
+`/Users/anthony/Projects/study-room-scheduler` (`1081187` → `f8d1371` →
+`1622ac5`). Per Anthony's directive ("Don't retire anything until it's 100%
+running") NOTHING was deployed, frozen, redirected, or retired: the Firebase
+write kill switch is built but ships disabled, the retirement shell and
+redirect plan are unpublished, https://lvrooms.web.app stays authoritative,
+production stays schema `1041` with migrations `042`/`043` unapplied and every
+Rooms child flag absent. Full record: the Section 8 entry in
+[PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md); old-repo redirect plan:
+`/Users/anthony/Projects/study-room-scheduler/docs/RETIREMENT-PLAN.md`. Actual
+retirement is Section 9, only after Anthony's cutover go.
 
 ## −1. HOW PEOPLE SIGN IN CHANGED COMPLETELY ON THE EVENING OF AUGUST 7, 2026
 
