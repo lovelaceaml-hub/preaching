@@ -48,9 +48,10 @@ Preaching Companion release is parked for later.
   Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
   front door and the join pages all close again in one move.
 - **Current contract:** [CURRENT-CONTRACT.md](docs/CURRENT-CONTRACT.md) is the compact
-  live-state reference. The active repair work and its evidence are in
-  [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md); read its Build log
-  before changing anything. The previous plans are history.
+  live-state reference. The active forward plan is
+  [PLAN-LV-ZION-APP.md](docs/PLAN-LV-ZION-APP.md); read its Build log before
+  changing anything. The completed August repair evidence remains in
+  [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md).
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
     the reviewed server gate, production migration, live deployment, verified
     Mac receipt consumed by the approved repair, authenticated admin status

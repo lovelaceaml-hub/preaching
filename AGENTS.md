@@ -16,9 +16,11 @@ Read these two, in this order, before any work:
    Sign-in changed completely on 2026-08-07: one form, username or email plus a
    password, administrators included. Passkeys, PINs, magic-link sign-in and
    every step-up were removed. Much of that file below fact −1 is history.
-2. `docs/PLAN-2026-ENTRY-REPAIR.md` — **the current plan.** The active
-   month-bounded `2026 Entry` repair capsule and its Build log are the release
-   record for this handoff.
+2. `docs/PLAN-LV-ZION-APP.md` is the active plan and Build log. It is a
+   Sol-controlled Luna Steps plan on `codex/lv-zion-app`. Implementation is
+   blocked until its required Sol and independent Opus plan attacks are both
+   resolved. `docs/PLAN-2026-ENTRY-REPAIR.md` is the completed August repair
+   release record.
 
 `docs/CODEX-HANDOFF.md` is **superseded** — it still describes PIN and passkey
 sign-in. Do not work from it.

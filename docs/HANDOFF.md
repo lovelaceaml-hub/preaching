@@ -2,6 +2,16 @@
 
 Last updated: August 28, 2026 (approved August repair applied and no-op verified)
 
+## Active LV Zion App plan
+
+The active forward plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Anthony
+selected the Steps workflow with Sol as controller and bounded Luna executors.
+Work stays on `codex/lv-zion-app`; only the separately authorized production
+release section may merge reviewed work into `main`. The plan is persisted but
+implementation remains blocked until its required Sol and independent Opus
+adversarial plan reviews are both resolved. The August Entry repair below is
+complete historical release evidence.
+
 ## Current Entry repair state - August 28, 2026
 
 The month-bounded `2026 Entry` repair flow remains read-only with respect to the
