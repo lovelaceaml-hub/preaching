@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 14, 2026
+Last reviewed: August 28, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -10,7 +10,8 @@ Preaching Companion release is parked for later.
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
   Production follows `main`; the Partner database is current through migration
-  `041` / schema `1041`.
+  `042` / schema `1042`. The server-enforced backup receipt gate is live, while
+  the August Entry repair remains guarded pending owner review.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
   - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
     published schedule and your own duties
@@ -48,6 +49,9 @@ Preaching Companion release is parked for later.
   live-state reference. The active repair work and its evidence are in
   [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md); read its Build log
   before changing anything. The previous plans are history.
+- **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
+    the reviewed server gate, production migration, live deployment, and latest
+    verified Mac receipt. The human `2026 Entry` tab remains read-only.
 - **Study Rooms unification (Sections 4–5 integrated dark):** the reviewed
   priority-override and day-of reservation tools are included in the current
   `main` release. Production migrations `039` → `040` → `041` were applied first

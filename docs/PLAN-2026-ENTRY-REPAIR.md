@@ -1,6 +1,6 @@
 # Section 2 — August 2026 Entry repair
 
-Status: Section 2 server gate implemented locally; review and production gates pending
+Status: Section 3 production receipt gate active; authenticated admin status read pending owner session; August repair not run
 Owner: Sol (Codex controller)
 Implementation lane: Codex
 Source of truth: the live, human-maintained `2026 Entry` tab is read-only input; the app database remains the production output.
@@ -14,7 +14,7 @@ Source of truth: the live, human-maintained `2026 Entry` tab is read-only input;
 | Lane | Codex |
 | Agent ownership | Sol controls scope, implementation, documentation, and production gates; Terra independently reviews the release |
 | Review | Sol + Terra · high, fresh independent data-integrity review |
-| Deployment target | `main` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), only after backup, repair, review, and live verification |
+| Deployment target | Reviewed commit `48d3420` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active; August repair remains guarded |
 
 ## Outcome
 
@@ -36,7 +36,8 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Do not edit or deploy the unrelated Rooms Section 6 work currently on this branch unless the owner explicitly expands scope.
 - Do not change the canonical `LV Zion Schedule` import contract or write to `2026 Entry`.
 - Do not commit private sheet-connect data, roster exports, credentials, database files, or raw member-name snapshots.
-- Do not create or apply an unrelated migration. The additive receipt migration is allowlisted for this section and must remain unapplied to production until Section 3.
+- Do not create or apply an unrelated migration. The allowlisted receipt migration `042_worship_backup_receipts.sql` is applied; no other migration is part of this release.
+- Do not apply the August repair, write the human Sheet, or change roster data from this handoff. Those actions require a separate owner decision after the live receipt and authenticated admin status have been reviewed.
 
 ## Build log
 
@@ -75,6 +76,20 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Terra review iteration 1 found one high-severity receipt identity issue: JavaScript timestamp normalization could collapse distinct sub-millisecond replay values. It also requested direct HTTP auth and transaction rollback evidence.
 - The controller corrected the issue by requiring canonical UTC timestamps with exactly millisecond precision, which matches the Section 1 publisher output. Focused tests now cover the rejection, unauthenticated HTTP ingestion, and rollback after a simulated consumption failure.
 - The review iteration ended `BLOCKED` before this correction. No second independent review was run; another review round requires Anthony's approval.
+
+### Section 2 final independent review - 2026-08-28
+
+- A fresh reviewer_terra review of the complete Section 2 payload returned `PASS` with no actionable findings. It verified receipt validation and replay handling, bearer authentication before body parsing, RLS and append-only enforcement, receipt locking and consumption inside the changing repair transaction, audit linkage, the receipt-free no-op path, admin-only status, read-only UI, the ordered additive migration, and the supplied focused and full test evidence.
+- The controller's timestamp correction now rejects invalid calendar dates and sub-millisecond identity collisions while accepting the exact millisecond UTC format emitted by the Mac publisher. The corrected tests pass 13/13 focused cases.
+
+### Section 3 production activation - 2026-08-28
+
+- The production preflight found schema `1041`, 42 applied ordered migrations, matching local checksums for all 42, and migration `042_worship_backup_receipts.sql` as the only pending migration.
+- Migration `042_worship_backup_receipts.sql` was applied through the documented transaction-locked Supabase Management API procedure. Production verification returned schema `1042`, the expected migration checksum `bffd3cc89ce7f07249da2a3361597aabcfcbffccc0dbbc91d04e2a9071740e56`, RLS enabled, one user trigger, no `anon` or `authenticated` SELECT grant, and zero receipt rows before activation.
+- A new shared secret was generated and stored only in the account Keychain entry `church-backup-receipt-secret-v1` and the Vercel Production Secret `LV_ZION_BACKUP_RECEIPT_SECRET`. The endpoint URL was stored in the account Keychain entry `church-backup-receipt-endpoint`; no secret value entered this repository, logs, or review payload.
+- Reviewed commit `48d3420` deployed READY as Vercel deployment `dpl_FwuxLRvCYCVTwN1qoNhUTsiciPNd` and was aliased to [https://lvzion.vercel.app](https://lvzion.vercel.app). The live internal receipt route returned HTTP 401 for an unauthenticated submission.
+- The real August 28 Mac backup completed 7/7 sources, verified 129 encrypted files on Google Drive, and delivered a receipt in one attempt. The latest production receipt is run `ddbbe1a7-4ca2-4df5-9262-de95ef474e85`, source `supabase-preaching`, with offsite verification true and no consumption yet.
+- The authenticated admin status read remains pending because this session has no signed-in browser session. No August repair, human Sheet write, or roster-data write was attempted.
 
 ### Production log
 

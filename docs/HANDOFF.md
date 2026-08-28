@@ -1,43 +1,53 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 27, 2026 (Section 2 server receipt gate implementation)
+Last updated: August 28, 2026 (Section 3 production activation)
 
-## Current Section 2 repair state - August 27, 2026
+## Current receipt gate state - August 28, 2026
 
-The month-bounded `2026 Entry` repair flow is implemented and the original
-release was Terra-approved. Its first production read-only preview then stopped
-cleanly before any write because the human grid exposes a merged category banner
-on row 1 and the actual duty labels on row 2. A second preview found a blank
-repeated `August 2026` divider at source row 80; the reviewed correction now
-combines the two read-only header rows, starts data at row 3, preserves real
-Sheet row numbers in every cell key, and ignores only a fully blank divider row.
-The corrected code has fresh Terra follow-up approval and production deployment
-`dpl_2SaJBbcbz3r2133mkBggkqT6N3vy` is Ready for commit `31c9988`. The live
-read-only preview now passes with 248 source cells, 25 unmatched, 25 explicit
-decisions, and Media empty at revision
+The month-bounded `2026 Entry` repair flow remains read-only until its guarded
+apply is explicitly approved. The live preview evidence is unchanged: 248 source
+cells, 25 unmatched cells, 25 explicit decisions, 19 August source rows, 173
+out-of-month rows ignored, and Media empty at revision
 `sha256:908110151b184e3cfc471e8c7aa91bafd266897151afd954ad364e9fef5ce79e`.
-The required backup was attempted before Apply but production is missing
-`LV_ZION_BACKUP_DRIVE_FOLDER_ID`; it returned before snapshot/upload work, so
-there is no backup receipt and no production database or human Sheet write. The
-canonical `LV Zion Schedule` import is unchanged.
+The canonical `LV Zion Schedule` import and the human `2026 Entry` tab were not
+written.
 
-The Section 2 server receipt gate is implemented locally on the repair branch. It
-adds the additive receipt migration, strict receipt validation, authenticated Mac
-receipt ingestion, one-time receipt consumption inside changing Entry repair,
-and read-only admin status. The local code uses the server-only variable name
-`LV_ZION_BACKUP_RECEIPT_SECRET`; no secret value was created, read, printed, or
-stored.
+Section 2 is complete. The reviewed server gate adds the additive receipt table,
+strict canonical timestamp validation, authenticated Mac receipt ingestion,
+one-time receipt consumption inside a changing Entry repair transaction, and
+read-only admin status. Fresh reviewer_terra review passed with no actionable
+findings after the timestamp correction. The local checks passed: focused receipt
+and Entry tests 13/13, full Vitest 79 files and 697 tests, lint with two
+pre-existing Rooms configuration warnings only, the ordered migration check,
+migration rehearsal, and the production build.
 
-The first independent Section 2 review found and the controller corrected a
-sub-millisecond timestamp identity edge case. The correction is covered by the
-focused tests; a second independent review has not been run.
+## Verified production activation
 
-No production backup receipt or database write has occurred for this repair. The
-local server gate remains undeployed, and the production migration, configuration,
-corrected authenticated preview, one guarded production apply, idempotent
-re-preview, live verification, and final release confirmation remain pending.
-No human Sheet write, Keychain write, or Vercel environment change occurred.
-The active release record is
+- Migration `042_worship_backup_receipts.sql` was applied through the documented
+  transaction-locked Supabase Management API procedure. Production is at schema
+  `1042`; the recorded migration checksum is
+  `bffd3cc89ce7f07249da2a3361597aabcfcbffccc0dbbc91d04e2a9071740e56`.
+- The new `LV_ZION_BACKUP_RECEIPT_SECRET` exists as a Vercel Production Secret.
+  The Mac endpoint and secret entries exist in the account Keychain. Their values
+  are not recorded here. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` was not modified, and
+  the in-app Drive upload remains unused.
+- Reviewed commit `48d3420` is live in Vercel Production as deployment
+  `dpl_FwuxLRvCYCVTwN1qoNhUTsiciPNd`, READY and aliased at
+  [https://lvzion.vercel.app](https://lvzion.vercel.app).
+- The real August 28 Mac backup completed 7/7 sources, verified 129 encrypted
+  files on Google Drive, and delivered its receipt in one attempt. The latest
+  production receipt is run
+  `ddbbe1a7-4ca2-4df5-9262-de95ef474e85`, source `supabase-preaching`, with
+  offsite verification true and no consumption yet.
+- The live internal receipt endpoint returned HTTP 401 to an unauthenticated
+  submission. The latest receipt row was then read back from production with its
+  identity and consumption metadata only.
+- An authenticated admin status read is still pending because this session has
+  no signed-in browser session. No claim is made for that one check until the
+  owner signs in.
+
+No August assignment repair, roster-data write, human Sheet write, or unrelated
+Rooms change has been made. The active release record is
 [PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated Rooms
 Section 7 work on the current working branch remains protected and is not part
 of this repair release.
