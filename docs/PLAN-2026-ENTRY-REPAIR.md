@@ -14,7 +14,7 @@ Source of truth: the live, human-maintained `2026 Entry` tab is read-only input;
 | Lane | Codex |
 | Agent ownership | Sol controls scope, implementation, documentation, and production gates; Terra independently reviews the release |
 | Review | Sol + Terra · high, fresh independent data-integrity review |
-| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; August repair remains guarded |
+| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; final documentation deployment `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m` is READY; August repair remains guarded |
 
 ## Outcome
 
@@ -88,7 +88,7 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Migration `042_worship_backup_receipts.sql` was applied through the documented transaction-locked Supabase Management API procedure. Production verification returned schema `1042`, the expected migration checksum `bffd3cc89ce7f07249da2a3361597aabcfcbffccc0dbbc91d04e2a9071740e56`, RLS enabled, one user trigger, no `anon` or `authenticated` SELECT grant, and zero receipt rows before activation.
 - A new shared secret was generated and stored only in the account Keychain entry `church-backup-receipt-secret-v1` and the Vercel Production Secret `LV_ZION_BACKUP_RECEIPT_SECRET`. The endpoint URL was stored in the account Keychain entry `church-backup-receipt-endpoint`; no secret value entered this repository, logs, or review payload.
 - Reviewed code commit `48d3420` was included in release commit `0296be0` on `main`. Vercel deployment `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` became READY and was aliased to [https://lvzion.vercel.app](https://lvzion.vercel.app). The live internal receipt route returned HTTP 401 for an unauthenticated submission.
-- The latest real August 28 Mac backup completed 7/7 sources, verified 122 encrypted files on Google Drive, and delivered a receipt in one attempt. The authenticated admin panel shows `Fresh and available for Entry repair`, verified at 12:00 PM local time, with 516 tables, 9,367 rows, 82 skipped, 4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is unconsumed.
+- The latest real August 28 Mac backup completed 7/7 sources, verified 122 encrypted files on Google Drive, and delivered a receipt in one attempt. The authenticated admin panel shows `Fresh and available for Entry repair`, verified at 12:00:18 PM local time, with 516 tables, 9,367 rows, 82 skipped, 4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is unconsumed.
 - The authenticated admin status read passed from the signed-in Worship Duty management page. The refresh was read-only and did not create a backup or change production data. No August repair, human Sheet write, or roster-data write was attempted.
 
 ### Production log

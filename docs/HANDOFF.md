@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (Section 3 production activation verified)
+Last updated: August 28, 2026 (Section 3 final verification)
 
 ## Current receipt gate state - August 28, 2026
 
@@ -37,13 +37,15 @@ a separate apply decision.
   are not recorded here. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` was not modified, and
   the in-app Drive upload remains unused.
 - Reviewed code commit `48d3420` is included in release commit `0296be0` on both
-  the release branch and `main`. The main-branch Vercel Production deployment
+  the release branch and `main`. The production code deployment
   `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` is READY and aliased at
-  [https://lvzion.vercel.app](https://lvzion.vercel.app).
+  [https://lvzion.vercel.app](https://lvzion.vercel.app). The final handoff
+  documentation commit `46e6239` produced Vercel deployment
+  `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m`, which is also READY on `main`.
 - The latest real August 28 Mac backup completed 7/7 sources, verified 122
   encrypted files on Google Drive, and delivered its receipt in one attempt.
   The authenticated admin panel shows `Fresh and available for Entry repair`,
-  verified at 12:00 PM local time, with 516 tables, 9,367 rows, 82 skipped,
+  verified at 12:00:18 PM local time, with 516 tables, 9,367 rows, 82 skipped,
   4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is
   unconsumed.
 - The live internal receipt endpoint returned HTTP 401 to an unauthenticated
