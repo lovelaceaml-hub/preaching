@@ -121,6 +121,7 @@ describe("worship backup receipt validation", () => {
       { ...receipt(), encrypted: { bytes: 0, sha256: "a".repeat(64) } },
       { ...receipt(), offsite: { verified: false, encryptedFileCount: 110 } },
       { ...receipt(), completedAt: "not-a-timestamp" },
+      { ...receipt(), completedAt: "2026-02-30T18:00:00.000Z" },
       { ...receipt(), completedAt: "2026-08-27T18:10:00.000Z" },
       { ...receipt(), verifiedAt: "2026-08-27T18:05:00.000123Z" },
       { ...receipt(), encrypted: { bytes: 1024, sha256: "A".repeat(64) } },

@@ -93,7 +93,8 @@ function timestampMs(value: unknown): number | null {
     return null;
   }
   const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  if (!Number.isFinite(parsed)) return null;
+  return new Date(parsed).toISOString() === value ? parsed : null;
 }
 
 function invalidReceipt(message: string): WorshipDataError {
