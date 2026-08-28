@@ -708,11 +708,12 @@ Hygiene: Haiku 4.5 low sweep before review
 - The first independent Opus launch failed before review because the local Claude CLI is signed out. No plan content was exposed to a running reviewer. Opus review remains pending and must be retried only after Anthony signs in.
 - The required Sol adversarial attack completed with `BLOCKED`. Every substantive finding was accepted into this revision: canonical project pointers and a non-production branch contract; separate design direction and prototype sections; a compile-time route registry and access precedence; a separate transfer section with a transfer matrix, lock order, stale-preview rule, idempotency, and rollback; separate support security and UI sections with a 15-minute default-deny read-only policy; a field-level Firebase authority matrix and freeze-first cutover; separate readiness and production release sections; corrected agent capabilities; narrow defect capsules; exact named verification tests; and the npm cache prefix.
 - The non-production branch `codex/lv-zion-app` was created from baseline `4cf27b1efe4ed8433cb54a4d59fe77b7ef205f68`. It does not deploy production.
-- Remaining pre-implementation blockers: commit and push the canonical plan and project pointers, then complete the independent Opus attack after Claude sign-in. Section 1A cannot start before both are resolved.
+- Canonical planning commit `d206e88` was pushed to `origin/codex/lv-zion-app`. It contains this plan plus the AGENTS, HANDOFF, and README pointers. No `main` push or production deployment occurred.
+- The only remaining pre-implementation blocker is the independent Opus attack after Claude sign-in. Section 1A cannot start until its findings are resolved in this Build log.
 
 ### Section status
 
-- Section 1A: blocked pending canonical plan commit and independent Opus plan attack
+- Section 1A: blocked pending independent Opus plan attack
 - Section 1B: pending Section 1A and Anthony's direction choice
 - Section 2: pending Section 1B
 - Section 3: pending Section 2

@@ -8,8 +8,9 @@ The active forward plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Anthony
 selected the Steps workflow with Sol as controller and bounded Luna executors.
 Work stays on `codex/lv-zion-app`; only the separately authorized production
 release section may merge reviewed work into `main`. The plan is persisted but
-implementation remains blocked until its required Sol and independent Opus
-adversarial plan reviews are both resolved. The August Entry repair below is
+the Sol attack completed and its findings were accepted into the plan.
+Implementation remains blocked until the independent Opus adversarial plan
+review runs and its findings are resolved. The August Entry repair below is
 complete historical release evidence.
 
 ## Current Entry repair state - August 28, 2026
