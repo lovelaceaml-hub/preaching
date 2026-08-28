@@ -1,6 +1,6 @@
 # Section 2 — August 2026 Entry repair
 
-Status: Section 3 production receipt gate active; authenticated admin status verified; latest receipt fresh and available; August repair not run
+Status: Section 3 production receipt gate active; August repair applied with 62 changes in 2 verified batches; same revision re-run verified as an idempotent no-op
 Owner: Sol (Codex controller)
 Implementation lane: Codex
 Source of truth: the live, human-maintained `2026 Entry` tab is read-only input; the app database remains the production output.
@@ -14,7 +14,7 @@ Source of truth: the live, human-maintained `2026 Entry` tab is read-only input;
 | Lane | Codex |
 | Agent ownership | Sol controls scope, implementation, documentation, and production gates; Terra independently reviews the release |
 | Review | Sol + Terra · high, fresh independent data-integrity review |
-| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; handoff documentation deployment `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m` is READY; August repair remains guarded |
+| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; handoff documentation deployment `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m` is READY; approved August repair applied and the same revision re-run was a no-op |
 
 ## Outcome
 
@@ -37,7 +37,7 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Do not change the canonical `LV Zion Schedule` import contract or write to `2026 Entry`.
 - Do not commit private sheet-connect data, roster exports, credentials, database files, or raw member-name snapshots.
 - Do not create or apply an unrelated migration. The allowlisted receipt migration `042_worship_backup_receipts.sql` is applied; no other migration is part of this release.
-- Do not apply the August repair, write the human Sheet, or change roster data from this handoff. Those actions require a separate owner decision after the live receipt and authenticated admin status have been reviewed.
+- Do not write the human Sheet or change roster data. The separate owner decision for the August repair was provided on 2026-08-28 after the live receipt and authenticated admin status were reviewed, and the resulting apply is recorded below.
 
 ## Build log
 
@@ -90,6 +90,14 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Reviewed code commit `48d3420` was included in release commit `0296be0` on `main`. Vercel deployment `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` became READY and was aliased to [https://lvzion.vercel.app](https://lvzion.vercel.app). The live internal receipt route returned HTTP 401 for an unauthenticated submission.
 - The latest real August 28 Mac backup completed 7/7 sources, verified 122 encrypted files on Google Drive, and delivered a receipt in one attempt. The authenticated admin panel shows `Fresh and available for Entry repair`, verified at 12:00:18 PM local time, with 516 tables, 9,367 rows, 82 skipped, 4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is unconsumed.
 - The authenticated admin status read passed from the signed-in Worship Duty management page. The refresh was read-only and did not create a backup or change production data. No August repair, human Sheet write, or roster-data write was attempted.
+
+### Approved August repair - 2026-08-28
+
+- Anthony approved the separate production apply decision after the live receipt and authenticated admin status were reviewed. The current read-only preview used the hard-coded `2026 Entry` source and returned revision `sha256:98bad693882f5f67763cd0eada947c2937b593ca28e347f885bfa8100d055941`: 248 source cells, 223 exact matches, 25 unmatched cells, 25 explicit decisions, 19 August services, 173 out-of-month rows ignored, and Media empty.
+- All 25 unmatched cells were explicitly set to `leave_empty` with the required coordinator-review reason because no active same-department roster owner matched those source values. No alias, fuzzy match, cross-department mapping, or roster creation was used.
+- The fresh Mac receipt was verified before apply: 7/7 backup sources completed, 122 encrypted files were verified offsite, and the receipt was unconsumed at the gate. The changing apply then completed with 62 assignment changes in 2 verified publish batches and consumed that receipt in the same server transaction as the repair audit and assignment changes.
+- The identical reviewed revision was applied again immediately afterward. The server returned an idempotent no-op with 0 changed assignments and 0 verified batches, and the receipt remained consumed. This proves the second run performed no database mutation, created no new publish batch, and did not consume another receipt.
+- Live verification passed in the authenticated Worship Duty management page: a repaired August duty that was empty in the preview displayed a populated published assignment after apply, while the Media department remained open and unassigned. The human `2026 Entry` tab was never written, and no roster data changed.
 
 ### Production log
 

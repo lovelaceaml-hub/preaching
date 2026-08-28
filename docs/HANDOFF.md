@@ -1,14 +1,15 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (Section 3 final verification)
+Last updated: August 28, 2026 (approved August repair applied and no-op verified)
 
-## Current receipt gate state - August 28, 2026
+## Current Entry repair state - August 28, 2026
 
-The month-bounded `2026 Entry` repair flow remains read-only until its guarded
-apply is explicitly approved. The live preview evidence is unchanged: 248 source
-cells, 25 unmatched cells, 25 explicit decisions, 19 August source rows, 173
-out-of-month rows ignored, and Media empty at revision
-`sha256:908110151b184e3cfc471e8c7aa91bafd266897151afd954ad364e9fef5ce79e`.
+The month-bounded `2026 Entry` repair flow remains read-only with respect to the
+human Sheet. Anthony explicitly approved the guarded production apply after the
+live receipt and authenticated admin status were reviewed. The current preview
+returned 248 source cells, 25 unmatched cells, 25 explicit decisions, 19 August
+source rows, 173 out-of-month rows ignored, and Media empty at revision
+`sha256:98bad693882f5f67763cd0eada947c2937b593ca28e347f885bfa8100d055941`.
 The canonical `LV Zion Schedule` import and the human `2026 Entry` tab were not
 written.
 
@@ -21,10 +22,12 @@ and Entry tests 13/13, full Vitest 79 files and 697 tests, lint with two
 pre-existing Rooms configuration warnings only, the ordered migration check,
 migration rehearsal, and the production build.
 
-The final Section 3 live verification also passed. The authenticated admin panel
-shows the latest receipt as fresh and available for Entry repair. The August
-repair remains intentionally unrun until Anthony reviews that receipt and gives
-a separate apply decision.
+The final Section 3 live verification also passed. Before apply, the
+authenticated admin panel showed the latest receipt as fresh and available for
+Entry repair. The approved apply changed 62 assignments in 2 verified publish
+batches and consumed that receipt in the same changing transaction. Re-running
+the identical reviewed revision returned an idempotent no-op with 0 changes and
+0 verified batches, and the receipt remained consumed.
 
 ## Verified production activation
 
@@ -44,22 +47,22 @@ a separate apply decision.
   `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m`, which is also READY on `main`.
 - The latest real August 28 Mac backup completed 7/7 sources, verified 122
   encrypted files on Google Drive, and delivered its receipt in one attempt.
-  The authenticated admin panel shows `Fresh and available for Entry repair`,
-  verified at 12:00:18 PM local time, with 516 tables, 9,367 rows, 82 skipped,
-  4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is
-  unconsumed.
+  The authenticated admin panel showed `Fresh and available for Entry repair`
+  before the approved apply, verified at 12:00:18 PM local time, with 516
+  tables, 9,367 rows, 82 skipped, 4,651,728 encrypted bytes, and 122 offsite
+  files verified. The receipt was then consumed by the changing repair.
 - The live internal receipt endpoint returned HTTP 401 to an unauthenticated
   submission. The latest receipt row was then read back from production with its
   identity and consumption metadata only.
-- The authenticated admin status read passed from the signed-in Worship Duty
-  management page. The browser refresh loaded the receipt status without
+- The pre-apply authenticated admin status read passed from the signed-in Worship
+  Duty management page. The browser refresh loaded the receipt status without
   creating a backup or changing any production data.
 
-No August assignment repair, roster-data write, human Sheet write, or unrelated
-Rooms change has been made. The active release record is
-[PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated Rooms
-Section 7 work on the current working branch remains protected and is not part
-of this repair release.
+No roster-data write, human Sheet write, or unrelated Rooms change has been
+made. The approved August assignment repair is recorded in the active release
+record, [PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated
+Rooms Section 7 work on the current working branch remains protected and is not
+part of this repair release.
 
 > **Read this box first. Everything below it is history, and some of that history
 > reads as if it were still true.** The facts in this box were measured live on
