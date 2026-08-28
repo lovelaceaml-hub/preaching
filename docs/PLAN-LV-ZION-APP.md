@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: approved product scope, revised for Sol-controlled Luna implementation, pre-implementation review pending
+Status: approved for Steps implementation, Sol-controlled Luna lane, Section 1A next
 
 ## Outcome
 
@@ -31,10 +31,11 @@ No production launch, Firebase redirect, account deletion, destructive migration
 
 - **Controller:** `gpt-5.6-sol`. Sol owns user communication, architecture, scope, section capsules, shared interfaces, integration, Git state, verification, review routing, and release decisions.
 - **Implementation:** `executor_luna`, pinned to `gpt-5.6-luna` at max effort. Luna writes only the bounded files assigned by the current section and returns evidence to Sol. Sol does not replace Luna as the production writer unless Anthony approves a recorded section-boundary change.
-- **Agents:** use one Luna writer by default. Add read-only `explorer` or `planner_sol` agents only for a named, bounded sidecar. The workspace-write `tester` role is not described as read-only and is not used by this plan. Parallel writers require separate repositories or worktrees and disjoint absolute-path ownership. Shared migrations, authorization services, indexes, route contracts, and integration files always remain sequential.
+- **Agents:** use one Luna writer by default. Add read-only `explorer` or `planner_sol` agents only for a named, bounded sidecar. The workspace-write `tester` role is not described as read-only and is not used by this plan. `doc-writer` may run only after the section's code writer has finished, owns only named documentation paths, and never touches code, migrations, tests, Git, or deployment. Parallel writers require separate repositories or worktrees and disjoint absolute-path ownership. Shared migrations, authorization services, indexes, route contracts, and integration files always remain sequential.
 - **No capacity fan-out:** this plan does not authorize a 100-agent resident workflow. It authorizes only the agents named in each section. A wider fan-out requires a separate Anthony-approved canary and revised ownership map.
-- **Review:** Sol runs the native Codex controller review for every section. The plan preserves the requested independent Claude Opus 5 high review for each section because the work is user-facing, security-sensitive, or data-sensitive. A failed or rejected required review leaves the section pending.
-- **Hygiene:** Haiku 4.5 low runs the mechanical sweep before substantive review.
+- **Review:** Sol runs the native Codex controller review for every section. The plan preserves the requested independent Claude Opus 5 high review for each section because the work is user-facing, security-sensitive, or data-sensitive. A required independent review has no model substitute. Sonnet fallback is advisory only and can never satisfy the required Opus gate. A failed or rejected required review leaves the section pending.
+- **Hygiene:** Haiku 4.5 low runs a read-only, reporting-only mechanical sweep before substantive review. Any accepted hygiene fix returns to the section's single Luna writer.
+- **Fallback runtimes:** Antigravity setup lines are boundary-switch fallbacks only. They authorize no work unless Anthony explicitly changes the section lane and Sol records that switch in the Build log.
 - **One section at a time:** this is a Steps plan. Each section starts in a fresh chat and stops after its Build log, review, commit, push, and next-section handoff are complete.
 
 ## Repository and privacy boundaries
@@ -42,15 +43,17 @@ No production launch, Firebase redirect, account deletion, destructive migration
 - Production is live and has no staging environment. Pushing reviewed `main` auto-deploys Vercel.
 - All planning and implementation commits stay on `codex/lv-zion-app`. Section 9B is the only section allowed to merge that reviewed branch into `main`, and only after Anthony explicitly authorizes the production release.
 - Postgres pool maximum is 1. Never put server database reads in `Promise.all`.
+- Inside every transaction, every helper receives and uses that transaction's single client. No helper may acquire another pool connection until the transaction ends. Sections 4A, 4B, 5A, and 7 include a nested-acquisition failure test.
 - Authentication is centralized in `src/lib/partner/service.ts`, `src/lib/partner/auth-policy.ts`, `src/lib/partner/http.ts`, `src/lib/partner/db.ts`, and `src/proxy.ts`. A section may change one of these only when its allowlist names the exact path and Sol has recorded the public-contract effect first.
-- Never print, copy, prototype, screenshot, or send real member names, credentials, recovery data, passcode hashes, authentication tokens, push tokens, private images, or raw production exports.
+- Real member names may move only between production Firebase and production Vercel through the authenticated Worship bridge and may appear only in the authenticated Administrator reconciliation UI. They never enter logs, Build logs, docs, fixtures, prototypes, screenshots, review evidence, or reviewer-visible artifacts.
+- Never print, copy, prototype, screenshot, or send credentials, recovery data, passcode hashes, authentication tokens, push tokens, private images, or raw production exports.
 - Use fictional fixtures for design and browser journeys. Use privacy-safe counts, hashes, identifiers, and status summaries for reconciliation evidence.
 - Preserve unrelated Rooms work and the two pre-existing untracked plan files.
 - Secrets belong only in Keychain, Firebase managed secrets, Vercel managed secrets, or another provider secret store already authorized by the repository contract.
 
 ## Global verification commands
 
-Run from `/Users/anthony/Projects/preaching` unless a section says otherwise:
+Run from `/Users/anthony/Projects/preaching` unless a section says otherwise. Every integration and Playwright run uses `LV_ZION_TEST_MODE=true`, `SQLITE_PATH=/private/tmp/lv-zion-app-tests.sqlite`, and no `DATABASE_URL`. Section 2 adds a fail-closed guard that refuses any test target matching the production host or any Vercel production environment. Playwright uses `workers=1` because the database pool maximum is 1.
 
 ```text
 npm run lint
@@ -112,7 +115,7 @@ Hygiene: Haiku 4.5 low sweep before review
 - In scope: confirm the preserved baseline; complete product, hosting, journey, asset-source, and design-candidate contracts; create two or three privacy-safe phone and desktop directions in the calm service utility family; obtain Anthony's explicit choice and record it.
 - Protected / out of scope: no production UI, database, auth, Firebase, Vercel, or real member data changes; do not absorb unrelated Rooms work or the two protected untracked plans.
 - Acceptance: exactly two or three genuinely different directions are committed with phone and desktop evidence; all content is fictional; Anthony's exact selection and date are recorded; the LV Zion contract does not modify or reuse the existing Companion, Worship, or Rooms design configs.
-- Verify: run the new LV Zion direction contract command recorded in `package.json`, confirm exactly two or three directions, inspect phone and desktop artifacts, run `git diff --check`, and confirm zero em dash or en dash characters in new user-facing artifacts.
+- Verify: run `npm run design:lv-zion:directions`, confirm exactly two or three directions, inspect phone and desktop artifacts, run `git diff --check`, and confirm zero em dash or en dash characters in new user-facing artifacts.
 - Completion output: Build log facts, direction paths, Anthony's recorded choice, changed files, verification results, reviews, commit and push status, limitations, and Section 1B handoff.
 
 ```allowlist
@@ -146,9 +149,9 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 1B, Clickable prototype and frozen fidelity target
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/DESIGN.md`, `/Users/anthony/Projects/preaching/docs/design/lv-zion-app`
-- In scope: expand only Anthony's selected direction into one committed clickable member journey and one committed Administrator journey; include loading, empty, recoverable error, success, keyboard, focus, and reduced-motion states; create separate LV Zion design-contract and fidelity configs and scripts; freeze a stable target ID in this plan.
+- In scope: expand only Anthony's selected direction into one committed clickable member journey and one committed Administrator journey; include loading, empty, recoverable error, success, keyboard, focus, and reduced-motion states; create separate `design:lv-zion:contract`, `design:lv-zion:approve`, `design:lv-zion:verify`, and `design:lv-zion:review` scripts and configs; freeze a stable target ID in this plan; confirm existing `test:e2e`, `performance:verify`, and `backup:rehearse-restore` scripts remain available.
 - Protected / out of scope: do not change production UI or existing Companion, Worship, or Rooms design targets, scripts, manifests, or reference images.
-- Acceptance: the prototype works on phone and desktop using fictional fixtures; every required state is reachable; the new LV Zion approval command passes; this plan contains a `Frozen design targets` block with target ID, approval date, paths, reference commit, viewports, fixture, states, allowed deviations, and reapproval rule.
+- Acceptance: the prototype works on phone and desktop using fictional fixtures; every required state is reachable; all four named LV Zion design commands pass; this plan contains a `Frozen design targets` block with target ID, approval date, paths, reference commit, viewports, fixture, states, allowed deviations, and reapproval rule. Material change means a change to layout structure, navigation model, required state inventory, color roles, typography roles, or the signature interaction. Any such change returns to Anthony rather than updating the target silently.
 - Verify: run the new `design:lv-zion:contract`, `design:lv-zion:approve`, and prototype Playwright commands added in this section; complete keyboard and reduced-motion walkthroughs; run `git diff --check`.
 - Completion output: frozen target ID, prototype paths, fidelity manifest, changed files, verification results, reviews, commit and push status, limitations, and Section 2 handoff.
 
@@ -184,9 +187,9 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 2, Module catalog and access foundation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/types.ts`
-- In scope: add an additive server-only module catalog seeded with `worship`, `preaching`, and `rooms`; support `active`, `coming_soon`, and `archived`; preserve grants and history on archive; generalize access decisions; retain `actor.modules.worship` and `actor.modules.rooms`; add a compile-time server route registry in `src/lib/module-access.ts`; require an exact registry key and route match before activation.
+- In scope: add an additive server-only module catalog seeded with `worship`, `preaching`, and `rooms`; support `active`, `coming_soon`, and `archived`; preserve grants and history on archive; generalize access decisions; retain `actor.modules.worship` and `actor.modules.rooms`; add a compile-time server route registry in `src/lib/module-access.ts`; require an exact registry key and route match before activation; add explicit module-denial records and the non-production test-database guard.
 - Protected / out of scope: no browser-derived authorization, no executable code generation from Administrator data, no removal of legacy actor fields, no route opening for Preaching, no production migration.
-- Acceptance: catalog metadata and immutable keys persist; `coming_soon` and `archived` deny private route access to everyone, including administrators; Administrator dashboard authority remains available separately; active-module access source precedence is administrator role, direct grant, then Worship department membership; the public redacted Rooms board remains governed by its existing public policy and never becomes a private module grant; archived grants survive restoration; the account-only card's request state is informational text to ask an administrator and creates no new request record; existing zero-access registration remains a regression gate.
+- Acceptance: catalog metadata and immutable keys persist; `coming_soon` and `archived` deny private route access to everyone, including administrators, through the central auth policy and proxy; Administrator dashboard authority remains available separately; for active modules, an explicit denial outranks administrator role, direct grant, and Worship department membership; administrator role otherwise grants every active private module; revoking access creates or updates the explicit denial and the response names every suppressed source; granting clears the denial and creates the direct grant; the public redacted Rooms board remains governed by its existing public policy and never becomes a private module grant; archived grants and denials survive restoration; the account-only card's request state is informational text to ask an administrator and creates no new request record; existing zero-access registration remains a regression gate; placeholder modules report `canActivate=false` until a matching route registry entry ships; every integration test fails closed when `DATABASE_URL` is set, the target host matches production, or Vercel production markers are present.
 - Verify: `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/module-access.test.ts src/lib/partner/module-access.integration.test.ts src/lib/partner/actor-authorization.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
 - Completion output: migration name and checksum, compatibility notes, changed files, test evidence, reviews, commit and push status, and Section 3 handoff.
 
@@ -195,8 +198,13 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/lib/module-access.ts
 /Users/anthony/Projects/preaching/src/lib/partner/service.ts
 /Users/anthony/Projects/preaching/src/lib/partner/types.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
+/Users/anthony/Projects/preaching/src/proxy.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/module-grants
-/Users/anthony/Projects/preaching/src/app/api/admin/modules
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/modules
 /Users/anthony/Projects/preaching/src/lib/module-access.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/module-access.integration.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/actor-authorization.test.ts
@@ -222,11 +230,11 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 3, LV Zion App member home and registration journey
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/DESIGN.md`, `/Users/anthony/Projects/preaching/src/app/page.tsx`
-- In scope: replace visible Preaching product branding with LV Zion App; render module cards from the server catalog; keep open registration with zero initial grants; explain account-only, granted, coming soon, archived, unavailable, and request states; show Administrator only for server-derived active authority; preserve the public redacted schedule boundary.
+- In scope: replace visible Preaching product branding with LV Zion App; render module cards from the server catalog; keep open registration with zero initial grants; apply the existing auth-rate bucket at five signup attempts per IP per hour; show unverified accounts as pending in Administrator but forbid all module grants until email verification; explain account-only, granted, coming soon, archived, unavailable, and request states; show Administrator only for server-derived active authority; preserve the public redacted schedule boundary.
 - Protected / out of scope: do not grant modules during registration, expose admin state from browser guesses, open Preaching routes, or change public Rooms redaction.
-- Acceptance: frozen design target matches on phone and desktop; registration creates a valid signed-in account with zero modules; card states and explanations are accurate; keyboard, loading, empty, error, success, and reduced-motion journeys pass.
+- Acceptance: frozen design target matches on phone and desktop; registration creates a valid signed-in account with zero modules; repeated signup attempts hit the documented rate limit; unverified accounts are visibly pending and cannot receive grants; card states and explanations are accurate; keyboard, loading, empty, error, success, and reduced-motion journeys pass; `manifest.ts` changes only `name` and `short_name`, while `id`, `start_url`, and `scope` remain byte-equivalent to the pre-section values; any material fidelity change returns to Anthony.
 - Verify: create `tests/e2e/lv-zion-member-home.spec.ts` for registration with zero modules and every catalog state; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/module-access.test.ts src/lib/partner/email-auth.integration.test.ts src/lib/partner/actor-authorization.test.ts`; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-member-home.spec.ts` on phone and desktop with axe assertions; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
-- Completion output: changed files, screenshots or fidelity evidence, journey results, reviews, commit and push status, limitations, and Section 4 handoff.
+- Completion output: changed files, screenshots or fidelity evidence, journey results, reviews, commit and push status, limitations, and Section 4A handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/app/page.tsx
@@ -239,7 +247,7 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-member-home.spec.ts
 ```
 
-## Section 4: Administrator accounts, access, roles, and audit
+## Section 4A: Administrator account services, APIs, roles, and audit
 
 Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
@@ -249,7 +257,7 @@ Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback g
 
 Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
-Agents: one `executor_luna` writer for the service, API, and UI contract in sequence. A read-only `explorer` may inventory linked ownership records. No parallel writers because transaction and authorization boundaries overlap.
+Agents: one `executor_luna` writer for the migration, service, API, and integration-test contract. A read-only `explorer` may inventory linked ownership records. No parallel writers because transaction and authorization boundaries overlap.
 
 Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
 
@@ -257,34 +265,28 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ### Execution envelope
 
-- Project / unit: LV Zion App, Section 4, Administrator accounts, access, roles, and audit
-- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx`
-- In scope: replace Preaching Companion organization framing with platform Administrator; provide searchable accounts, invitations, module access and source, organization placement, Worship departments, coordinator roles, sessions, and audit history; support profile correction, invitation replacement, recovery setup, suspension, reactivation, module grants, role changes, and deletion-request review.
-- Protected / out of scope: never expose passwords; never transfer credentials; never remove the last administrator; never mutate authority, access, suspension, transfer, or deletion state without a required reason and audit event; do not weaken the existing proxy or legacy `/api/admin` boundary.
-- Acceptance: every account lifecycle operation is server-authorized and audited; suspension revokes all active sessions; last-administrator protection applies to suspension, role removal, and deletion approval; deletion review never deletes automatically; effective access is explained; password material never appears in API responses or UI state.
-- Verify: create and run `src/lib/partner/admin-accounts.integration.test.ts` for authorization, required reasons, session revocation, rollback, and last-admin guards; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/admin-accounts.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/module-access.integration.test.ts`; run the Administrator Playwright journey added in this section; then run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- Project / unit: LV Zion App, Section 4A, Administrator account services, APIs, roles, and audit
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts`
+- In scope: build the server contract for searchable accounts, invitations, module access and source, organization placement, Worship departments, coordinator roles, sessions, and audit history; support profile correction, invitation replacement, recovery setup, suspension, reactivation, module grants, role changes, and non-destructive deletion-request review; place every new privileged route under `/api/partner/admin/*`, protected by the standard active session plus `requireAppAdmin` policy.
+- Protected / out of scope: never expose passwords; never transfer credentials; never remove the last administrator; never mutate authority, access, suspension, role, or deletion state without a required reason and audit event; do not create new routes under the legacy `/api/admin` namespace.
+- Acceptance: every account lifecycle operation is server-authorized and audited; unauthenticated, ordinary-member, and legacy-token-only requests are rejected; suspension revokes all active sessions; last-administrator protection applies to suspension, role removal, and deletion approval; deletion approval means suspend the account, revoke sessions and grants, redact only approved profile contact fields, retain audit and historical actor references, and mark `deletion_approved` with reason, actor, and timestamp; irreversible deletion remains out of scope and requires a separate Anthony-authorized plan; effective access is explained; password material never appears in API responses; every transaction helper uses the passed transaction client and nested pool acquisition fails a regression test.
+- Verify: create and run `src/lib/partner/admin-accounts.integration.test.ts` for authorization, required reasons, deletion terminal state, session revocation, rollback, nested acquisition, and last-admin guards; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/admin-accounts.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/module-access.integration.test.ts src/lib/partner/test-database-guard.test.ts`; then run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
 - Completion output: operation matrix, transaction and audit evidence, changed files, reviews, commit and push status, limitations, and Section 4B handoff.
 
 ```allowlist
-/Users/anthony/Projects/preaching/src/app/partner/manage/page.tsx
-/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
-/Users/anthony/Projects/preaching/src/components/partner/manage/MembersAccessPanel.tsx
-/Users/anthony/Projects/preaching/src/components/partner/manage/InvitationsPanel.tsx
-/Users/anthony/Projects/preaching/src/components/partner/manage/PeoplePanel.tsx
-/Users/anthony/Projects/preaching/src/components/partner/manage/client.ts
-/Users/anthony/Projects/preaching/src/components/partner/manage/types.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/members
 /Users/anthony/Projects/preaching/src/app/api/partner/invitations
 /Users/anthony/Projects/preaching/src/app/api/partner/module-grants/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/global-roles/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/recovery/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/audit/route.ts
-/Users/anthony/Projects/preaching/src/app/api/admin/accounts
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/accounts
 /Users/anthony/Projects/preaching/src/lib/partner/service.ts
 /Users/anthony/Projects/preaching/src/lib/partner/types.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.ts
 /Users/anthony/Projects/preaching/src/lib/partner/admin-accounts.integration.test.ts
 /Users/anthony/Projects/preaching/migrations/partner/044_admin_account_lifecycle.sql
-/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-accounts.spec.ts
 ```
 
 ## Section 4B: Duplicate-account transfer contract and implementation
@@ -305,35 +307,70 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ### Transfer matrix locked before implementation
 
-- **Move and merge:** active module grants, active organization memberships and placements, active global and scoped roles, Worship roster links and department memberships, Worship member preferences and accommodations, Rooms coordinator appointments, Rooms reservation `owner_user_id`, active notification preferences, and future assignment-member ownership.
+- **Move and merge:** active module grants, active organization memberships and placements, active global and scoped roles, Worship roster links and department memberships, Worship member preferences and accommodations, Rooms coordinator appointments, ownership of Rooms reservations that have not concluded, active notification preferences, and future assignment-member ownership. Concluded and cancelled reservations remain historical and do not move.
 - **Destination wins on collision:** verified email, username, password credential, recovery configuration, notification destination, and any already-active equivalent grant, membership, or role. Source values may fill only a destination field that is empty and non-credential.
 - **Never move:** password credentials, email-auth tokens, recovery tokens, passkeys, PIN credentials, sessions, auth attempts, invitation secrets, support-session secrets, push tokens, or any credential-adjacent row.
 - **Preserve historical actor references:** `created_by`, `updated_by`, `approved_by`, `reviewed_by`, `recorded_by`, `inviter`, `actor_user_id`, audit events, prior reservation decisions, prior assignment versions, and other evidence of who actually acted stay linked to the source account.
-- **Source cleanup after verified apply:** revoke all source sessions and pending auth or recovery tokens, cancel unaccepted invitations addressed to the source identity, end duplicate active grants or roles that were merged, deactivate the source profile, and retain an immutable redirect reference to the destination account.
+- **Source cleanup after verified apply:** revoke all source sessions and pending auth or recovery tokens, cancel unaccepted invitations addressed to the source identity, end duplicate active grants or roles that were merged, deactivate the source profile, retain tombstoned email and username uniqueness, and retain an immutable informational redirect reference to the destination account. The redirect is never consulted during authentication.
 - **Eligibility:** both accounts must be active at preview; destination must already have a usable credential; source and destination must differ; transferring the last administrator is refused unless destination already holds active administrator authority; suspended or already-transferred accounts are refused.
-- **Concurrency and replay:** preview returns an opaque transfer revision derived from both account versions and the complete move/collision set; apply locks the two profile rows in stable ID order, re-computes the preview, rejects stale revisions, runs one transaction, records one transfer ID, and returns the prior result on an exact idempotent replay.
-- **Rollback:** any collision or failed verification rolls back the full transaction and leaves both accounts active and sessions unchanged.
+- **Concurrency and replay:** preview returns an opaque transfer revision derived from both account versions and the complete move/collision set; apply locks the two profile rows in stable ID order, sets `transfer_in_progress` on the source, makes every grant, membership, role, reservation-owner, and preference write reject that source, re-computes the preview, rejects stale revisions, runs one transaction, records one transfer ID, and returns the prior result on an exact idempotent replay. The idempotency key is the hash of transfer revision, source ID, destination ID, and reason. Reusing that key with different parameters returns 409.
+- **Rollback and correction:** any collision or failed verification rolls back the full transaction and leaves both accounts active and sessions unchanged. The transfer journal stores the exact moved rows and before-values. A preview-first reversal may apply only that journal when neither account nor moved row has changed since transfer; otherwise reversal is blocked for manual review. No broad database restore is automatic.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 4B, Duplicate-account transfer contract and implementation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/migrations/partner/044_admin_account_lifecycle.sql`
-- In scope: preview-first transfer APIs and Administrator UI implementing the locked matrix; transaction, revision, idempotency, audit, and source deactivation behavior.
+- In scope: preview-first transfer and reversal service APIs implementing the locked matrix; transaction, source freeze, revision, idempotency, audit, source deactivation, and default-off `LV_ZION_ACCOUNT_TRANSFER_ENABLED` gate.
 - Protected / out of scope: never transfer credentials or rewrite historical actor references; no apply without preview revision and required reason; no automatic deletion.
-- Acceptance: the read-only inventory confirms every live foreign key is classified in the matrix before writing; preview lists every move, merge, preserved reference, collision, revocation, and refusal; apply is atomic and stale-safe; exact replay is idempotent; source deactivates only after post-write verification inside the transaction.
-- Verify: create `src/lib/partner/account-transfer.integration.test.ts`; test every matrix class, stable lock ordering, stale preview, collision rollback, exact replay, last-admin refusal, session revocation, and unchanged credentials; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/account-transfer.integration.test.ts src/lib/partner/security.test.ts`, the transfer Playwright journey, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
-- Completion output: final table-by-table matrix, changed files, transaction and test evidence, reviews, commit and push status, limitations, and Section 5A handoff.
+- Acceptance: the read-only inventory confirms every live foreign key is classified in the matrix before writing; preview lists every move, merge, preserved reference, collision, revocation, and refusal; all writes reject a `transfer_in_progress` source; apply is atomic and stale-safe; exact replay is idempotent and same-key-different-parameters returns 409; a concurrent mid-apply grant cannot be orphaned; source deactivates only after post-write verification inside the transaction; the feature returns 404 while its flag is off; reversal preview and apply obey the journal and stale checks; every transaction helper uses the passed client.
+- Verify: create `src/lib/partner/account-transfer.integration.test.ts`; test every matrix class, stable lock ordering, stale preview, collision rollback, concurrent grant rejection, exact replay, key conflict, last-admin refusal, session revocation, unchanged credentials, default-off flag, successful reversal, and stale reversal refusal; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/account-transfer.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/test-database-guard.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- Completion output: final table-by-table matrix, changed files, transaction and test evidence, reviews, commit and push status, limitations, and Section 4C handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
 /Users/anthony/Projects/preaching/migrations/partner/045_account_transfers.sql
 /Users/anthony/Projects/preaching/src/lib/partner/account-transfer.ts
 /Users/anthony/Projects/preaching/src/lib/partner/account-transfer.integration.test.ts
-/Users/anthony/Projects/preaching/src/app/api/admin/accounts/transfer
-/Users/anthony/Projects/preaching/src/components/partner/manage/AccountTransferPanel.tsx
+/Users/anthony/Projects/preaching/src/lib/partner/service.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/accounts/transfer
+```
+
+## Section 4C: Administrator account interface and lifecycle journeys
+
+Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+
+Claude: Opus 5 high, fallback Sonnet 5 high advisory only
+
+Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
+
+Antigravity: boundary-switch fallback only, gemini-3.1-pro-high high
+
+Agents: one `executor_luna` UI writer. A separate `explorer` may perform a read-only accessibility walkthrough after implementation.
+
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only, no substitute
+
+Hygiene: Haiku 4.5 low read-only sweep before review
+
+### Execution envelope
+
+- Project / unit: LV Zion App, Section 4C, Administrator account interface and lifecycle journeys
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/types.ts`, `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx`
+- In scope: replace Preaching Companion organization framing with platform Administrator; build searchable account, invitation, access, organization, Worship role, session, audit, deletion-review, transfer, and reversal interfaces against the recorded Sections 4A and 4B contracts.
+- Protected / out of scope: no service, migration, authentication-policy, or transfer-contract changes; no password or secret display; no transfer or reversal control while its server flag is off.
+- Acceptance: every lifecycle operation previews impact, requires a reason where specified, confirms server success, and displays effective access source; pending unverified registrations are clearly labeled and cannot receive grants; deletion approval explains its non-destructive terminal state; transfer and reversal are disabled with plain-language explanation while the flag is off; phone, desktop, keyboard, loading, empty, error, and success journeys pass.
+- Verify: create `tests/e2e/lv-zion-admin-accounts.spec.ts` and `tests/e2e/lv-zion-account-transfer.spec.ts`; run both with `LV_ZION_TEST_MODE=true`, `SQLITE_PATH=/private/tmp/lv-zion-app-tests.sqlite`, `DATABASE_URL` unset, and Playwright `workers=1`; include axe checks; run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
+- Completion output: interface and journey evidence, changed files, reviews, commit and push status, limitations, and Section 5A handoff.
+
+```allowlist
+/Users/anthony/Projects/preaching/src/app/partner/manage/page.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/MembersAccessPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/InvitationsPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/PeoplePanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/AccountTransferPanel.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/client.ts
 /Users/anthony/Projects/preaching/src/components/partner/manage/types.ts
+/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-accounts.spec.ts
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-account-transfer.spec.ts
 ```
 
@@ -357,10 +394,10 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 5A, Support-session security foundation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/support.ts`
-- In scope: separate support-session persistence, server context, policy, API, and audit model; administrator is always the actor and target member is always the subject; maximum lifetime is 15 minutes; one active support session per administrator; creation requires a reason; explicit exit, expiry, administrator logout, administrator authority loss or suspension, and target suspension or deactivation terminate the session.
+- In scope: separate support-session persistence, server context, policy, API, and audit model under `/api/partner/admin/support-sessions`; administrator is always the actor and target member is always the subject; maximum lifetime is 15 minutes; one active support session per administrator; maximum five creations per administrator and target per rolling 24 hours with a 30-minute cooldown; creation requires a reason; explicit exit, expiry, administrator logout, administrator authority loss or suspension, and target suspension or deactivation terminate the session; default-off `LV_ZION_SUPPORT_MODE_ENABLED` gate.
 - Protected / out of scope: preserve `src/lib/partner/support.ts` and all existing support-request APIs unchanged; no member credential issuance, password or recovery-secret access, credential changes, write actions, destructive actions, administrator-authority changes, silent impersonation, or repurposing of support-request records.
-- Acceptance: support mode is default-deny and read-only; the positive allowlist is limited to viewing the target's member home, Worship member view, Rooms member view, module access explanation, and member-visible activity; every request rechecks administrator authority, target state, session state, expiry, and allowed route; audit events store both identities, reason, scope, start, use, termination, and expiry; records follow the permanent audit-retention policy unless a later approved retention plan changes it.
-- Verify: create `src/lib/partner/support-session.integration.test.ts`; test the positive allowlist, every denied credential and mutation route, 15-minute boundary, one-active-session rule, logout and authority revocation, target suspension, actor and subject audit fields, and rollback; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/support-session.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/http.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- Acceptance: support mode returns 404 while its flag is off; when enabled it is default-deny and read-only; the positive allowlist is limited to viewing the target's member home, Worship member view, Rooms member view, module access explanation, and member-visible activity; subject resolution occurs only in the server support context and never replaces the authenticated actor; every request rechecks administrator authority, target state, session state, expiry, rate limit, and allowed route through central auth and HTTP policy; member activity is created immediately at session start and no email notification is sent by default; audit events store both identities, reason, scope, start, use, termination, and expiry; records follow the permanent audit-retention policy; every transaction helper uses the passed client.
+- Verify: create `src/lib/partner/support-session.integration.test.ts`; test the default-off flag, positive allowlist, every denied credential and mutation route, 15-minute boundary, one-active-session rule, five-per-day limit, cooldown, logout and authority revocation, target suspension, immediate member activity, actor and subject audit fields, nested acquisition, and rollback; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/support-session.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/http.test.ts src/lib/partner/test-database-guard.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
 - Completion output: positive action and route matrix, audit and expiry evidence, changed files, reviews, commit and push status, limitations, and Section 5B handoff.
 
 ```allowlist
@@ -368,7 +405,9 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/lib/partner/support-session.ts
 /Users/anthony/Projects/preaching/src/lib/partner/support-session-policy.ts
 /Users/anthony/Projects/preaching/src/lib/partner/support-session.integration.test.ts
-/Users/anthony/Projects/preaching/src/app/api/admin/support-sessions
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/support-sessions
 ```
 
 ## Section 5B: Support-mode interface and member activity
@@ -391,11 +430,11 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 5B, Support-mode interface and member activity
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/support-session-policy.ts`, `/Users/anthony/Projects/preaching/src/components/AppFrame.tsx`
-- In scope: Administrator start and exit controls, unavoidable banner, target identity, exact expiration, read-only route navigation, and member-visible support activity; create a new `SupportModePanel.tsx` and leave the existing `SupportPanel.tsx` ticket inbox intact.
+- In scope: Administrator start and exit controls, unavoidable banner, target identity, exact expiration, read-only route navigation across the member home, Worship member view, and Rooms member view, plus a new member-visible activity surface; create a new `SupportModePanel.tsx` and leave the existing `SupportPanel.tsx` ticket inbox intact.
 - Protected / out of scope: no support policy changes, no hidden or dismissible active banner, no credential or destructive controls, no member-auth cookie or credential creation.
-- Acceptance: banner persists on every allowed screen until exit or expiry; keyboard and screen-reader users receive the same identity and expiry information; forbidden destinations remain unavailable; member activity shows administrator identity, reason, start, end, and status without secrets.
+- Acceptance: banner persists on every allowed screen until exit or expiry; keyboard and screen-reader users receive the same identity and expiry information; forbidden destinations remain unavailable; member activity shows administrator identity, reason, start, end, and status without secrets; the UI is unavailable while the server flag is off; any material fidelity change returns to Anthony.
 - Verify: create `tests/e2e/lv-zion-support-mode.spec.ts`; run it on phone and desktop with fictional accounts; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-support-mode.spec.ts`; run the accessibility assertions in that spec, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
-- Completion output: interface evidence, accessibility and restriction results, changed files, reviews, commit and push status, limitations, and Section 6 handoff.
+- Completion output: interface evidence, accessibility and restriction results, changed files, reviews, commit and push status, limitations, and Section 6A handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/components/partner/manage/SupportModePanel.tsx
@@ -403,11 +442,15 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/components/partner/manage/client.ts
 /Users/anthony/Projects/preaching/src/components/partner/manage/types.ts
 /Users/anthony/Projects/preaching/src/components/AppFrame.tsx
+/Users/anthony/Projects/preaching/src/app/page.tsx
+/Users/anthony/Projects/preaching/src/components/worship/MemberWorshipDutyApp.tsx
+/Users/anthony/Projects/preaching/src/components/rooms/RoomsSchedulerApp.tsx
+/Users/anthony/Projects/preaching/src/components/MemberActivityPanel.tsx
 /Users/anthony/Projects/preaching/src/app/api/partner/me/route.ts
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-support-mode.spec.ts
 ```
 
-## Section 6: Platform operations and data clarity
+## Section 6A: Platform operations interface and data clarity
 
 Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
@@ -417,7 +460,7 @@ Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gp
 
 Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
-Agents: one `executor_luna` writer for UI and operational integration. After code stabilizes, one `doc-writer` Luna agent may update only the documentation paths in the allowlist. Writers run sequentially.
+Agents: one `executor_luna` writer for UI and operational integration. No documentation writer runs in this section.
 
 Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
 
@@ -425,13 +468,13 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ### Execution envelope
 
-- Project / unit: LV Zion App, Section 6, Platform operations and data clarity
+- Project / unit: LV Zion App, Section 6A, Platform operations interface and data clarity
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx`
-- In scope: Administrator areas for Apps, Accounts, Access and roles, Worship Duty, Study Rooms, Support, Audit, and System status; reuse existing Worship and Rooms server capabilities; show source, last update, freshness, unresolved mappings, counts, and actionable errors; inventory Firebase collections and classify each.
+- In scope: Administrator areas for Apps, Accounts, Access and roles, Worship Duty, Study Rooms, Support, Audit, and System status; reuse existing Worship and Rooms server capabilities; show source, last update, freshness, unresolved mappings, counts, Sheet-overridden-by-Firebase correction counts, and actionable errors; explain at placeholder-module creation time that activation is disabled until a matching code registry entry ships.
 - Protected / out of scope: no duplicate scheduling logic, no Preaching route or feature-flag opening, no change to Study Rooms Firebase retirement plan, no raw member-name inventory in docs.
-- Acceptance: each area is reachable and permission-correct; system status explains data clearly; operational components reuse existing services; Firebase inventory has one classification per collection; Preaching remains Coming soon.
+- Acceptance: each area is reachable and permission-correct; system status explains data clearly; operational components reuse existing services; placeholder activate controls are disabled with an explanation; Firebase-only corrections override conflicting Sheet values during transition and the status area surfaces those override counts; Preaching remains Coming soon; any material fidelity change returns to Anthony.
 - Verify: create `tests/e2e/lv-zion-admin-operations.spec.ts` and `src/components/partner/manage/SystemStatusPanel.test.tsx`; run `npm_config_cache=/tmp/npm-cache npx vitest run src/components/partner/manage/SystemStatusPanel.test.tsx src/components/worship/MemberWorshipDutyApp.test.ts src/components/rooms/RoomsSchedulerApp.test.tsx`; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-admin-operations.spec.ts` with phone, desktop, and axe assertions; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
-- Completion output: operations map, data-source inventory, changed files, reviews, commit and push status, limitations, and Section 7 handoff.
+- Completion output: operations map, changed files, reviews, commit and push status, limitations, and Section 6B handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
@@ -443,10 +486,39 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
 /Users/anthony/Projects/preaching/src/components/rooms/RoomsSchedulerApp.tsx
 /Users/anthony/Projects/preaching/src/app/partner/manage/page.tsx
+/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-operations.spec.ts
+```
+
+## Section 6B: Firebase collection inventory and operational documentation
+
+Setup: balanced controller high, Luna documentation xhigh, fallback Luna high, Lane: Codex, Review: controller + independent
+
+Claude: Opus 5 high required independent reviewer, Sonnet 5 high advisory only
+
+Codex: gpt-5.6-sol high controller, gpt-5.6-luna xhigh documentation writer, fallback gpt-5.6-luna high
+
+Antigravity: boundary-switch fallback only, gemini-3.7-flash-high high
+
+Agents: one `doc-writer` after Sol completes the read-only inventory. It owns only the three documentation paths below.
+
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only, no substitute
+
+Hygiene: Haiku 4.5 low read-only sweep before review
+
+### Execution envelope
+
+- Project / unit: LV Zion App, Section 6B, Firebase collection inventory and operational documentation
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md`
+- In scope: inventory every Firebase Worship collection and classify it as synchronized, already migrated, Vercel-only equivalent, legacy-only, excluded secret or credential data, or intentionally retained; document source, authority, fields allowed across the bridge, cutover treatment, and rollback treatment using names, schema labels, counts, and hashes only.
+- Protected / out of scope: no Firestore read that prints document contents or member names; no code, config, secret, Firebase, or production change; no Study Rooms retirement change.
+- Acceptance: every documented collection has exactly one classification; the inventory agrees with the authority matrix; excluded credentials and tokens are explicit; manual Firebase corrections and their Sheet conflict rule are documented; HANDOFF and USER-MANUAL explain current transition behavior in plain language.
+- Verify: compare the inventory to repository source and existing docs read-only; confirm no member names, credentials, tokens, raw documents, or private values appear; run link checks and `git diff --check`.
+- Completion output: collection counts by classification, changed docs, verification evidence, reviews, commit and push status, limitations, and Section 7 handoff.
+
+```allowlist
+/Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md
 /Users/anthony/Projects/preaching/docs/HANDOFF.md
 /Users/anthony/Projects/preaching/docs/USER-MANUAL.md
-/Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md
-/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-operations.spec.ts
 ```
 
 ## Worship transition authority matrix
@@ -459,9 +531,9 @@ Hygiene: Haiku 4.5 low sweep before review
 | Vercel profiles, credentials, sessions, grants, roles, departments, preferences, support records, and audit | Vercel | Never sent to Firebase. | Remain Vercel-only. |
 | Firebase tokens, passcode hashes, settings secrets, `sent/*`, and authentication data | Firebase legacy internal data | Excluded from every bridge payload and log. | Preserve privately or retire under a separate explicit security plan. |
 | Song setlists, song statistics, and sung history | Existing Firebase and Vercel dual-write pipeline | No new collection bridge in Sections 7 or 8. Compare privacy-safe counts and hashes during release readiness. | During authorized cutover, stop only the Firebase side of `/Users/anthony/tools/song-ingest` after Vercel parity is proven. Preserve Vercel delivery. |
-| ICS and public schedule functions | Firebase until redirect | No behavior change during bridge implementation. | Verify installed links and calendar feeds before and after redirect. Keep a documented rollback deployment. |
+| ICS and public schedule functions | Firebase before and after this plan's redirect | No behavior change during bridge implementation. | Exclude their exact Hosting paths and function rewrites from the redirect. Keep Firebase serving them until a separately approved Vercel equivalent passes subscribed-client testing. |
 
-The bridge payload is bounded to 1 MiB, 2,000 services, 100 assignments per service, 128 characters per identifier or label, and ISO 8601 timestamps. Authentication uses a managed HMAC secret over the exact body plus timestamp, rejects timestamps outside five minutes, and records a key ID without recording the secret or signature.
+Every HTTP body is bounded to 1 MiB, 50 services, 40 assignments per service, 128 characters per identifier or label, and ISO 8601 timestamps. A full snapshot may contain at most 2,000 services split into ordered parts with one snapshot ID, part index, part count, per-part hash, full-snapshot hash, source sequence, and final completeness marker. Vercel stages parts and adopts nothing until every part and hash is present; missing, duplicate-conflicting, or expired partial snapshots are rejected and removed without changing the last-good schedule. Authentication uses a managed HMAC secret over the exact body plus timestamp, rejects timestamps outside five minutes, and records a key ID without recording the secret or signature. Rotation accepts old and new managed keys for a 24-hour overlap, then removes the old key after both sender modes prove the new key.
 
 ## Section 7: Vercel Firebase ingestion and reconciliation
 
@@ -483,10 +555,10 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 7, Vercel Firebase ingestion and reconciliation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/firebase-public-schedules.ts`, `/Users/anthony/Projects/preaching/vercel.json`
-- In scope: authenticated idempotent ingestion endpoint and durable run ledger; event and full-snapshot modes; source revision, service IDs, approved schedule fields, assignment names, timestamps, and payload hash; explicit roster mappings; unresolved-name queue; last success and attempt status. Section 7 accepts scheduled full snapshots, while Section 8 owns the Firebase scheduler that sends them.
+- In scope: authenticated idempotent ingestion endpoint and durable run ledger; event and ordered multipart full-snapshot modes; globally monotonic source sequence, source revision, service IDs, approved schedule fields, assignment names, timestamps, part and payload hashes; explicit roster mappings; unresolved-name queue; last success and attempt status; managed-key rotation support. Section 7 accepts scheduled full snapshots, while Section 8 owns the Firebase scheduler that sends them. No `vercel.json` change is required.
 - Protected / out of scope: unknown names never create accounts or cross departments; Firebase authentication tokens, push tokens, passcode hashes, credentials, and unrelated collections are rejected or excluded; failed sync never replaces the last verified schedule.
-- Acceptance: HMAC, five-minute timestamp, key ID, 1 MiB body, 2,000-service, 100-assignment, and 128-character limits are enforced before adoption; stale, replayed, malformed, oversized, and conflicting payloads fail predictably; exact valid repeats are idempotent; explicit same-department mapping is required; a full snapshot repairs missed events; status reports counts and freshness without names; the last verified Vercel schedule remains active after any failed run.
-- Verify: create `src/lib/worship/firebase-sync.integration.test.ts`; run HMAC, timestamp, replay, event, full-snapshot, limit, mapping, conflict, rollback, and preserve-last-good cases with `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/worship/firebase-sync.integration.test.ts src/lib/worship/service.test.ts`; run `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
+- Acceptance: HMAC, five-minute timestamp, key ID, 1 MiB body, 50-service part, 40-assignment, 2,000-service snapshot, and 128-character limits are enforced before staging; source sequence must be strictly greater than the last adopted sequence, including for a validly signed in-window request; stale, replayed, malformed, oversized, partial, expired, and conflicting payloads fail predictably; exact valid repeats are idempotent; explicit same-department mapping is required; complete multipart snapshots repair missed events; no partial snapshot changes live data; the internal route returns 401 for unauthenticated and ordinary-member session requests, sets `Cache-Control: no-store`, and is absent from public navigation and indexing; status and all logs contain counts, hashes, key IDs, source IDs, and timing only, never member names; the last verified Vercel schedule remains active after any failed run; transaction helpers never acquire a nested connection.
+- Verify: create `src/lib/worship/firebase-sync.integration.test.ts`; run HMAC, rotation overlap, timestamp, signed stale sequence, replay, event, multipart full snapshot, missing part, conflicting part, expiry, limits, mapping, conflict, nested acquisition, rollback, no-store, member-session 401, and preserve-last-good cases with `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/worship/firebase-sync.integration.test.ts src/lib/worship/service.test.ts src/lib/partner/test-database-guard.test.ts`; run `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
 - Completion output: API contract, ledger and mapping evidence, changed files, reviews, commit and push status, limitations, and Section 8 handoff.
 
 ```allowlist
@@ -517,11 +589,11 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 8, Firebase sender and transition safeguards
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/functions/index.js`
-- In scope: bounded Cloud Function projection after Worship `schedule/*` changes; retry, deduplication, timeout, failure logging, and a periodic full-snapshot sender; managed secret reference; privacy-safe parity counts and hashes.
+- In scope: add new exported functions `onVercelScheduleWrite` and `worshipVercelReconcile` without modifying or redeploying the existing `onScheduleWrite`; maintain a global source sequence transactionally; send bounded event projections and ordered multipart full snapshots; retry, deduplication, timeout, failure logging, managed secret and key-ID references, 24-hour rotation overlap, and privacy-safe parity counts and hashes.
 - Protected / out of scope: no Firebase user-experience change, redirect, hosting shutdown, auth token, push token, passcode hash, credential, or unrelated collection transfer; no secret in either repository or logs.
-- Acceptance: sender emits only the authority-matrix schedule fields; event and periodic paths share one canonical projection and hash; retries are limited to three attempts with exponential delay and a 10-second request timeout; duplicate revisions do not create duplicate Vercel runs; Vercel failures never fail the existing notification trigger or Firebase editing; logs contain revision, counts, timing, and status only; existing push, reminder, ICS, scheduled Sheet sync, public schedule, and song behavior remain unchanged.
+- Acceptance: sender emits only the authority-matrix schedule fields; event and periodic paths share one canonical projection, monotonic sequence, chunking algorithm, and hashes; retries are limited to three attempts with exponential delay and a 10-second request timeout; duplicate revisions do not create duplicate Vercel runs; Vercel failures never fail the existing notification trigger or Firebase editing; logs and failure receipts contain revision, sequence, counts, hashes, key ID, timing, and status only, never member names; existing push, reminder, `onScheduleWrite`, ICS, scheduled Sheet sync, public schedule, and song behavior remain unchanged; Completion output records exact exported function names and narrow deploy command.
 - Verify: from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and the new `node --test test/worship-sync.test.js`; run the local mocked-endpoint test for success, timeout, retry exhaustion, duplicate revision, and full snapshot; inspect the fixture and captured logs for prohibited fields; run `git diff --check` in `/Users/anthony/Projects/worship-duty-app`.
-- Completion output: sender contract, privacy evidence, retry evidence, changed files, reviews, commit and push status, limitations, and Section 9 handoff.
+- Completion output: sender contract, privacy evidence, retry evidence, changed files, reviews, commit and push status, limitations, and Section 8B handoff.
 
 ```allowlist
 /Users/anthony/Projects/worship-duty-app/functions/index.js
@@ -535,6 +607,46 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/worship-duty-app/README.md
 ```
 
+## Section 8B: Complete Vercel Worship authoring and cutover controls
+
+Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+
+Claude: Opus 5 high, fallback Sonnet 5 high
+
+Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
+
+Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+
+Agents: one `executor_luna` writer in the Vercel repository. An `explorer` may first inventory existing Worship authoring read-only. No parallel writers because service mutation, assignments, publication, source authority, and audit share one transaction contract.
+
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+
+Hygiene: Haiku 4.5 low sweep before review
+
+### Execution envelope
+
+- Project / unit: LV Zion App, Section 8B, Complete Vercel Worship authoring and cutover controls
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/worship/service.ts`, `/Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx`
+- In scope: inventory and complete Vercel authoring for regular and extra services, service date and time, service and worship labels, choir song line, Media, Parking, Offering, assignment drafts, publish, cancellation, rollback, history, validation, audit, and source-authority status; reuse existing generation and assignment services; add missing service-management routes; keep imported Firebase rows read-only while Firebase is authoritative; add an atomic authority transition that can move from `firebase` to `vercel` only after a verified final snapshot; add a default-off `LV_ZION_WORSHIP_AUTHORING_ENABLED` feature flag.
+- Protected / out of scope: no cutover, Firebase write freeze, Sheet shutdown, redirect, production flag enablement, or production mutation; no duplicate scheduling engine when an existing server capability can be reused.
+- Acceptance: the fictional Administrator journey can create, edit, cancel, publish, and roll back every schedule field listed in the authority matrix; published assignment and song history remain auditable; bridge-owned rows reject Vercel mutation before cutover; the authority transition is transactional, reasoned, audited, reversible before any subsequent Vercel-authored write, and rejects transition unless final-sync parity evidence is current; after transition, the ingestion endpoint records and rejects schedule adoption rather than overwriting Vercel-authored data; the Google Sheet becomes a read-only historical source after cutover and its scheduled synchronization has no ongoing upstream authority; when the feature flag is off, every new authoring route fails closed and the UI explains that Firebase remains authoritative.
+- Verify: add focused service-authoring, authority-transition, nested-connection, permission, audit, flag-off, imported-row, publish, cancellation, rollback, and post-transition-ingestion tests; run those tests with the global non-production guard and one worker; run `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, the fictional Worship Administrator Playwright journey, and `git diff --check`.
+- Completion output: exact existing capabilities reused, new authoring routes, feature-flag behavior, authority-transition contract, changed files, reviews, commit and push status, limitations, and Section 9A handoff.
+
+```allowlist
+/Users/anthony/Projects/preaching/migrations/partner/048_worship_authority.sql
+/Users/anthony/Projects/preaching/src/lib/worship/service.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts
+/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.integration.test.ts
+/Users/anthony/Projects/preaching/src/app/api/worship/services/manage
+/Users/anthony/Projects/preaching/src/app/api/worship/services/[serviceId]/manage
+/Users/anthony/Projects/preaching/src/app/api/worship/services/[serviceId]/cancel
+/Users/anthony/Projects/preaching/src/app/api/worship/assignments/draft
+/Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
+/Users/anthony/Projects/preaching/tests/lv-zion-worship-authoring.spec.ts
+```
+
 ## Section 9A: Full release readiness with no production mutation
 
 Setup: frontier controller xhigh, Luna implementation max for bounded fixes, fallback Luna high, Lane: Codex, Review: controller + independent
@@ -545,7 +657,7 @@ Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max bounded fixes, fallback gp
 
 Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
-Agents: Sol runs the verification commands. One `explorer` may review the completed evidence read-only, followed by sequential `doc-writer` for final docs. If verification finds a production defect, Sol must first add its exact path and acceptance criterion to this section before spawning one `executor_luna` fixer.
+Agents: Sol runs the verification commands. One `explorer` may inspect evidence read-only. A sequential `doc-writer` may then update only the named documentation paths. If verification finds a production defect, Sol must first add its exact path and acceptance criterion to this section before spawning one `executor_luna` fixer.
 
 Reviewers: controller=`gpt-5.6-sol` native cumulative review; independent=`Claude Opus 5` high, read-only cumulative completion review
 
@@ -555,10 +667,10 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 9A, Full release readiness with no production mutation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/AGENTS.md`
-- In scope: migration inventory and rehearsal, unit and integration tests, lint, TypeScript, production build, Playwright, accessibility, LV Zion fidelity, performance, restore rehearsal, cumulative security and privacy review, fictional phone and desktop journeys, Firebase sender tests, and a cumulative reviewed-tree manifest.
+- In scope: migration inventory and rehearsal, unit and integration tests, lint, TypeScript, production build, Playwright, accessibility, LV Zion fidelity, performance, restore rehearsal, cumulative security and privacy review, fictional phone and desktop journeys, Firebase sender tests, and a final-candidate manifest for both repositories.
 - Protected / out of scope: no production migration, environment change, secret creation, merge to `main`, Vercel deploy, Firebase deploy, live reconciliation, hosting redirect, or production walkthrough.
-- Acceptance: all acceptance scenarios below pass against local or protected fictional fixtures; both repository diffs match their frozen reviewed manifests; every migration is additive and rehearsed in order; backup restore rehearsal passes; the only valid completion state is `READY_NOT_RELEASED` until Anthony separately authorizes Section 9B.
-- Verify: from `/Users/anthony/Projects/preaching`, run the global commands, `npm run test:e2e`, the Section 1B `design:lv-zion:verify` and `design:lv-zion:review` commands, `npm run performance:verify`, `npm run backup:rehearse-restore`, and a repository secret and privacy scan; from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and `node --test test/worship-sync.test.js`; inspect both cumulative diffs and manifests; run the declared Sol and Opus cumulative reviews.
+- Acceptance: all acceptance scenarios below pass against local or protected fictional fixtures; every migration is additive and rehearsed in manifest order; backup restore rehearsal passes; support mode, account transfer, and Vercel Worship authoring remain default-off; after all documentation changes, Sol freezes a final-candidate manifest containing every commit SHA, migration filename and checksum, deployable function name, feature-flag state, and changed-file hash for both repositories; the Sol and Opus cumulative reviews evaluate exactly that manifest; the final branch tree and commit SHAs must still match it after reviews; the only valid completion state is `READY_NOT_RELEASED` until Anthony separately authorizes Section 9B.
+- Verify: from `/Users/anthony/Projects/preaching`, run the global commands, `npm run test:e2e`, the Section 1B `design:lv-zion:verify` and `design:lv-zion:review` commands, `npm run performance:verify`, `npm run backup:rehearse-restore`, and a repository secret and privacy scan; from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and `node --test test/worship-sync.test.js`; run the sequential docs update, freeze the final-candidate manifest, inspect both cumulative diffs, then run the declared Sol and Opus cumulative reviews against that exact manifest. Any accepted code fix requires its exact path to be added to this allowlist first, reruns every affected section's focused tests and required section reviews, updates docs, and produces a new final-candidate manifest before the cumulative reviews.
 - Completion output: `READY_NOT_RELEASED` or exact blocker, complete verification matrix, restore evidence, cumulative review results, changed files, commits and non-production branch pushes, remaining limitations, and Section 9B authorization handoff.
 
 ```allowlist
@@ -590,13 +702,13 @@ Hygiene: Haiku 4.5 low sweep before any renewed review
 ### Release order
 
 1. Record Anthony's explicit release authorization and confirm Section 9A is `READY_NOT_RELEASED` with unchanged reviewed manifests.
-2. Obtain and verify a fresh production backup receipt. Stop if it is missing, stale, incomplete, or already consumed where a consuming operation requires it.
-3. Apply only migrations `043` through `047` in numeric order using the repository's documented transaction-locked Supabase Management API procedure. Verify each checksum, schema version, RLS, grants, and expected empty or seeded counts before continuing.
-4. Store bridge secrets only in Vercel and Firebase managed secrets. Verify an unsigned Vercel ingestion request returns 401 before enabling Firebase delivery.
-5. Merge the reviewed `codex/lv-zion-app` branch into reviewed `main`, confirm the cumulative commit manifest is unchanged, then push `main` once. That push is the Vercel production deployment.
-6. Wait for Vercel Ready, record the pre-release and new deployment IDs, and verify home, registration, Administrator, Worship, Rooms, and Preaching Coming soon with privacy-safe evidence.
-7. Deploy only the reviewed Firebase functions named by Section 8, using `npm_config_cache=/tmp/npm-cache npx firebase-tools deploy --only functions:onScheduleWrite,functions:worshipVercelReconcile` from `/Users/anthony/Projects/worship-duty-app`. Do not deploy Hosting or Firestore rules.
-8. Trigger one full Worship projection, verify authenticated ingestion, counts, mapping queue, freshness, and preserved last-good schedule, then monitor failed-run receipts before declaring the release stable.
+2. Obtain and verify a production backup receipt created no more than 60 minutes before the first migration and after the last production write included in the release baseline. Stop if it is missing, older, incomplete, restore-unverified, or already consumed. Mark it consumed when the first migration begins.
+3. Read the migration filenames and SHA-256 checksums from Section 9A's unchanged final-candidate manifest. Apply exactly that reviewed list in manifest order using the repository's documented transaction-locked Supabase Management API procedure. Verify each checksum, schema version, RLS, grants, and expected empty or seeded counts before continuing.
+4. Store the Vercel bridge keys only in Vercel managed secrets. Merge the reviewed `codex/lv-zion-app` branch into reviewed `main`, confirm the final-candidate manifest is unchanged, then push `main` once. That push is the Vercel production deployment.
+5. Wait for Vercel Ready, record the pre-release and new deployment IDs, then verify an unsigned ingestion request and an ordinary-member session request both return 401 with `Cache-Control: no-store`. Verify home, registration, Administrator, Worship, Rooms, and Preaching Coming soon with privacy-safe evidence.
+6. Store the matching Firebase bridge keys only in Firebase managed secrets. Deploy only the exact new exported functions recorded by Section 8's reviewed manifest, currently `onVercelScheduleWrite` and `worshipVercelReconcile`, using a narrow `firebase-tools deploy --only` command from `/Users/anthony/Projects/worship-duty-app`. Never include `onScheduleWrite`, Hosting, or Firestore rules.
+7. Trigger one full Worship projection, verify authenticated ingestion, counts, mapping queue, freshness, and preserved last-good schedule. Confirm `LV_ZION_SUPPORT_MODE_ENABLED`, `LV_ZION_ACCOUNT_TRANSFER_ENABLED`, and `LV_ZION_WORSHIP_AUTHORING_ENABLED` remain off.
+8. Monitor for 24 hours. Stable means zero unauthorized successful requests, zero loss or replacement of last-good schedule after any failed run, zero failed full reconciliation left unresolved, and no material live-journey regression. Otherwise execute rollback and leave Section 9B incomplete.
 
 ### Execution envelope
 
@@ -604,15 +716,46 @@ Hygiene: Haiku 4.5 low sweep before any renewed review
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`
 - In scope: only the release order above after Anthony's explicit authorization.
 - Protected / out of scope: no code edits, unreviewed migration, Firebase Hosting deploy, Firestore rules deploy, Firebase write freeze, redirect, or data deletion.
-- Acceptance: production schema and deployment IDs are recorded; the live journeys pass; Firebase schedule editing remains available; one full sync succeeds; failed sync preserves last-good Vercel data; rollback identifiers are recorded.
+- Acceptance: the backup receipt was created no more than 60 minutes before the first production mutation, includes every production write completed before that mutation, passes restore verification, and is marked consumed when the first migration starts; production schema and deployment IDs are recorded; the live journeys pass; Firebase schedule editing remains available; one full sync succeeds; failed sync preserves last-good Vercel data; all three high-risk feature flags remain off; the 24-hour stability gate passes; rollback identifiers are recorded.
 - Rollback: immediately roll Vercel back to the recorded pre-release deployment and disable the new Firebase sender if a material defect appears. Keep additive database tables and migrations in place, do not run destructive down migrations, and leave Firebase schedule editing live.
-- Verify: execute and record every numbered release gate, plus an unauthorized ingestion check, live privacy-safe smoke tests, one full-sync receipt, and post-release error monitoring.
-- Completion output: Anthony authorization, backup receipt evidence, migration checksums, Vercel and Firebase deployment IDs, live verification, rollback identifiers, monitoring result, limitations, and Section 10 blocked handoff.
+- Verify: execute and record every numbered release gate, plus unsigned and member-session ingestion checks, live privacy-safe smoke tests, one full-sync receipt, feature-flag checks, and the complete 24-hour monitoring window.
+- Completion output: Anthony authorization, backup receipt age and consumption evidence, manifest-derived migration checksums, Vercel and Firebase deployment IDs, live verification, feature-flag state, rollback identifiers, 24-hour monitoring result, limitations, and Section 9C authorization handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
 /Users/anthony/Projects/preaching/docs/HANDOFF.md
 /Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md
+```
+
+## Section 9C: Owner-authorized high-risk feature enablement
+
+Setup: frontier controller xhigh, Luna implementation max only for a newly bounded defect, fallback Luna high, Lane: Codex, Review: controller + independent
+
+Claude: Opus 5 high, fallback Sonnet 5 high
+
+Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max bounded implementation, fallback gpt-5.6-luna high
+
+Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+
+Agents: none for production operations. Sol enables each feature sequentially only after a separate Anthony authorization. A defect returns to a newly bounded Luna capsule and renewed affected-section review.
+
+Reviewers: controller=`gpt-5.6-sol` production-evidence review; independent=`Claude Opus 5` high only if reviewed code changes
+
+Hygiene: Haiku 4.5 low sweep before any renewed review
+
+### Execution envelope
+
+- Project / unit: LV Zion App, Section 9C, Owner-authorized high-risk feature enablement
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`
+- In scope: after Section 9B's 24-hour stability gate, separately ask Anthony whether to enable support mode and whether to enable duplicate-account transfer; enable one flag at a time; perform a fictional or designated privacy-safe production smoke journey; verify support expiry, cooldown, member activity, and termination; verify transfer preview, stale-preview rejection, atomic apply, tombstoned source, and preview-first reversal evidence.
+- Protected / out of scope: no Vercel Worship authoring enablement, Firebase freeze, redirect, real transfer, real support session, or combined flag enablement without separate authorization; no code edit during enablement.
+- Acceptance: each enabled feature has its own Anthony authorization, timestamp, prior flag state, new flag state, deployment ID, privacy-safe smoke evidence, kill-switch check, and rollback evidence; a failed check turns that feature off immediately without changing the other feature.
+- Verify: inspect managed flag state, run each approved privacy-safe journey, verify audit and affected-member activity, then turn the feature off once as a kill-switch rehearsal and restore it only if Anthony authorized continued enablement.
+- Completion output: separate authorization and evidence for each feature, final flag states, kill-switch results, limitations, and Section 10 blocked handoff.
+
+```allowlist
+/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
+/Users/anthony/Projects/preaching/docs/HANDOFF.md
 ```
 
 ## Section 10: Deferred Firebase redirect
@@ -635,10 +778,11 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 10, Deferred Firebase redirect
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`
-- In scope: only after Anthony's explicit authorization, use this stable order: record current Vercel and Firebase deployment IDs; clear all mappings; verify backup and restore evidence; pause Firebase UI schedule writes, scheduled Sheet synchronization, and only the Firebase side of the Signal song pipeline; keep the read-only sender alive; send one final full projection from frozen Firestore; compare privacy-safe counts and hashes; redirect old Hosting to `/worship`; monitor; then disable the bridge sender.
-- Protected / out of scope: no work before Anthony authorizes; never delete the Firebase project or database without separate explicit authorization; never disable the bridge before verified parity and monitoring.
-- Acceptance: zero unresolved mappings; matching approved service, assignment, roster-mapping, setlist, and song-history counts and hashes; Firebase schedule writes, scheduled Sheet sync, and Firebase song writes are frozen while reads remain available; ICS and public schedule behavior are either preserved at their documented URLs or explicitly redirected with tested compatibility; old installed links and bookmarks route to [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship); Firebase data and the pre-cutover deployment remain recoverable; Vercel song delivery continues.
-- Verify: final frozen-source reconciliation, backup restore evidence, privacy-safe parity report, explicit checks for scheduled Sheet sync, Signal Vercel delivery, ICS, public schedule, Firebase Hosting redirect, installed PWA link, bookmark, Vercel Worship, rollback deployment, and post-redirect monitoring receipts.
+- In scope: only after Anthony's explicit authorization and verified Section 8B Vercel authoring readiness, use this stable order: record current Vercel and Firebase deployment IDs; resolve the Administrator reconciliation queue to zero unresolved mappings while confirming the cumulative confirmed-mapping count never decreases; verify a new backup and restore receipt; enable `LV_ZION_WORSHIP_AUTHORING_ENABLED` and complete a fictional production authoring smoke journey; pause Firebase UI schedule writes, scheduled Sheet synchronization, and only the Firebase side of the Signal song pipeline; keep the sender alive; send one final full projection from frozen Firestore; compare privacy-safe counts and hashes; transactionally switch schedule authority from `firebase` to `vercel`; verify Vercel authoring again; deploy a narrow Hosting redirect for the interactive app routes only; monitor; then disable bridge delivery while retaining its ledger.
+- Protected / out of scope: no work before Anthony authorizes; never delete the Firebase project or database without separate explicit authorization; never disable the bridge before verified parity and monitoring; never redirect or rewrite the exact existing Firebase ICS, public schedule, and subscribed-client paths until a separately approved Vercel equivalent passes subscribed-client testing; never treat the Google Sheet as an upstream authority after cutover.
+- Acceptance: zero unresolved mappings and a nondecreasing confirmed-mapping count; matching approved service, assignment, roster-mapping, setlist, and song-history counts and hashes; Firebase schedule writes, scheduled Sheet sync, and Firebase song writes are frozen while reads remain available; the Google Sheet is retained read-only as historical evidence with scheduled synchronization disabled; Vercel successfully authors every field in the authority matrix after the atomic authority switch; exact ICS and public schedule paths remain served by Firebase without redirect; old interactive installed links and bookmarks route to [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship); Firebase data, the pre-cutover deployment, and the bridge ledger remain recoverable; Vercel song delivery continues.
+- Rollback order: remove the Hosting redirect; switch schedule authority back to `firebase` only if no Vercel-authored write occurred, otherwise stop for an owner-approved reconciliation plan; unfreeze Firebase UI schedule writes; resume scheduled Sheet synchronization; resume the Firebase side of song delivery; re-enable the bridge sender; run full parity reconciliation; verify Firebase interactive, ICS, public schedule, song, and Vercel last-good behavior before closing rollback.
+- Verify: final frozen-source reconciliation, backup restore evidence, privacy-safe parity report, full Vercel authoring journey, authority-state receipt, explicit checks for scheduled Sheet state, Signal Vercel delivery, excluded ICS paths, excluded public schedule paths, Firebase Hosting interactive redirect, installed PWA link, bookmark, Vercel Worship, ordered rollback rehearsal, and post-redirect monitoring receipts.
 - Completion output: Anthony authorization record, parity evidence, redirect deployment evidence, rollback state, monitoring result, reviews, commits and pushes, and final plan completion record.
 
 ```allowlist
@@ -663,8 +807,8 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - `ModuleCatalogEntry`: immutable key, editable name and description, internal route, approved icon key, status, access policy, order, timestamps, and archive metadata.
 - `ModuleAccessDecision`: module key, effective access, source, catalog state, and denial explanation.
-- Administrator module APIs: list, create placeholder, update metadata, reorder, archive, and restore.
-- Administrator account APIs: directory, profile correction, suspension and reactivation, transfer preview and apply, deletion-request handling, active sessions, and audit history.
+- Administrator module APIs under `/api/partner/admin/modules`: list, create placeholder, update metadata, reorder, archive, and restore.
+- Administrator account APIs under `/api/partner/admin/accounts`: directory, profile correction, suspension and reactivation, transfer preview and apply, deletion-request handling, active sessions, and audit history.
 - `AdminSupportSession`: administrator, target member, permitted scope, start, expiry, termination, and audit references.
 - Firebase synchronization APIs: authenticated ingestion, reconciliation status, source revision, counts, conflicts, and run history.
 - Existing Worship and Rooms authorization fields remain compatible until every consumer uses catalog-driven access.
@@ -703,29 +847,35 @@ Hygiene: Haiku 4.5 low sweep before review
 - Anthony selected the Steps workflow with Sol-controlled Luna implementation and agents when applicable.
 - Sol remains the sole controller. Each production section delegates bounded writing to `executor_luna`; read-only and documentation agents are used only where named.
 - No 100-agent fan-out is authorized. Shared database, auth, migration, UI integration, Git, review, and release surfaces remain sequential.
-- Required pre-implementation adversarial reviews are pending: Sol plan attack and independent Opus plan attack. Section 1 cannot start until both are resolved in this Build log.
+- Required pre-implementation adversarial reviews are complete. Sol and independent Opus findings are resolved in this plan. Section 1A may start only in a fresh implementation chat.
 - A read-only Luna topology review completed. Accepted findings: keep one Luna writer per section, keep Sections 7 and 8 sequential despite separate repositories, preserve centralized auth and the existing support-request workflow, correct the PWA source path to `src/app/manifest.ts`, and require exact-path authorization before any Section 9 defect fix.
 - The first independent Opus launch failed before review because the local Claude CLI is signed out. No plan content was exposed to a running reviewer. Opus review remains pending and must be retried only after Anthony signs in.
 - Anthony completed persistent Claude CLI authorization. A second isolated Opus 5 high attempt received a 687-line verdict-sanitized plan payload and a verdict-neutral brief. The sanitized plan hash was `b54fefd85001f23c8b78630613c84b3fc03664119856b7b0f14c24bc7d7ada22`; the self-contained wrapper hash was `828276d908d1d508cf52eeaf55da3afe641f07fae1aac496b8e75237d1171363`.
 - That Opus process exited successfully but returned no plan findings or verdict. It attempted prohibited workspace inspection despite write and read tools being disabled, so the result is invalid and is not an approval. The reviewer made no project or Git changes. Per the review contract, no automatic retry was launched. Independent Opus review remains pending until Anthony authorizes one revised attempt.
+- Anthony explicitly authorized one revised Opus retry. Claude Opus 5 high reviewed the same 687-line sanitized artifact with tools disabled and returned `CHANGES_REQUIRED` with 35 actionable findings. The sanitized plan hash was `b54fefd85001f23c8b78630613c84b3fc03664119856b7b0f14c24bc7d7ada22`; the self-contained retry wrapper hash was `4df4b3deed85335ab3ebdceb47b719ca48b8d6c64fc1e4adbec6f0524d5b0b24`. No project or Git changes came from the reviewer.
+- Sol accepted every material Opus finding into one controller revision: central access ownership and privileged API namespace; complete Vercel Worship authoring before redirect; bounded multipart snapshots; fail-closed non-production tests with one worker; explicit access-denial precedence; corrected Vercel and Firebase deployment order; separate Firebase trigger exports; support and transfer kill switches, rate limits, activity, transfer lock, reversal, idempotency, and deletion terminal state; bridge-only real-name handling; narrower Administrator and operations sections; PWA identity preservation; registration abuse and verification controls; monotonic signed revisions and key rotation; private no-store ingestion; placeholder activation blocking; reservation and source-account transfer rules; single-client transactions; concrete backup, manifest, monitoring, redirect-exclusion, and rollback gates; manual Firebase correction precedence; and material-design reapproval. No second Opus pass was launched because the review contract requires Anthony's approval before another round.
 - The required Sol adversarial attack completed with `BLOCKED`. Every substantive finding was accepted into this revision: canonical project pointers and a non-production branch contract; separate design direction and prototype sections; a compile-time route registry and access precedence; a separate transfer section with a transfer matrix, lock order, stale-preview rule, idempotency, and rollback; separate support security and UI sections with a 15-minute default-deny read-only policy; a field-level Firebase authority matrix and freeze-first cutover; separate readiness and production release sections; corrected agent capabilities; narrow defect capsules; exact named verification tests; and the npm cache prefix.
 - The non-production branch `codex/lv-zion-app` was created from baseline `4cf27b1efe4ed8433cb54a4d59fe77b7ef205f68`. It does not deploy production.
 - Canonical planning commit `d206e88` was pushed to `origin/codex/lv-zion-app`. It contains this plan plus the AGENTS, HANDOFF, and README pointers. No `main` push or production deployment occurred.
-- The only remaining pre-implementation blocker is the independent Opus attack after Claude sign-in. Section 1A cannot start until its findings are resolved in this Build log.
+- The pre-implementation review gate is closed. Planning remains on `codex/lv-zion-app`; implementation starts with Section 1A in a fresh chat and follows the section execution envelope exactly.
 
 ### Section status
 
-- Section 1A: blocked pending independent Opus plan attack
+- Section 1A: ready for a fresh implementation chat
 - Section 1B: pending Section 1A and Anthony's direction choice
 - Section 2: pending Section 1B
 - Section 3: pending Section 2
-- Section 4: pending Section 3
-- Section 4B: pending Section 4
-- Section 5A: pending Section 4B
+- Section 4A: pending Section 3
+- Section 4B: pending Section 4A
+- Section 4C: pending Section 4B
+- Section 5A: pending Section 4C
 - Section 5B: pending Section 5A
-- Section 6: pending Section 5B
-- Section 7: pending Section 6
+- Section 6A: pending Section 5B
+- Section 6B: pending Section 6A
+- Section 7: pending Section 6B
 - Section 8: pending Section 7
-- Section 9A: pending Section 8
+- Section 8B: pending Section 8
+- Section 9A: pending Section 8B
 - Section 9B: blocked pending Section 9A `READY_NOT_RELEASED` and Anthony's explicit production-release authorization
-- Section 10: blocked until Anthony explicitly authorizes the Firebase redirect after Section 9B stability evidence
+- Section 9C: blocked pending Section 9B's 24-hour stability gate and separate Anthony authorization for each high-risk feature
+- Section 10: blocked until Anthony explicitly authorizes the Firebase redirect after Section 9B stability evidence and Section 8B authoring readiness

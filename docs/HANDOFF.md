@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (approved August repair applied and no-op verified)
+Last updated: August 28, 2026 (LV Zion App planning gate closed)
 
 ## Active LV Zion App plan
 
@@ -8,10 +8,9 @@ The active forward plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Anthony
 selected the Steps workflow with Sol as controller and bounded Luna executors.
 Work stays on `codex/lv-zion-app`; only the separately authorized production
 release section may merge reviewed work into `main`. The plan is persisted but
-the Sol attack completed and its findings were accepted into the plan.
-Implementation remains blocked until the independent Opus adversarial plan
-review runs and its findings are resolved. The August Entry repair below is
-complete historical release evidence.
+the Sol and independent Opus attacks completed and their material findings were
+accepted into the plan. Section 1A is ready to begin in a fresh implementation
+chat. The August Entry repair below is complete historical release evidence.
 
 ## Current Entry repair state - August 28, 2026
 
