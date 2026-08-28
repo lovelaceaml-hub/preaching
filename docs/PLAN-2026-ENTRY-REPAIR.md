@@ -14,7 +14,7 @@ Source of truth: the live, human-maintained `2026 Entry` tab is read-only input;
 | Lane | Codex |
 | Agent ownership | Sol controls scope, implementation, documentation, and production gates; Terra independently reviews the release |
 | Review | Sol + Terra · high, fresh independent data-integrity review |
-| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; final documentation deployment `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m` is READY; August repair remains guarded |
+| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active and authenticated admin status verified; handoff documentation deployment `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m` is READY; August repair remains guarded |
 
 ## Outcome
 

@@ -39,7 +39,7 @@ a separate apply decision.
 - Reviewed code commit `48d3420` is included in release commit `0296be0` on both
   the release branch and `main`. The production code deployment
   `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` is READY and aliased at
-  [https://lvzion.vercel.app](https://lvzion.vercel.app). The final handoff
+  [https://lvzion.vercel.app](https://lvzion.vercel.app). A handoff
   documentation commit `46e6239` produced Vercel deployment
   `dpl_2c9pw73uQGAyvuKB4xitiT5SbX7m`, which is also READY on `main`.
 - The latest real August 28 Mac backup completed 7/7 sources, verified 122
