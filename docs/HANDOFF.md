@@ -31,8 +31,9 @@ migration rehearsal, and the production build.
   The Mac endpoint and secret entries exist in the account Keychain. Their values
   are not recorded here. `LV_ZION_BACKUP_DRIVE_FOLDER_ID` was not modified, and
   the in-app Drive upload remains unused.
-- Reviewed commit `48d3420` is live in Vercel Production as deployment
-  `dpl_FwuxLRvCYCVTwN1qoNhUTsiciPNd`, READY and aliased at
+- Reviewed code commit `48d3420` is included in release commit `0296be0` on both
+  the release branch and `main`. The main-branch Vercel Production deployment
+  `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` is READY and aliased at
   [https://lvzion.vercel.app](https://lvzion.vercel.app).
 - The real August 28 Mac backup completed 7/7 sources, verified 129 encrypted
   files on Google Drive, and delivered its receipt in one attempt. The latest

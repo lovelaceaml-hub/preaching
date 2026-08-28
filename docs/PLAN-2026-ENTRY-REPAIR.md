@@ -14,7 +14,7 @@ Source of truth: the live, human-maintained `2026 Entry` tab is read-only input;
 | Lane | Codex |
 | Agent ownership | Sol controls scope, implementation, documentation, and production gates; Terra independently reviews the release |
 | Review | Sol + Terra · high, fresh independent data-integrity review |
-| Deployment target | Reviewed commit `48d3420` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active; August repair remains guarded |
+| Deployment target | Release commit `0296be0` → [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship), production receipt gate active; August repair remains guarded |
 
 ## Outcome
 
@@ -87,7 +87,7 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - The production preflight found schema `1041`, 42 applied ordered migrations, matching local checksums for all 42, and migration `042_worship_backup_receipts.sql` as the only pending migration.
 - Migration `042_worship_backup_receipts.sql` was applied through the documented transaction-locked Supabase Management API procedure. Production verification returned schema `1042`, the expected migration checksum `bffd3cc89ce7f07249da2a3361597aabcfcbffccc0dbbc91d04e2a9071740e56`, RLS enabled, one user trigger, no `anon` or `authenticated` SELECT grant, and zero receipt rows before activation.
 - A new shared secret was generated and stored only in the account Keychain entry `church-backup-receipt-secret-v1` and the Vercel Production Secret `LV_ZION_BACKUP_RECEIPT_SECRET`. The endpoint URL was stored in the account Keychain entry `church-backup-receipt-endpoint`; no secret value entered this repository, logs, or review payload.
-- Reviewed commit `48d3420` deployed READY as Vercel deployment `dpl_FwuxLRvCYCVTwN1qoNhUTsiciPNd` and was aliased to [https://lvzion.vercel.app](https://lvzion.vercel.app). The live internal receipt route returned HTTP 401 for an unauthenticated submission.
+- Reviewed code commit `48d3420` was included in release commit `0296be0` on `main`. Vercel deployment `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` became READY and was aliased to [https://lvzion.vercel.app](https://lvzion.vercel.app). The live internal receipt route returned HTTP 401 for an unauthenticated submission.
 - The real August 28 Mac backup completed 7/7 sources, verified 129 encrypted files on Google Drive, and delivered a receipt in one attempt. The latest production receipt is run `ddbbe1a7-4ca2-4df5-9262-de95ef474e85`, source `supabase-preaching`, with offsite verification true and no consumption yet.
 - The authenticated admin status read remains pending because this session has no signed-in browser session. No August repair, human Sheet write, or roster-data write was attempted.
 
