@@ -1,8 +1,8 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 19, 2026 (Section 2 repair implementation checkpoint)
+Last updated: August 27, 2026 (Section 2 server receipt gate implementation)
 
-## Current Section 2 repair state — August 19, 2026
+## Current Section 2 repair state - August 27, 2026
 
 The month-bounded `2026 Entry` repair flow is implemented and the original
 release was Terra-approved. Its first production read-only preview then stopped
@@ -21,9 +21,22 @@ The required backup was attempted before Apply but production is missing
 there is no backup receipt and no production database or human Sheet write. The
 canonical `LV Zion Schedule` import is unchanged.
 
-No production backup or database write has occurred. The production backup,
+The Section 2 server receipt gate is implemented locally on the repair branch. It
+adds the additive receipt migration, strict receipt validation, authenticated Mac
+receipt ingestion, one-time receipt consumption inside changing Entry repair,
+and read-only admin status. The local code uses the server-only variable name
+`LV_ZION_BACKUP_RECEIPT_SECRET`; no secret value was created, read, printed, or
+stored.
+
+The first independent Section 2 review found and the controller corrected a
+sub-millisecond timestamp identity edge case. The correction is covered by the
+focused tests; a second independent review has not been run.
+
+No production backup receipt or database write has occurred for this repair. The
+local server gate remains undeployed, and the production migration, configuration,
 corrected authenticated preview, one guarded production apply, idempotent
 re-preview, live verification, and final release confirmation remain pending.
+No human Sheet write, Keychain write, or Vercel environment change occurred.
 The active release record is
 [PLAN-2026-ENTRY-REPAIR.md](PLAN-2026-ENTRY-REPAIR.md). The unrelated Rooms
 Section 7 work on the current working branch remains protected and is not part

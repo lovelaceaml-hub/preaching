@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PartnerActor } from "@/lib/partner/types";
 import type { PartnerSql, SqlRunResult } from "@/lib/partner/db";
 
+import { ingestWorshipBackupReceipt } from "./backup-receipts";
 import { applyWorshipEntryRepair } from "./entry-repair";
 
 let database: PGlite;
@@ -115,6 +116,24 @@ function gateway(options: { changeOnReadAt?: number } = {}) {
   };
 }
 
+async function addFreshReceipt(runId: string): Promise<void> {
+  const now = Date.now();
+  await ingestWorshipBackupReceipt(
+    {
+      format: "lv-zion-backup-receipt",
+      version: 1,
+      runId,
+      source: "supabase-preaching",
+      completedAt: new Date(now - 10 * 60_000).toISOString(),
+      verifiedAt: new Date(now - 5 * 60_000).toISOString(),
+      counts: { tables: 489, rows: 9015, skipped: 82 },
+      encrypted: { bytes: 1024, sha256: "a".repeat(64) },
+      offsite: { verified: true, encryptedFileCount: 110 },
+    },
+    { db: adapter(database) },
+  );
+}
+
 beforeAll(async () => {
   database = new PGlite();
   await database.exec(`
@@ -142,6 +161,7 @@ beforeAll(async () => {
   `);
   await database.exec(await readFile(join(process.cwd(), "migrations/partner/022_worship_duty.sql"), "utf8"));
   await database.exec(await readFile(join(process.cwd(), "migrations/partner/025_worship_release_integrity.sql"), "utf8"));
+  await database.exec(await readFile(join(process.cwd(), "migrations/partner/042_worship_backup_receipts.sql"), "utf8"));
   await database.exec(`
     INSERT INTO worship_departments(id, name, slug, created_by_user_id)
       VALUES
@@ -215,6 +235,7 @@ describe("August Entry repair apply", () => {
     expect(preview.canApply).toBe(true);
     expect(preview.mediaEmpty).toBe(true);
 
+    await addFreshReceipt("run-entry-repair-1");
     const first = await applyWorshipEntryRepair(actor, input, { db, gateway: gateway(), expectedShape: testExpectedShape });
     expect(first).toMatchObject({ noOp: false, changedAssignmentCount: 1, insertedAssignmentCount: 0, clearedAssignmentCount: 1, publishBatchCount: 1 });
 
@@ -235,6 +256,18 @@ describe("August Entry repair apply", () => {
     expect(Number(counts?.assignments)).toBe(2);
     expect(Number(counts?.batches)).toBe(2);
 
+    const consumed = await db.get<{ consumed_at: string; consumed_by_audit_id: string }>(
+      "SELECT consumed_at, consumed_by_audit_id FROM worship_backup_receipts WHERE run_id = ?",
+      ["run-entry-repair-1"],
+    );
+    expect(consumed?.consumed_at).not.toBeNull();
+    expect(consumed?.consumed_by_audit_id).not.toBeNull();
+    const audit = await db.get<{ after_json: Record<string, unknown> }>(
+      "SELECT after_json FROM worship_audit_events WHERE id = ?",
+      [consumed?.consumed_by_audit_id],
+    );
+    expect(audit?.after_json).toEqual(expect.objectContaining({ backupReceiptRunId: "run-entry-repair-1" }));
+
     const batch = await db.get<{ write_manifest: Record<string, unknown> }>(
       "SELECT write_manifest FROM worship_publish_batches WHERE id <> 'wpub_seed' AND id <> 'wpub_media_seed' ORDER BY id LIMIT 1",
     );
@@ -243,6 +276,107 @@ describe("August Entry repair apply", () => {
       expect.objectContaining({ cellKey: "3:E:1", decision: "assign", selectedRosterEntryId: "wros_giomar" }),
       expect.objectContaining({ cellKey: "3:F:1", decision: "leave_empty", leaveEmptyReason: "No active same-department roster entry." }),
     ]));
+  });
+
+  it("blocks a changing repair without a fresh receipt and leaves the database unchanged", async () => {
+    const db = adapter(database);
+    await db.run(
+      "UPDATE worship_assignments SET roster_entry_id = ? WHERE id = ?",
+      ["wros_old", "wasn_seed_same"],
+    );
+    const resolutions = {
+      "3:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
+      "3:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
+    };
+    const preview = await (await import("./entry-repair")).previewWorshipEntryRepair(
+      actor,
+      { month: "2026-08", resolutions },
+      { db, gateway: gateway(), expectedShape: testExpectedShape },
+    );
+    const before = await db.get<{ state: string; batches: string; audits: string }>(
+      `SELECT
+        (SELECT state FROM worship_assignments WHERE id = 'wasn_seed_same') AS state,
+        (SELECT count(*) FROM worship_publish_batches) AS batches,
+        (SELECT count(*) FROM worship_audit_events) AS audits`,
+    );
+    await expect(
+      applyWorshipEntryRepair(
+        actor,
+        { month: "2026-08", expectedRevision: preview.expectedRevision, resolutions },
+        { db, gateway: gateway(), expectedShape: testExpectedShape },
+      ),
+    ).rejects.toMatchObject({ code: "backup_receipt_required", status: 409 });
+    const after = await db.get<{ state: string; batches: string; audits: string }>(
+      `SELECT
+        (SELECT state FROM worship_assignments WHERE id = 'wasn_seed_same') AS state,
+        (SELECT count(*) FROM worship_publish_batches) AS batches,
+        (SELECT count(*) FROM worship_audit_events) AS audits`,
+    );
+    expect(after).toEqual(before);
+    await db.run(
+      "UPDATE worship_assignments SET roster_entry_id = ? WHERE id = ?",
+      ["wros_giomar", "wasn_seed_same"],
+    );
+  });
+
+  it("rolls back batches, assignments, and audit when receipt consumption fails", async () => {
+    const base = adapter(database);
+    const failingConsumeDb: PartnerSql = {
+      ...base,
+      async transaction<T>(work: (tx: PartnerSql) => Promise<T>): Promise<T> {
+        return base.transaction(async (baseTx) => {
+          const tx: PartnerSql = {
+            ...baseTx,
+            async run(query, params = []) {
+              if (query.includes("UPDATE worship_backup_receipts")) {
+                throw new Error("synthetic receipt consume failure");
+              }
+              return baseTx.run(query, params);
+            },
+          };
+          return work(tx);
+        });
+      },
+    };
+    await addFreshReceipt("run-entry-repair-rollback");
+    await base.run(
+      "UPDATE worship_assignments SET roster_entry_id = ? WHERE id = ?",
+      ["wros_old", "wasn_seed_same"],
+    );
+    const resolutions = {
+      "3:E:1": { decision: "assign" as const, rosterEntryId: "wros_giomar" },
+      "3:F:1": { decision: "leave_empty" as const, reason: "No active same-department roster entry." },
+    };
+    const preview = await (await import("./entry-repair")).previewWorshipEntryRepair(
+      actor,
+      { month: "2026-08", resolutions },
+      { db: base, gateway: gateway(), expectedShape: testExpectedShape },
+    );
+    const before = await base.get<{ roster_entry_id: string; batches: string; audits: string }>(
+      `SELECT
+        (SELECT roster_entry_id FROM worship_assignments WHERE id = 'wasn_seed_same') AS roster_entry_id,
+        (SELECT count(*) FROM worship_publish_batches) AS batches,
+        (SELECT count(*) FROM worship_audit_events) AS audits`,
+    );
+    await expect(
+      applyWorshipEntryRepair(
+        actor,
+        { month: "2026-08", expectedRevision: preview.expectedRevision, resolutions },
+        { db: failingConsumeDb, gateway: gateway(), expectedShape: testExpectedShape },
+      ),
+    ).rejects.toThrow("synthetic receipt consume failure");
+    const after = await base.get<{ roster_entry_id: string; batches: string; audits: string; consumed_at: string | null }>(
+      `SELECT
+        (SELECT roster_entry_id FROM worship_assignments WHERE id = 'wasn_seed_same') AS roster_entry_id,
+        (SELECT count(*) FROM worship_publish_batches) AS batches,
+        (SELECT count(*) FROM worship_audit_events) AS audits,
+        (SELECT consumed_at FROM worship_backup_receipts WHERE run_id = 'run-entry-repair-rollback') AS consumed_at`,
+    );
+    expect(after).toEqual({ ...before, consumed_at: null });
+    await base.run(
+      "UPDATE worship_assignments SET roster_entry_id = ? WHERE id = ?",
+      ["wros_giomar", "wasn_seed_same"],
+    );
   });
 
   it("blocks a Media assignment that appears after the department lock and before the Media check", async () => {

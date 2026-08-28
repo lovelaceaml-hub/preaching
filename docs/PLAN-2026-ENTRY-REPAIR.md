@@ -1,6 +1,6 @@
 # Section 2 — August 2026 Entry repair
 
-Status: Implementation reviewed; production gates pending
+Status: Section 2 server gate implemented locally; review and production gates pending
 Owner: Sol (Codex controller)
 Implementation lane: Codex
 Source of truth: the live, human-maintained `2026 Entry` tab is read-only input; the app database remains the production output.
@@ -26,9 +26,9 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 
 1. The source tab is hard-coded as `2026 Entry` for this flow. The reader is bounded to August 1 through September 1, 2026, and the gateway has no write path in the repair code.
 2. Preview returns all August mappings, their source row/cell, current database assignment, proposed result, status, source revision, roster choices, exact counts, and any blocking error. It must report 248 source cells and 25 unmatched cells for the current live snapshot.
-3. Apply refuses to run until all 25 unmatched cells have explicit decisions, the source revision still matches, no pending app edits exist in the affected slots, and Media is empty in the source. It never silently maps an alias.
-4. Apply changes only August 2026 service assignments. Existing identical rows remain untouched; changed rows use verified publish batches; `leave_empty` explicitly clears a target slot when needed; a second apply of the same reviewed revision performs no database mutation and creates no new batch.
-5. Tests cover the month boundary, read-only gateway, formatting-only matching, explicit-resolution validation, Media protection, current-value preview, and idempotent change planning.
+3. Apply refuses to run until all 25 unmatched cells have explicit decisions, the source revision still matches, no pending app edits exist in the affected slots, Media is empty in the source, and a fresh unconsumed server receipt is available. It never silently maps an alias.
+4. Apply changes only August 2026 service assignments. Existing identical rows remain untouched; changed rows use verified publish batches; `leave_empty` explicitly clears a target slot when needed; a changing apply consumes the receipt in the same transaction as its audit and assignment changes; a second apply of the same reviewed revision performs no database mutation and creates no new batch or receipt consumption.
+5. Tests cover the month boundary, read-only gateway, formatting-only matching, explicit-resolution validation, Media protection, current-value preview, idempotent change planning, receipt replay, receipt expiry, and atomic receipt consumption.
 6. Data-mutation order is strict: clean preview → explicit decisions → verified backup receipt → guarded production repair → live verification. The reviewed code must be exposed before the authenticated repair endpoint can run; that deployment is a technical prerequisite and no production database write occurs before the backup. Finish with deployment confirmation and post-deploy live verification. If a gate fails, stop and record the blocker.
 
 ## Protected boundaries
@@ -36,7 +36,7 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Do not edit or deploy the unrelated Rooms Section 6 work currently on this branch unless the owner explicitly expands scope.
 - Do not change the canonical `LV Zion Schedule` import contract or write to `2026 Entry`.
 - Do not commit private sheet-connect data, roster exports, credentials, database files, or raw member-name snapshots.
-- Do not create a migration unless implementation proves the existing schema cannot support the repair safely.
+- Do not create or apply an unrelated migration. The additive receipt migration is allowlisted for this section and must remain unapplied to production until Section 3.
 
 ## Build log
 
@@ -55,10 +55,26 @@ The live snapshot measured on August 19, 2026 contains 248 non-empty August assi
 - Implemented the read-only, August-bounded source reader, complete mapping preview, exact 248-cell/25-unmatched production shape gate, explicit same-department resolutions, Media-empty protection, verified idempotent apply, API routes, admin UI, and focused unit/integration coverage.
 - Current local gates for the merged-header and blank-divider correction passed: targeted repair tests 13/13, full Vitest 78 files / 687 tests, non-incremental TypeScript, ESLint (two pre-existing Rooms-config warnings only), production build, and `git diff --check`.
 
+### Server receipt gate implementation - 2026-08-27
+
+- The controller resumed implementation after the executor capsule stalled before writing. No lane switch or production operation occurred.
+- Added the additive `042` receipt table with strict constraints, row-level security, no browser grants, append-only identity protection, and one-time consumption linked to the Entry repair audit event.
+- Added strict Section 1 receipt validation, duplicate and conflicting replay handling, fresh receipt lookup, atomic consumption, and the bearer-authenticated internal POST endpoint. The server-only Vercel variable name is `LV_ZION_BACKUP_RECEIPT_SECRET`; no secret value was created, read, printed, or stored.
+- Replaced the admin backup creation action with read-only Mac receipt status and refresh. Test mode now shows only a browser-local sample status and has no receipt creation semantics.
+- The changing Entry repair locks a fresh receipt after source and database gates, writes the audit event with the receipt run ID, consumes the receipt in the same transaction, and leaves idempotent no-op applies receipt-free.
+- Section 2 local verification passed: focused receipt and Entry tests 13/13, full Vitest 79 files / 697 tests, `npm run lint` with two pre-existing Rooms-config warnings only, `npm run migrate:partner:check` with 43 ordered migrations, `npm run migrate:partner:rehearse`, and `npm run build`.
+- No production migration, deploy, production database write, human Sheet write, backup run, Keychain write, or Vercel environment change occurred.
+
 ### Review log
 
 - Fresh Terra review approved the final implementation on 2026-08-19 with no actionable P0–P3 findings. The review verified source/database revalidation, shared department advisory locking for Media, immutable resolution manifests, the 248/25 gate, authorization/accessibility, and no Rooms paths changed.
 - Terra's follow-up review found and the controller corrected one P2 edge case in the standalone month-divider guard: column A is now checked along with Service and all assignment cells. The follow-up review found no functional P0–P2 issues; the stale 12/12 test count in this log was corrected to the current 13/13 result.
+
+### Section 2 independent review - 2026-08-27
+
+- Terra review iteration 1 found one high-severity receipt identity issue: JavaScript timestamp normalization could collapse distinct sub-millisecond replay values. It also requested direct HTTP auth and transaction rollback evidence.
+- The controller corrected the issue by requiring canonical UTC timestamps with exactly millisecond precision, which matches the Section 1 publisher output. Focused tests now cover the rejection, unauthenticated HTTP ingestion, and rollback after a simulated consumption failure.
+- The review iteration ended `BLOCKED` before this correction. No second independent review was run; another review round requires Anthony's approval.
 
 ### Production log
 

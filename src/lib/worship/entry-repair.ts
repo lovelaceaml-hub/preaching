@@ -14,6 +14,10 @@ import {
   type SheetValueRange,
 } from "./google-sheets";
 import { requireWorshipAdmin } from "./authorization";
+import {
+  consumeFreshWorshipBackupReceipt,
+  findFreshWorshipBackupReceipt,
+} from "./backup-receipts";
 import { WorshipDataError } from "./types";
 
 export const ENTRY_REPAIR_SOURCE_TAB = "2026 Entry" as const;
@@ -1208,8 +1212,12 @@ async function applyContext(
     if (verifiedSource.revision !== context.source.revision) {
       throw new WorshipDataError("sheet_revision_conflict", "The 2026 Entry tab changed while the August repair was being locked. Preview the repair again before applying it.", 409);
     }
-    const batchByDepartment = new Map<string, string>();
     const now = new Date().toISOString();
+    const backupReceipt = await findFreshWorshipBackupReceipt(tx, {
+      now: new Date(now),
+    });
+    const auditId = newId("waud");
+    const batchByDepartment = new Map<string, string>();
     const changesByDepartment = new Map<string, EntryRepairMappingPreview[]>();
     for (const mapping of liveChanges) {
       if (!mapping.departmentId) continue;
@@ -1321,7 +1329,7 @@ async function applyContext(
     const changedAssignmentCount = insertedAssignmentCount + updatedAssignmentCount + clearedAssignmentCount;
     await recordWorshipAuditEvent(
       {
-        id: newId("waud"),
+        id: auditId,
         actorUserId: actor.user.id,
         departmentId: null,
         action: "entry_sheet_repair_applied",
@@ -1331,6 +1339,7 @@ async function applyContext(
           sourceTab: ENTRY_REPAIR_SOURCE_TAB,
           month: ENTRY_REPAIR_MONTH,
           sourceRevision: context.source.revision,
+          backupReceiptRunId: backupReceipt.runId,
           changedAssignmentCount,
           insertedAssignmentCount,
           updatedAssignmentCount,
@@ -1343,6 +1352,10 @@ async function applyContext(
       },
       tx,
     );
+    await consumeFreshWorshipBackupReceipt(tx, auditId, {
+      now: new Date(now),
+      runId: backupReceipt.runId,
+    });
     return {
       applied: true,
       noOp: false,

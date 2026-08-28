@@ -143,12 +143,19 @@ type UsageDay = {
   changeRequests: number;
 };
 
-type BackupReceipt = {
-  completedAt: string;
-  integrityHash: string;
-  destinationStatus: "google_drive_verified";
-  tableCount: number;
-  rowCount: number;
+type BackupReceiptStatus = {
+  latest: {
+    completedAt: string;
+    verifiedAt: string;
+    receivedAt: string;
+    consumedAt: string | null;
+    state: "fresh" | "stale" | "consumed";
+    ageMinutes: number;
+    availableForEntryRepair: boolean;
+    counts: { tables: number; rows: number; skipped: number };
+    encrypted: { bytes: number; sha256: string };
+    offsite: { verified: true; encryptedFileCount: number };
+  } | null;
 };
 
 type MergeRosterEntry = { id: string; displayName: string; userId: string | null; active: boolean };
@@ -223,7 +230,7 @@ export function WorshipAdminPanel({
   const [entryRepairResult, setEntryRepairResult] =
     useState<EntryRepairApplyResult | null>(null);
   const [usage, setUsage] = useState<UsageDay[]>([]);
-  const [backupReceipt, setBackupReceipt] = useState<BackupReceipt | null>(null);
+  const [backupStatus, setBackupStatus] = useState<BackupReceiptStatus | null>(null);
   const [mergeDepartmentId, setMergeDepartmentId] = useState(departments[0]?.id ?? "");
   const [mergeRoster, setMergeRoster] = useState<MergeRosterEntry[]>([]);
   const [mergeSurvivorId, setMergeSurvivorId] = useState("");
@@ -253,16 +260,14 @@ export function WorshipAdminPanel({
     }
   }
 
-  async function createVerifiedBackup() {
-    begin("Creating and verifying the encrypted backup…");
-    setBackupReceipt(null);
+  async function loadBackupStatus() {
+    begin("Loading the latest Mac backup receipt...");
+    setBackupStatus(null);
     try {
-      setBackupReceipt(await partnerFetch<BackupReceipt>("/api/worship/administration/backup", {
-        method: "POST",
-      }));
-      setMessage("Encrypted backup completed and verified at its configured destination.");
+      setBackupStatus(await partnerFetch<BackupReceiptStatus>("/api/worship/administration/backup"));
+      setMessage("Latest Mac backup receipt status loaded.");
     } catch (reason) {
-      fail(reason, "The verified backup did not complete.");
+      fail(reason, "The latest backup receipt status could not be loaded.");
     } finally {
       setBusy(false);
     }
@@ -1393,23 +1398,32 @@ export function WorshipAdminPanel({
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
-          <p>Verified recovery preparation</p>
-          <h3>Create encrypted backup now</h3>
+          <p>Verified recovery status</p>
+          <h3>Mac-owned encrypted backup</h3>
           <p className={styles.securityNote}>
-            This uses the existing encrypted backup and restore-rehearsal pipeline.
-            Raw private JSON is never returned to this screen.
+            The Mac backup job creates and verifies the encrypted snapshot. This
+            screen only reads the latest privacy-safe receipt. No backup is
+            created from the browser.
           </p>
-          <button type="button" disabled={busy} onClick={() => void createVerifiedBackup()}>
+          <button type="button" disabled={busy} onClick={() => void loadBackupStatus()}>
             <DatabaseBackup aria-hidden="true" />
-            Create verified backup now
+            Refresh receipt status
           </button>
-          {backupReceipt ? (
+          {backupStatus?.latest ? (
             <div className={styles.reviewFacts} role="status">
-              <span>Completed {new Date(backupReceipt.completedAt).toLocaleString()}</span>
-              <span>Google Drive verified</span>
-              <span>{backupReceipt.tableCount} tables · {backupReceipt.rowCount} rows</span>
-              <span>SHA-256 {backupReceipt.integrityHash}</span>
+              <span>
+                {backupStatus.latest.availableForEntryRepair
+                  ? "Fresh and available for Entry repair"
+                  : backupStatus.latest.state === "consumed"
+                    ? "Consumed by an Entry repair"
+                    : "Stale and unavailable for Entry repair"}
+              </span>
+              <span>Verified {new Date(backupStatus.latest.verifiedAt).toLocaleString()}</span>
+              <span>{backupStatus.latest.counts.tables} tables · {backupStatus.latest.counts.rows} rows · {backupStatus.latest.counts.skipped} skipped</span>
+              <span>{backupStatus.latest.encrypted.bytes.toLocaleString()} encrypted bytes · {backupStatus.latest.offsite.encryptedFileCount} offsite files verified</span>
             </div>
+          ) : backupStatus ? (
+            <p className={styles.securityNote} role="status">No Mac backup receipt has been received yet.</p>
           ) : null}
         </section>
 
