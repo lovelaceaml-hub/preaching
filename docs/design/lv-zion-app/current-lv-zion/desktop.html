@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1">
+  <title>LV Zion current member home, desktop</title>
+  <style>
+    :root {
+      --paper: #f4f1eb;
+      --ink: #27343d;
+      --muted: #606861;
+      --soft: #faf8f4;
+      --card: #fffdf9;
+      --rule: #d7d0c5;
+      --border: #ddd6ca;
+      --terracotta: #7f3929;
+      --terracotta-soft: #ebe3d8;
+      --green: #347e72;
+      --green-soft: #e4efea;
+      font-family: "Instrument Sans", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--paper); }
+    body { min-width: 960px; line-height: 1.45; }
+    a { color: inherit; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    .skip { position: fixed; left: 18px; top: 18px; z-index: 2; transform: translateY(-160%); border-radius: 12px; background: var(--ink); color: #fff; padding: 12px 16px; font-weight: 700; text-decoration: none; }
+    .skip:focus { transform: translateY(0); }
+    .page { width: min(100% - 96px, 1152px); min-height: 100vh; margin: 0 auto; display: flex; flex-direction: column; padding: 32px 0 28px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); padding: 0 0 18px; }
+    .wordmark { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; }
+    .account { min-height: 44px; display: inline-flex; align-items: center; border: 1px solid #bdb4a8; border-radius: 12px; background: #fff; padding: 10px 16px; font-size: 14px; font-weight: 700; text-decoration: none; }
+    .account:focus-visible, .action:focus-visible { outline: 3px solid var(--terracotta); outline-offset: 2px; }
+    .hero { display: grid; grid-template-columns: 0.8fr 1.2fr; align-items: center; gap: 48px; flex: 1; padding: 56px 0 48px; }
+    .eyebrow { margin: 0; color: #8c4a37; font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+    h1 { max-width: 510px; margin: 16px 0 0; font-size: 58px; line-height: 1.08; letter-spacing: -0.045em; }
+    .lede { max-width: 470px; margin: 20px 0 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+    .privacy { max-width: 500px; margin: 24px 0 0; border: 1px solid var(--border); border-radius: 16px; background: var(--soft); padding: 14px 16px; color: #5f6661; font-size: 14px; line-height: 1.55; }
+    .modules { display: grid; gap: 16px; }
+    .module-card { border: 1px solid var(--rule); border-radius: 24px; background: var(--card); padding: 22px; box-shadow: 0 12px 35px rgba(71, 61, 48, 0.06); }
+    .module-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+    .module-head::after { content: ""; order: 2; }
+    .module-icon { width: 48px; height: 48px; flex: 0 0 48px; display: grid; place-items: center; border-radius: 16px; background: var(--terracotta-soft); color: var(--terracotta); }
+    .module-card.rooms .module-icon { background: var(--green-soft); color: var(--green); }
+    .module-card.preaching .module-icon { background: #eee9e2; color: #6e746f; }
+    .module-icon svg { width: 24px; height: 24px; }
+    .module-icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .card-copy { flex: 1; min-width: 0; }
+    .card-copy h2 { margin: 0; font-size: 24px; line-height: 1.15; letter-spacing: -0.025em; }
+    .label { margin: 5px 0 0; color: #7a746c; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+    .module-card > p { max-width: 540px; margin: 16px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .action { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin-top: 18px; border: 0; border-radius: 12px; background: var(--ink); color: #fff; padding: 10px 18px; font-size: 14px; font-weight: 700; text-decoration: none; }
+    .module-card.worship .action { background: var(--terracotta); }
+    .module-card.rooms .action { background: var(--green); }
+    .module-card.preaching .action { background: transparent; color: #6e746f; padding-left: 0; }
+    .action svg { width: 16px; height: 16px; }
+    footer { border-top: 1px solid var(--rule); padding-top: 18px; color: #656b67; font-size: 14px; line-height: 1.55; }
+    @media (max-width: 1080px) {
+      .page { width: min(100% - 64px, 1152px); }
+      .hero { gap: 32px; }
+      h1 { font-size: 48px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; } }
+  </style>
+</head>
+<body>
+  <svg class="sr-only" aria-hidden="true" focusable="false">
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9h18M8 13h3M8 17h5"></path></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"></path></symbol>
+    <symbol id="icon-door" viewBox="0 0 24 24"><path d="M5 21h14M7 21V4h10v17M7 8h10M14 13h1"></path></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"></path></symbol>
+  </svg>
+  <a class="skip" href="#lv-zion-modules">Skip to apps</a>
+  <div class="page">
+    <header class="topbar">
+      <a class="wordmark" href="#">LV Zion</a>
+      <a class="account" href="#account">Avery Sample</a>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">One private account</p>
+          <h1 id="page-title">Your service and ministry work, in one place.</h1>
+          <p class="lede">Worship Duty is available and Study Rooms has a read-only schedule. Preaching will appear here when its release is ready.</p>
+          <p class="privacy">Private to signed-in LV Zion members. Your access is managed by an administrator.</p>
+        </div>
+
+        <div id="lv-zion-modules" class="modules" tabindex="-1">
+          <article class="module-card worship">
+            <div class="module-head">
+              <span class="module-icon"><svg aria-hidden="true"><use href="#icon-calendar"></use></svg></span>
+              <div class="card-copy"><h2>Worship Duty</h2><p class="label">Available now</p></div>
+            </div>
+            <p>See the published schedule, review your duties, and coordinate your department.</p>
+            <a class="action" href="#worship">Open Worship Duty <svg aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+          </article>
+
+          <article class="module-card preaching">
+            <div class="module-head">
+              <span class="module-icon"><svg aria-hidden="true"><use href="#icon-lock"></use></svg></span>
+              <div class="card-copy"><h2>Preaching</h2><p class="label">Coming soon</p></div>
+            </div>
+            <p>Preaching will appear here when its release is ready.</p>
+            <a class="action" href="#preaching">Coming soon</a>
+          </article>
+
+          <article class="module-card rooms">
+            <div class="module-head">
+              <span class="module-icon"><svg aria-hidden="true"><use href="#icon-door"></use></svg></span>
+              <div class="card-copy"><h2>Study Rooms</h2><p class="label">Read-only schedule</p></div>
+            </div>
+            <p>See the read-only schedule for Tuesday and Saturday.</p>
+            <a class="action" href="#rooms">View schedule <svg aria-hidden="true"><use href="#icon-arrow"></use></svg></a>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer id="account">Private to signed-in LV Zion members. Fictional Section 1A evidence only.</footer>
+  </div>
+</body>
+</html>

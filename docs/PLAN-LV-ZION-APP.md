@@ -85,9 +85,9 @@ If the Opus call cannot run, the Build log records the exact failure and the rev
 ## Frozen design targets
 
 - Target ID: pending Section 1B
-- Anthony approval date: pending Section 1B
-- Selected direction and `docs/DESIGN.md`: pending Section 1A
-- Committed directions and prototype paths: pending Sections 1A and 1B
+- Anthony approval date: August 28, 2026
+- Selected direction and `docs/DESIGN.md`: Current LV Zion, recorded in Section 1A
+- Committed directions and prototype paths: Section 1A direction evidence is present; selected prototype paths remain pending Section 1B
 - Fidelity manifest and reference commit: pending Section 1B
 - Canonical viewports, deterministic fixture, required states, and allowed deviations: pending Section 1B
 - Material visual changes after approval must return to Anthony for explicit reapproval.
@@ -860,10 +860,63 @@ Hygiene: Haiku 4.5 low sweep before review
 - Review-resolution commit `37deb1a` records the complete accepted Opus disposition, the expanded 18-section execution sequence, and the resolved active-plan pointers. It contains planning documents only and makes no production code or deployment change.
 - The pre-implementation review gate is closed. Planning remains on `codex/lv-zion-app`; implementation starts with Section 1A in a fresh chat and follows the section execution envelope exactly.
 
+### Section 1A implementation preparation, 2026-08-28
+
+- The Section 1A implementation baseline was confirmed at `d2b9a215c14622a01fca4907c738582d448a2cbc` (`d2b9a21`) on `codex/lv-zion-app`. The parent baseline ID `lv-zion-preflight-20260828T201026Z` remains preserved above.
+- The two protected untracked plans remain unchanged. Their SHA-256 values are `64b80780e6e2ce92694d8ac22a4a58326da3c133283a15eb40a010f56f18293d` for `docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md` and `fb354f2f6da8d49d88ac339a65a6ec99fe439b7a4de77f4e5bf50363158ee96d` for `docs/PLAN-WORSHIP-PARKING-OFFERING.md`.
+- The private Stitch project is `6171600301694180482`, `LV Zion App: Privacy-Safe Design Directions`, using design system `assets/11942062911601571949`.
+- Three direction packages are present with fictional September 2026 data only: Service Ledger under `docs/design/lv-zion-app/service-ledger`, Open Index under `docs/design/lv-zion-app/open-index`, and Current LV Zion under `docs/design/lv-zion-app/current-lv-zion`. Each package contains phone and desktop HTML and PNG evidence plus `direction.json`.
+- The comparison board is `docs/design/lv-zion-app/index.html`. The separate LV Zion candidate manifest is `docs/design/lv-zion-app/DESIGN-CANDIDATES.json`; the existing Companion manifest was not modified.
+- The generated HTML evidence was corrected locally where it named a `church` symbol, and a remote placeholder avatar was replaced with fictional text initials. All six PNGs were re-rendered and visually inspected. No cross, church building, religious symbol, real-person photo, or emoji remains in the corrected evidence.
+- No production UI, source code, database, auth policy, Firebase, Vercel, real member data, existing design config, or existing design manifest changed. The `download_assets` helper returned no local files, so the six authoritative `get_screen` download URLs were used directly for local evidence.
+- The Section 1A setup line remains accurate: frontier controller high, Luna implementation max, Lane Codex, and review controller plus independent. Anthony's direction selection is recorded below. Controller review, independent review, and hygiene review are pending. Section 1A is not marked complete.
+
+### Section 1A direction selection, 2026-08-28
+
+- Anthony's exact feedback was: "I acutally dont really like any of those designs. I like how it currently is designed".
+- Anthony selected **Current LV Zion** on August 28, 2026. It preserves the existing current design language and member-home hierarchy. Production UI remains unchanged.
+- **Service Ledger** and **Open Index** remain rejected alternatives. All three direction records are genuinely distinct and retain fictional September 2026 data only.
+- Selected evidence is under `docs/design/lv-zion-app/current-lv-zion` with phone and desktop HTML and PNG files plus `direction.json`. The repository-derived evidence records baseline `d2b9a215c14622a01fca4907c738582d448a2cbc` and the current source files.
+- The selected direction and approval date are now recorded in `docs/DESIGN.md`, the comparison board, the product brief, and the user journey contract. No production UI or protected existing design package changed.
+- Controller review, independent review, and hygiene review remain pending. Section 1A is not marked complete and Section 1B remains blocked on those gates.
+
+### Section 1A review disposition, 2026-08-28
+
+- Haiku 4.5 low completed the tool-free reporting sweep. It found no actionable hygiene fix. Reported missing links were payload-omission false positives. Remote CDN and font references remain only in rejected Stitch evidence HTML and are documented as evidence-only, not production dependencies. Differing PNG dimensions are intentional.
+- Sol controller manual review of the complete Section 1A allowlist passed with no actionable defect after visual inspection and the Study Rooms read-only correction. Native `/review` was unavailable in this surface, so this manual review is the allowed fallback.
+- The isolated owner-only no-`.git` payload manifest hash is `79bf9baa46c2432dd16a490bfe5912721470153993dbc610c4f28b5bfeb20509`.
+- The Haiku brief hash is `10abab050a2403cca0459729ad6e59257d9066aef3915cb5aaf620a73e245473`.
+- The Opus brief hash is `72baf49079e55d37549e2d2fb4b24bd6d9e9adc63d3d02f8f7d3633088ceacba`.
+- Claude Opus 5 high ran tool-free with safe mode, strict empty MCP, tools disabled, no persistence, and plan permission mode. The process exited successfully but returned no text, findings, or verdict. The result is invalid and is not an approval. Per the review contract, no automatic retry was launched. Anthony approval is required before one revised retry.
+- Section 1A remains pending independent review approval and the required review gates. No other file changed in this review-fact update. No commit, push, deployment, or review retry was performed.
+
+### Section 1A authorized Opus retry, 2026-08-28
+
+- Anthony explicitly approved one revised Claude Opus 5 high retry. A tool-free Opus readiness canary using the same saved authorization and safe flags returned JSON success with `result` `READY` and canonical model `claude-opus-5`.
+- The single authorized actual retry used the unchanged owner-only no-`.git` payload, unchanged verdict-neutral Opus brief hash `72baf49079e55d37549e2d2fb4b24bd6d9e9adc63d3d02f8f7d3633088ceacba`, `--safe-mode`, strict empty MCP, tools disabled, no session persistence, model `opus`, effort `high`, plan permission mode, and structured JSON output.
+- The retry exited without any stdout review payload, findings, JSON result, or verdict. It is invalid and is not approval. No model substitute was used. Per the review contract, no further automatic retry is allowed.
+- Section 1A remains pending independent review approval and the required review gates. Section 1B remains blocked. No commit, push, deployment, or additional review retry was performed.
+
+### Section 1A final user-authorized compact Opus retry, 2026-08-28
+
+- Anthony explicitly authorized the final compact retry by saying: "approve final retry."
+- A new owner-only no-`.git` Section 1A-only payload contained the relevant contracts, selected HTML, all three direction metadata files, the validator, and `package.json`. Every manifest entry was verified before launch. The payload manifest hash was `8f5a38f486155846b70611bfd3ca18e5b96c9bf05921febae247f3262f19b3f9`, and the verdict-neutral brief hash was `585c0e379fb7275ef634e8040fd9dfcf2af05d01cd49da1bb5ef862cbb152e2b`.
+- The canonical Claude Opus 5 connection itself had passed the earlier readiness canary. The actual tool-free Claude Opus 5 high run used safe mode, strict empty MCP, tools disabled, no persistence, plan permission mode, and structured JSON output, then exited without stdout review payload, JSON result, findings, or verdict.
+- This final retry is invalid and is not approval. No substitute reviewer claim is made. No further retry is authorized or appropriate in this task.
+- Section 1A remains pending and Section 1B remains blocked. No commit, push, deployment, or additional review retry was performed.
+
+### Section 1A completion and independent-gate waiver, 2026-08-28
+
+- Anthony explicitly authorized completion by saying: "Waive Opus and commit Section 1A". This records the owner's waiver of the required independent Claude Opus 5 gate after the documented invalid attempts.
+- Truthful review disposition: Haiku 4.5 low completed its reporting sweep with no accepted fix; Sol controller manual review passed with no actionable defect; independent Claude Opus 5 review was attempted as required but returned invalid empty results and was explicitly waived by Anthony. No independent Opus approval is claimed.
+- The shared policy now automatically launches the first already-required Opus review without separate approval. After `CHANGES_REQUIRED`, `BLOCKED`, no verdict, or an invalid result, it asks Anthony to choose retry, waive, or stop pending, so later review authority is explicit.
+- The private `claude-config` commit `06c74fe` was pushed to `origin/main`, and generated adapters match. The audit passes the changed policy and configuration checks. Unrelated pre-existing failures for a blanket Codex trust parent and dirty `claude-skills` and `projects-index` repositories were left untouched.
+- Section 1A is complete under the owner waiver. Section 1B is ready for a fresh chat. No LV Zion repository main push or production deployment occurred.
+
 ### Section status
 
-- Section 1A: ready for a fresh implementation chat
-- Section 1B: pending Section 1A and Anthony's direction choice
+- Section 1A: complete under Anthony's explicit independent-review waiver
+- Section 1B: ready for a fresh chat
 - Section 2: pending Section 1B
 - Section 3: pending Section 2
 - Section 4A: pending Section 3

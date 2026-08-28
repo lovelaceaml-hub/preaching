@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>LV Zion - Member Home</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "inverse-on-surface": "#f3f0ec",
+                        "secondary": "#575f6c",
+                        "on-tertiary-fixed-variant": "#214f35",
+                        "surface-container": "#f0ede9",
+                        "surface-dim": "#dcdad6",
+                        "on-secondary": "#ffffff",
+                        "secondary-fixed": "#dbe3f3",
+                        "on-surface-variant": "#54433e",
+                        "on-secondary-fixed": "#141c27",
+                        "tertiary-fixed-dim": "#a0d2af",
+                        "tertiary-container": "#427053",
+                        "on-secondary-container": "#5d6572",
+                        "on-primary-fixed": "#3b0900",
+                        "on-error": "#ffffff",
+                        "outline": "#87726d",
+                        "inverse-surface": "#31302e",
+                        "on-primary-fixed-variant": "#77311d",
+                        "on-surface": "#1c1c1a",
+                        "surface-container-high": "#ebe8e4",
+                        "surface-bright": "#fcf9f5",
+                        "background": "#fcf9f5",
+                        "on-error-container": "#93000a",
+                        "error": "#ba1a1a",
+                        "primary-container": "#9f4f39",
+                        "on-primary": "#ffffff",
+                        "surface-container-highest": "#e5e2de",
+                        "secondary-fixed-dim": "#bfc7d6",
+                        "on-background": "#1c1c1a",
+                        "secondary-container": "#dbe3f3",
+                        "surface-tint": "#954832",
+                        "primary": "#813824",
+                        "tertiary-fixed": "#bbeeca",
+                        "surface": "#fcf9f5",
+                        "on-tertiary-fixed": "#002110",
+                        "primary-fixed": "#ffdbd1",
+                        "inverse-primary": "#ffb5a1",
+                        "error-container": "#ffdad6",
+                        "on-tertiary-container": "#bef1cc",
+                        "tertiary": "#29573c",
+                        "surface-container-lowest": "#ffffff",
+                        "on-secondary-fixed-variant": "#3f4754",
+                        "surface-variant": "#e5e2de",
+                        "surface-container-low": "#f6f3ef",
+                        "outline-variant": "#dac1bb",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-container": "#ffddd5",
+                        "primary-fixed-dim": "#ffb5a1"
+                    },
+                    borderRadius: {
+                        DEFAULT: "0.25rem",
+                        lg: "0.5rem",
+                        xl: "0.75rem",
+                        full: "9999px"
+                    },
+                    fontFamily: {
+                        headline: ["Public Sans", "sans-serif"],
+                        display: ["Public Sans", "sans-serif"],
+                        body: ["Public Sans", "sans-serif"],
+                        label: ["Public Sans", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Public Sans', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .safe-pb { padding-bottom: env(safe-area-inset-bottom, 20px); }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background min-h-screen flex flex-col antialiased w-full max-w-md mx-auto relative shadow-2xl">
+<!-- TopAppBar -->
+<header class="w-full top-0 sticky bg-background border-b border-outline-variant z-40">
+<div class="flex items-center justify-between px-4 h-16 w-full max-w-md mx-auto">
+<button aria-label="Menu" class="w-11 h-11 flex items-center justify-center text-primary rounded-full hover:bg-surface-container-low transition-colors active:opacity-80">
+<span class="material-symbols-outlined text-2xl">menu</span>
+</button>
+<div class="flex flex-col items-center">
+<h1 class="font-headline text-headline-small font-bold text-primary tracking-tight">LV Zion</h1>
+</div>
+<button aria-label="Member profile" class="w-11 h-11 flex items-center justify-center text-primary rounded-full hover:bg-surface-container-low transition-colors active:opacity-80">
+<span class="material-symbols-outlined text-2xl" style="font-variation-settings: 'FILL' 1;">account_circle</span>
+</button>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-1 overflow-y-auto pb-32">
+<!-- Welcome Greeting -->
+<section class="px-6 pt-8 pb-4">
+<p class="font-body text-secondary text-sm uppercase tracking-widest mb-1">Welcome back</p>
+<h2 class="font-display text-2xl text-on-surface font-semibold tracking-tight">Casey Sample</h2>
+</section>
+<!-- Access Index (SECTION 1) -->
+<section class="px-6 mt-6">
+<div class="border-t border-outline-variant">
+<!-- 01 Worship -->
+<a class="block py-6 border-b border-outline-variant group active:opacity-80 transition-opacity" href="#">
+<div class="flex items-baseline justify-between mb-2">
+<div class="flex items-baseline gap-4">
+<span class="font-display text-2xl font-light text-secondary">01</span>
+<h3 class="font-headline text-xl font-semibold text-on-surface group-hover:text-primary transition-colors">Worship</h3>
+</div>
+<span class="font-label text-xs font-medium text-tertiary uppercase tracking-wider px-2 py-1 bg-tertiary-container/10 rounded">Available</span>
+</div>
+<p class="font-body text-secondary ml-10 text-sm">Manage service logistics and assignments.</p>
+</a>
+<!-- 02 Study Rooms -->
+<a class="block py-6 border-b border-outline-variant group active:opacity-80 transition-opacity" href="#">
+<div class="flex items-baseline justify-between mb-2">
+<div class="flex items-baseline gap-4">
+<span class="font-display text-2xl font-light text-secondary">02</span>
+<h3 class="font-headline text-xl font-semibold text-on-surface group-hover:text-primary transition-colors">Study Rooms</h3>
+</div>
+<span class="font-label text-xs font-medium text-secondary uppercase tracking-wider px-2 py-1 bg-surface-variant rounded">Read-only schedule</span>
+</div>
+<p class="font-body text-secondary ml-10 text-sm">Check availability and current room assignments.</p>
+</a>
+<!-- 03 Preaching -->
+<div class="py-6 border-b border-outline-variant opacity-60">
+<div class="flex items-baseline justify-between mb-2">
+<div class="flex items-baseline gap-4">
+<span class="font-display text-2xl font-light text-secondary">03</span>
+<h3 class="font-headline text-xl font-semibold text-on-surface">Preaching</h3>
+</div>
+<span class="font-label text-xs font-medium text-secondary uppercase tracking-wider px-2 py-1 bg-surface-variant rounded">Coming soon</span>
+</div>
+<p class="font-body text-secondary ml-10 text-sm">Preaching module is currently in development.</p>
+</div>
+</div>
+</section>
+<!-- Current Attention (SECTION 2) -->
+<section class="px-6 mt-10">
+<h4 class="font-body text-secondary text-sm uppercase tracking-widest mb-4">Current Attention</h4>
+<div class="border border-outline rounded-lg p-5 bg-surface-container-lowest flex flex-col gap-4">
+<div>
+<p class="font-body text-on-surface-variant text-sm mb-1">Saturday, September 12 at 10:00 AM</p>
+<p class="font-headline text-lg font-semibold text-on-surface">Translation Duty</p>
+</div>
+<button class="w-full h-11 flex items-center justify-center bg-primary text-on-primary font-label text-sm font-semibold rounded active:scale-[0.98] transition-transform">
+                    Open Worship
+                </button>
+</div>
+</section>
+<!-- Administrator (SECTION 3) -->
+<section class="px-6 mt-8 mb-8">
+<a class="flex items-center justify-between border border-outline rounded-lg p-4 bg-surface-container-lowest active:bg-surface-container-low transition-colors" href="#">
+<div>
+<p class="font-headline font-semibold text-on-surface">Administrator</p>
+<p class="font-body text-sm text-secondary">Manage access and people</p>
+</div>
+<span class="material-symbols-outlined text-secondary">chevron_right</span>
+</a>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full max-w-md z-50 bg-surface-container border-t border-outline-variant rounded-t-none">
+<div class="flex justify-around items-center h-20 px-6 safe-pb">
+<!-- Active Tab: Home -->
+<a class="flex flex-col items-center justify-center bg-primary-container text-on-primary-container rounded-xl px-5 py-1 active:scale-95 transition-transform duration-150" href="#">
+<span class="material-symbols-outlined text-2xl mb-1" style="font-variation-settings: 'FILL' 1;">home</span>
+<span class="font-label text-[11px] font-semibold">Home</span>
+</a>
+<!-- Inactive Tab: Worship -->
+<a class="flex flex-col items-center justify-center text-secondary px-5 py-1 hover:text-primary transition-colors active:scale-95 duration-150" href="#">
+<span class="material-symbols-outlined text-2xl mb-1">event_note</span>
+<span class="font-label text-[11px] font-medium">Worship</span>
+</a>
+<!-- Inactive Tab: Rooms -->
+<a class="flex flex-col items-center justify-center text-secondary px-5 py-1 hover:text-primary transition-colors active:scale-95 duration-150" href="#">
+<span class="material-symbols-outlined text-2xl mb-1">meeting_room</span>
+<span class="font-label text-[11px] font-medium">Rooms</span>
+</a>
+</div>
+</nav>
+</body></html>

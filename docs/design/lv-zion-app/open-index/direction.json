@@ -1,0 +1,67 @@
+{
+  "contractVersion": "1A",
+  "section": "LV Zion App Section 1A",
+  "id": "open-index",
+  "name": "Open Index",
+  "decision": "Rejected alternative",
+  "silhouette": "Oversized numbered module directory with broad horizontal rules",
+  "experience": "Clear, spacious, and companionable",
+  "memberPriority": "Make module access legible before asking the member to choose a task.",
+  "fixture": {
+    "name": "Casey Sample",
+    "month": "September 2026",
+    "schedule": "Saturday, September 12 at 10:00 AM",
+    "assignment": "Translation duty",
+    "location": "Service desk"
+  },
+  "dataPolicy": {
+    "fictionalOnly": true,
+    "realDataProhibited": true,
+    "scheduleData": "Fictional September 2026 schedule data only",
+    "administratorAuthority": "Server-authority-gated future contract"
+  },
+  "moduleContract": {
+    "worship": "Available",
+    "studyRooms": "Read-only schedule",
+    "preaching": "Coming soon",
+    "administrator": "Server-authority-gated future contract"
+  },
+  "axes": {
+    "informationArchitecture": "Numbered module directory with equal rows",
+    "navigationModel": "Directory-first navigation with broad rules and visible labels",
+    "density": "Spacious rows with generous horizontal breathing room",
+    "emphasis": "One current-attention panel is the sole highlighted task",
+    "adminContext": "Administrator entry is a separate companion card",
+    "responsiveTreatment": "Phone stacks the index and attention panel, desktop adds a right context rail"
+  },
+  "states": {
+    "loading": "Keep numbered module landmarks and label the current attention area as loading.",
+    "empty": "Keep all module rows and explain when no current attention item exists.",
+    "recoverableError": "Keep directory rows available and place retry copy in the current attention panel.",
+    "success": "Confirm the opened module or saved action in the same attention panel."
+  },
+  "accessibility": {
+    "standard": "WCAG 2.2 AA",
+    "touchTarget": "44px preferred minimum",
+    "focus": "Visible keyboard focus on each numbered row and action",
+    "motion": "Respect prefers-reduced-motion"
+  },
+  "antiGoals": [
+    "No church or cross imagery",
+    "No real-person photo, real member record, emoji, gradient, glass, metric grid, or gamification"
+  ],
+  "evidence": {
+    "stitchProjectId": "6171600301694180482",
+    "stitchDesignSystemId": "assets/11942062911601571949",
+    "stitchScreenIds": {
+      "phone": "f2e6d6c6a0f648e096bf931dce7a521c",
+      "desktop": "4992c71d962a4a36a9d81ba9a57a6402"
+    },
+    "localFiles": {
+      "phonePng": "open-index/phone.png",
+      "desktopPng": "open-index/desktop.png",
+      "phoneHtml": "open-index/phone.html",
+      "desktopHtml": "open-index/desktop.html"
+    }
+  }
+}

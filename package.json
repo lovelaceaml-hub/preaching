@@ -45,7 +45,8 @@
     "songs:export": "node scripts/export-songs-firebase.mjs",
     "songs:import": "node scripts/import-songs-firebase.mjs",
     "songs:rehearse": "node scripts/rehearse-song-import.mjs",
-    "backup:rehearse-restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rehearse-backup-restore.mjs"
+    "backup:rehearse-restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rehearse-backup-restore.mjs",
+    "design:lv-zion:directions": "node lv-zion-app-design-contract.config.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

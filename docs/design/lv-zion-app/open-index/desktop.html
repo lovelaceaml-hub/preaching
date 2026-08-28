@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LV Zion Calm Service Utility - Member Home</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "secondary": "#575f6c",
+                    "on-primary-fixed": "#3b0900",
+                    "background": "#fcf9f5",
+                    "tertiary-container": "#427053",
+                    "on-primary-container": "#ffddd5",
+                    "inverse-on-surface": "#f3f0ec",
+                    "on-tertiary-fixed-variant": "#214f35",
+                    "outline-variant": "#dac1bb",
+                    "tertiary-fixed": "#bbeeca",
+                    "on-secondary": "#ffffff",
+                    "on-surface-variant": "#54433e",
+                    "outline": "#87726d",
+                    "inverse-surface": "#31302e",
+                    "inverse-primary": "#ffb5a1",
+                    "error": "#ba1a1a",
+                    "on-tertiary-fixed": "#002110",
+                    "secondary-fixed": "#dbe3f3",
+                    "on-tertiary": "#ffffff",
+                    "on-error": "#ffffff",
+                    "surface-container-highest": "#e5e2de",
+                    "surface-tint": "#954832",
+                    "on-secondary-fixed-variant": "#3f4754",
+                    "surface-container": "#f0ede9",
+                    "surface-bright": "#fcf9f5",
+                    "primary": "#813824",
+                    "tertiary-fixed-dim": "#a0d2af",
+                    "surface-container-high": "#ebe8e4",
+                    "error-container": "#ffdad6",
+                    "on-surface": "#1c1c1a",
+                    "tertiary": "#29573c",
+                    "secondary-fixed-dim": "#bfc7d6",
+                    "on-primary-fixed-variant": "#77311d",
+                    "primary-fixed-dim": "#ffb5a1",
+                    "on-background": "#1c1c1a",
+                    "surface-variant": "#e5e2de",
+                    "surface-dim": "#dcdad6",
+                    "surface-container-low": "#f6f3ef",
+                    "primary-fixed": "#ffdbd1",
+                    "on-secondary-fixed": "#141c27",
+                    "on-error-container": "#93000a",
+                    "surface": "#fcf9f5",
+                    "primary-container": "#9f4f39",
+                    "on-tertiary-container": "#bef1cc",
+                    "on-primary": "#ffffff",
+                    "surface-container-lowest": "#ffffff",
+                    "secondary-container": "#dbe3f3",
+                    "on-secondary-container": "#5d6572"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Public Sans", "sans-serif"],
+                    "display": ["Public Sans", "sans-serif"],
+                    "body": ["Public Sans", "sans-serif"],
+                    "label": ["Public Sans", "sans-serif"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body { font-family: 'Public Sans', sans-serif; }
+    </style>
+</head>
+<body class="bg-background text-on-background min-h-screen flex flex-col">
+<!-- TopAppBar from JSON -->
+<header class="w-full top-0 bg-background border-b border-outline-variant flex justify-between items-center px-8 py-6 max-w-screen-2xl mx-auto">
+<div class="flex items-center gap-12">
+<h1 class="font-headline font-bold text-primary tracking-tight text-xl">LV Zion Service</h1>
+<nav aria-label="Main Navigation" class="hidden md:flex gap-8">
+<a aria-current="page" class="text-primary font-bold border-b-2 border-primary pb-1 h-min min-h-[44px] flex items-center" href="#">Home</a>
+</nav>
+</div>
+<div class="flex items-center gap-6">
+<div class="hidden md:flex flex-col items-end mr-4">
+<span class="font-headline font-semibold text-sm">Casey Sample</span>
+<span class="font-body text-xs text-secondary">Member Account</span>
+</div>
+<button aria-label="Account Settings" class="min-h-[44px] min-w-[44px] flex items-center justify-center text-primary hover:text-primary-container transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-full">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">account_circle</span>
+</button>
+<button aria-label="System Settings" class="min-h-[44px] min-w-[44px] flex items-center justify-center text-secondary hover:text-primary transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-full">
+<span class="material-symbols-outlined">settings</span>
+</button>
+</div>
+</header>
+<!-- Main Workspace -->
+<main class="flex-1 w-full max-w-screen-2xl mx-auto px-8 py-12 flex flex-col lg:flex-row gap-16">
+<!-- Left: Open Index (2/3) -->
+<section aria-label="Module Index" class="lg:w-2/3 flex flex-col">
+<header class="mb-12">
+<h2 class="font-headline text-3xl font-bold text-on-surface mb-2">Module Directory</h2>
+<p class="font-body text-secondary text-lg">Select a service module to proceed.</p>
+</header>
+<div class="flex flex-col border-t-2 border-on-surface">
+<!-- Index Item 01 -->
+<article class="py-10 border-b border-outline-variant grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-6 md:gap-12 items-start">
+<div class="font-display text-4xl font-bold text-primary">01</div>
+<div class="flex flex-col gap-2">
+<h3 class="font-headline text-2xl font-bold text-on-surface">Worship</h3>
+<p class="font-body text-secondary max-w-md">Manage service logistics and assignments.</p>
+<div class="mt-2 flex items-center gap-2 text-tertiary font-medium text-sm tracking-wide">
+<span class="w-2 h-2 rounded-full bg-tertiary"></span>
+                            Available
+                        </div>
+</div>
+<div class="md:text-right pt-2 md:pt-0">
+<button class="bg-primary text-on-primary font-label text-sm font-semibold tracking-wide py-3 px-6 rounded min-h-[44px] hover:bg-primary-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background flex items-center gap-2">
+                            Open Module
+                            <span class="material-symbols-outlined text-lg">arrow_forward</span>
+</button>
+</div>
+</article>
+<!-- Index Item 02 -->
+<article class="py-10 border-b border-outline-variant grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-6 md:gap-12 items-start">
+<div class="font-display text-4xl font-bold text-on-surface-variant opacity-60">02</div>
+<div class="flex flex-col gap-2">
+<h3 class="font-headline text-2xl font-bold text-on-surface">Study Rooms</h3>
+<p class="font-body text-secondary max-w-md">Check availability and current room assignments.</p>
+<div class="mt-2 flex items-center gap-2 text-secondary font-medium text-sm tracking-wide">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+                            Read-only schedule
+                        </div>
+</div>
+<div class="md:text-right pt-2 md:pt-0">
+<button class="bg-surface-container-high text-on-surface-variant font-label text-sm font-semibold tracking-wide py-3 px-6 rounded min-h-[44px] hover:bg-surface-variant transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background flex items-center gap-2">
+                            View Schedule
+                            <span class="material-symbols-outlined text-lg">calendar_today</span>
+</button>
+</div>
+</article>
+<!-- Index Item 03 -->
+<article class="py-10 border-b border-outline-variant grid grid-cols-1 md:grid-cols-[auto_1fr_auto] gap-6 md:gap-12 items-start opacity-70">
+<div class="font-display text-4xl font-bold text-outline">03</div>
+<div class="flex flex-col gap-2">
+<h3 class="font-headline text-2xl font-bold text-on-surface">Preaching</h3>
+<p class="font-body text-secondary max-w-md">Preaching module is currently in development.</p>
+<div class="mt-2 flex items-center gap-2 text-outline font-medium text-sm tracking-wide">
+<span class="w-2 h-2 rounded-full border border-outline"></span>
+                            Coming soon
+                        </div>
+</div>
+<div class="md:text-right pt-2 md:pt-0">
+<button class="bg-surface-dim text-on-surface-variant/50 font-label text-sm font-semibold tracking-wide py-3 px-6 rounded min-h-[44px] cursor-not-allowed flex items-center gap-2" disabled="">
+                            Unavailable
+                        </button>
+</div>
+</article>
+</div>
+</section>
+<!-- Right: Attention Panel (1/3) -->
+<aside class="lg:w-1/3 flex flex-col gap-8">
+<div class="bg-surface-container rounded-lg p-8 flex flex-col h-full border border-outline-variant">
+<header class="flex items-center gap-3 mb-8 border-b border-outline pb-4">
+<span class="material-symbols-outlined text-primary">event_note</span>
+<h2 class="font-headline text-lg font-bold text-on-surface uppercase tracking-widest">Current Duty</h2>
+</header>
+<div class="flex flex-col flex-1 justify-center gap-6">
+<div>
+<p class="font-label text-sm text-secondary uppercase tracking-wider mb-1">Scheduled Time</p>
+<p class="font-headline text-2xl font-semibold text-on-surface">Saturday, Sept 12</p>
+<p class="font-body text-lg text-secondary">at 10:00 AM</p>
+</div>
+<div class="bg-surface p-6 border-l-4 border-primary">
+<p class="font-label text-sm text-secondary uppercase tracking-wider mb-1">Assignment</p>
+<p class="font-headline text-xl font-bold text-primary">Translation duty</p>
+</div>
+</div>
+<div class="mt-12 pt-6 border-t border-outline-variant">
+<button class="w-full bg-primary text-on-primary font-label text-base font-bold tracking-wide py-4 px-6 rounded min-h-[44px] hover:bg-primary-container transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container flex items-center justify-center gap-2">
+                        Open Worship
+                        <span class="material-symbols-outlined">launch</span>
+</button>
+</div>
+</div>
+<!-- Bottom Band: Administrator Entry -->
+<div class="bg-surface-container-high rounded-lg p-6 border border-outline-variant">
+<h3 class="font-headline text-base font-bold text-on-surface mb-2 flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-sm">admin_panel_settings</span>
+                    Administrator Entry
+                </h3>
+<p class="font-body text-sm text-secondary mb-4 leading-relaxed">
+                    Administrative privileges are required to modify system settings and user permissions.
+                </p>
+<a class="inline-flex items-center gap-1 font-label text-sm font-semibold text-primary hover:text-primary-container transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-high" href="#">
+                    Manage access and people
+                    <span class="material-symbols-outlined text-sm">chevron_right</span>
+</a>
+</div>
+</aside>
+</main>
+<!-- Footer from JSON -->
+<footer class="w-full bottom-0 bg-surface-container border-t border-outline-variant flex flex-col md:flex-row justify-between items-center px-8 py-10 max-w-screen-2xl mx-auto mt-auto">
+<div class="flex items-center gap-4 mb-6 md:mb-0">
+<span class="font-headline font-bold text-primary">LV Zion</span>
+<span class="text-secondary text-sm font-body">© LV Zion. Authorized Administrator Access Only.</span>
+</div>
+<nav aria-label="Footer Navigation">
+<ul class="flex flex-wrap gap-8 items-center justify-center">
+<li><a class="font-label text-sm uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors cursor-pointer min-h-[44px] flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container" href="#">System Status</a></li>
+<li><a class="font-label text-sm uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors cursor-pointer min-h-[44px] flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container" href="#">Internal Directory</a></li>
+<li><a class="font-label text-sm uppercase tracking-wider text-on-surface-variant hover:text-primary transition-colors cursor-pointer min-h-[44px] flex items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container" href="#">Security Protocol</a></li>
+</ul>
+</nav>
+</footer>
+</body></html>
