@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (Section 3 production activation)
+Last updated: August 28, 2026 (Section 3 production activation verified)
 
 ## Current receipt gate state - August 28, 2026
 
@@ -21,6 +21,11 @@ and Entry tests 13/13, full Vitest 79 files and 697 tests, lint with two
 pre-existing Rooms configuration warnings only, the ordered migration check,
 migration rehearsal, and the production build.
 
+The final Section 3 live verification also passed. The authenticated admin panel
+shows the latest receipt as fresh and available for Entry repair. The August
+repair remains intentionally unrun until Anthony reviews that receipt and gives
+a separate apply decision.
+
 ## Verified production activation
 
 - Migration `042_worship_backup_receipts.sql` was applied through the documented
@@ -35,17 +40,18 @@ migration rehearsal, and the production build.
   the release branch and `main`. The main-branch Vercel Production deployment
   `dpl_73nGKVcG6jGaABRg1BYWkPpY8pAZ` is READY and aliased at
   [https://lvzion.vercel.app](https://lvzion.vercel.app).
-- The real August 28 Mac backup completed 7/7 sources, verified 129 encrypted
-  files on Google Drive, and delivered its receipt in one attempt. The latest
-  production receipt is run
-  `ddbbe1a7-4ca2-4df5-9262-de95ef474e85`, source `supabase-preaching`, with
-  offsite verification true and no consumption yet.
+- The latest real August 28 Mac backup completed 7/7 sources, verified 122
+  encrypted files on Google Drive, and delivered its receipt in one attempt.
+  The authenticated admin panel shows `Fresh and available for Entry repair`,
+  verified at 12:00 PM local time, with 516 tables, 9,367 rows, 82 skipped,
+  4,651,728 encrypted bytes, and 122 offsite files verified. The receipt is
+  unconsumed.
 - The live internal receipt endpoint returned HTTP 401 to an unauthenticated
   submission. The latest receipt row was then read back from production with its
   identity and consumption metadata only.
-- An authenticated admin status read is still pending because this session has
-  no signed-in browser session. No claim is made for that one check until the
-  owner signs in.
+- The authenticated admin status read passed from the signed-in Worship Duty
+  management page. The browser refresh loaded the receipt status without
+  creating a backup or changing any production data.
 
 No August assignment repair, roster-data write, human Sheet write, or unrelated
 Rooms change has been made. The active release record is

@@ -11,7 +11,8 @@ Preaching Companion release is parked for later.
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
   Production follows `main`; the Partner database is current through migration
   `042` / schema `1042`. The server-enforced backup receipt gate is live, while
-  the August Entry repair remains guarded pending owner review.
+  the latest Mac receipt is fresh and available for Entry repair, while the
+  August Entry repair remains guarded pending owner review.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
   - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
     published schedule and your own duties
@@ -50,8 +51,9 @@ Preaching Companion release is parked for later.
   [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md); read its Build log
   before changing anything. The previous plans are history.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
-    the reviewed server gate, production migration, live deployment, and latest
-    verified Mac receipt. The human `2026 Entry` tab remains read-only.
+    the reviewed server gate, production migration, live deployment, latest
+    verified Mac receipt, and authenticated admin status proof. The human `2026
+    Entry` tab remains read-only.
 - **Study Rooms unification (Sections 4–5 integrated dark):** the reviewed
   priority-override and day-of reservation tools are included in the current
   `main` release. Production migrations `039` → `040` → `041` were applied first
