@@ -456,5 +456,88 @@ Approved direction: **Current LV Zion**, selected by Anthony on August 28, 2026.
 
 Anthony's exact feedback was: "I acutally dont really like any of those designs. I like how it currently is designed". Service Ledger and Open Index are rejected alternatives. All three direction records remain genuinely distinct, and the selected Current LV Zion evidence preserves the existing member-home hierarchy. Production UI remains unchanged.
 
-Section 1A remains pending controller inspection, the required reviews, and
-hygiene review. This record does not mark the section complete.
+Section 1A is complete under Anthony's explicit independent-review waiver. The
+Section 1B prototype and frozen fidelity target are recorded below. Section 1B
+remains pending controller inspection and the required review gates.
+
+## LV Zion App Section 1B: clickable prototype and frozen fidelity target
+
+This Section 1B contract expands the selected Current LV Zion direction into a
+static, runtime-neutral prototype. It does not change production UI, source app
+code, authentication, databases, Firebase, Vercel, or real data.
+
+### Target and approval
+
+- Stable target ID: `LV-ZION-CURRENT-1B-20260828`
+- Anthony approval date: August 28, 2026
+- Selected direction: Current LV Zion, preserving the bordered LV Zion header,
+  account context, hero statement, and Worship-first card order from Section 1A
+- Canonical viewports: phone `390 x 844` and desktop `1440 x 900`
+- Fidelity references: [approved manifest](design/lv-zion-app/fidelity/approved/manifest.json)
+- Fidelity configuration: [lv-zion-app-design-fidelity.config.mjs](../lv-zion-app-design-fidelity.config.mjs)
+
+The generated fidelity references are committed-ready artifacts under
+`docs/design/lv-zion-app/fidelity/approved`. The reference commit remains
+`REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION` until the controller makes the
+required clean commit.
+
+### Prototype paths and commands
+
+- Prototype entry: [index.html](design/lv-zion-app/prototype/index.html)
+- Dedicated checks: [prototype.spec.ts](design/lv-zion-app/prototype/prototype.spec.ts)
+- Playwright configuration: [playwright.lv-zion-prototype.config.ts](../playwright.lv-zion-prototype.config.ts)
+- Contract: `npm run design:lv-zion:contract`
+- Approval artifact generation: `npm run design:lv-zion:approve`
+- Fail-closed verification: `npm run design:lv-zion:verify`
+- Fidelity review: `npm run design:lv-zion:review`
+
+The prototype can be opened from the project root with the local static server
+on port 3022. The default member screen is
+`/docs/design/lv-zion-app/prototype/index.html?flow=member&screen=home`. The
+Administrator entry requires the explicit fictional server-authority-confirmed
+query state:
+`/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=entry`.
+
+### Journey contract
+
+The member journey starts with account context and the Avery Sample fixture,
+then follows the Worship Duty card to a service detail, confirmation, success,
+and return to the member home. Preaching remains visible as Coming soon, and
+Study Rooms remains read-only. All member schedule and account content uses
+fictional September 2026 data.
+
+The Administrator journey first shows a member-safe blocked state when the
+authority query is absent. With `authority=confirmed`, it enters a bounded
+Administrator area for account access and module work, then reaches a success
+state. The Administrator fixture contains no member names and does not grant
+access, change lifecycle, provide support, delete records, migrate data, or
+claim production authority.
+
+### State and accessibility contract
+
+The required state inventory is loading, empty, recoverable error, success,
+offline or network unavailable, keyboard access, visible focus, and reduced
+motion. Loading, empty, error, success, and offline states are reachable through
+the prototype query routes and covered by the dedicated Playwright checks on
+both canonical viewports. Error states expose a retry control that returns to
+the safe shell. Offline states preserve the last known fictional shell and
+explain that network data is unavailable.
+
+The prototype uses semantic landmarks, a skip link, labeled controls, 44px
+preferred touch targets, a visible focus ring, and a reduced-motion media rule
+plus an explicit motion data attribute. No state relies on color alone. No
+external asset or new icon dependency is introduced.
+
+### Fidelity and reapproval rules
+
+Allowed deviations are limited to semantic accessibility markup, visible
+keyboard focus, reduced-motion behavior, and browser rendering differences
+that preserve the selected silhouette and interaction contract. No material
+visual deviation is allowed after freeze.
+
+A material change is any change to layout structure, navigation model, required
+state inventory, color roles, typography roles, or the signature service
+interaction. Any material change returns to Anthony for explicit reapproval.
+References must not be regenerated to conceal a mismatch. Section 1B remains
+pre-review until the controller completes the clean commit and required review
+sequence.

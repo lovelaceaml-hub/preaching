@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: approved for Steps implementation, Sol-controlled Luna lane, Section 1A next
+Status: Section 1B implementation in progress, Sol-controlled Luna lane
 
 ## Outcome
 
@@ -84,13 +84,20 @@ If the Opus call cannot run, the Build log records the exact failure and the rev
 
 ## Frozen design targets
 
-- Target ID: pending Section 1B
+- Target ID: `LV-ZION-CURRENT-1B-20260828`
 - Anthony approval date: August 28, 2026
-- Selected direction and `docs/DESIGN.md`: Current LV Zion, recorded in Section 1A
-- Committed directions and prototype paths: Section 1A direction evidence is present; selected prototype paths remain pending Section 1B
-- Fidelity manifest and reference commit: pending Section 1B
-- Canonical viewports, deterministic fixture, required states, and allowed deviations: pending Section 1B
-- Material visual changes after approval must return to Anthony for explicit reapproval.
+- Selected direction and `docs/DESIGN.md`: Current LV Zion, recorded in Section 1A and expanded here for Section 1B
+- Prototype entry: `docs/design/lv-zion-app/prototype/index.html`
+- Prototype checks: `docs/design/lv-zion-app/prototype/prototype.spec.ts` and `playwright.lv-zion-prototype.config.ts`
+- Fidelity configuration: `lv-zion-app-design-fidelity.config.mjs`
+- Fidelity manifest: `docs/design/lv-zion-app/fidelity/approved/manifest.json`
+- Reference commit: `REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION`, pending the controller's clean commit
+- Canonical viewports: phone `390 x 844` and desktop `1440 x 900`
+- Deterministic fixture: Avery Sample appears only in the member journey, with fictional September 2026 schedule data. The Administrator journey uses no member names and requires the explicit `authority=confirmed` entry state.
+- Required states: loading, empty, recoverable error, success, offline or network unavailable, keyboard, visible focus, and reduced motion. Every state is reachable through the prototype query routes and covered by the dedicated Playwright checks.
+- Allowed deviations: semantic accessibility markup, visible keyboard focus, reduced-motion behavior, and browser rendering differences that preserve the selected silhouette and interaction contract. No material visual deviation is allowed after freeze.
+- Material change definition: a change to layout structure, navigation model, required state inventory, color roles, typography roles, or the signature service interaction.
+- Reapproval rule: any material change returns to Anthony for explicit reapproval. References must not be updated to conceal a mismatch.
 
 ## Section 1A: Design contracts, directions, and Anthony's choice
 
@@ -913,10 +920,26 @@ Hygiene: Haiku 4.5 low sweep before review
 - The private `claude-config` commit `06c74fe` was pushed to `origin/main`, and generated adapters match. The audit passes the changed policy and configuration checks. Unrelated pre-existing failures for a blanket Codex trust parent and dirty `claude-skills` and `projects-index` repositories were left untouched.
 - Section 1A is complete under the owner waiver. Section 1B is ready for a fresh chat. No LV Zion repository main push or production deployment occurred.
 
+### Section 1B implementation pre-review facts, 2026-08-28
+
+- Target ID: `LV-ZION-CURRENT-1B-20260828`. Anthony's approval date remains August 28, 2026.
+- The selected Current LV Zion direction was expanded into a static clickable member journey and a separate Administrator prototype journey under `docs/design/lv-zion-app/prototype/index.html`.
+- The dedicated Playwright spec is `docs/design/lv-zion-app/prototype/prototype.spec.ts`, with `playwright.lv-zion-prototype.config.ts` defining the phone `390 x 844` and desktop `1440 x 900` projects.
+- The fidelity configuration is `lv-zion-app-design-fidelity.config.mjs`. The approved reference manifest and generated references are under `docs/design/lv-zion-app/fidelity/approved/`.
+- The deterministic member fixture is Avery Sample with fictional September 2026 data. The Administrator fixture contains no member names and requires the explicit `authority=confirmed` entry state.
+- Covered member states are loading, empty, recoverable error, success, and offline or network unavailable. Covered interaction requirements are keyboard access, visible focus, and reduced motion. The Administrator journey covers the authority gate, dashboard, account access, bounded module work, success, and offline safe shell.
+- Administrator state routes are fail-closed: a missing `authority=confirmed` query returns to the blocked member-safe gate, including for offline state coverage.
+- `npm run design:lv-zion:contract` passed. The dedicated Playwright command passed all 20 tests across phone and desktop. `npm run design:lv-zion:approve` passed and generated 10 approved references.
+- A repeat approval invocation was intentionally refused because approved references already existed. No reference was replaced, and the approved manifest remained unchanged.
+- `npm run design:lv-zion:verify` reran all 20 Playwright tests successfully, then stopped at the shared clean-commit precondition because the generated references are not yet committed. The exact reference commit is therefore `REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION` until controller finalization.
+- `npm run design:lv-zion:review` remains pending the clean-commit precondition. Section 1B is not complete and no review pass is claimed here.
+- Allowed deviations are limited to semantic accessibility markup, visible focus, reduced-motion behavior, and browser rendering differences that preserve the selected silhouette and interaction contract. Material changes require Anthony's explicit reapproval.
+- No production UI, source app code, database, authentication, Firebase, Vercel, existing design package, or protected untracked plan changed. No commit, push, or deployment was performed by this implementation lane.
+
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
-- Section 1B: ready for a fresh chat
+- Section 1B: implementation pre-review, pending controller clean commit and required reviews
 - Section 2: pending Section 1B
 - Section 3: pending Section 2
 - Section 4A: pending Section 3

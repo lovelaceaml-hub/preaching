@@ -18,6 +18,7 @@
     "test:e2e:rooms-unification": "npm run build && playwright test --config=playwright.rooms-unification.config.ts",
     "test:e2e:public-demo": "npm run build && playwright test --config=playwright.public-demo.config.ts",
     "test:e2e:private-pilot": "playwright test --config=playwright.private-pilot.config.ts",
+    "test:e2e:lv-zion": "npm_config_cache=/tmp/npm-cache npx playwright test --config=playwright.lv-zion-prototype.config.ts",
     "design:contract": "node scripts/design-contract.mjs",
     "design:approve": "npm run design:contract && node scripts/design-fidelity.mjs approve",
     "design:verify": "node scripts/design-fidelity.mjs verify",
@@ -46,7 +47,11 @@
     "songs:import": "node scripts/import-songs-firebase.mjs",
     "songs:rehearse": "node scripts/rehearse-song-import.mjs",
     "backup:rehearse-restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rehearse-backup-restore.mjs",
-    "design:lv-zion:directions": "node lv-zion-app-design-contract.config.mjs"
+    "design:lv-zion:directions": "node lv-zion-app-design-contract.config.mjs",
+    "design:lv-zion:contract": "node scripts/design-contract.mjs lv-zion-app-design-contract.config.mjs",
+    "design:lv-zion:approve": "npm run design:lv-zion:contract && node scripts/design-fidelity.mjs approve --config lv-zion-app-design-fidelity.config.mjs",
+    "design:lv-zion:verify": "npm run test:e2e:lv-zion && node scripts/design-fidelity.mjs verify --config lv-zion-app-design-fidelity.config.mjs",
+    "design:lv-zion:review": "node scripts/design-fidelity.mjs review --config lv-zion-app-design-fidelity.config.mjs"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^13.3.0",

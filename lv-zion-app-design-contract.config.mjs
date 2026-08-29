@@ -1,10 +1,41 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const PROJECT_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DIRECTION_ROOT = path.join(PROJECT_ROOT, "docs", "design", "lv-zion-app");
 const MANIFEST_PATH = path.join(DIRECTION_ROOT, "DESIGN-CANDIDATES.json");
+const PROTOTYPE_PATH = path.join(DIRECTION_ROOT, "prototype", "index.html");
+const PROTOTYPE_SPEC_PATH = path.join(DIRECTION_ROOT, "prototype", "prototype.spec.ts");
+
+const PROTECTED_DESIGN_PATHS = [
+  "design-contract.config.mjs",
+  "design-fidelity.config.mjs",
+  "worship-design-contract.config.mjs",
+  "worship-design-fidelity.config.mjs",
+  "rooms-design-contract.config.mjs",
+  "rooms-design-fidelity.config.mjs",
+  "rooms-unification-design-contract.config.mjs",
+  "rooms-unification-design-fidelity.config.mjs",
+  "docs/DESIGN-CANDIDATES.json",
+  "docs/WORSHIP-DESIGN-CANDIDATES.json",
+  "docs/ROOMS-DESIGN-CANDIDATES.json",
+  "docs/ROOMS-UNIFICATION-DESIGN-CANDIDATES.json",
+  "tests/design-fidelity/approved",
+  "tests/worship-design-fidelity/approved",
+  "tests/rooms-design-fidelity/approved",
+  "tests/rooms-unification-design-fidelity/approved",
+];
+
+const SELECTED_EVIDENCE_HASHES = {
+  "current-lv-zion/desktop.html": "e483ffabc1da77fadaca1170df6b5846e7b9a893cc0ef1bb24ad52aa8d657ff2",
+  "current-lv-zion/desktop.png": "dee4bf94fd35fe73631f7319b87079be011492d41ce797a270eb2bc13fd964a0",
+  "current-lv-zion/direction.json": "0254c915e4b9483ad04c393872f898d2c82ced9cc0c1a3fd3066cfcd07edb7c5",
+  "current-lv-zion/phone.html": "33882660f997f825a066c0ce7a17a72a3a2d432595d6051dc812de4d72ddc807",
+  "current-lv-zion/phone.png": "e113418aa0b7105fe76d41afff593037f45452ed05cea0ddd41ac5893a415179",
+};
 
 const EXPECTED_DIRECTIONS = new Map([
   ["service-ledger", {
@@ -248,8 +279,14 @@ function validateDirections() {
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .map((entry) => entry.name)
     .sort();
-  const expectedDirectoryNames = [...EXPECTED_DIRECTIONS.keys()].sort();
-  assert(JSON.stringify(directories) === JSON.stringify(expectedDirectoryNames), `Expected exactly three direction directories: ${expectedDirectoryNames.join(", ")}`);
+  const expectedDirectionNames = [...EXPECTED_DIRECTIONS.keys()].sort();
+  const allowedSupportDirectories = ["fidelity", "prototype"];
+  const allowedDirectoryNames = [...expectedDirectionNames, ...allowedSupportDirectories].sort();
+  assert(
+    expectedDirectionNames.every((name) => directories.includes(name)) &&
+      directories.every((name) => allowedDirectoryNames.includes(name)),
+    `Expected the three direction directories plus prototype tooling: ${expectedDirectionNames.join(", ")}`,
+  );
 
   const contracts = [];
   for (const [directionId, expected] of EXPECTED_DIRECTIONS) {
@@ -262,8 +299,122 @@ function validateDirections() {
     assert(new Set(contracts.map((contract) => contract.axes[axis])).size === 3, `Direction axis ${axis} must differ across all three directions`);
   }
   validateManifest();
-  console.log("LV Zion Section 1A design contract passed: exactly 3 directions, 6 PNG screens, 6 HTML exports, fictional fixtures, privacy declarations, unique silhouettes, 6 differing axes, and 7 candidate categories.");
+  console.log("LV Zion Section 1A design contract passed: three direction packages, six PNG screens, six HTML exports, fictional fixtures, privacy declarations, unique silhouettes, six differing axes, and seven candidate categories.");
 }
+
+function validatePrototypeArtifacts() {
+  assert(fs.existsSync(PROTOTYPE_PATH), "LV Zion prototype HTML is missing");
+  assert(fs.existsSync(PROTOTYPE_SPEC_PATH), "LV Zion prototype Playwright spec is missing");
+  const prototypeText = fs.readFileSync(PROTOTYPE_PATH, "utf8");
+  const specText = fs.readFileSync(PROTOTYPE_SPEC_PATH, "utf8");
+  assertDashFree(PROTOTYPE_PATH, prototypeText);
+  assertDashFree(PROTOTYPE_SPEC_PATH, specText);
+  assert(!/\b(church|cross|temple|religious)\b/iu.test(prototypeText), "LV Zion prototype contains forbidden religious imagery wording");
+  assert(prototypeText.includes("Avery Sample"), "LV Zion member fixture must use Avery Sample");
+  assert(!/\b(?:Jordan|Casey) Sample\b/u.test(prototypeText), "LV Zion prototype must not mix Section 1A member fixtures");
+  assert(prototypeText.includes("September 2026"), "LV Zion prototype must use the fictional September 2026 fixture");
+  for (const marker of ["loading", "empty", "error", "success", "offline"]) {
+    assert(prototypeText.includes(`${marker}: {`), `LV Zion prototype is missing the ${marker} state marker`);
+  }
+  for (const action of ["member-worship", "member-review", "member-complete", "member-return", "admin-enter", "admin-open-access", "admin-open-modules", "admin-save-note"]) {
+    assert(
+      prototypeText.includes(`data-contract-action=\"${action}\"`) || prototypeText.includes(`actionName: \"${action}\"`),
+      `LV Zion prototype is missing ${action}`,
+    );
+  }
+  assert(specText.includes("Avery Sample"), "LV Zion prototype checks must cover the member fixture");
+  assert(specText.includes("Server authority confirmed"), "LV Zion prototype checks must cover confirmed Administrator authority");
+  for (const relativePath of Object.keys(SELECTED_EVIDENCE_HASHES)) {
+    const filePath = path.join(DIRECTION_ROOT, relativePath);
+    assert(fs.existsSync(filePath), `Selected direction evidence is missing: ${relativePath}`);
+    const actualHash = createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+    assert(actualHash === SELECTED_EVIDENCE_HASHES[relativePath], `Selected direction evidence changed: ${relativePath}`);
+  }
+  for (const relativePath of PROTECTED_DESIGN_PATHS) {
+    try {
+      execFileSync("git", ["-C", PROJECT_ROOT, "diff", "--quiet", "--", relativePath], { stdio: "ignore" });
+      execFileSync("git", ["-C", PROJECT_ROOT, "diff", "--cached", "--quiet", "--", relativePath], { stdio: "ignore" });
+    } catch {
+      throw new Error(`Existing design target changed: ${relativePath}`);
+    }
+  }
+  const packageJson = readJson(path.join(PROJECT_ROOT, "package.json"));
+  const requiredScripts = {
+    "test:e2e": "playwright test",
+    "performance:verify": "node scripts/performance-quality.mjs",
+    "backup:rehearse-restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/rehearse-backup-restore.mjs",
+  };
+  for (const [name, value] of Object.entries(requiredScripts)) {
+    assert(packageJson.scripts?.[name] === value, `Existing ${name} script changed`);
+  }
+}
+
+const interaction = (route, actionSelector, outcomeSelector) => ({
+  route,
+  actionSelector,
+  outcomeSelector,
+});
+
+const prototypeRoute = (query) => `/docs/design/lv-zion-app/prototype/index.html?${query}`;
+
+const designContractConfig = {
+  version: 1,
+  baseURL: "http://127.0.0.1:3022",
+  candidateManifest: "docs/design/lv-zion-app/DESIGN-CANDIDATES.json",
+  selectedDirectionId: "current-lv-zion",
+  directions: [
+    {
+      id: "service-ledger",
+      interactions: {
+        phone: interaction(prototypeRoute("flow=member&screen=home&direction=service-ledger"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+        desktop: interaction(prototypeRoute("flow=member&screen=home&direction=service-ledger"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+      },
+    },
+    {
+      id: "open-index",
+      interactions: {
+        phone: interaction(prototypeRoute("flow=member&screen=home&direction=open-index"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+        desktop: interaction(prototypeRoute("flow=member&screen=home&direction=open-index"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+      },
+    },
+    {
+      id: "current-lv-zion",
+      interactions: {
+        phone: interaction(prototypeRoute("flow=member&screen=home&direction=current-lv-zion"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+        desktop: interaction(prototypeRoute("flow=member&screen=home&direction=current-lv-zion"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+      },
+    },
+  ],
+  primaryJourney: [
+    interaction(prototypeRoute("flow=member&screen=home"), "[data-contract-action='member-worship']", "[data-prototype-screen='member-service']"),
+    interaction(prototypeRoute("flow=member&screen=service"), "[data-contract-action='member-review']", "[data-prototype-screen='member-confirm']"),
+    interaction(prototypeRoute("flow=member&screen=confirm"), "[data-contract-action='member-complete']", "[data-prototype-screen='member-success']"),
+    interaction(prototypeRoute("flow=member&screen=member-success"), "[data-contract-action='member-return']", "[data-prototype-screen='member-home']"),
+    interaction(prototypeRoute("flow=admin&authority=confirmed&screen=entry"), "[data-contract-action='admin-enter']", "[data-prototype-screen='admin-dashboard']"),
+    interaction(prototypeRoute("flow=admin&authority=confirmed&screen=dashboard"), "[data-contract-action='admin-open-access']", "[data-prototype-screen='admin-accounts']"),
+    interaction(prototypeRoute("flow=admin&authority=confirmed&screen=accounts"), "[data-contract-action='admin-open-modules']", "[data-prototype-screen='admin-modules']"),
+    interaction(prototypeRoute("flow=admin&authority=confirmed&screen=modules"), "[data-contract-action='admin-save-note']", "[data-prototype-screen='admin-success']"),
+  ],
+  states: {
+    empty: { route: prototypeRoute("flow=member&state=empty"), selector: "[data-prototype-screen='empty']" },
+    loading: { route: prototypeRoute("flow=member&state=loading"), selector: "[data-prototype-screen='loading']" },
+    error: { route: prototypeRoute("flow=member&state=error"), selector: "[data-prototype-screen='error']" },
+    success: { route: prototypeRoute("flow=member&state=success"), selector: "[data-prototype-screen='success']" },
+  },
+  signatureMotion: {
+    relevant: false,
+    reason: "The approved signature is the static current home hierarchy; functional transitions remain usable with reduced motion.",
+  },
+  webServer: {
+    command: "python3 -m http.server 3022 --bind 127.0.0.1",
+    url: "http://127.0.0.1:3022",
+    cwd: PROJECT_ROOT,
+    timeoutMs: 120000,
+    quiet: true,
+  },
+};
+
+validatePrototypeArtifacts();
 
 try {
   validateDirections();
@@ -271,3 +422,5 @@ try {
   console.error(`LV Zion Section 1A design contract failed: ${error.message}`);
   process.exitCode = 1;
 }
+
+export default designContractConfig;

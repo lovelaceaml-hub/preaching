@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LV Zion App prototype</title>
+  <style>
+    :root {
+      --paper: #f4f1eb;
+      --ink: #27343d;
+      --muted: #606861;
+      --soft: #faf8f4;
+      --card: #fffdf9;
+      --rule: #d7d0c5;
+      --border: #ddd6ca;
+      --terracotta: #7f3929;
+      --terracotta-soft: #ebe3d8;
+      --green: #347e72;
+      --green-soft: #e4efea;
+      --danger: #8a352d;
+      --danger-soft: #f2e3df;
+      font-family: "Instrument Sans", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: var(--paper); }
+    body { min-width: 320px; line-height: 1.45; }
+    a { color: inherit; }
+    button, a { font: inherit; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .skip {
+      position: fixed;
+      left: 12px;
+      top: 12px;
+      z-index: 2;
+      transform: translateY(-160%);
+      border-radius: 12px;
+      background: var(--ink);
+      color: #fff;
+      padding: 12px 16px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .skip:focus { transform: translateY(0); }
+    .page {
+      width: min(100% - 40px, 1152px);
+      min-height: 100vh;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 0 20px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      border-bottom: 1px solid var(--rule);
+      padding: 0 0 16px;
+    }
+    .wordmark {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+    .account {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid #bdb4a8;
+      border-radius: 12px;
+      background: #fff;
+      padding: 10px 14px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .wordmark:focus-visible,
+    .account:focus-visible,
+    .action:focus-visible,
+    .text-link:focus-visible {
+      outline: 3px solid var(--terracotta);
+      outline-offset: 3px;
+    }
+    .hero {
+      display: grid;
+      gap: 24px;
+      padding: 28px 0 26px;
+    }
+    .eyebrow {
+      margin: 0;
+      color: #8c4a37;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    h1 {
+      max-width: 540px;
+      margin: 12px 0 0;
+      font-size: 30px;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+    }
+    h2, h3 { letter-spacing: -0.025em; }
+    .lede {
+      max-width: 530px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .privacy {
+      margin: 18px 0 0;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--soft);
+      padding: 12px 14px;
+      color: #5f6661;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .modules { display: grid; gap: 14px; }
+    .module-card {
+      border: 1px solid var(--rule);
+      border-radius: 24px;
+      background: var(--card);
+      padding: 18px;
+      box-shadow: 0 12px 35px rgba(71, 61, 48, 0.06);
+    }
+    .module-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .module-icon {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 44px;
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+      background: var(--terracotta-soft);
+      color: var(--terracotta);
+    }
+    .module-card.rooms .module-icon { background: var(--green-soft); color: var(--green); }
+    .module-card.preaching .module-icon { background: #eee9e2; color: #6e746f; }
+    .module-icon svg { width: 22px; height: 22px; }
+    .module-icon svg,
+    .state-icon svg,
+    .status-note svg,
+    .admin-mark svg,
+    .inline-icon {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .card-copy { min-width: 0; flex: 1; }
+    .card-copy h2 { margin: 0; font-size: 20px; line-height: 1.15; }
+    .label {
+      margin: 4px 0 0;
+      color: #7a746c;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .module-card > p { margin: 14px 0 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .action {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 16px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--ink);
+      color: #fff;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .module-card.worship .action { background: var(--terracotta); }
+    .module-card.rooms .action { background: var(--green); }
+    .module-card.preaching .action {
+      background: transparent;
+      color: #6e746f;
+      padding-left: 0;
+    }
+    .action svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    footer {
+      margin-top: auto;
+      border-top: 1px solid var(--rule);
+      padding-top: 16px;
+      color: #656b67;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .text-link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+    .journey-page { padding: 36px 0 26px; }
+    .journey-page h1 { max-width: 680px; }
+    .journey-card {
+      max-width: 760px;
+      margin-top: 26px;
+      border: 1px solid var(--rule);
+      border-radius: 24px;
+      background: var(--card);
+      padding: 22px;
+      box-shadow: 0 12px 35px rgba(71, 61, 48, 0.06);
+    }
+    .journey-card h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+    .journey-card > p { margin: 12px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+    .detail-list {
+      display: grid;
+      gap: 0;
+      margin: 20px 0 0;
+      border-top: 1px solid var(--border);
+    }
+    .detail-row {
+      display: grid;
+      grid-template-columns: minmax(120px, 0.65fr) 1fr;
+      gap: 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .detail-row dt { color: #73766f; font-weight: 700; }
+    .detail-row dd { margin: 0; color: var(--ink); }
+    .status-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--soft);
+      padding: 12px 14px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .status-note svg { width: 19px; height: 19px; flex: 0 0 19px; color: var(--green); }
+    .state-page { max-width: 760px; padding: 48px 0 30px; }
+    .state-card { margin-top: 26px; }
+    .state-card.loading .state-icon { color: var(--terracotta); background: var(--terracotta-soft); }
+    .state-card.empty .state-icon { color: #6e746f; background: #eee9e2; }
+    .state-card.error .state-icon { color: var(--danger); background: var(--danger-soft); }
+    .state-card.offline .state-icon { color: var(--terracotta); background: var(--terracotta-soft); }
+    .state-card.success .state-icon { color: var(--green); background: var(--green-soft); }
+    .state-icon {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 16px;
+    }
+    .state-icon svg { width: 24px; height: 24px; }
+    .state-context { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+    .context-item { border: 1px solid var(--border); border-radius: 999px; background: var(--soft); padding: 7px 10px; color: #626963; font-size: 12px; font-weight: 700; }
+    .state-card .action { margin-top: 22px; }
+    .admin-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #73766f;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .admin-mark svg { width: 17px; height: 17px; }
+    .admin-grid { display: grid; gap: 14px; margin-top: 22px; }
+    .admin-tile {
+      border: 1px solid var(--rule);
+      border-radius: 18px;
+      background: var(--card);
+      padding: 16px;
+    }
+    .admin-tile h3 { margin: 0; font-size: 17px; }
+    .admin-tile p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .admin-tile strong { display: block; margin-top: 12px; color: var(--terracotta); font-size: 24px; line-height: 1; }
+    .admin-tile.green strong { color: var(--green); }
+    .admin-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+    .admin-actions .action { margin-top: 0; }
+    .action.secondary { background: transparent; color: var(--ink); border: 1px solid #bdb4a8; }
+    .authority-lock {
+      margin-top: 18px;
+      border-left: 3px solid var(--green);
+      padding: 4px 0 4px 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    @media (min-width: 560px) {
+      .page { width: min(100% - 64px, 1152px); }
+      .hero { padding-top: 42px; }
+      .journey-page { padding-top: 56px; }
+      .admin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1080px) {
+      .page { padding-top: 32px; }
+      .hero { grid-template-columns: 0.8fr 1.2fr; align-items: center; gap: 48px; flex: 1; padding: 56px 0 48px; }
+      h1 { font-size: 58px; }
+      .lede { font-size: 16px; }
+      .privacy { font-size: 14px; }
+      .module-card { padding: 22px; }
+      .module-card > p { max-width: 540px; }
+      .module-icon { width: 48px; height: 48px; flex-basis: 48px; }
+      .module-icon svg { width: 24px; height: 24px; }
+      .card-copy h2 { font-size: 24px; }
+      .journey-page { max-width: 920px; }
+      .journey-page h1 { font-size: 48px; }
+      .journey-card { padding: 28px; }
+      .admin-layout { display: grid; grid-template-columns: 0.85fr 1.15fr; align-items: start; gap: 48px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.001ms !important;
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <svg class="sr-only" aria-hidden="true" focusable="false">
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M16 2v4M8 2v4M3 9h18M8 13h3M8 17h5"></path></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"></path></symbol>
+    <symbol id="icon-door" viewBox="0 0 24 24"><path d="M5 21h14M7 21V4h10v17M7 8h10M14 13h1"></path></symbol>
+    <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"></path></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.6 2.6L16.5 9"></path></symbol>
+    <symbol id="icon-wifi-off" viewBox="0 0 24 24"><path d="M3 8.5a14.5 14.5 0 0 1 18 0M6 12a9.7 9.7 0 0 1 8.3-1.7M9.5 15.5a4.6 4.6 0 0 1 4.7-.2M12 19h.01M3 3l18 18"></path></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 1 4"></path><path d="M20 5v6h-6"></path></symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5.2-3.4 8.4-8 10-4.6-1.6-8-4.8-8-10V6l8-3Z"></path><path d="m8.5 12 2.2 2.2 4.8-4.8"></path></symbol>
+    <symbol id="icon-arrow-left" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"></path></symbol>
+  </svg>
+  <div id="app"></div>
+  <script>
+    (() => {
+      const params = new URLSearchParams(window.location.search);
+      const flow = params.get("flow") === "admin" ? "admin" : "member";
+      const authority = params.get("authority") === "confirmed";
+      const screen = params.get("screen") || "home";
+      const state = params.get("state");
+      const app = document.getElementById("app");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.documentElement.dataset.motion = reducedMotion ? "reduced" : "full";
+
+      const href = (nextFlow, nextScreen, extra = {}) => {
+        const next = new URL(window.location.href);
+        next.search = "";
+        next.searchParams.set("flow", nextFlow);
+        next.searchParams.set("screen", nextScreen);
+        Object.entries(extra).forEach(([key, value]) => next.searchParams.set(key, value));
+        return `${next.pathname}${next.search}`;
+      };
+      const icon = (name, className = "") => `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
+      const stateMarker = (name) => `data-prototype-screen="${name}"`;
+      const shell = (content, accountLabel, accountHref, mainAttributes = "", footerText = "Fictional Section 1B evidence only.") => `
+        <a class="skip" href="#main-content">Skip to content</a>
+        <div class="page">
+          <header class="topbar">
+            <a class="wordmark" href="${href("member", "home")}" data-primary-action="home">LV Zion</a>
+            <a class="account" href="${accountHref}">${accountLabel}</a>
+          </header>
+          <main id="main-content" data-design-ready ${mainAttributes}>${content}</main>
+          <footer>Private to signed-in LV Zion members. ${footerText}</footer>
+        </div>`;
+      const moduleCard = ({ kind, iconName, title, label, description, action, actionHref, actionName, disabled = false }) => `
+        <article class="module-card ${kind}">
+          <div class="module-head">
+            <span class="module-icon">${icon(iconName)}</span>
+            <div class="card-copy"><h2>${title}</h2><p class="label">${label}</p></div>
+          </div>
+          <p>${description}</p>
+          <a class="action" ${disabled ? "aria-disabled=\"true\"" : ""} href="${actionHref}" data-contract-action="${actionName}">${action}${disabled ? "" : icon("arrow")}</a>
+        </article>`;
+
+      const memberHome = () => shell(`
+        <section class="hero" aria-labelledby="page-title" ${stateMarker("member-home")}>
+          <div>
+            <p class="eyebrow">One private account</p>
+            <h1 id="page-title">Your service and ministry work, in one place.</h1>
+            <p class="lede">Worship Duty is available and Study Rooms has a read-only schedule. Preaching will appear here when its release is ready.</p>
+            <p class="privacy">Private to signed-in LV Zion members. Your access is managed by an administrator.</p>
+          </div>
+          <div id="lv-zion-modules" class="modules" tabindex="-1">
+            ${moduleCard({ kind: "worship", iconName: "calendar", title: "Worship Duty", label: "Available now", description: "See the published schedule, review your duties, and coordinate your department.", action: "Open Worship Duty", actionHref: href("member", "service"), actionName: "member-worship" })}
+            ${moduleCard({ kind: "preaching", iconName: "lock", title: "Preaching", label: "Coming soon", description: "Preaching will appear here when its release is ready.", action: "Coming soon", actionHref: href("member", "home"), actionName: "member-coming-soon", disabled: true })}
+            ${moduleCard({ kind: "rooms", iconName: "door", title: "Study Rooms", label: "Read-only schedule", description: "See the read-only schedule for Tuesday and Saturday.", action: "View schedule", actionHref: href("member", "rooms"), actionName: "member-rooms" })}
+          </div>
+        </section>`, "Avery Sample", href("member", "account"), "", "Fictional Section 1A evidence only.");
+
+      const memberAccount = () => shell(`
+        <section class="journey-page" aria-labelledby="account-title" ${stateMarker("member-account")}>
+          <p class="eyebrow">Account context</p>
+          <h1 id="account-title">Avery Sample</h1>
+          <p class="lede">Your account is ready for the services an administrator has made available.</p>
+          <article class="journey-card">
+            <h2>Access is managed by an administrator</h2>
+            <p>This preview keeps account details simple. Module access, not this page, decides what a member can open.</p>
+            <div class="detail-list">
+              <div class="detail-row"><dt>Worship Duty</dt><dd>Available now</dd></div>
+              <div class="detail-row"><dt>Study Rooms</dt><dd>Read-only schedule</dd></div>
+              <div class="detail-row"><dt>Preaching</dt><dd>Coming soon</dd></div>
+            </div>
+            <div class="admin-actions"><a class="action" href="${href("admin", "entry", { authority: "confirmed" })}" data-contract-action="member-admin-entry">Open Administrator preview ${icon("arrow")}</a><a class="action secondary" href="${href("member", "home")}">Back to home</a></div>
+          </article>
+        </section>`, "Avery Sample", href("member", "home"));
+
+      const memberService = () => shell(`
+        <section class="journey-page" aria-labelledby="service-title" ${stateMarker("member-service")}>
+          <p class="eyebrow">Worship Duty · Saturday, September 12, 2026</p>
+          <h1 id="service-title">Your next service is ready to review.</h1>
+          <p class="lede">Avery Sample has one fictional assignment in the September schedule. Check the details before you keep the duty.</p>
+          <article class="journey-card">
+            <h2>Saturday service</h2>
+            <p>Review the time and place, then continue to the confirmation step.</p>
+            <dl class="detail-list"><div class="detail-row"><dt>Time</dt><dd>9:30 AM to 11:00 AM</dd></div><div class="detail-row"><dt>Area</dt><dd>Welcome desk</dd></div><div class="detail-row"><dt>Schedule</dt><dd>Fictional September 2026 preview</dd></div></dl>
+            <a class="action" href="${href("member", "confirm")}" data-contract-action="member-review">Review duty ${icon("arrow")}</a>
+          </article>
+        </section>`, "Avery Sample", href("member", "home"));
+
+      const memberConfirm = () => shell(`
+        <section class="journey-page" aria-labelledby="confirm-title" ${stateMarker("member-confirm")}>
+          <p class="eyebrow">Ready to keep</p>
+          <h1 id="confirm-title">Keep this duty on your schedule?</h1>
+          <p class="lede">The fictional service details are complete. Confirming here is a prototype action only and does not change a live record.</p>
+          <article class="journey-card">
+            <h2>Welcome desk</h2>
+            <p>Saturday, September 12, 2026 · 9:30 AM to 11:00 AM</p>
+            <div class="status-note">${icon("shield")}<span>No live schedule or account record is changed in this prototype.</span></div>
+            <a class="action" href="${href("member", "member-success")}" data-contract-action="member-complete">Keep this duty ${icon("check")}</a>
+          </article>
+        </section>`, "Avery Sample", href("member", "home"));
+
+      const memberSuccess = () => shell(`
+        <section class="journey-page" aria-labelledby="success-title" ${stateMarker("member-success")}>
+          <p class="eyebrow">Worship Duty · Saved for this preview</p>
+          <h1 id="success-title">Your duty is confirmed.</h1>
+          <p class="lede">The September 12 welcome desk duty is now shown as confirmed in this fictional journey.</p>
+          <article class="journey-card">
+            <h2>Next useful step</h2>
+            <p>Return to your LV Zion App home to see the module access context again.</p>
+            <a class="action" href="${href("member", "home")}" data-contract-action="member-return">Return to LV Zion App ${icon("arrow-left")}</a>
+          </article>
+        </section>`, "Avery Sample", href("member", "home"));
+
+      const memberRooms = () => shell(`
+        <section class="journey-page" aria-labelledby="rooms-title" ${stateMarker("member-rooms")}>
+          <p class="eyebrow">Study Rooms · Read-only schedule</p>
+          <h1 id="rooms-title">See the next open schedule.</h1>
+          <p class="lede">This member view is informational. Booking and management are not part of the Study Rooms action here.</p>
+          <article class="journey-card"><h2>Tuesday and Saturday</h2><p>Fictional schedule details are available to read. No reservation control is offered.</p><div class="admin-actions"><a class="action secondary" href="${href("member", "home")}">${icon("arrow-left")} Back to home</a></div></article>
+        </section>`, "Avery Sample", href("member", "home"));
+
+      const stateContext = (admin) => admin
+        ? `<div class="state-context"><span class="context-item">Account access</span><span class="context-item">Module work</span><span class="context-item">Server authority</span></div>`
+        : `<div class="state-context"><span class="context-item">Worship Duty</span><span class="context-item">Study Rooms · read-only</span><span class="context-item">Preaching · coming soon</span></div>`;
+      const genericState = (stateName, admin) => {
+        const labels = {
+          loading: { eyebrow: "Safe shell", title: "Loading your service information.", copy: "The account context and module names stay visible while the next useful content loads.", iconName: "refresh", action: "Continue with safe shell", next: "home" },
+          empty: { eyebrow: "Account ready", title: "No duty is assigned yet.", copy: "Your account and module access are ready to review. A duty or current attention item will appear when one is assigned.", iconName: "door", action: "View the read-only schedule", next: "rooms" },
+          error: { eyebrow: "Could not refresh", title: "Your safe view is still here.", copy: "The latest service information could not be refreshed. Try again when your connection is ready.", iconName: "refresh", action: "Retry", next: "home" },
+          offline: { eyebrow: "Network unavailable", title: "You are offline, but your safe shell remains.", copy: "No new data will be accepted while the network is unavailable. Retry when you are connected.", iconName: "wifi-off", action: "Retry when online", next: "home" },
+          success: { eyebrow: "Action confirmed", title: admin ? "The preview note is saved." : "Your preview action is confirmed.", copy: "The result is shown in text and the next useful home path remains available.", iconName: "check", action: admin ? "Return to Administrator" : "Return to LV Zion App", next: admin ? "dashboard" : "home" },
+        }[stateName];
+        const nextFlow = admin ? "admin" : "member";
+        const actionHref = href(nextFlow, labels.next, admin ? { authority: "confirmed" } : {});
+        return shell(`
+          <section class="state-page" aria-labelledby="state-title" ${stateMarker(stateName)}>
+            <p class="eyebrow">${labels.eyebrow}</p>
+            <h1 id="state-title">${labels.title}</h1>
+            <p class="lede">${labels.copy}</p>
+            ${stateContext(admin)}
+            <article class="journey-card state-card ${stateName}">
+              <div class="state-icon">${icon(labels.iconName)}</div>
+              <h2>${admin ? "Administrator preview" : "LV Zion App"}</h2>
+              <p>${admin ? "Only fictional account-access and module-work context is shown here." : "Your account context and safe module labels remain available."}</p>
+              <a class="action" href="${actionHref}" data-contract-action="${admin ? `admin-state-${stateName}` : `member-state-${stateName}`}">${labels.action} ${icon("arrow")}</a>
+            </article>
+          </section>`, admin ? "Administrator preview" : "Avery Sample", admin ? href("admin", "dashboard", { authority: "confirmed" }) : href("member", "home"));
+      };
+
+      const adminEntry = () => {
+        if (!authority) {
+          return shell(`
+            <section class="state-page" aria-labelledby="blocked-title" ${stateMarker("admin-blocked")}>
+              <p class="eyebrow">Administrator access</p>
+              <h1 id="blocked-title">Authority confirmation is required.</h1>
+              <p class="lede">This prototype opens the Administrator area only after a fictional server-authority confirmation. A client-only role label is not enough.</p>
+              <article class="journey-card state-card"><div class="state-icon">${icon("lock")}</div><h2>Member-safe home remains available</h2><p>No account or module records are changed here.</p><a class="action" href="${href("member", "home")}">Return to LV Zion App ${icon("arrow-left")}</a></article>
+            </section>`, "Administrator preview", href("member", "home"));
+        }
+        return shell(`
+          <section class="journey-page" aria-labelledby="admin-entry-title" ${stateMarker("admin-entry")}>
+            <p class="eyebrow">Server-confirmed scope</p>
+            <h1 id="admin-entry-title">Administrator work stays clear and bounded.</h1>
+            <p class="lede">Review account access and module readiness in one responsibility area. This fictional preview does not change live records.</p>
+            <article class="journey-card">
+              <span class="admin-mark">${icon("shield")} Server authority confirmed</span>
+              <h2>One responsibility area</h2>
+              <p>Account access and module work are visible together, with later lifecycle work kept out of this prototype.</p>
+              <div class="authority-lock">This entry state is fictional and explicitly confirmed by the server-authority query.</div>
+              <a class="action" href="${href("admin", "dashboard", { authority: "confirmed" })}" data-contract-action="admin-enter">Open Administrator ${icon("arrow")}</a>
+            </article>
+          </section>`, "Administrator preview", href("member", "home"));
+      };
+      const adminDashboard = () => shell(`
+        <section class="journey-page" aria-labelledby="admin-title" ${stateMarker("admin-dashboard")}>
+          <p class="eyebrow">Administrator · Bounded preview</p>
+          <h1 id="admin-title">See account access and module work together.</h1>
+          <p class="lede">This area uses fictional counts and no member names. It is a read-only product preview of the responsibility boundary.</p>
+          <div class="admin-grid"><article class="admin-tile"><h3>Account access</h3><p>Fictional accounts needing access context.</p><strong>3</strong></article><article class="admin-tile green"><h3>Module work</h3><p>Active and coming-soon module states.</p><strong>2</strong></article></div>
+          <article class="journey-card"><h2>Start with account access</h2><p>Review the bounded account-access summary before looking at module readiness.</p><div class="admin-actions"><a class="action" href="${href("admin", "accounts", { authority: "confirmed" })}" data-contract-action="admin-open-access">Review account access ${icon("arrow")}</a><a class="action secondary" href="${href("member", "home")}">Leave preview</a></div></article>
+        </section>`, "Administrator preview", href("member", "home"));
+      const adminAccounts = () => shell(`
+        <section class="journey-page" aria-labelledby="accounts-title" ${stateMarker("admin-accounts")}>
+          <p class="eyebrow">Account access</p>
+          <h1 id="accounts-title">Keep access decisions understandable.</h1>
+          <p class="lede">This fictional screen describes account and module context without exposing identities or offering a grant control.</p>
+          <article class="journey-card"><h2>Access summary</h2><dl class="detail-list"><div class="detail-row"><dt>Ready accounts</dt><dd>3 fictional records</dd></div><div class="detail-row"><dt>Active modules</dt><dd>Worship Duty and Study Rooms</dd></div><div class="detail-row"><dt>Pending module</dt><dd>Preaching is coming soon</dd></div></dl><div class="status-note">${icon("shield")}<span>No grants, account lifecycle changes, or support actions are implemented in this preview.</span></div><a class="action" href="${href("admin", "modules", { authority: "confirmed" })}" data-contract-action="admin-open-modules">Open module work ${icon("arrow")}</a></article>
+        </section>`, "Administrator preview", href("admin", "dashboard", { authority: "confirmed" }));
+      const adminModules = () => shell(`
+        <section class="journey-page" aria-labelledby="modules-title" ${stateMarker("admin-modules")}>
+          <p class="eyebrow">Module work</p>
+          <h1 id="modules-title">Make module status easy to scan.</h1>
+          <p class="lede">Worship Duty is active, Study Rooms is read-only, and Preaching stays clearly marked as coming soon.</p>
+          <div class="admin-grid"><article class="admin-tile"><h3>Worship Duty</h3><p>Member service surface</p><strong>Active</strong></article><article class="admin-tile green"><h3>Study Rooms</h3><p>Member schedule surface</p><strong>Read-only</strong></article></div>
+          <article class="journey-card"><h2>Preview boundary</h2><p>Saving this note confirms only the prototype journey. It does not grant access or change module metadata.</p><a class="action" href="${href("admin", "admin-success", { authority: "confirmed" })}" data-contract-action="admin-save-note">Save preview note ${icon("check")}</a></article>
+        </section>`, "Administrator preview", href("admin", "accounts", { authority: "confirmed" }));
+      const adminSuccess = () => shell(`
+        <section class="journey-page" aria-labelledby="admin-success-title" ${stateMarker("admin-success")}>
+          <p class="eyebrow">Administrator · Preview saved</p>
+          <h1 id="admin-success-title">The bounded preview is confirmed.</h1>
+          <p class="lede">The fictional module note is visible as a success state. No real grant, lifecycle, support, deletion, migration, or production authority was used.</p>
+          <article class="journey-card"><h2>Next useful step</h2><p>Return to the Administrator landing area to keep the responsibility scope in view.</p><a class="action" href="${href("admin", "dashboard", { authority: "confirmed" })}" data-contract-action="admin-return">Return to Administrator ${icon("arrow-left")}</a></article>
+        </section>`, "Administrator preview", href("member", "home"));
+
+      const render = () => {
+        if (flow === "admin" && !authority && state) {
+          app.innerHTML = adminEntry();
+          return;
+        }
+        if (state && ["loading", "empty", "error", "offline", "success"].includes(state)) {
+          app.innerHTML = genericState(state, flow === "admin");
+          return;
+        }
+        if (flow === "admin") {
+          if (screen === "entry") app.innerHTML = adminEntry();
+          else if (screen === "dashboard") app.innerHTML = adminDashboard();
+          else if (screen === "accounts") app.innerHTML = adminAccounts();
+          else if (screen === "modules") app.innerHTML = adminModules();
+          else if (screen === "admin-success") app.innerHTML = adminSuccess();
+          else app.innerHTML = adminEntry();
+          return;
+        }
+        if (screen === "account") app.innerHTML = memberAccount();
+        else if (screen === "service") app.innerHTML = memberService();
+        else if (screen === "confirm") app.innerHTML = memberConfirm();
+        else if (screen === "member-success") app.innerHTML = memberSuccess();
+        else if (screen === "rooms") app.innerHTML = memberRooms();
+        else app.innerHTML = memberHome();
+      };
+      render();
+    })();
+  </script>
+</body>
+</html>
