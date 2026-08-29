@@ -8,14 +8,19 @@ import { PARTNER_MODULES, type PartnerModule } from "@/lib/module-access";
 
 // The API response is the server's access decision. This helper only projects
 // the returned per-module decisions into tabs; it never derives access in the browser.
-function moduleIdsFromSession(value: unknown): PartnerModule[] {
+function moduleIdsFromDecisionDto(value: unknown): PartnerModule[] {
   if (!value || typeof value !== "object") return [];
   const scopes = (value as { scopes?: unknown }).scopes;
   if (!scopes || typeof scopes !== "object") return [];
-  const modules = (scopes as { modules?: unknown }).modules;
-  if (!modules || typeof modules !== "object") return [];
-  const decisions = modules as Record<string, unknown>;
-  return PARTNER_MODULES.filter((module) => decisions[module] === true);
+  const moduleDecisions = (scopes as { moduleDecisions?: unknown }).moduleDecisions;
+  if (!moduleDecisions || typeof moduleDecisions !== "object") return [];
+  const decisions = moduleDecisions as Record<string, unknown>;
+  return PARTNER_MODULES.filter((module) => {
+    const decision = decisions[module];
+    if (!decision || typeof decision !== "object") return false;
+    const value = decision as { granted?: unknown; canActivate?: unknown; status?: unknown };
+    return value.granted === true && value.canActivate === true && value.status === "active";
+  });
 }
 
 async function moduleIdsFromServer(): Promise<PartnerModule[]> {
@@ -23,9 +28,9 @@ async function moduleIdsFromServer(): Promise<PartnerModule[]> {
     cache: "no-store",
     credentials: "same-origin",
   });
-  if (response.status === 401) return [...PARTNER_MODULES];
+  if (response.status === 401) return [];
   if (!response.ok) return [];
-  return moduleIdsFromSession(await response.json());
+  return moduleIdsFromDecisionDto(await response.json());
 }
 
 /**

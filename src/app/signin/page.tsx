@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import Link from "next/link";
 
 import { SignInForm } from "@/components/auth/SignInForm";
 import { AuthFormFallback } from "@/components/auth/AuthFormFallback";
@@ -44,9 +45,24 @@ export default async function SignInPage({
   const actor = await actorFromSessionToken(token).catch(() => null);
   if (actor) redirect(safePartnerReturnTo(requestedReturnTo));
 
+  // This scoped system-first stack is intentional for the approved Mac fidelity runner; Instrument Sans remains the fallback.
   return (
-    <Suspense fallback={<AuthFormFallback title="Sign in" />}>
-      <SignInForm />
-    </Suspense>
+    <main
+      id="main-content"
+      className="min-h-screen bg-[#f4f1eb] text-[#27343d]"
+      style={{ fontFamily: "system-ui, var(--font-instrument-sans), sans-serif", lineHeight: 1.45 }}
+    >
+      <div className="mx-auto max-w-lg px-5 pt-6 sm:px-8 sm:pt-8">
+        <Link
+          href="/"
+          className="text-lg font-semibold tracking-[-0.02em] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#7f3929]"
+        >
+          LV Zion
+        </Link>
+      </div>
+      <Suspense fallback={<AuthFormFallback title="Sign in" />}>
+        <SignInForm />
+      </Suspense>
+    </main>
   );
 }

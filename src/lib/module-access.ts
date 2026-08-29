@@ -118,7 +118,7 @@ export const DEFAULT_MODULE_CATALOG: readonly ModuleCatalogEntry[] = [
   {
     key: "rooms",
     displayName: "Study Rooms",
-    description: "View and manage the Study Rooms schedule.",
+    description: "View the read-only Study Rooms schedule.",
     route: "/rooms",
     iconKey: "rooms",
     status: "active",

@@ -181,10 +181,9 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },
-  // Open sign-up. The IP ceiling is set for the real worst case — a Sabbath
-  // afternoon where much of the congregation signs up from the church Wi-Fi
-  // behind one NAT address — while the per-address ceiling stays tight.
-  { operation: "signup", dimension: "ip", maxAttempts: 30, windowMs: HOUR },
+  // Open sign-up uses the owner-approved five-attempt IP ceiling. The
+  // normalized-subject bucket below remains a separate five-attempt layer.
+  { operation: "signup", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
   { operation: "signup", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
 ]);
 

@@ -1,4 +1,5 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { NextRequest } from "next/server";
@@ -28,6 +29,7 @@ import {
 import { openSignup } from "./email-auth";
 import { PARTNER_SESSION_COOKIE } from "./http";
 import { assertNonProductionTestDatabase } from "./test-database-guard";
+import { UNVERIFIED_MODULE_GRANT_ERROR } from "./types";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -162,6 +164,23 @@ describe.sequential("module access integration", () => {
     await database?.close();
   });
 
+  async function verifyUser(userId: string): Promise<void> {
+    await sql.run(
+      `UPDATE partner_profiles
+          SET email_lookup_hash = ?, email_ciphertext = ?, email_iv = ?, email_tag = ?,
+              email_key_version = 1, email_masked = ?, email_verified_at = CURRENT_TIMESTAMP
+        WHERE id = ?`,
+      [
+        createHash("sha256").update(userId, "utf8").digest(),
+        Buffer.from([1]),
+        Buffer.alloc(12, 2),
+        Buffer.alloc(16, 3),
+        `${userId.slice(0, 4)}***@example.test`,
+        userId,
+      ],
+    );
+  }
+
   it("derives access from administrators, Worship membership, fresh signup, and grants", async () => {
     const adminSession = await createSession(sql, ids.admin);
     const admin = await actorFromSessionToken(adminSession.token);
@@ -242,6 +261,37 @@ describe.sequential("module access integration", () => {
     });
   }, 30_000);
 
+  it("rejects an unverified direct grant before changing grant or audit state", async () => {
+    const fresh = await openSignup({
+      email: "module-access-unverified@example.test",
+      username: "module-access-unverified",
+      password: "module access unverified password",
+      confirmPassword: "module access unverified password",
+    });
+    const adminSession = await createSession(sql, ids.admin);
+    const admin = await actorFromSessionToken(adminSession.token);
+    if (!admin) throw new Error("Module access administrator session was not created.");
+
+    await expect(setModuleGrant(admin, {
+      userId: fresh.userId,
+      module: "rooms",
+      enabled: true,
+      reason: "Reject an unverified module grant",
+    })).rejects.toMatchObject({
+      code: UNVERIFIED_MODULE_GRANT_ERROR.code,
+      message: UNVERIFIED_MODULE_GRANT_ERROR.message,
+      status: UNVERIFIED_MODULE_GRANT_ERROR.status,
+    });
+    expect(await sql.get<Row>(
+      "SELECT id FROM partner_module_grants WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL",
+      [fresh.userId],
+    )).toBeUndefined();
+    expect(await sql.get<Row>(
+      "SELECT COUNT(*)::INTEGER AS count FROM partner_audit_events WHERE action = 'module_grant.grant' AND after_json::TEXT LIKE ?",
+      [`%${fresh.userId}%`],
+    )).toMatchObject({ count: 0 });
+  }, 30_000);
+
   it("lists active accounts, changes direct grants, and audits both edges", async () => {
     const fresh = await openSignup({
       email: "module-grants-admin-panel@example.test",
@@ -249,6 +299,7 @@ describe.sequential("module access integration", () => {
       password: "module grants admin panel password",
       confirmPassword: "module grants admin panel password",
     });
+    await verifyUser(fresh.userId);
     const adminSession = await createSession(sql, ids.admin);
     const admin = await actorFromSessionToken(adminSession.token);
     if (!admin) throw new Error("Module grants administrator session was not created.");
@@ -603,6 +654,7 @@ describe.sequential("module access integration", () => {
       password: "module access denial password",
       confirmPassword: "module access denial password",
     });
+    await verifyUser(fresh.userId);
     const adminSession = await createSession(sql, ids.admin);
     const admin = await actorFromSessionToken(adminSession.token);
     if (!admin) throw new Error("Module access administrator session was not created.");
@@ -707,6 +759,7 @@ describe.sequential("module access integration", () => {
       password: "denied administrator password",
       confirmPassword: "denied administrator password",
     });
+    await verifyUser(deniedAdministrator.userId);
     await sql.run(
       `INSERT INTO partner_global_role_appointments
         (id, user_id, role, started_at, appointed_by_user_id, appointment_reason)
@@ -738,6 +791,7 @@ describe.sequential("module access integration", () => {
       password: "denied department member password",
       confirmPassword: "denied department member password",
     });
+    await verifyUser(deniedDepartmentMember.userId);
     await sql.run(
       `INSERT INTO worship_roster_entries
         (id, department_id, user_id, display_name, created_by_user_id)
@@ -775,6 +829,7 @@ describe.sequential("module access integration", () => {
       password: "catalog migration window password",
       confirmPassword: "catalog migration window password",
     });
+    await verifyUser(fresh.userId);
     const adminSession = await createSession(sql, ids.admin);
     const admin = await actorFromSessionToken(adminSession.token);
     if (!admin) throw new Error("Module migration-window administrator session was not created.");

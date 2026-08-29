@@ -40,6 +40,7 @@ import {
   CONFIRMATION_STATUSES,
   PARTNER_ROLES,
   PartnerError,
+  UNVERIFIED_MODULE_GRANT_ERROR,
   type AssignmentInput,
   type AvailabilityStatus,
   type ConfirmationStatus,
@@ -583,6 +584,16 @@ async function activeModuleCatalog(db: PartnerSql): Promise<ModuleCatalogEntry[]
       ORDER BY sort_order, module_key`,
   );
   return rows.map(mapModuleCatalogRow);
+}
+
+/**
+ * Member-home callers receive the live ordering and status when the catalog is
+ * present. The seeded catalog keeps the pre-migration deployment readable,
+ * while executable routes still come only from the source registry.
+ */
+export async function loadMemberHomeCatalog(): Promise<ModuleCatalogEntry[]> {
+  const catalog = await activeModuleCatalog(getPartnerDb());
+  return catalog ?? [...DEFAULT_MODULE_CATALOG];
 }
 
 async function moduleDenialsAvailable(db: PartnerSql): Promise<boolean> {
@@ -3597,7 +3608,7 @@ export async function listModuleGrants(actor: PartnerActor) {
 
   const emailColumns = db.dialect === "postgres"
     ? "p.email_masked, p.email_verified_at,"
-    : "NULL AS email_masked, NULL AS email_verified_at,";
+    : "NULL AS email_masked,";
   const appAdminExpression = db.dialect === "postgres"
     ? `EXISTS (
           SELECT 1 FROM partner_global_role_appointments app_role
@@ -3677,7 +3688,9 @@ export async function listModuleGrants(actor: PartnerActor) {
           : "No roster placement",
         isAppAdmin,
         emailMasked: profile.email_masked ? String(profile.email_masked) : null,
-        emailVerified: Boolean(profile.email_verified_at),
+        // The legacy SQLite schema predates open email registration and has no
+        // email columns. Those accounts are compatibility-verified.
+        emailVerified: db.dialect === "sqlite" || Boolean(profile.email_verified_at),
         grants: access,
         denials: Object.fromEntries(
           catalog.map((entry) => [entry.key, denial[entry.key] ?? null]),
@@ -3701,12 +3714,23 @@ async function setLegacyModuleGrantDuringCatalogMigration(
   }
   return db.transaction(async (tx) => {
     await lockUserAuthority(tx, input.userId);
+    // Legacy SQLite has no email verification column, so verified-only enforcement is PostgreSQL.
     const profile = await tx.get<Row>(
-      `SELECT id FROM partner_profiles
-        WHERE id = ? AND active = 1 AND deleted_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      tx.dialect === "postgres"
+        ? `SELECT id, email_verified_at FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL FOR UPDATE`
+        : `SELECT id FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
       [input.userId],
     );
     if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (input.enabled && tx.dialect === "postgres" && !profile.email_verified_at) {
+      throw new PartnerError(
+        UNVERIFIED_MODULE_GRANT_ERROR.code,
+        UNVERIFIED_MODULE_GRANT_ERROR.message,
+        UNVERIFIED_MODULE_GRANT_ERROR.status,
+      );
+    }
     const current = await tx.get<Row>(
       `SELECT id, user_id, module, started_at, grant_reason
          FROM partner_module_grants
@@ -3822,13 +3846,16 @@ export async function setModuleGrant(actor: PartnerActor, input: Row) {
   await requireModuleDenialsTable(db);
   return db.transaction(async (tx) => {
     await lockUserAuthority(tx, userId);
+    // Legacy SQLite has no email verification column, so verified-only enforcement is PostgreSQL.
     const profile = await tx.get<Row>(
-      `SELECT id FROM partner_profiles
-        WHERE id = ? AND active = 1 AND deleted_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      tx.dialect === "postgres"
+        ? `SELECT id, email_verified_at FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL FOR UPDATE`
+        : `SELECT id FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
       [userId],
     );
     if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
-
     const catalogRow = await tx.get<Row>(
       `SELECT module_key, display_name, description, route, icon_key, status,
               access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
@@ -3845,6 +3872,13 @@ export async function setModuleGrant(actor: PartnerActor, input: Row) {
         "module_not_active",
         "That module is not available for private access.",
         409,
+      );
+    }
+    if (enabled && tx.dialect === "postgres" && !profile.email_verified_at) {
+      throw new PartnerError(
+        UNVERIFIED_MODULE_GRANT_ERROR.code,
+        UNVERIFIED_MODULE_GRANT_ERROR.message,
+        UNVERIFIED_MODULE_GRANT_ERROR.status,
       );
     }
     const authorityTime = await databaseNow(tx);

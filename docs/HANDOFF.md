@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 29, 2026 (LV Zion App Section 2 complete)
+Last updated: August 29, 2026 (LV Zion App Section 3 review-complete locally, controller Git closure pending)
 
 ## Active LV Zion App plan
 
@@ -11,8 +11,75 @@ release section may merge reviewed work into `main`. Sections 1A, 1B, and 2 are
 complete. Anthony explicitly waived the Section 2 Claude gate after five
 unsuccessful results, so no independent Section 2 approval is claimed. The
 module catalog and access foundation is locally verified but is not deployed.
-Section 3 is next in a fresh implementation chat. The August Entry repair below
-is complete historical release evidence.
+Section 3 is fully verified and review-complete locally after a final independent
+Terra `PASS` on `codex/lv-zion-app`. The third and final permitted Claude Opus
+review returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude
+approval is claimed. Controller-owned Git commit and push remain pending. Section
+4A remains pending that Git closure. The August Entry repair below is complete
+historical release evidence.
+
+## Section 3 final candidate status
+
+The candidate started from baseline
+`164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at
+[https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and
+follows `main`. No production deployment, migration, or environment change
+occurred. The Section 3 features below are local branch work and are not live.
+
+What now works locally: the catalog-driven member home; accurate granted,
+account-only, denied, coming soon, archived, unavailable, and informational
+states; Preaching disabled with no route; a server-derived Administrator entry
+to `/partner/manage`; open registration with zero grants and a durable
+email-verification pending state; pending-account UI; verified-only direct
+grants on PostgreSQL with intentional legacy SQLite compatibility; five signup
+attempts per IP per hour and five per subject; signed-out navigation fails
+closed; an accessible auth and forgot-password flow; LV Zion App metadata while
+the visible wordmark stays LV Zion; unchanged manifest `id`, `start_url`, and
+`scope`; and read-only Rooms.
+
+The browser harness is fixed to `127.0.0.1:3218`, uses one worker and a fresh
+temporary SQLite database, rejects inherited or project network database
+configuration and production host or Vercel targets, forces private-pilot
+authority off, verifies Next 16 env-file suppression against installed
+`@next/env`, and cleans temporary files. Dependence on current Next 16 internal
+processed-env behavior is regression-covered and is not a user action.
+
+Final fresh evidence: dedicated real-app Playwright `32/32` in `45.0s` with one
+worker at desktop `1440 x 900` and phone `390 x 844`; focused Vitest `9 files/93
+tests`; full Vitest `83 files/738 tests`; TypeScript no-emit passed; ESLint passed
+with `0` errors and two pre-existing Rooms configuration warnings; the frozen
+verifier passed `20/20`; fidelity `member-home-phone` `0.000%`,
+`member-home-desktop` `0.026%`, and every other frozen case `0.000%`; the
+production build passed inside the isolated real-app browser harness. The
+approved PNGs and `0.01` threshold are unchanged.
+
+Seventeen Luna Max research, design, and code-review agents plus one Terra
+challenge completed the non-Preaching sweep. The approved Current LV Zion
+direction remains frozen. Later-scope findings remain with their owning
+sections and are not Section 3 blockers: Worship waterfall, bundle, offline,
+and focus work; Rooms TV false-open, hydration, races, and semantics;
+Administrator contrast, tab semantics, and phone layout; and account lifecycle
+timing and concurrency.
+
+Review disposition: the third and final permitted Claude Opus review returned
+`CHANGES_REQUIRED` with one P3: signed-in zero-grant informational cards looked
+like filled buttons while inert. Luna Max corrected informational-request to use
+a muted presentation and added account-only browser coverage for `aria-disabled`,
+absent `href`, transparent background, and zero border radius. Granted Link
+rendering and frozen references were unchanged. Two browser navigation-context
+races were stabilized with committed-document and data-design-ready waits
+without changing product behavior. A fresh final independent Terra challenge
+returned `PASS` with no actionable P0 to P3 finding after both corrections. No
+Claude approval is claimed.
+
+The cold-cache browser build initially stalled inside the restricted sandbox
+because Next could not fetch the approved Google font. A network-authorized local
+rerun completed the build and all tests. This is verification-environment
+evidence, not a product defect or user action.
+
+Section 3 is fully verified and review-complete locally. Controller-owned Git
+commit and push remain pending at this exact moment. Section 4A remains pending
+that Git closure. Production is unchanged and no deployment occurred.
 
 ## Current Entry repair state - August 28, 2026
 

@@ -17,10 +17,10 @@ test("the main address offers both LV Zion modules and sends a signed-out person
 
   // Signed out, the Worship card is a sign-in link rather than a way in.
   await page.getByRole("link", { name: "Sign in to open" }).click();
-  await expect(page).toHaveURL(/\/partner\/access\?returnTo=\/worship$/);
+  await expect(page).toHaveURL(/\/signin\?returnTo=%2Fworship$/);
   await expect(
     page.getByRole("heading", {
-      name: "One sign-in for Worship Duty and Preaching.",
+      name: "Sign in",
     }),
   ).toBeVisible();
 });
@@ -34,7 +34,7 @@ test("the installed app launches the shared LV Zion home", async ({ request }) =
   const manifest = await response.json();
   expect(manifest).toMatchObject({
     id: "/",
-    name: "LV Zion",
+    name: "LV Zion App",
     start_url: "/",
   });
 });

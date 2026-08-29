@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
 import { AUTH_RATE_LIMITS, type RateLimitRule } from "./auth-policy";
 import { newId } from "./crypto";
@@ -7,12 +8,33 @@ import { PartnerError } from "./types";
 
 type Row = Record<string, unknown>;
 
+function canonicalClientAddress(value: string | null): string {
+  const candidate = value?.split(",")[0]?.trim() ?? "";
+  const version = isIP(candidate);
+  if (version === 4) {
+    const octets = candidate.split(".").map(Number);
+    return octets.length === 4 && octets.every((octet) => octet >= 0 && octet <= 255)
+      ? octets.join(".")
+      : "unknown";
+  }
+  if (version !== 6) return "unknown";
+  try {
+    const hostname = new URL(`http://[${candidate}]/`).hostname;
+    const canonical = hostname.startsWith("[") && hostname.endsWith("]")
+      ? hostname.slice(1, -1)
+      : hostname;
+    return isIP(canonical) === 6 ? canonical.toLowerCase() : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 function clientAddress(request: NextRequest): string {
-  return (
-    request.headers.get("x-vercel-forwarded-for") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
+  const vercelForwardedFor = request.headers.get("x-vercel-forwarded-for");
+  return canonicalClientAddress(
+    vercelForwardedFor !== null
+      ? vercelForwardedFor
+      : request.headers.get("x-forwarded-for"),
   );
 }
 
@@ -109,28 +131,27 @@ export async function enforceAuthRateLimit(
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     await db.transaction(async (tx) => {
+      const expiresAt = new Date(nowMs + rule.windowMs).toISOString();
+      await tx.run(
+        `INSERT INTO partner_auth_rate_buckets
+         (bucket_key, operation, window_started_at, window_expires_at, attempt_count, updated_at)
+         VALUES (?, ?, ?, ?, 0, ?)
+         ON CONFLICT (bucket_key) DO NOTHING`,
+        [key, operation, now, expiresAt, now],
+      );
       const select = tx.dialect === "postgres"
         ? "SELECT * FROM partner_auth_rate_buckets WHERE bucket_key = ? FOR UPDATE"
         : "SELECT * FROM partner_auth_rate_buckets WHERE bucket_key = ?";
       const bucket = await tx.get<Row>(select, [key]);
-      if (!bucket || new Date(String(bucket.window_expires_at)).getTime() <= nowMs) {
-        const expiresAt = new Date(nowMs + rule.windowMs).toISOString();
-        if (bucket) {
-          await tx.run(
-            `UPDATE partner_auth_rate_buckets
-                SET operation = ?, window_started_at = ?, window_expires_at = ?,
-                    attempt_count = 1, blocked_until = NULL, updated_at = ?
-              WHERE bucket_key = ?`,
-            [operation, now, expiresAt, now, key],
-          );
-        } else {
-          await tx.run(
-            `INSERT INTO partner_auth_rate_buckets
-              (bucket_key, operation, window_started_at, window_expires_at, attempt_count, updated_at)
-             VALUES (?, ?, ?, ?, 1, ?)`,
-            [key, operation, now, expiresAt, now],
-          );
-        }
+      if (!bucket) throw new Error("Authentication rate-limit bucket was not initialized.");
+      if (new Date(String(bucket.window_expires_at)).getTime() <= nowMs) {
+        await tx.run(
+          `UPDATE partner_auth_rate_buckets
+              SET operation = ?, window_started_at = ?, window_expires_at = ?,
+                  attempt_count = 1, blocked_until = NULL, updated_at = ?
+            WHERE bucket_key = ?`,
+          [operation, now, expiresAt, now, key],
+        );
         return;
       }
 

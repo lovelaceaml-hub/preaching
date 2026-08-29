@@ -1,5 +1,16 @@
 import type { ModuleAccess, ModuleAccessDecisions } from "../module-access";
 
+/**
+ * One stable policy response for every direct module-grant path. Keep this
+ * boundary shared by the central grant service and Study Rooms approval so a
+ * caller cannot infer which authorization path was attempted.
+ */
+export const UNVERIFIED_MODULE_GRANT_ERROR = Object.freeze({
+  code: "email_verification_required",
+  message: "Verify the account email before granting module access.",
+  status: 409,
+} as const);
+
 export const PARTNER_ROLES = ["app_admin", "group_leader", "unit_leader", "member"] as const;
 export type PartnerRole = (typeof PARTNER_ROLES)[number];
 

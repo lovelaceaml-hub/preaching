@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: Section 2 complete under Anthony's explicit owner waiver, Section 3 ready for a fresh chat, Sol-controlled Luna lane
+Status: Section 3 fully verified and review-complete locally after final independent Terra PASS, controller-owned Git commit and push pending, Sol-controlled Luna lane
 
 ## Outcome
 
@@ -246,21 +246,50 @@ Hygiene: Haiku 4.5 low sweep before review
 
 - Project / unit: LV Zion App, Section 3, LV Zion App member home and registration journey
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/DESIGN.md`, `/Users/anthony/Projects/preaching/src/app/page.tsx`
-- In scope: replace visible Preaching product branding with LV Zion App; render module cards from the server catalog; keep open registration with zero initial grants; apply the existing auth-rate bucket at five signup attempts per IP per hour; show unverified accounts as pending in Administrator but forbid all module grants until email verification; explain account-only, granted, coming soon, archived, unavailable, and request states; show Administrator only for server-derived active authority; preserve the public redacted schedule boundary.
-- Protected / out of scope: do not grant modules during registration, expose admin state from browser guesses, open Preaching routes, or change public Rooms redaction.
-- Acceptance: frozen design target matches on phone and desktop; registration creates a valid signed-in account with zero modules; repeated signup attempts hit the documented rate limit; unverified accounts are visibly pending and cannot receive grants; card states and explanations are accurate; keyboard, loading, empty, error, success, and reduced-motion journeys pass; `manifest.ts` changes only `name` and `short_name`, while `id`, `start_url`, and `scope` remain byte-equivalent to the pre-section values; any material fidelity change returns to Anthony.
-- Verify: create `tests/e2e/lv-zion-member-home.spec.ts` for registration with zero modules and every catalog state; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/module-access.test.ts src/lib/partner/email-auth.integration.test.ts src/lib/partner/actor-authorization.test.ts`; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-member-home.spec.ts` on phone and desktop with axe assertions; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
+- In scope: change browser and installed-app product metadata to LV Zion App while preserving the approved visible LV Zion wordmark; render the approved module cards from a server-owned member-safe catalog projection; keep open registration with zero initial grants and a durable verification-pending result; deliberately set the signup policy to five attempts per IP per hour while retaining the separate five-per-subject layer; show unverified accounts as pending in the existing Administrator access panel and reject every direct grant path until email verification; explain account-only, granted, coming soon, archived, unavailable, and informational request states; show Administrator only for server-derived active authority; preserve the public redacted schedule boundary.
+- Protected / out of scope: do not grant modules during registration, infer admin or module state in the browser, open Preaching routes, add a new navigation rail or bottom bar, change the approved card order or palette, redesign the full Administrator workspace, change public Rooms redaction, or change the separate Worship, Rooms, and Lobby TV design families.
+- Acceptance: the frozen target remains the Current LV Zion design at 390 by 844 and 1440 by 900; running prose uses a 16px baseline while approved compact metadata may remain smaller; actions remain at least 44 by 44 CSS pixels; registration creates a valid signed-in pending account with zero modules and a durable next step; the sixth signup attempt from one IP within an hour returns 429; unverified accounts are visibly pending and every direct grant path rejects them without a grant or audit mutation; card states and explanations are accurate; signed-out navigation fails closed; keyboard, loading, empty, error, success, offline, and reduced-motion journeys pass; 200 percent text resize and 320 CSS pixel reflow are tested separately; `manifest.ts` changes only `name` and `short_name`, while `id`, `start_url`, and `scope` remain byte-equivalent to the pre-section values; any material fidelity change returns to Anthony.
+- Verification split: the real server policy and authorization are proved by PGlite integration tests, while the real Next.js page is exercised through a loopback-only, production-database-denying, `LV_ZION_TEST_MODE=true` browser harness with fictional fixtures. Test-only fixture selection must be impossible when that environment flag is absent and must never create browser authority.
+- Verify: create `tests/e2e/lv-zion-member-home.spec.ts` for the registration result, every catalog state, pending Administrator state, auth landmarks, phone and desktop fidelity, keyboard, focus, 200 percent text resize, 320 CSS pixel reflow, reduced motion, and axe; add focused integration coverage for signup rate limiting and unverified grant rejection; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/module-access.test.ts src/lib/lv-zion-member-home.test.ts src/lib/partner/signup-rate-limit.integration.test.ts src/lib/partner/module-access.integration.test.ts src/lib/rooms/access.integration.test.ts src/lib/partner/email-auth.integration.test.ts src/lib/partner/actor-authorization.test.ts`; run the dedicated one-worker member-home Playwright configuration; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
 - Completion output: changed files, screenshots or fidelity evidence, journey results, reviews, commit and push status, limitations, and Section 4A handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/app/page.tsx
 /Users/anthony/Projects/preaching/src/app/layout.tsx
-/Users/anthony/Projects/preaching/src/app/signup
-/Users/anthony/Projects/preaching/src/app/signin
+/Users/anthony/Projects/preaching/src/app/signup/page.tsx
+/Users/anthony/Projects/preaching/src/app/signin/page.tsx
 /Users/anthony/Projects/preaching/src/components/AppFrame.tsx
+/Users/anthony/Projects/preaching/src/components/LvZionMemberHome.tsx
+/Users/anthony/Projects/preaching/src/components/LvZionHomeStatus.tsx
 /Users/anthony/Projects/preaching/src/components/LvZionModuleNav.tsx
+/Users/anthony/Projects/preaching/src/components/auth/AuthFormFallback.tsx
+/Users/anthony/Projects/preaching/src/components/auth/SignUpForm.tsx
+/Users/anthony/Projects/preaching/src/components/auth/SignInForm.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/MembersAccessPanel.tsx
 /Users/anthony/Projects/preaching/src/app/manifest.ts
+/Users/anthony/Projects/preaching/src/lib/module-access.ts
+/Users/anthony/Projects/preaching/src/lib/lv-zion-member-home.ts
+/Users/anthony/Projects/preaching/src/lib/lv-zion-member-home.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/types.ts
+/Users/anthony/Projects/preaching/src/lib/partner/service.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/rate-limit.ts
+/Users/anthony/Projects/preaching/src/lib/partner/signup-rate-limit.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/sqlite-auth.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/module-access.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-auth.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/actor-authorization.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/access.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/access.integration.test.ts
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-member-home.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/primary-entrypoint.spec.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-member.config.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.test.ts
+/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
+/Users/anthony/Projects/preaching/docs/HANDOFF.md
+/Users/anthony/Projects/preaching/README.md
+/Users/anthony/Projects/README.md
 ```
 
 ## Section 4A: Administrator account services, APIs, roles, and audit
@@ -1000,13 +1029,39 @@ Hygiene: Haiku 4.5 low sweep before review
 - Accepted residual risks under the owner waiver are: the private-pilot actor uses the seeded catalog instead of live catalog state; access-source enumeration in the write response can drift from actor derivation; a new arbitrary catalog row can be stored as active while remaining non-activatable; migration 043 assumes the original grant constraint name; and database-clock filtering can expose a narrow clock-skew collision for a legacy future-dated interval. Optional review notes about timestamp formatting, catalog write clocks, null description handling, denial display, test ordering, fixed production host names, and optional decision typing are also deferred.
 - No migration was applied, no Vercel setting changed, no deployment occurred, and `main` was not changed. Section 3 is ready for a fresh chat from the pushed Section 2 branch.
 
+### Section 3 research, challenge, and implementation preparation, 2026-08-29
+
+- Section 3 began on `codex/lv-zion-app` at `164faf1ffea802f1db8c4e22ff77b91bebd2318f`, matching `origin/codex/lv-zion-app`. The only pre-existing worktree changes were the two protected untracked plans. Their recorded SHA-256 values were rechecked and remained unchanged.
+- Seventeen Luna Max agents completed the requested research, frozen-design, accessibility, security, performance, registration, PWA, Worship, Rooms, Administrator, and test-harness sweep. One Terra reviewer performed a separate challenge. No sweep agent edited files, changed Git, accessed production, or used real member data.
+- The research verdict supports the approved Current LV Zion target, a 16px running-prose baseline, locally preferred 44px action targets, visible form and action labels, separate 200 percent resize and 320 CSS pixel reflow checks, server-owned authorization, and least-privilege registration. WCAG itself does not set a universal 16px minimum, and 44px is the local preferred target rather than the WCAG AA minimum.
+- Anthony's active Section 3 contract is the explicit owner decision for five signup attempts per IP per hour. The separate five-per-subject bucket remains. The sixth same-IP attempt must return 429. Shared-network impact is an accepted tradeoff for this section and will be verified rather than silently replaced with the current 30-per-IP value.
+- Accepted must-fix findings are: member cards are hardcoded instead of catalog-driven; Study Rooms copy promises booking despite the read-only contract; the visible Administrator entry is absent; signed-out module navigation exposes private tabs after a 401; auth pages lack a main landmark; signup loses the verification-pending result; the signup IP bucket is 30 rather than five; unverified accounts can receive direct grants through both the central grant service and the Rooms request path; the current Administrator access panel does not show pending or block grant controls; the real Next.js page has no dedicated Section 3 browser fixture or fidelity proof.
+- The Section 3 allowlist is expanded only for those accepted findings, their focused tests, and the loopback-only browser harness. The full Administrator workspace redesign, account lifecycle rewrite, Worship and Rooms module redesigns, and all production release work remain in their existing later sections.
+- Later-scope sweep findings are retained for their owning sections: Worship server waterfalls and bundle size, account-unsafe offline and draft storage, dialog and mobile-menu focus, Rooms TV false-open and hydration states, Rooms retry and date-response races, schedule semantics, Administrator contrast and tab semantics, and signup timing and concurrency hardening. None is silently treated as a Section 3 completion requirement.
+- Browser fixtures may use only fictional data and only when `LV_ZION_TEST_MODE=true`. They must be selected and interpreted on the server, must not grant browser authority, must run on loopback with one worker, and must reject inherited production database configuration. Real rate-limit and grant rules remain covered by PGlite integration tests.
+- The approved visual wordmark remains `LV Zion`. Browser metadata, Apple web app metadata, and manifest `name` and `short_name` become `LV Zion App`. Manifest `id`, `start_url`, and `scope` remain byte-equivalent. Preaching stays disabled and has no action route.
+- Root Sol performed only research synthesis, scope planning, and Build log ownership. Production writing remains assigned to one sequential `executor_luna` at Luna Max. No production source, migration, deployment, main push, or live data changed during preparation.
+- Final review iteration 3 accepted four bounded corrections before completion: prefer the Vercel-owned client address header before the canonicalized fallback; reject database configuration loaded from Next production env files in the isolated browser launcher; keep explanatory prose at the Section 3 16px baseline while preserving compact labels and metadata; and run axe checks across authentication, pending, error, and offline states. One sequential Luna Max writer owns those corrections. No later-section module redesign or production release scope is added.
+- The first corrected fidelity rerun passed 30 of 32 journeys but rejected both frozen screenshots after every card summary and privacy notice was enlarged. The research contract already classifies approved card text and compact privacy notices as the stated smaller-text exception. Correction iteration 5 therefore keeps the hero description and signup pending body at 16px, restores only approved compact card summaries and privacy metadata, and leaves the references and 0.01 threshold unchanged.
+
+### Section 3 final candidate, 2026-08-29
+
+- The final candidate started from baseline `164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at [https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and follows `main`; no production deployment, migration, or environment change occurred. Every Section 3 feature below is local branch work and is not live.
+- Seventeen Luna Max research, design, and code-review agents plus one Terra challenge completed the non-Preaching sweep. The approved Current LV Zion direction remains frozen. Later-scope findings remain with their owning sections and are not Section 3 blockers: Worship waterfall, bundle, offline, and focus work; Rooms TV false-open, hydration, races, and semantics; Administrator contrast, tab semantics, and phone layout; and account lifecycle timing and concurrency.
+- What now works locally: a catalog-driven member home; accurate granted, account-only, denied, coming soon, archived, unavailable, and informational states; Preaching disabled with no route; a server-derived Administrator entry to `/partner/manage`; open registration with zero grants and a durable email-verification pending state; pending-account UI; verified-only direct grants on PostgreSQL with intentional legacy SQLite compatibility; five signup attempts per IP per hour and five per subject; signed-out navigation fails closed; an accessible auth and forgot-password flow; LV Zion App metadata while the visible wordmark stays LV Zion; unchanged manifest `id`, `start_url`, and `scope`; and read-only Rooms.
+- The browser harness is fixed to `127.0.0.1:3218`, uses one worker and a fresh temporary SQLite database, rejects inherited or project network database configuration and production host or Vercel targets, forces private-pilot authority off, verifies Next 16 env-file suppression against installed `@next/env`, and cleans temporary files. Dependence on current Next 16 internal processed-env behavior is regression-covered and is not a user action.
+- Final fresh evidence: dedicated real-app Playwright `32/32` in `45.0s` with one worker at desktop `1440 x 900` and phone `390 x 844`; focused Vitest `9 files/93 tests`; full Vitest `83 files/738 tests`; TypeScript no-emit passed; ESLint passed with `0` errors and two pre-existing Rooms configuration warnings; the frozen verifier passed `20/20`; fidelity `member-home-phone` `0.000%`, `member-home-desktop` `0.026%`, and every other frozen case `0.000%`; the production build passed inside the isolated real-app browser harness. The approved PNGs and `0.01` threshold are unchanged.
+- Review disposition: the third and final permitted Claude Opus review returned `CHANGES_REQUIRED` with one P3: signed-in zero-grant informational cards looked like filled buttons while inert. Luna Max corrected informational-request to use a muted presentation and added account-only browser coverage for `aria-disabled`, absent `href`, transparent background, and zero border radius. Granted Link rendering and frozen references were unchanged. Two browser navigation-context races were stabilized with committed-document and data-design-ready waits without changing product behavior. A fresh final independent Terra challenge returned `PASS` with no actionable P0 to P3 finding after both corrections. No Claude approval is claimed.
+- The cold-cache browser build initially stalled inside the restricted sandbox because Next could not fetch the approved Google font. A network-authorized local rerun completed the build and all tests. This is verification-environment evidence, not a product defect or user action.
+- Section 3 is fully verified and review-complete locally. Controller-owned Git commit and push remain pending at this exact moment. Section 4A remains pending that Git closure. Production is unchanged and no deployment occurred.
+
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
 - Section 1B: complete under Anthony's explicit owner waiver
 - Section 2: complete under Anthony's explicit owner waiver after five unsuccessful Claude results
-- Section 3: ready for a fresh chat
-- Section 4A: pending Section 3
+- Section 3: fully verified and review-complete locally after final independent Terra PASS; controller Git commit and push pending
+- Section 4A: pending Section 3 Git closure
 - Section 4B: pending Section 4A
 - Section 4C: pending Section 4B
 - Section 5A: pending Section 4C
