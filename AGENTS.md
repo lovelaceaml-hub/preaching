@@ -18,8 +18,9 @@ Read these two, in this order, before any work:
    every step-up were removed. Much of that file below fact −1 is history.
 2. `docs/PLAN-LV-ZION-APP.md` is the active plan and Build log. It is a
    Sol-controlled Luna Steps plan on `codex/lv-zion-app`. Implementation is
-   ready to begin with Section 1A in a fresh chat. The Sol and independent Opus
-   attacks completed, and their findings were accepted into the plan.
+   complete through Section 2. Section 2 closed under Anthony's explicit owner
+   waiver after five unsuccessful Claude review results. Section 3 is next in a
+   fresh chat. No independent Section 2 approval is claimed.
    `docs/PLAN-2026-ENTRY-REPAIR.md` is the completed August repair record.
 
 `docs/CODEX-HANDOFF.md` is **superseded** — it still describes PIN and passkey

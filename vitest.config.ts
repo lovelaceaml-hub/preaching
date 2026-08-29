@@ -17,9 +17,15 @@ export default defineConfig({
     },
   },
   test: {
+    // Several PGlite integration suites initialize full schemas. Capping the
+    // worker pool prevents CPU contention from turning their safety timeouts
+    // into false failures on high-core development machines.
+    maxWorkers: 4,
+    setupFiles: ["./src/test/vitest-database-guard.ts"],
     exclude: [
       "tests/e2e/**",
       "tests/private-pilot-e2e/**",
+      "docs/design/lv-zion-app/prototype/prototype.spec.ts",
       "**/node_modules/**",
       ".next/**",
       // Agent worktrees are whole checkouts of this repo living inside it.

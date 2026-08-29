@@ -6,6 +6,7 @@ import {
   json,
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { requireModuleAccess } from "@/lib/partner/auth-policy";
 import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
 import { isSongPlannerEnabled, isWorshipDisabled } from "./flags";
@@ -24,7 +25,10 @@ function worshipDisabledResponse(): NextResponse {
 }
 
 export function requireWorshipModule(actor: PartnerActor): void {
-  if (!actor.modules.worship) {
+  try {
+    requireModuleAccess(actor, "worship");
+  } catch (error) {
+    if (!(error instanceof PartnerError)) throw error;
     throw new PartnerError(
       "account_not_included",
       "Worship Duty isn’t on your account yet. Ask your coordinator to add you.",

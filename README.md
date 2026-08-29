@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 28, 2026
+Last reviewed: August 29, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -52,6 +52,10 @@ Preaching Companion release is parked for later.
   [PLAN-LV-ZION-APP.md](docs/PLAN-LV-ZION-APP.md); read its Build log before
   changing anything. The completed August repair evidence remains in
   [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md).
+- **Forward app work:** Section 2's module catalog and access foundation is
+  complete on `codex/lv-zion-app` under Anthony's explicit Claude review waiver.
+  It is locally verified and not deployed. Section 3 is next. Production still
+  follows `main` and remains unchanged.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
     the reviewed server gate, production migration, live deployment, verified
     Mac receipt consumed by the approved repair, authenticated admin status

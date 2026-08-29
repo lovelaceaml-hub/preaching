@@ -1,4 +1,5 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { deriveModuleAccessDecisions } from "@/lib/module-access";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -82,6 +83,11 @@ function actor(userId: string, displayName: string, sessionId: string, admin = f
     },
     memberships: [],
     modules: { worship: true, rooms: true },
+    moduleDecisions: deriveModuleAccessDecisions({
+      isAppAdmin: admin,
+      hasWorshipDepartmentMembership: false,
+      activeGrantedModules: admin ? [] : ["worship", "rooms"],
+    }),
     isAppAdmin: admin,
     ageGroupIds: [],
     managedGroupIds: [],
@@ -233,7 +239,15 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
   });
 
   it("denies an actor without the Rooms module before reading the schedule", async () => {
-    const excluded = { ...member, modules: { worship: false, rooms: false } };
+    const excluded = {
+      ...member,
+      modules: { worship: false, rooms: false },
+      moduleDecisions: deriveModuleAccessDecisions({
+        isAppAdmin: false,
+        hasWorshipDepartmentMembership: false,
+        activeGrantedModules: [],
+      }),
+    };
     await expect(getRoomsSnapshot(excluded, "2026-08-01", sql))
       .rejects.toMatchObject({
         code: "account_not_included",

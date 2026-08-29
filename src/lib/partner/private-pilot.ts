@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { sqliteDb } from "../db/sqlite";
+import { deriveModuleAccessDecisions } from "../module-access";
 import { derivePartnerCapabilities } from "./capabilities";
 import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
@@ -331,6 +332,11 @@ async function ensurePrivatePilotActor(ageGroupId: string): Promise<PartnerActor
     user: profile,
     memberships: [membership],
     modules: { worship: true, rooms: true },
+    moduleDecisions: deriveModuleAccessDecisions({
+      isAppAdmin: true,
+      hasWorshipDepartmentMembership: false,
+      activeGrantedModules: [],
+    }),
     isAppAdmin: true,
     ageGroupIds: [ageGroupId],
     managedGroupIds: [...capabilities.manageUnitsInGroupIds],

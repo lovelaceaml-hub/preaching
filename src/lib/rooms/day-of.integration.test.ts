@@ -1,4 +1,5 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { deriveModuleAccessDecisions } from "@/lib/module-access";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -167,6 +168,11 @@ function actor(userId: string, displayName: string, admin = false): PartnerActor
     },
     memberships: [],
     modules: { worship: true, rooms: true },
+    moduleDecisions: deriveModuleAccessDecisions({
+      isAppAdmin: admin,
+      hasWorshipDepartmentMembership: false,
+      activeGrantedModules: admin ? [] : ["worship", "rooms"],
+    }),
     isAppAdmin: admin,
     ageGroupIds: [],
     managedGroupIds: [],

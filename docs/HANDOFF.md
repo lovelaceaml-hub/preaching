@@ -1,16 +1,18 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (LV Zion App planning gate closed)
+Last updated: August 29, 2026 (LV Zion App Section 2 complete)
 
 ## Active LV Zion App plan
 
 The active forward plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Anthony
 selected the Steps workflow with Sol as controller and bounded Luna executors.
 Work stays on `codex/lv-zion-app`; only the separately authorized production
-release section may merge reviewed work into `main`. The plan is persisted but
-the Sol and independent Opus attacks completed and their material findings were
-accepted into the plan. Section 1A is ready to begin in a fresh implementation
-chat. The August Entry repair below is complete historical release evidence.
+release section may merge reviewed work into `main`. Sections 1A, 1B, and 2 are
+complete. Anthony explicitly waived the Section 2 Claude gate after five
+unsuccessful results, so no independent Section 2 approval is claimed. The
+module catalog and access foundation is locally verified but is not deployed.
+Section 3 is next in a fresh implementation chat. The August Entry repair below
+is complete historical release evidence.
 
 ## Current Entry repair state - August 28, 2026
 

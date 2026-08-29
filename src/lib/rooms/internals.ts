@@ -1,6 +1,7 @@
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import { newId } from "@/lib/partner/crypto";
-import type { PartnerActor } from "@/lib/partner/types";
+import { requireModuleAccess } from "@/lib/partner/auth-policy";
+import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
 import { encryptRoomNote } from "./crypto";
 import { isRoomsPriorityWorkflowEnabled } from "./flags";
@@ -67,7 +68,10 @@ export function stringArray(value: unknown): string[] {
 }
 
 export function requireRoomsModule(actor: PartnerActor): void {
-  if (!actor.modules.rooms) {
+  try {
+    requireModuleAccess(actor, "rooms");
+  } catch (error) {
+    if (!(error instanceof PartnerError)) throw error;
     throw new RoomsDataError(
       "account_not_included",
       "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",

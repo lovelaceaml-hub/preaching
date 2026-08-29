@@ -2,6 +2,8 @@ import type {
   GlobalPartnerRole,
   ScopedPartnerRole,
 } from "./capabilities";
+import { moduleDecisionFor } from "../module-access";
+import { PartnerError, type PartnerActor } from "./types";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -45,6 +47,23 @@ export const LEGACY_PREACHING_SESSION_COOKIE =
   "__Host-preaching_partner_session";
 
 export const PARTNER_SESSION_COOKIE_POLICY = LV_ZION_SESSION_COOKIE_POLICY;
+
+/**
+ * Central private-module authorization. The actor is server-derived. A
+ * decision record is mandatory for access. Legacy booleans remain response
+ * compatibility fields, never an authorization fallback.
+ */
+export function requireModuleAccess(actor: PartnerActor, moduleKey: string): void {
+  const decision = moduleDecisionFor(actor.moduleDecisions, moduleKey);
+  if (
+    !decision ||
+    decision.status !== "active" ||
+    !decision.canActivate ||
+    !decision.granted
+  ) {
+    throw new PartnerError("module_access_denied", "Module access is not available.", 403);
+  }
+}
 
 export interface SessionLifetimePolicy {
   idleTtlMs: number;

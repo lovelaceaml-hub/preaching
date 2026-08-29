@@ -6,6 +6,7 @@ import {
   actorFromSessionToken,
   resetAuthorizationTableCacheForTests,
 } from "./service";
+import { assertNonProductionTestDatabase } from "./test-database-guard";
 
 /**
  * Two guarantees the actor build depends on, both invisible in behaviour and
@@ -29,15 +30,20 @@ const profileColumns: Row = {
 };
 
 class RecordingPartnerSql implements PartnerSql {
-  readonly dialect = "postgres" as const;
+  readonly dialect: "postgres" | "sqlite";
   readonly queries: string[] = [];
 
   constructor(
     private readonly options: {
+      dialect?: "postgres" | "sqlite";
       worshipTable?: boolean;
+      moduleCatalogTable?: boolean;
       moduleGrantsTable?: boolean;
+      moduleDenialsTable?: boolean;
     } = {},
-  ) {}
+  ) {
+    this.dialect = options.dialect ?? "postgres";
+  }
 
   private get worshipTable(): boolean {
     return this.options.worshipTable ?? true;
@@ -45,6 +51,14 @@ class RecordingPartnerSql implements PartnerSql {
 
   private get moduleGrantsTable(): boolean {
     return this.options.moduleGrantsTable ?? true;
+  }
+
+  private get moduleCatalogTable(): boolean {
+    return this.options.moduleCatalogTable ?? true;
+  }
+
+  private get moduleDenialsTable(): boolean {
+    return this.options.moduleDenialsTable ?? true;
   }
 
   async all<T extends Row>(query: string): Promise<T[]> {
@@ -66,7 +80,51 @@ class RecordingPartnerSql implements PartnerSql {
       return [{ membership_role: "coordinator" }] as unknown as T[];
     }
     if (query.includes("FROM partner_memberships")) return [] as T[];
+    if (query.includes("FROM partner_module_catalog")) {
+      return [
+        {
+          module_key: "worship",
+          display_name: "Worship Duty",
+          description: "Coordinate worship assignments and service planning.",
+          route: "/worship",
+          icon_key: "worship",
+          status: "active",
+          access_policy: "private",
+          sort_order: 10,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+          archived_at: null,
+        },
+        {
+          module_key: "preaching",
+          display_name: "Preaching Companion",
+          description: "Plan and record preaching activity.",
+          route: "/partner",
+          icon_key: "preaching",
+          status: "coming_soon",
+          access_policy: "private",
+          sort_order: 20,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+          archived_at: null,
+        },
+        {
+          module_key: "rooms",
+          display_name: "Study Rooms",
+          description: "View and manage the Study Rooms schedule.",
+          route: "/rooms",
+          icon_key: "rooms",
+          status: "active",
+          access_policy: "private",
+          sort_order: 30,
+          created_at: "2026-01-01T00:00:00.000Z",
+          updated_at: "2026-01-01T00:00:00.000Z",
+          archived_at: null,
+        },
+      ] as unknown as T[];
+    }
     if (query.includes("FROM partner_module_grants")) return [] as T[];
+    if (query.includes("FROM partner_module_denials")) return [] as T[];
     throw new Error(`Unexpected all query: ${query}`);
   }
 
@@ -80,6 +138,16 @@ class RecordingPartnerSql implements PartnerSql {
     if (query.includes("to_regclass('public.partner_module_grants')")) {
       return (this.moduleGrantsTable
         ? { relation_name: "partner_module_grants" }
+        : { relation_name: null }) as unknown as T;
+    }
+    if (query.includes("to_regclass('public.partner_module_catalog')")) {
+      return (this.moduleCatalogTable
+        ? { relation_name: "partner_module_catalog" }
+        : { relation_name: null }) as unknown as T;
+    }
+    if (query.includes("to_regclass('public.partner_module_denials')")) {
+      return (this.moduleDenialsTable
+        ? { relation_name: "partner_module_denials" }
         : { relation_name: null }) as unknown as T;
     }
     if (query.includes("FROM partner_sessions s")) {
@@ -140,6 +208,7 @@ function authorizationShape(actor: NonNullable<Awaited<ReturnType<typeof activeA
 
 describe("actor authorization reads", () => {
   beforeEach(() => {
+    assertNonProductionTestDatabase();
     resetAuthorizationTableCacheForTests();
   });
 
@@ -196,10 +265,43 @@ describe("actor authorization reads", () => {
     expect(fromSession!.isAppAdmin).toBe(true);
     expect(fromSession!.modules).toEqual({ worship: true, rooms: true });
   });
+
+  it("keeps shipped module access during the catalog migration window", async () => {
+    const db = new RecordingPartnerSql({ moduleCatalogTable: false });
+    setPartnerDbForTests(db);
+
+    const actor = await actorFromSessionToken("token-value");
+
+    expect(actor?.modules).toEqual({ worship: true, rooms: true });
+    expect(actor?.moduleDecisions).toMatchObject({
+      worship: { granted: true, canActivate: true, status: "active" },
+      preaching: { granted: false, canActivate: false, status: "coming_soon" },
+      rooms: { granted: true, canActivate: true, status: "active" },
+    });
+    expect(db.count("FROM partner_module_catalog")).toBe(0);
+  });
+
+  it("keeps legacy SQLite fail-closed without PostgreSQL authority tables", async () => {
+    const db = new RecordingPartnerSql({ dialect: "sqlite" });
+    setPartnerDbForTests(db);
+
+    const actor = await actorFromSessionToken("token-value");
+
+    expect(actor?.modules).toEqual({ worship: false, rooms: false });
+    expect(actor?.moduleDecisions?.preaching).toMatchObject({
+      granted: false,
+      canActivate: false,
+      status: "coming_soon",
+    });
+    expect(db.count("partner_module_catalog")).toBe(0);
+    expect(db.count("partner_module_grants")).toBe(0);
+    expect(db.count("partner_module_denials")).toBe(0);
+  });
 });
 
 describe("optional-table probe caching", () => {
   beforeEach(() => {
+    assertNonProductionTestDatabase();
     resetAuthorizationTableCacheForTests();
   });
 

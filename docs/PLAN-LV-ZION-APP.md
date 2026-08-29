@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: Section 1B complete under Anthony's explicit owner waiver, Section 2 ready for a fresh chat, Sol-controlled Luna lane
+Status: Section 2 complete under Anthony's explicit owner waiver, Section 3 ready for a fresh chat, Sol-controlled Luna lane
 
 ## Outcome
 
@@ -215,6 +215,15 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/lib/module-access.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/module-access.integration.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/actor-authorization.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot.ts
+/Users/anthony/Projects/preaching/src/lib/worship/http.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/http.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/internals.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/service.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/day-of.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/overrides.integration.test.ts
+/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts
+/Users/anthony/Projects/preaching/vitest.config.ts
 ```
 
 ## Section 3: LV Zion App member home and registration journey
@@ -948,12 +957,55 @@ Hygiene: Haiku 4.5 low sweep before review
 - No production UI, database, authentication, Firebase, Vercel, Companion, Worship, or Rooms target changed. No deployment occurred.
 - Section 1B is complete under Anthony's explicit owner waiver. Section 2 is ready for a fresh chat. No independent review approval is claimed.
 
+### Section 2 implementation and pending review gate, 2026-08-28
+
+- Section 2 baseline HEAD `592735c7c6e356caff11412b37f36318b58d71de` on `codex/lv-zion-app`. Protected untracked plans remained byte-identical with their already recorded hashes.
+- One `executor_luna` writer implemented only the Section 2 implementation allowlist. No production migration, deployment, main push, browser-derived authorization, executable Administrator code, legacy actor field removal, or Preaching release occurred.
+- Migration `043_module_catalog.sql` uses schema version `1043` and SHA-256 `2ff841c7792af620f77b617df6607e4cdef4d4e28e209298d857ed013aa8120b`.
+- Catalog seeds `worship` active, `preaching` `coming_soon`, `rooms` active. Actor compatibility booleans remain. Explicit denial precedence, route registry, server-only admin catalog routes, and test database guard are present.
+- Focused verification passed 46 of 46 tests across the four Section 2 files plus proxy regression coverage. The focused song-ingest rerun passed 25 of 25. TypeScript no-emit passed. Lint passed with zero errors and two unrelated existing warnings. Migration check validated 44 ordered migrations. Rehearsal passed. Production build passed. `git diff --check` and added-text dash scan passed.
+- The latest full `npm test` run passed all 707 executable Vitest tests but remains nonzero because Vitest collects the committed Section 1B Playwright prototype spec. The same collection failure was reproduced at the pre-Section-2 baseline commit, where the baseline-observed unrelated timing test also timed out. Do not call the full suite green.
+- Sol controller manual diff review found and resolved the initial future-module grant restriction, the proxy compatibility regression, and one lint naming error. No actionable controller finding remains.
+- Haiku 4.5 low launched tool-free against an owner-only isolated payload but the Claude CLI reported `Not logged in` before accepting any payload tokens. No hygiene verdict exists.
+- After the Sonnet hygiene finding was fixed, the required isolated Claude Opus 5 high review was launched through `/Users/anthony/.claude/scripts/run-codex-claude-review.sh` with safe mode, strict empty MCP, tools disabled, no persistence, and a self-contained verdict-neutral payload. The runner completed without a visible verdict/result, so the Opus gate is invalid and Section 2 is pending Anthony's required choice to retry, waive, or stop.
+- Resumed pre-review audit on 2026-08-28 used the same sole `executor_luna` writer against the preserved payload. It changed only `src/lib/module-access.ts` and `src/lib/module-access.test.ts`: public Rooms routes remain public, and a compatibility `moduleKey` that does not match `key` fails closed.
+- Fresh focused Vitest verification passed 46 of 46 tests across `src/lib/module-access.test.ts`, `src/lib/partner/module-access.integration.test.ts`, `src/lib/partner/actor-authorization.test.ts`, `src/lib/partner/test-database-guard.test.ts`, and `src/proxy.test.ts`.
+- The final full `npm run test` executed 708 of 708 tests across 80 passing files but exited 1 because Vitest collected `docs/design/lv-zion-app/prototype/prototype.spec.ts` and Playwright rejected `test.describe` in Vitest. The full suite is not called green.
+- Resumed verification passed TypeScript, migration check for 44 ordered migrations, empty-database rehearsal plus the documented production boundary through 021, the production build, `git diff --check`, and the added-text dash scan. Lint passed with zero errors and two pre-existing unrelated anonymous-default-export warnings.
+- Migration `043_module_catalog.sql` remains SHA-256 `2ff841c7792af620f77b617df6607e4cdef4d4e28e209298d857ed013aa8120b`. Protected plan hashes remain `64b80780e6e2ce92694d8ac22a4a58326da3c133283a15eb40a010f56f18293d` and `fb354f2f6da8d49d88ac339a65a6ec99fe439b7a4de77f4e5bf50363158ee96d`.
+- The earlier invalid Opus result remains historical evidence. The resumed review disposition is recorded below. Section 2 is not complete.
+- The approved bounded Claude hygiene launcher does not support Haiku. A truthful Sonnet reporting-only fallback was attempted through `/Users/anthony/.claude/scripts/run-codex-claude-agent.sh`; it exited status 1 with no findings or result, and an escalated auth status check confirmed Claude was logged in. Therefore no valid Haiku hygiene result exists.
+- Sol xhigh controller manual review checked the full Section 2 diff and context after Luna's two fixes and found no additional material issue at that point.
+- A fresh history-free, verdict-neutral Opus payload contained 11 manifest entries, no `.git` or symlinks, manifest hash `65d194590128db79e0ea93e9291f3b19dae4ac4bc2c3948d693354f957768cd9`, self-contained wrapper hash `e66a0f7f0ff1d2d0bbf7b391872323544c4b5edafa2e7f6a6cd611260a614655`, and 101045 wrapper bytes. The approved `/Users/anthony/.claude/scripts/run-codex-claude-review.sh` launcher ran Claude Opus 5 high tool-free with safe mode, empty MCP, no persistence, and structured verdict enforcement. It returned `CHANGES_REQUIRED` with non-empty review text.
+- Material findings from the fresh Opus review are: an absent or unreadable catalog currently denies all modules and needs deliberate tested handling; app clock versus DB clock can delay revocation; registry-backed route or access-policy edits can disable shipped modules; protocol-relative routes are accepted; full decision metadata is exposed to every signed-in client; central authorization helpers are currently unused with an unsafe legacy fallback; the proxy registry check is tautological; archived grant visibility and preservation need an explicit test; and guard scope and connection variable coverage are incomplete.
+- Per policy, no fix, retry, waiver, commit, push, migration, or deployment occurred. Section 2 remains pending Anthony's choice: retry after corrections, waive Opus and continue, or stop pending.
+
+### Section 2 additional user-requested Claude review, 2026-08-28
+
+- Anthony asked to continue from the pending Claude review. This authorized one fresh review attempt without authorizing a waiver, commit, release, or production action.
+- The approved review launcher does not accept Haiku, so Claude Sonnet 5 high performed the mechanical hygiene sweep as a stronger model substitution. It returned `CHANGES_REQUIRED` because the first package omitted unchanged proxy evidence, left one test group without the production-database guard, did not trace the inherited account-only informational boundary, and described the Administrator API scope ambiguously.
+- The hygiene findings were addressed before Opus. `src/lib/partner/actor-authorization.test.ts` now invokes the guard in both describe blocks. `src/lib/partner/module-access.integration.test.ts` now proves that an archived Rooms catalog denies an app administrator and that restoring the catalog restores administrator access. Fresh focused verification then passed 46 of 46 tests across the five Section 2 regression files.
+- A new verdict-neutral package included the complete baseline-to-current implementation diff, every new file, unchanged proxy and private-route evidence, the approved account-only prototype excerpt, the corrected contract, and factual verification evidence. The manifest hash was `cb39224aa257d06bd56662a9d6be0e1606095b496c9a116e9a68af01de4378ce`; the self-contained prompt hash was `384b3b10a1f60b40079ad3d9c2b6c187c52a917f47e150fe927ddbfb75169049`; the result hash was `6f8007d7d3e74ca4fc0b0c2ced96336cfc4fa545aa63e39d2d340c3b4fed6bbd`.
+- Claude Opus 5 high returned `CHANGES_REQUIRED`. Its highest finding is that a missing catalog table or non-Postgres actor path currently removes Worship and Rooms access for everyone, including administrators, which creates a migration-order outage risk and an untested SQLite regression.
+- Additional findings cover dormant grants becoming hidden and temporarily unrevokable, protocol-relative catalog routes passing validation, divergent grant and denial response shapes, manual rather than structural test-database guarding, a compile-time-constant proxy branch, two unmodelled Administrator API error paths, expanded member-visible catalog details, and the full Vitest suite remaining permanently nonzero because it collects the Playwright prototype spec.
+- No Opus finding was fixed after the verdict, no second review was launched, and no waiver, commit, push, migration, deployment, or production change occurred. Section 2 remains pending Anthony's required choice: fix the findings and authorize one retry, waive the Opus gate and continue, or stop and leave Section 2 pending.
+
+### Section 2 completion and owner waiver, 2026-08-29
+
+- Anthony directed the controller to keep correcting findings and retrying automatically until five consecutive unsuccessful review results. Five Claude rounds were completed. Each valid finding was assessed and the accepted corrections were locally verified before the next round.
+- Anthony then selected option 2: waive the Claude review gate, complete Section 2, commit the Section 2 payload, and push only the non-production `codex/lv-zion-app` branch. No independent Claude approval is claimed.
+- Final migration `043_module_catalog.sql` uses schema version `1043` and SHA-256 `2d93ac885fe0670e1989107613571b40bd439c6a5e991288ad9abeba569c3dda`.
+- Final verification passed all 711 Vitest tests across 80 files. TypeScript no-emit passed. ESLint passed with zero errors and two unrelated existing Rooms configuration warnings. The migration check validated 44 ordered migrations, migration rehearsal passed, the production build passed, and `git diff --check` passed.
+- Sol controller review confirmed that the implementation is bounded to the Section 2 access foundation, keeps Preaching unavailable, retains legacy actor booleans only as compatibility fields, routes private Worship and Rooms authorization through the central server decision, and makes no production change.
+- Accepted residual risks under the owner waiver are: the private-pilot actor uses the seeded catalog instead of live catalog state; access-source enumeration in the write response can drift from actor derivation; a new arbitrary catalog row can be stored as active while remaining non-activatable; migration 043 assumes the original grant constraint name; and database-clock filtering can expose a narrow clock-skew collision for a legacy future-dated interval. Optional review notes about timestamp formatting, catalog write clocks, null description handling, denial display, test ordering, fixed production host names, and optional decision typing are also deferred.
+- No migration was applied, no Vercel setting changed, no deployment occurred, and `main` was not changed. Section 3 is ready for a fresh chat from the pushed Section 2 branch.
+
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
 - Section 1B: complete under Anthony's explicit owner waiver
-- Section 2: ready for a fresh chat
-- Section 3: pending Section 2
+- Section 2: complete under Anthony's explicit owner waiver after five unsuccessful Claude results
+- Section 3: ready for a fresh chat
 - Section 4A: pending Section 3
 - Section 4B: pending Section 4A
 - Section 4C: pending Section 4B

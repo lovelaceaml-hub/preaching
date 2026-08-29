@@ -1,4 +1,4 @@
-import type { ModuleAccess } from "../module-access";
+import type { ModuleAccess, ModuleAccessDecisions } from "../module-access";
 
 export const PARTNER_ROLES = ["app_admin", "group_leader", "unit_leader", "member"] as const;
 export type PartnerRole = (typeof PARTNER_ROLES)[number];
@@ -35,6 +35,7 @@ export interface PartnerActor {
   user: PartnerProfile;
   memberships: PartnerMembership[];
   modules: ModuleAccess;
+  moduleDecisions?: ModuleAccessDecisions;
   isAppAdmin: boolean;
   ageGroupIds: string[];
   managedGroupIds: string[];
