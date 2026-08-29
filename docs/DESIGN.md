@@ -458,7 +458,8 @@ Anthony's exact feedback was: "I acutally dont really like any of those designs.
 
 Section 1A is complete under Anthony's explicit independent-review waiver. The
 Section 1B prototype and frozen fidelity target are recorded below. Section 1B
-remains pending controller inspection and the required review gates.
+is complete under Anthony's explicit owner waiver, with no independent review
+approval claimed. Section 2 is ready for a fresh chat.
 
 ## LV Zion App Section 1B: clickable prototype and frozen fidelity target
 
@@ -477,9 +478,8 @@ code, authentication, databases, Firebase, Vercel, or real data.
 - Fidelity configuration: [lv-zion-app-design-fidelity.config.mjs](../lv-zion-app-design-fidelity.config.mjs)
 
 The generated fidelity references are committed-ready artifacts under
-`docs/design/lv-zion-app/fidelity/approved`. The reference commit remains
-`REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION` until the controller makes the
-required clean commit.
+`docs/design/lv-zion-app/fidelity/approved`. The reference commit is
+`237996362b88a5ce4992a02260f1d83488fd29a1`.
 
 ### Prototype paths and commands
 
@@ -528,6 +528,38 @@ preferred touch targets, a visible focus ring, and a reduced-motion media rule
 plus an explicit motion data attribute. No state relies on color alone. No
 external asset or new icon dependency is introduced.
 
+### Pre-review verification facts
+
+Initial fidelity verification against the references frozen in commit
+`237996362b88a5ce4992a02260f1d83488fd29a1` found `member-home-phone` at
+`3.957%` different and
+`member-home-desktop` at `3.706%` different. The other eight cases were
+`0.000%`, and the Playwright suite passed `20/20`.
+
+The prototype-only correction aligned the member-home typography, spacing, card
+sizing, footer placement, and action icon treatment. Final verification passed
+all 10 cases: `member-home-phone` at `0.000%`, `member-home-desktop` at
+`0.026%`, and the other eight cases at `0.000%`.
+
+### Final review disposition
+
+The required external Haiku launch was blocked before execution because
+exporting the isolated about 950 KB review package to Claude lacked specific
+authorization. No review payload left the Mac. Anthony chose option 2 to waive
+the Haiku and independent Claude Opus 5 review gates and finish with Sol only.
+Haiku and Opus were not run, so no independent approval is claimed. Sol
+controller manual review passed with no actionable defect.
+
+Local contract, 20 of 20 Playwright tests, axe zero violations, keyboard,
+visible focus, reduced motion, fidelity results, protected path check, privacy
+scan, and diff check passed. Final fidelity values for the current prototype
+were verified against the references frozen in commit
+`237996362b88a5ce4992a02260f1d83488fd29a1`: `member-home-phone` `0.000%`,
+`member-home-desktop` `0.026%`, and the other eight cases `0.000%`. Section 1B
+is complete under Anthony's explicit owner waiver. Section 2 is ready for a
+fresh chat. No production UI, database, authentication, Firebase, Vercel,
+Companion, Worship, or Rooms target changed, and no deployment occurred.
+
 ### Fidelity and reapproval rules
 
 Allowed deviations are limited to semantic accessibility markup, visible
@@ -538,6 +570,6 @@ visual deviation is allowed after freeze.
 A material change is any change to layout structure, navigation model, required
 state inventory, color roles, typography roles, or the signature service
 interaction. Any material change returns to Anthony for explicit reapproval.
-References must not be regenerated to conceal a mismatch. Section 1B remains
-pre-review until the controller completes the clean commit and required review
-sequence.
+References must not be regenerated to conceal a mismatch. Section 1B is complete
+under Anthony's explicit owner waiver. No independent review approval is
+claimed. Any material change returns to Anthony for explicit reapproval.

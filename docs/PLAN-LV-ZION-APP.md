@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: Section 1B implementation in progress, Sol-controlled Luna lane
+Status: Section 1B complete under Anthony's explicit owner waiver, Section 2 ready for a fresh chat, Sol-controlled Luna lane
 
 ## Outcome
 
@@ -91,7 +91,7 @@ If the Opus call cannot run, the Build log records the exact failure and the rev
 - Prototype checks: `docs/design/lv-zion-app/prototype/prototype.spec.ts` and `playwright.lv-zion-prototype.config.ts`
 - Fidelity configuration: `lv-zion-app-design-fidelity.config.mjs`
 - Fidelity manifest: `docs/design/lv-zion-app/fidelity/approved/manifest.json`
-- Reference commit: `REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION`, pending the controller's clean commit
+- Reference commit: `237996362b88a5ce4992a02260f1d83488fd29a1`
 - Canonical viewports: phone `390 x 844` and desktop `1440 x 900`
 - Deterministic fixture: Avery Sample appears only in the member journey, with fictional September 2026 schedule data. The Administrator journey uses no member names and requires the explicit `authority=confirmed` entry state.
 - Required states: loading, empty, recoverable error, success, offline or network unavailable, keyboard, visible focus, and reduced motion. Every state is reachable through the prototype query routes and covered by the dedicated Playwright checks.
@@ -931,16 +931,28 @@ Hygiene: Haiku 4.5 low sweep before review
 - Administrator state routes are fail-closed: a missing `authority=confirmed` query returns to the blocked member-safe gate, including for offline state coverage.
 - `npm run design:lv-zion:contract` passed. The dedicated Playwright command passed all 20 tests across phone and desktop. `npm run design:lv-zion:approve` passed and generated 10 approved references.
 - A repeat approval invocation was intentionally refused because approved references already existed. No reference was replaced, and the approved manifest remained unchanged.
-- `npm run design:lv-zion:verify` reran all 20 Playwright tests successfully, then stopped at the shared clean-commit precondition because the generated references are not yet committed. The exact reference commit is therefore `REFERENCE_COMMIT_PENDING_SECTION_1B_FINALIZATION` until controller finalization.
-- `npm run design:lv-zion:review` remains pending the clean-commit precondition. Section 1B is not complete and no review pass is claimed here.
+- Controller fidelity verification against the references frozen in commit `237996362b88a5ce4992a02260f1d83488fd29a1` initially found two member-home mismatches: `member-home-phone` at `3.957%` and `member-home-desktop` at `3.706%`. The other eight cases were `0.000%`, and the Playwright suite passed `20/20`.
+- The prototype-only correction aligned member-home typography, spacing, card sizing, footer placement, and action icon treatment with the committed selected evidence. No approved reference, manifest, fidelity configuration, mask, threshold, or source evidence changed.
+- Final `npm run design:lv-zion:verify` passed all 10 fidelity cases: `member-home-phone` `0.000%`, `member-home-desktop` `0.026%`, and the other eight cases `0.000%`.
+- The required external Haiku sweep and independent Claude Opus 5 review were not run. They are recorded as waived in the final disposition below, and no independent approval is claimed.
 - Allowed deviations are limited to semantic accessibility markup, visible focus, reduced-motion behavior, and browser rendering differences that preserve the selected silhouette and interaction contract. Material changes require Anthony's explicit reapproval.
 - No production UI, source app code, database, authentication, Firebase, Vercel, existing design package, or protected untracked plan changed. No commit, push, or deployment was performed by this implementation lane.
+
+### Section 1B final review and owner waiver, 2026-08-28
+
+- The required external Haiku launch was blocked before execution because exporting the isolated about 950 KB review package to Claude lacked specific authorization. No review payload left the Mac.
+- Anthony chose option 2 to waive the Haiku and independent Claude Opus 5 review gates and finish with Sol only.
+- Haiku and Opus were not run, and no independent approval is claimed. Sol controller manual review passed with no actionable defect.
+- Local contract, 20 of 20 Playwright tests, axe zero violations, keyboard, visible focus, reduced motion, fidelity results, protected path check, privacy scan, and diff check passed.
+- Final fidelity values for the current prototype, verified against the references frozen in commit `237996362b88a5ce4992a02260f1d83488fd29a1`: `member-home-phone` `0.000%`, `member-home-desktop` `0.026%`, and the other eight cases `0.000%`.
+- No production UI, database, authentication, Firebase, Vercel, Companion, Worship, or Rooms target changed. No deployment occurred.
+- Section 1B is complete under Anthony's explicit owner waiver. Section 2 is ready for a fresh chat. No independent review approval is claimed.
 
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
-- Section 1B: implementation pre-review, pending controller clean commit and required reviews
-- Section 2: pending Section 1B
+- Section 1B: complete under Anthony's explicit owner waiver
+- Section 2: ready for a fresh chat
 - Section 3: pending Section 2
 - Section 4A: pending Section 3
 - Section 4B: pending Section 4A

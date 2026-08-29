@@ -305,6 +305,20 @@
       color: var(--muted);
       font-size: 14px;
     }
+    .member-home-shell .module-card p {
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+    .member-home-shell .card-copy h2 { letter-spacing: -0.02em; }
+    .member-home-shell .action svg {
+      fill: #000;
+      stroke: none;
+      stroke-width: 1px;
+      stroke-linecap: butt;
+      stroke-linejoin: miter;
+    }
     @media (min-width: 560px) {
       .page { width: min(100% - 64px, 1152px); }
       .hero { padding-top: 42px; }
@@ -326,6 +340,53 @@
       .journey-page h1 { font-size: 48px; }
       .journey-card { padding: 28px; }
       .admin-layout { display: grid; grid-template-columns: 0.85fr 1.15fr; align-items: start; gap: 48px; }
+    }
+    @media (min-width: 1080px) {
+      .member-home-shell { padding-bottom: 28px; }
+      .member-home-shell .topbar { padding-bottom: 18px; }
+      .member-home-shell .account { padding: 10px 16px; }
+      .member-home-shell .member-home-hero h1 {
+        max-width: 510px;
+        margin-top: 16px;
+        letter-spacing: -0.045em;
+      }
+      .member-home-shell .member-home-hero .eyebrow { font-size: 13px; }
+      .member-home-shell .member-home-hero .lede {
+        max-width: 470px;
+        margin-top: 20px;
+        line-height: 1.7;
+      }
+      .member-home-shell .member-home-hero .privacy {
+        max-width: 500px;
+        margin-top: 24px;
+        padding: 14px 16px;
+      }
+      .member-home-shell .member-home-hero .modules { gap: 16px; }
+      .member-home-shell .member-home-hero .module-head {
+        justify-content: space-between;
+        gap: 20px;
+      }
+      .member-home-shell .member-home-hero .module-head::after {
+        content: "";
+        order: 2;
+      }
+      .member-home-shell .member-home-hero .card-copy h2 { letter-spacing: -0.025em; }
+      .member-home-shell .member-home-hero .label {
+        margin-top: 5px;
+        color: #7a746c;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .member-home-shell .member-home-hero .module-card > p { margin-top: 16px; }
+      .member-home-shell .member-home-hero .action {
+        margin-top: 18px;
+        padding: 10px 18px;
+      }
+      .member-home-shell footer {
+        margin-top: 0;
+        padding-top: 18px;
+        font-size: 14px;
+      }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -371,9 +432,9 @@
       };
       const icon = (name, className = "") => `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
       const stateMarker = (name) => `data-prototype-screen="${name}"`;
-      const shell = (content, accountLabel, accountHref, mainAttributes = "", footerText = "Fictional Section 1B evidence only.") => `
+      const shell = (content, accountLabel, accountHref, mainAttributes = "", footerText = "Fictional Section 1B evidence only.", pageClass = "") => `
         <a class="skip" href="#main-content">Skip to content</a>
-        <div class="page">
+        <div class="page ${pageClass}">
           <header class="topbar">
             <a class="wordmark" href="${href("member", "home")}" data-primary-action="home">LV Zion</a>
             <a class="account" href="${accountHref}">${accountLabel}</a>
@@ -392,7 +453,7 @@
         </article>`;
 
       const memberHome = () => shell(`
-        <section class="hero" aria-labelledby="page-title" ${stateMarker("member-home")}>
+        <section class="hero member-home-hero" aria-labelledby="page-title" ${stateMarker("member-home")}>
           <div>
             <p class="eyebrow">One private account</p>
             <h1 id="page-title">Your service and ministry work, in one place.</h1>
@@ -404,7 +465,7 @@
             ${moduleCard({ kind: "preaching", iconName: "lock", title: "Preaching", label: "Coming soon", description: "Preaching will appear here when its release is ready.", action: "Coming soon", actionHref: href("member", "home"), actionName: "member-coming-soon", disabled: true })}
             ${moduleCard({ kind: "rooms", iconName: "door", title: "Study Rooms", label: "Read-only schedule", description: "See the read-only schedule for Tuesday and Saturday.", action: "View schedule", actionHref: href("member", "rooms"), actionName: "member-rooms" })}
           </div>
-        </section>`, "Avery Sample", href("member", "account"), "", "Fictional Section 1A evidence only.");
+        </section>`, "Avery Sample", href("member", "account"), "", "Fictional Section 1A evidence only.", "member-home-shell");
 
       const memberAccount = () => shell(`
         <section class="journey-page" aria-labelledby="account-title" ${stateMarker("member-account")}>
