@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 29, 2026 (LV Zion App Section 3 review-complete locally, controller Git closure pending)
+Last updated: August 29, 2026 (LV Zion App Section 3 complete, commit 9d037c7 pushed)
 
 ## Active LV Zion App plan
 
@@ -11,20 +11,21 @@ release section may merge reviewed work into `main`. Sections 1A, 1B, and 2 are
 complete. Anthony explicitly waived the Section 2 Claude gate after five
 unsuccessful results, so no independent Section 2 approval is claimed. The
 module catalog and access foundation is locally verified but is not deployed.
-Section 3 is fully verified and review-complete locally after a final independent
-Terra `PASS` on `codex/lv-zion-app`. The third and final permitted Claude Opus
-review returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude
-approval is claimed. Controller-owned Git commit and push remain pending. Section
-4A remains pending that Git closure. The August Entry repair below is complete
-historical release evidence.
+Section 3 is complete, fully verified, and review-complete locally after a final
+independent Terra `PASS` on `codex/lv-zion-app`. The third and final permitted
+Claude Opus review returned `CHANGES_REQUIRED` with one P3 that was corrected; no
+Claude approval is claimed. The implementation and pre-Git documentation were
+committed as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed
+successfully to `origin/codex/lv-zion-app`. Section 4A is ready and not started.
+The August Entry repair below is complete historical release evidence.
 
-## Section 3 final candidate status
+## Section 3 completion status
 
-The candidate started from baseline
+The completed Section 3 started from baseline
 `164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at
 [https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and
 follows `main`. No production deployment, migration, or environment change
-occurred. The Section 3 features below are local branch work and are not live.
+occurred. The Section 3 features below remain branch work and are not live.
 
 What now works locally: the catalog-driven member home; accurate granted,
 account-only, denied, coming soon, archived, unavailable, and informational
@@ -77,9 +78,11 @@ because Next could not fetch the approved Google font. A network-authorized loca
 rerun completed the build and all tests. This is verification-environment
 evidence, not a product defect or user action.
 
-Section 3 is fully verified and review-complete locally. Controller-owned Git
-commit and push remain pending at this exact moment. Section 4A remains pending
-that Git closure. Production is unchanged and no deployment occurred.
+Section 3 is complete and review-complete locally. Commit `9d037c7`, subject
+`Complete LV Zion App Section 3`, was pushed successfully to
+`origin/codex/lv-zion-app`. Section 4A is ready and not started. Both protected
+untracked plans remain outside the commit and unchanged. Production is unchanged
+and no deployment or migration occurred.
 
 ## Current Entry repair state - August 28, 2026
 

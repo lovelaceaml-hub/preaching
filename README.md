@@ -54,13 +54,13 @@ Preaching Companion release is parked for later.
   [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md).
 - **Forward app work:** Section 2's module catalog and access foundation is
   complete on `codex/lv-zion-app` under Anthony's explicit Claude review waiver.
-  Section 3 is fully verified and review-complete locally after a final
+  Section 3 is complete, fully verified, and review-complete locally after a final
   independent Terra `PASS`. The third and final permitted Claude Opus review
   returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude approval
-  is claimed. Controller-owned Git commit and push remain pending, so Section 4A
-  remains pending that Git closure. See the [active plan](docs/PLAN-LV-ZION-APP.md)
-  and [handoff](docs/HANDOFF.md). Production still follows `main` and remains
-  unchanged; no deployment occurred.
+  is claimed. Commit `9d037c7` was pushed successfully to
+  `origin/codex/lv-zion-app`. Section 4A is ready and not started. See the
+  [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
+  Production still follows `main` and remains unchanged; no deployment occurred.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
     the reviewed server gate, production migration, live deployment, verified
     Mac receipt consumed by the approved repair, authenticated admin status

@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: Section 3 fully verified and review-complete locally after final independent Terra PASS, controller-owned Git commit and push pending, Sol-controlled Luna lane
+Status: Section 3 complete, fully verified and review-complete locally, commit 9d037c7 pushed to origin/codex/lv-zion-app, Section 4A ready and not started, Sol-controlled Luna lane
 
 ## Outcome
 
@@ -1044,24 +1044,29 @@ Hygiene: Haiku 4.5 low sweep before review
 - Final review iteration 3 accepted four bounded corrections before completion: prefer the Vercel-owned client address header before the canonicalized fallback; reject database configuration loaded from Next production env files in the isolated browser launcher; keep explanatory prose at the Section 3 16px baseline while preserving compact labels and metadata; and run axe checks across authentication, pending, error, and offline states. One sequential Luna Max writer owns those corrections. No later-section module redesign or production release scope is added.
 - The first corrected fidelity rerun passed 30 of 32 journeys but rejected both frozen screenshots after every card summary and privacy notice was enlarged. The research contract already classifies approved card text and compact privacy notices as the stated smaller-text exception. Correction iteration 5 therefore keeps the hero description and signup pending body at 16px, restores only approved compact card summaries and privacy metadata, and leaves the references and 0.01 threshold unchanged.
 
-### Section 3 final candidate, 2026-08-29
+### Section 3 completion, 2026-08-29
 
-- The final candidate started from baseline `164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at [https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and follows `main`; no production deployment, migration, or environment change occurred. Every Section 3 feature below is local branch work and is not live.
+- Section 3 started from baseline `164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at [https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and follows `main`; no production deployment, migration, or environment change occurred. Every Section 3 feature below remains branch work and is not live.
 - Seventeen Luna Max research, design, and code-review agents plus one Terra challenge completed the non-Preaching sweep. The approved Current LV Zion direction remains frozen. Later-scope findings remain with their owning sections and are not Section 3 blockers: Worship waterfall, bundle, offline, and focus work; Rooms TV false-open, hydration, races, and semantics; Administrator contrast, tab semantics, and phone layout; and account lifecycle timing and concurrency.
 - What now works locally: a catalog-driven member home; accurate granted, account-only, denied, coming soon, archived, unavailable, and informational states; Preaching disabled with no route; a server-derived Administrator entry to `/partner/manage`; open registration with zero grants and a durable email-verification pending state; pending-account UI; verified-only direct grants on PostgreSQL with intentional legacy SQLite compatibility; five signup attempts per IP per hour and five per subject; signed-out navigation fails closed; an accessible auth and forgot-password flow; LV Zion App metadata while the visible wordmark stays LV Zion; unchanged manifest `id`, `start_url`, and `scope`; and read-only Rooms.
 - The browser harness is fixed to `127.0.0.1:3218`, uses one worker and a fresh temporary SQLite database, rejects inherited or project network database configuration and production host or Vercel targets, forces private-pilot authority off, verifies Next 16 env-file suppression against installed `@next/env`, and cleans temporary files. Dependence on current Next 16 internal processed-env behavior is regression-covered and is not a user action.
 - Final fresh evidence: dedicated real-app Playwright `32/32` in `45.0s` with one worker at desktop `1440 x 900` and phone `390 x 844`; focused Vitest `9 files/93 tests`; full Vitest `83 files/738 tests`; TypeScript no-emit passed; ESLint passed with `0` errors and two pre-existing Rooms configuration warnings; the frozen verifier passed `20/20`; fidelity `member-home-phone` `0.000%`, `member-home-desktop` `0.026%`, and every other frozen case `0.000%`; the production build passed inside the isolated real-app browser harness. The approved PNGs and `0.01` threshold are unchanged.
 - Review disposition: the third and final permitted Claude Opus review returned `CHANGES_REQUIRED` with one P3: signed-in zero-grant informational cards looked like filled buttons while inert. Luna Max corrected informational-request to use a muted presentation and added account-only browser coverage for `aria-disabled`, absent `href`, transparent background, and zero border radius. Granted Link rendering and frozen references were unchanged. Two browser navigation-context races were stabilized with committed-document and data-design-ready waits without changing product behavior. A fresh final independent Terra challenge returned `PASS` with no actionable P0 to P3 finding after both corrections. No Claude approval is claimed.
 - The cold-cache browser build initially stalled inside the restricted sandbox because Next could not fetch the approved Google font. A network-authorized local rerun completed the build and all tests. This is verification-environment evidence, not a product defect or user action.
-- Section 3 is fully verified and review-complete locally. Controller-owned Git commit and push remain pending at this exact moment. Section 4A remains pending that Git closure. Production is unchanged and no deployment occurred.
+- Section 3 is fully verified and review-complete locally. Section 4A is ready and not started. Production is unchanged and no deployment occurred.
+
+### Section 3 Git closure, 2026-08-29
+
+- The Section 3 implementation and pre-Git documentation were committed in `/Users/anthony/Projects/preaching` as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed successfully to `origin/codex/lv-zion-app`.
+- Both protected untracked plans remain outside the commit and unchanged. Nothing was merged to `main`, deployed, migrated, or changed in production; the live production app remains unchanged.
 
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
 - Section 1B: complete under Anthony's explicit owner waiver
 - Section 2: complete under Anthony's explicit owner waiver after five unsuccessful Claude results
-- Section 3: fully verified and review-complete locally after final independent Terra PASS; controller Git commit and push pending
-- Section 4A: pending Section 3 Git closure
+- Section 3: complete, fully verified and review-complete locally after final independent Terra PASS; commit `9d037c7` pushed to `origin/codex/lv-zion-app`
+- Section 4A: ready and not started
 - Section 4B: pending Section 4A
 - Section 4C: pending Section 4B
 - Section 5A: pending Section 4C
