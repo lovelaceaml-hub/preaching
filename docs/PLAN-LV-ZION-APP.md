@@ -1,6 +1,6 @@
 # LV Zion App: unified member and Administrator platform
 
-Status: Section 3 complete, fully verified and review-complete locally, commit 9d037c7 pushed to origin/codex/lv-zion-app, Section 4A ready and not started, Sol-controlled Luna lane
+Status: Sections 1A, 1B, 2, and 3 complete; this August 30, 2026 research gate is complete; Section 4A is ready and not started; Sol-controlled Luna lane
 
 ## Outcome
 
@@ -8,7 +8,9 @@ Rename the visible Vercel product to **LV Zion App** while keeping [https://lvzi
 
 New accounts begin with no module access. Administrators grant access per active module. Preaching stays visible as **Coming soon**. The Firebase Worship Duty app remains the temporary schedule authority and synchronizes one way into Vercel until Anthony explicitly authorizes the final redirect.
 
-No production launch, Firebase redirect, account deletion, destructive migration, or real-data reconciliation follows automatically from this plan.
+No production launch, Firebase redirect, account deletion, destructive migration, or real-data reconciliation follows automatically from this plan. Anthony's August 30, 2026 owner instruction authorizes finishing every remaining section, all named in-scope project mutations, section commits, final merge and push, production release after all written 9A and 9B gates, sequential high-risk feature enablement after stability gates, and deferred redirect or cutover after parity gates. It does not waive any backup, privacy, reconciliation, verification, review, rollback, or monitoring gate.
+
+No irreversible operation is permitted outside the named section envelope and its written safety, privacy, backup, verification, review, reconciliation, rollback, and monitoring gates.
 
 ## Locked product decisions
 
@@ -26,22 +28,24 @@ No production launch, Firebase redirect, account deletion, destructive migration
 - Design family: calm service utility
 - Prototype data: fictional only
 - Release authority: Anthony alone
+- Current owner authorization, August 30, 2026: finish every remaining section and all named in-scope project mutations; make section commits; complete the final merge and push; release to production after all written 9A and 9B gates; enable high-risk features sequentially after their stability gates; and perform the deferred redirect or cutover after parity gates. No further approval pause is needed for these already named operations. Safety, privacy, backup, reconciliation, review, rollback, and monitoring gates remain mandatory.
+- Current bounded design authorization, August 30, 2026: material changes needed to make Administrator sections URL-addressable are authorized within the frozen Current LV Zion family. This does not authorize a new global member-home rail or bottom bar. Preserve the deliberate Worship and Rooms design families unless a proven accessibility defect requires a bounded correction.
 
 ## Sol-controlled Luna execution contract
 
-- **Controller:** `gpt-5.6-sol`. Sol owns user communication, architecture, scope, section capsules, shared interfaces, integration, Git state, verification, review routing, and release decisions.
-- **Implementation:** `executor_luna`, pinned to `gpt-5.6-luna` at max effort. Luna writes only the bounded files assigned by the current section and returns evidence to Sol. Sol does not replace Luna as the production writer unless Anthony approves a recorded section-boundary change.
-- **Agents:** use one Luna writer by default. Add read-only `explorer` or `planner_sol` agents only for a named, bounded sidecar. The workspace-write `tester` role is not described as read-only and is not used by this plan. `doc-writer` may run only after the section's code writer has finished, owns only named documentation paths, and never touches code, migrations, tests, Git, or deployment. Parallel writers require separate repositories or worktrees and disjoint absolute-path ownership. Shared migrations, authorization services, indexes, route contracts, and integration files always remain sequential.
-- **No capacity fan-out:** this plan does not authorize a 100-agent resident workflow. It authorizes only the agents named in each section. A wider fan-out requires a separate Anthony-approved canary and revised ownership map.
-- **Review:** Sol runs the native Codex controller review for every section. The plan preserves the requested independent Claude Opus 5 high review for each section because the work is user-facing, security-sensitive, or data-sensitive. A required independent review has no model substitute. Sonnet fallback is advisory only and can never satisfy the required Opus gate. A failed or rejected required review leaves the section pending.
-- **Hygiene:** Haiku 4.5 low runs a read-only, reporting-only mechanical sweep before substantive review. Any accepted hygiene fix returns to the section's single Luna writer.
+- **Controller:** `gpt-5.6-sol`. Sol owns user communication, architecture, scope, section capsules, shared interfaces, integration oversight, Git-state oversight, verification oversight, review routing, and release decisions. Sol does not implement, run the executor's verification, merge or push release state, or mutate production.
+- **Implementation:** every Luna implementation worker is `executor_luna`, pinned to `gpt-5.6-luna` at max effort. A bounded Sol or Terra subagent may implement when explicitly assigned, with its exact model and effort recorded in the capsule and its applicable weekly availability at least 40 percent. Each worker writes only the bounded files assigned by the current section or capsule and returns evidence to Sol. Root Sol remains controller-only and does not implement, run executor verification, merge or push release state, or mutate production.
+- **Agents:** fast mode is enabled for this project. The August 30 planning gate completed 21 named Luna Max read-only research, design, and code-review lanes plus two Terra challenges; those lanes produced findings only and do not grant implementation authority. The project may use up to 10 Sol agents, 20 Terra agents, and 100 Luna agents, subject to the platform hard cap of 100 active agents total including root. Parallel independent read-only lanes and disjoint absolute-path implementation capsules are allowed only after Sol records the ownership map. Sol subagents and Terra subagents may implement, test, document, perform Git work, release, enable flags, or cut over only when explicitly assigned bounded ownership with their exact model and effort recorded and their applicable weekly availability is at least 40 percent. Reviewer-role Terra agents remain read-only. Luna implementation workers remain at max effort. Shared migrations, schemas, authorization services, indexes, route contracts, interfaces, Git integration, release, flags, cutover, and production operations always remain with one explicit owner and run sequentially.
+- **Availability safeguard:** before each new Sol or Terra mutation or operations dispatch, root Sol inspects and records the visible weekly availability percentage when available. If the applicable Sol or Terra allowance is below 40 percent, or cannot be confirmed, that family returns to its original role: Sol subagents perform planning, architecture, coordination, and review only; Terra subagents perform read-only review and challenge only. No new mutation or operations capsule for that family starts. Any already-running Sol or Terra mutation capsule stops at its next safe boundary and hands off to Sol or Luna. Luna Max is the implementation lane for work from a family below threshold or with unconfirmed availability. This is a routing safeguard, not a new user approval pause.
+- **Review:** Sol runs the native Codex controller review for every section. Terra is the read-only independent challenge and review when assigned that reviewer role. A Terra subagent assigned implementation is not the reviewer for that same work unless the capsule explicitly separates the roles. Claude is usage-gated and may be used at most three times total, only after Section 4B for administrator and transfer security, after Section 5A for support security, and after Section 9A for cumulative readiness. No per-section Claude review is mandatory, and no other model silently substitutes for a required Terra review.
+- **Hygiene:** a bounded `executor_luna` worker at Luna Max performs each read-only, reporting-only mechanical sweep before substantive review. Any accepted hygiene fix stays with the owning section's Luna writer.
 - **Fallback runtimes:** Antigravity setup lines are boundary-switch fallbacks only. They authorize no work unless Anthony explicitly changes the section lane and Sol records that switch in the Build log.
-- **One section at a time:** this is a Steps plan. Each section starts in a fresh chat and stops after its Build log, review, commit, push, and next-section handoff are complete.
+- **Section boundaries:** this is a Steps plan executed in the current chat with the required dependency order. Shared sections stop after their Build log, review, commit, push, and next-section handoff are complete. Fast-mode independent read-only lanes or disjoint implementation capsules may run in parallel only when their absolute-path ownership and dependencies do not overlap and Sol records the map first. A fresh chat is not required or implied. Only Sol may record a section-boundary handoff or a deliberate runtime change before the next section starts.
 
 ## Repository and privacy boundaries
 
 - Production is live and has no staging environment. Pushing reviewed `main` auto-deploys Vercel.
-- All planning and implementation commits stay on `codex/lv-zion-app`. Section 9B is the only section allowed to merge that reviewed branch into `main`, and only after Anthony explicitly authorizes the production release.
+- All planning and implementation commits stay on `codex/lv-zion-app`. Section 9B is the only section allowed to merge that reviewed branch into `main`, and only after its written gates pass under Anthony's current owner authorization.
 - Postgres pool maximum is 1. Never put server database reads in `Promise.all`.
 - Inside every transaction, every helper receives and uses that transaction's single client. No helper may acquire another pool connection until the transaction ends. Sections 4A, 4B, 5A, and 7 include a nested-acquisition failure test.
 - Authentication is centralized in `src/lib/partner/service.ts`, `src/lib/partner/auth-policy.ts`, `src/lib/partner/http.ts`, `src/lib/partner/db.ts`, and `src/proxy.ts`. A section may change one of these only when its allowlist names the exact path and Sol has recorded the public-contract effect first.
@@ -69,18 +73,24 @@ Use `npm_config_cache=/tmp/npm-cache` for any npm or npx dependency operation. D
 
 ## Required pre-implementation adversarial reviews
 
-Section 1A cannot start until both reviews below are recorded as resolved in the Build log.
+The planning gate is now recorded in this document and must be kept current at
+each section boundary. Sol performs the controller attack. Terra performs the
+independent read-only challenge. Claude is not mandatory here and is reserved
+for the three usage-gated post-section calls named in the routing contract.
 
-1. `planner_sol` reads the canonical plan, AGENTS, and HANDOFF in read-only mode and attacks architecture, ownership, safety, testability, rollback, and Luna sizing.
-2. Claude Opus 5 high reads an owner-only isolated copy of this plan with write tools disabled and performs the same independent attack.
+The August 30 research ledger is the complete evidence table for this planning
+gate: `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`.
+It records 21 Luna Max read-only research, design, and code-review lanes and two
+Terra challenges. The accepted findings below are implementation constraints,
+not a claim that any future behavior is live.
 
-Both reviewers receive this verdict-neutral brief:
+Both required reviewers receive this verdict-neutral brief:
 
 ```text
 You are a read-only adversarial plan reviewer. Do not edit files or Git state. Argue against the plan. Identify missing decisions, unsafe assumptions, untestable acceptance criteria, scope creep, rollback gaps, sequencing defects, live-production risks, and sections too ambiguous or too large for executor_luna. Check Sol-controlled Luna routing, exact ownership, design freeze, module access, account lifecycle, duplicate transfer, support mode, Firebase authority and synchronization, release readiness, production release, and deferred redirect. Return actionable findings highest severity first. End with APPROVED, CHANGES_REQUIRED, or BLOCKED. Do not include real member names, credentials, reviewer verdicts from another review, or raw production data.
 ```
 
-If the Opus call cannot run, the Build log records the exact failure and the review remains pending. No other model silently substitutes for the required Opus attack.
+If a required Terra challenge cannot run, the Build log records the exact failure and the review remains pending. No other model silently substitutes for the required Terra challenge.
 
 ## Frozen design targets
 
@@ -98,12 +108,14 @@ If the Opus call cannot run, the Build log records the exact failure and the rev
 - Allowed deviations: semantic accessibility markup, visible keyboard focus, reduced-motion behavior, and browser rendering differences that preserve the selected silhouette and interaction contract. No material visual deviation is allowed after freeze.
 - Material change definition: a change to layout structure, navigation model, required state inventory, color roles, typography roles, or the signature service interaction.
 - Reapproval rule: any material change returns to Anthony for explicit reapproval. References must not be updated to conceal a mismatch.
+- Typography targets: running prose is `1rem / 1.5` at the same body size on phone and desktop, about 60ch; labels are `12 / 16` or `14 / 20`; supplemental text is no smaller than `11 / 16`; actions are `14-16 / 20-24`; and `44 x 44` CSS pixels is preferred for targets. These are product targets, not universal WCAG mandates.
+- Preserve the deliberate module-specific Worship and Rooms palettes and typography exceptions. Do not normalize all tokens or remove material gradients without a section-specific approved correction.
 
 ## Section 1A: Design contracts, directions, and Anthony's choice
 
 Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
@@ -111,7 +123,7 @@ Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
 Agents: `explorer` read-only for current journey and asset inventory, then one `executor_luna` writer for contracts and direction artifacts. No parallel writers.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
 Hygiene: Haiku 4.5 low sweep before review
 
@@ -140,7 +152,7 @@ Hygiene: Haiku 4.5 low sweep before review
 
 Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
@@ -148,7 +160,7 @@ Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
 Agents: one `executor_luna` writer for the selected prototype and separate LV Zion fidelity configuration. A read-only `explorer` may inspect the approved artifacts first. No parallel writers.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
 Hygiene: Haiku 4.5 low sweep before review
 
@@ -178,7 +190,7 @@ Hygiene: Haiku 4.5 low sweep before review
 
 Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
@@ -186,7 +198,7 @@ Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
 Agents: one `executor_luna` writer. An optional `explorer` may map consumers read-only before implementation. No parallel writers because schema, authorization, APIs, and compatibility types share one contract.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
 Hygiene: Haiku 4.5 low sweep before review
 
@@ -230,7 +242,7 @@ Hygiene: Haiku 4.5 low sweep before review
 
 Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
@@ -238,7 +250,7 @@ Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
 
 Agents: one `executor_luna` writer. A separate `explorer` may perform a read-only frozen-journey check after the writer finishes. No concurrent UI writers.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
 Hygiene: Haiku 4.5 low sweep before review
 
@@ -294,155 +306,348 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ## Section 4A: Administrator account services, APIs, roles, and audit
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer for the migration, service, API, and integration-test contract. A read-only `explorer` may inventory linked ownership records. No parallel writers because transaction and authorization boundaries overlap.
+Agents: after the first static/API safety gate and shared schema and interface freeze, the Section 4A order is: one owner freezes migration 044, shared services, and interfaces; bounded parallel Luna Max capsules cover the admin domain, auth and outbox, password consumers and documentation, migration runner, and Rooms future-start grant; one bounded integration owner, defaulting to `executor_luna` at Luna Max, reconciles those capsules and owns the migration, service, API, and integration-test contract; then Sol review and the assigned Terra challenge run before the Section 4B handoff. A Sol or Terra subagent may take a named capsule or the integration owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and overlapping shared files and production operations retain one explicit owner.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
+
+### First gate: static and API safety matrix
+
+Before any lifecycle or authentication change, Section 4A must produce and pass the static and API safety matrix. `/Users/anthony/Projects/preaching/src/lib/partner/admin-route-inventory.ts` and its test enumerate every privileged route, including module grants, global roles, recovery, audit, organization deletion, member deletion, membership deactivate and restore, the Administrator module routes, and every other privileged route. The matrix records the route, method, actor and session requirement, mutation disposition, legacy-cookie disposition, feature flag, and focused test. Canonical privileged writes move under `/api/partner/admin/*`; every existing `/api/partner/admin/*` route must use a strict current-session-only admin wrapper, and the inventory test fails until every route does so. Retired old privileged routes hard-fail with zero state change and reject legacy-cookie-only calls. Every legacy destructive deletion endpoint, including `/api/partner/organization/delete` and `/api/partner/members/[id]/delete`, hard-fails with zero mutation before any lifecycle behavior is allowed to run. Membership deactivate and restore routes that call `setMembershipActive` must either hard-fail with zero mutation or route through the canonical admin lifecycle path with current-session authorization, and focused tests must prove the disposition. The focused inventory command must pass before lifecycle or authentication work begins.
+
+### Persisted email-change workflow
+
+Migration `044_admin_account_lifecycle.sql` persists one open email-change request per user with exactly these states: `pending_old_approval`, `pending_new_verification`, `completed`, `cancelled`, and `expired`. The start, approve-old, verify-new, and cancel route family is `/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/change`. Each token is single-use and stored only as a hash, delivered first as a URL fragment and then submitted by POST. Every request expires after 24 hours in total. A new request supersedes the old request, old-mailbox approval precedes delivery to the new address, and completion is atomic: update the address, increment auth generation, revoke sessions, return the user to sign-in without a new cookie, and enqueue durable notifications to both old and new addresses through the outbox. A first address with no verified old mailbox remains a single-address verification flow, not a two-mailbox replacement. Cancellation, expiry, replay, enumeration-safe responses, and rollback are required test cases.
+
+### Lifecycle state, lock, and transaction contract
+
+Migration `044_admin_account_lifecycle.sql` uses exactly these lifecycle states: `operational`, `suspended`, `deletion_review`, and `deactivated`. `active` remains a compatibility state, while authentication requires the profile to be active, lifecycle state `operational`, not deleted, not locked, and at the matching `auth_generation`. Review rows use `pending`, `approved`, and `cancelled`. Every lifecycle transition increments `auth_generation` and revokes sessions transactionally. A database `BEFORE INSERT` session guard takes the same per-user authority lock and rechecks profile and lifecycle state before inserting a session. All privileged mutations revalidate the exact current session and active app-admin role inside the transaction. Sign-in revalidates the exact submitted credential after locks. Reset revokes sessions, clears current and legacy cookies, and never issues a new session. The last-admin quorum counts only authenticating active administrators.
+
+Canonical lock order is app-admin quorum advisory lock when needed, then sorted per-user authority advisory locks, sorted profile row locks, sessions, credentials and auth tokens, roles, grants and denials, and lifecycle audit. The same advisory-before-profile order applies to transfer work in Section 4B. The allowlisted `/Users/anthony/Projects/preaching/src/lib/partner/enrollment.ts` path participates in these enrollment and session invariants.
+
+### Password contract and offline blocklist asset
+
+Newly established passwords are 15 to 128 Unicode code points. Preserve and hash the exact submitted string with no composition or rotation. Existing stored credentials remain valid for sign-in. For blocklist screening only, derive a temporary NFC plus lowercase canonical form and compare that whole secret against a substantial common and compromised-password digest blocklist. Never substring-match, normalize the stored secret, or replace whole-secret comparison with a partial match. Use an offline pinned SecLists digest asset: `/Users/anthony/Projects/preaching/src/lib/partner/password-blocklist.sha256.bin` is paired with `/Users/anthony/Projects/preaching/src/lib/partner/password-blocklist.meta.json`, which records the source tag, source commit, source hash, and digest count. The asset is server-only and the bundle check must fail if it is missing, corrupt, mismatched, or exposed to a client bundle. A missing or corrupt asset returns 503 only for new-secret operations; existing credential sign-in remains available. Never keep the raw corpus in Git and never log candidate passwords or candidate hashes. Verify new-password UI and call sites in `/Users/anthony/Projects/preaching/src/components/auth/SignUpForm.tsx`, `/Users/anthony/Projects/preaching/src/app/partner/recover/page.tsx`, and `/Users/anthony/Projects/preaching/src/components/partner/AccountEmailSettings.tsx` against this contract. The legacy path-token page is retirement-only and is not a new-password call site.
+
+### Outbox and verification delivery contract
+
+Enqueue a durable typed outbox row inside the business state-change transaction. External delivery occurs only after commit. Use an encrypted recipient snapshot, hash-only reconstructable domain-separated tokens, and enumerated event and template types. Never store plaintext message, address, or token payloads. Outbox states are `queued`, `claimed`, `sending`, `accepted`, `retry_wait`, `failed`, `unknown`, and `cancelled`; ambiguous `sending` is not auto-retried. Allow at most five attempts with delays of 1, 2, 5, and 10 minutes. Terminal rows wipe encrypted recipient material and retain only minimal metadata for 30 days. Rollback leaves neither the state change nor its outbox row. Verification resend uses a constant `202` response, a 60-per-IP-per-hour limit, a 5-per-subject-per-hour limit, and a 60-second cooldown. Public reset and resend responses use one 300ms minimum timing policy plus 0 to 50ms injected cryptographic jitter, tested with a virtual clock and not as a wall-clock CI gate.
+
+### Recovery boundary
+
+The legacy path-token recovery page and API hard-fail with zero mutation before token lookup: `/Users/anthony/Projects/preaching/src/app/partner/recover/[token]/page.tsx` and `/Users/anthony/Projects/preaching/src/app/api/partner/recovery/[token]/accept/route.ts`. The current recovery page and accept route are `/Users/anthony/Projects/preaching/src/app/partner/recover/page.tsx` and `/Users/anthony/Projects/preaching/src/app/api/partner/recovery/accept/route.ts`; they use guarded request bodies. Recovery and email fragment pages immediately strip the fragment before guarded decoding and POST body submission.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 4A, Administrator account services, APIs, roles, and audit
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts`
-- In scope: build the server contract for searchable accounts, invitations, module access and source, organization placement, Worship departments, coordinator roles, sessions, and audit history; support profile correction, invitation replacement, recovery setup, suspension, reactivation, module grants, role changes, and non-destructive deletion-request review; place every new privileged route under `/api/partner/admin/*`, protected by the standard active session plus `requireAppAdmin` policy.
-- Protected / out of scope: never expose passwords; never transfer credentials; never remove the last administrator; never mutate authority, access, suspension, role, or deletion state without a required reason and audit event; do not create new routes under the legacy `/api/admin` namespace.
-- Acceptance: every account lifecycle operation is server-authorized and audited; unauthenticated, ordinary-member, and legacy-token-only requests are rejected; suspension revokes all active sessions; last-administrator protection applies to suspension, role removal, and deletion approval; deletion approval means suspend the account, revoke sessions and grants, redact only approved profile contact fields, retain audit and historical actor references, and mark `deletion_approved` with reason, actor, and timestamp; irreversible deletion remains out of scope and requires a separate Anthony-authorized plan; effective access is explained; password material never appears in API responses; every transaction helper uses the passed transaction client and nested pool acquisition fails a regression test.
-- Verify: create and run `src/lib/partner/admin-accounts.integration.test.ts` for authorization, required reasons, deletion terminal state, session revocation, rollback, nested acquisition, and last-admin guards; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/admin-accounts.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/module-access.integration.test.ts src/lib/partner/test-database-guard.test.ts`; then run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- Mandatory installed Next 16 first reads for applicable writers: `/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/01-getting-started/15-route-handlers.md`, `/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/authentication.md`, `/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/data-security.md`, `/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/backend-for-frontend.md`, and `/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/environment-variables.md`. Record the resolved installed paths in each capsule before dispatch.
+- In scope: first disable or replace the reachable permanent-delete route and service with a non-destructive deletion-review operation. The static and API safety matrix above is the first gate. Cover searchable accounts, invitations, module access and source, organization placement, Worship departments, coordinator roles, sessions, and audit history; profile correction, invitation replacement, recovery setup, suspension, reactivation, module grants, role changes, membership deactivation and restoration, and deletion review. Every canonical privileged write is under `/api/partner/admin/*` and requires the current authenticated session plus `requireAppAdmin`, with no legacy token or browser-only authority path. Membership routes that call `setMembershipActive` must hard-fail with zero mutation or use the canonical admin lifecycle route. Add a distinct lifecycle state for deletion review, an append-only PII-minimized lifecycle audit, a required reason, and a last-administrator guard. All transaction helpers use the passed client, and suspension/session races are serialized and tested.
+- In scope, authentication: make verification resend visible with a constant `202` response, token supersession, independent 60-per-IP-per-hour and 5-per-subject-per-hour limits plus a 60-second cooldown while preserving the approved signup limits, and no module grant from verification. Require 15 to 128 Unicode code points for newly established, signup, and reset passwords while keeping stored credentials valid. Preserve and hash the exact submitted string, and for blocklist screening only compare a temporary NFC plus lowercase canonical form as one whole secret. Never substring-match or normalize the stored secret. Add the offline pinned SecLists digest asset and server-only bundle checks described above. Reset revokes sessions and returns to sign-in without issuing a new cookie. Owner notification is durable and post-commit. Email change implements the persisted workflow above, with no generic step-up, passkey, PIN, or magic-link flow. Correct malformed fragments, URL tokens, delivery state, timing, proxy and key fail-closed behavior, and outbox or notification failures.
+- In scope, compatibility hardening: add migration-runner checks for ordered filenames, checksums, transaction-client use, and production boundaries. Local migrate, check, and rehearse scripts always reject production-like `DATABASE_URL` values, aliases, and production markers with no override. Only the reviewed Section 9B Supabase Management API procedure may apply production migrations, using `--target=production --authority=section-9b --expected-manifest-sha256=<reviewed digest>` after the reviewed manifest is fixed; no environment flag is an override. Migration `044_admin_account_lifecycle.sql` must DB-block profile active `1` to `0` without an explicit lifecycle transition, while invitation activation `0` to `1` is allowed only from the operational state. Add the Rooms active-grant `started_at` check and regression coverage. Preserve the current catalog access contract and keep future Preaching functionality closed. The safety need to hard-404 legacy Preaching APIs while its catalog flag is off is recorded for Section 6A, not implemented here.
+- Protected / out of scope: never expose passwords, password-blocklist contents, recovery secrets, verification tokens, push tokens, or raw email addresses; never transfer credentials; never remove the last administrator; never mutate authority, access, suspension, role, or lifecycle state without a required reason and audit event; never perform permanent deletion or rewrite historical actors; every legacy destructive deletion endpoint must remain zero-mutation and reject legacy-cookie-only callers; legacy path-token recovery must hard-fail before token lookup or mutation; local migration scripts must never accept a production override; production migration application is restricted to the reviewed Section 9B Supabase Management API procedure with the reviewed manifest digest; do not create routes under the legacy `/api/admin` namespace; do not add generic step-up or passkey requirements; do not open Preaching, change public Rooms redaction, or use real member data or production access.
+- Acceptance: the first static and API safety gate passes before lifecycle or authentication work. The complete route inventory enumerates module grants, global roles, recovery, audit, organization and member deletion, membership deactivate and restore, and every other privileged route; canonical privileged writes are under `/api/partner/admin/*`; retired old privileged routes make zero state change and reject legacy-cookie-only calls. `/api/partner/organization/delete` and `/api/partner/members/[id]/delete` hard-fail with zero mutation before any lifecycle work, membership deactivate and restore either hard-fail with zero mutation or route through canonical admin lifecycle authorization, and deletion approval produces only a distinct non-destructive terminal state with suspension, session and grant revocation, approved contact redaction, retained history, append-only PII-minimized audit, actor, reason, and timestamp. Every `/api/partner/admin/*` request fails closed without a current active app-admin session; ordinary members, legacy-token-only callers, suspended actors, and stale sessions are rejected. Suspension and concurrent lifecycle writes are race-safe. Last-administrator protection applies to suspension, role removal, deletion review, and approval. Verification resend has one constant response, supersedes prior tokens, and applies independent IP and subject limits without changing the signup limit. Verification never grants a module. New, signup, and reset passwords enforce the 15-character minimum plus the privacy-safe blocklist; existing stored credentials remain valid. Reset revokes all sessions and redirects to sign-in with no new cookie. Email change uses one open request per user and exactly the persisted states above, with single-use hashed fragment tokens submitted by POST, 24-hour total expiry, supersession, old approval before new delivery, atomic completion, auth-generation increment, session revocation, sign-in return without a new cookie, and durable outbox notifications to old and new addresses. Cancellation, expiry, replay, enumeration-safe responses, and rollback are covered. Malformed fragments, URL tokens, delivery states, proxy/key failures, and timing edges fail closed. Migration `044_admin_account_lifecycle.sql` DB-blocks profile active `1` to `0` without an explicit lifecycle transition and permits invitation activation `0` to `1` only from the operational state. Local migrate, check, and rehearse scripts reject production-like database URLs, aliases, and markers with no override, while only the reviewed Section 9B Supabase Management API procedure can apply production migrations. Migration checks and Rooms `started_at` checks are explicit. Password material, tokens, secrets, raw addresses, and historical actor references never appear in responses or audit payloads. Every transaction helper uses the passed client and nested pool acquisition fails a regression test.
+- Additional acceptance, lifecycle and database: Migration `044_admin_account_lifecycle.sql` uses only `operational`, `suspended`, `deletion_review`, and `deactivated`, with `active` retained only as a compatibility state. Authentication requires profile active plus lifecycle `operational`, not deleted, not locked, and matching generation. Review rows use `pending`, `approved`, and `cancelled`. The migration DB-blocks profile active `1` to `0` without an explicit lifecycle transition and permits invitation activation `0` to `1` only from the operational state. The canonical lock order is app-admin quorum advisory lock when needed, sorted per-user authority advisory locks, sorted profile row locks, sessions, credentials and auth tokens, roles, grants and denials, and lifecycle audit. The `BEFORE INSERT` session guard repeats the per-user lock and profile check, all privileged mutations revalidate the exact current session and active app-admin role inside the transaction, every lifecycle transition increments `auth_generation` and revokes sessions, sign-in checks the exact credential after locks, reset clears current and legacy cookies without creating a session, and the last-admin quorum includes only authenticating active administrators. PGlite is authoritative for PostgreSQL locking and triggers. SQLite covers legacy sign-in, new password rules, reset sign-out and session revocation, and safe upgrade, or fails before unsupported lifecycle mutation. Race tests use deterministic barriers and no sleeps.
+- Additional acceptance, password and delivery: newly established passwords accept 15 to 128 Unicode code points, preserve and hash the exact submitted string, have no composition or rotation, and use a temporary NFC plus lowercase canonical form only for whole-secret blocklist comparison. Never substring-match or normalize the stored secret. The pinned SecLists digest metadata includes source tag, source commit, source hash, and count; the asset is server-only, raw corpus is absent from Git, candidate passwords and hashes are never logged, and missing or corrupt assets return 503 only for new-secret operations. Durable typed outbox rows are inserted inside the state-change transaction, delivery occurs only after commit, encrypted recipient snapshots and hash-only domain-separated tokens are used, event and template types are enumerated, terminal states wipe encrypted recipient material after 30 days, and rollback leaves neither state nor outbox row. Outbox states are `queued`, `claimed`, `sending`, `accepted`, `retry_wait`, `failed`, `unknown`, and `cancelled`; ambiguous `sending` is not auto-retried, and at most five attempts use 1, 2, 5, and 10 minute delays. Verification resend is constant `202` with 60-per-IP-per-hour, 5-per-subject-per-hour, and 60-second cooldown limits. Public reset and resend responses use the 300ms minimum timing policy plus 0 to 50ms injected cryptographic jitter, verified with a virtual clock and not as a wall-clock CI gate.
+- Additional acceptance, guard and route inventory: the static/API inventory fails until every existing `/api/partner/admin/*` route uses the strict current-session-only admin wrapper and until all legacy destructive, membership, organization, member, module, role, recovery, audit, and other privileged routes have a disposition. The guard rejects every network database alias and production marker plus persistent or non-temp SQLite paths, rechecks immediately before database open, and redacts values. The focused gate runs sequentially with one worker before lifecycle or authentication work.
+- Additional acceptance, canonical administrator API: `partnerAdminRoute` reads the current cookie only, live-checks session, profile, generation, and active app-admin role, and write routes require `Idempotency-Key`, request fingerprint, required reason, and expected revision. Same key with the same fingerprint replays the safe response, while a changed fingerprint returns 409. Account search defaults to 25 and caps at 50 using keyset pagination over display name and ID, with exact keyed email lookup only. Safe DTOs exclude raw email, phone, tokens, credential IDs, IP and user-agent hashes, and encrypted values. New `/api/partner/admin/accounts/**`, `/api/partner/admin/invitations/**`, and `/api/partner/admin/audit` routes are canonical; old destructive and membership routes return authorization-aware 401 or 410 outcomes with zero domain mutation, and the inventory test fails until every existing `/api/partner/admin/*` route uses the strict wrapper.
+- Additional acceptance, recovery and timing: legacy path-token recovery page and API hard-fail before token lookup or mutation. Recovery and email fragment pages strip the fragment immediately before guarded decoding and POST body submission. The first address without a verified old mailbox stays a single-address verification flow. All public reset and resend timing uses the 300ms minimum plus injected 0 to 50ms cryptographic jitter policy with virtual-clock tests.
+- Additional verification, password and migration gate: from `/Users/anthony/Projects/preaching`, run `npm_config_cache=/tmp/npm-cache npx vitest run /Users/anthony/Projects/preaching/src/lib/partner/password-policy.test.ts /Users/anthony/Projects/preaching/scripts/partner-migrations.test.ts` and `/Users/anthony/Projects/preaching/scripts/check-password-policy-bundle.mjs`. The tests must prove exact-string preservation and hashing, temporary NFC plus lowercase whole-secret screening, no substring match or stored-secret normalization, source tag, source commit, source hash, digest count, server-only asset handling, and production-like database refusal with no override. The bundle check and test runner are required before the first lifecycle or auth implementation capsule.
+- Verify: first run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/admin-route-inventory.test.ts` and require the static/API safety matrix test to enumerate module grants, global roles, recovery, audit, organization/member deletion, membership deactivate and restore, and every other privileged route, fail on any unclassified privileged route, prove canonical `/api/partner/admin/*` writes, prove zero-mutation retired routes, prove legacy-cookie-only rejection, and prove `/api/partner/organization/delete`, `/api/partner/members/[id]/delete`, `/api/partner/memberships/[id]/deactivate`, and `/api/partner/memberships/[id]/restore` hard-fail or route canonically with zero mutation before any lifecycle work. Then create and run `/Users/anthony/Projects/preaching/src/lib/partner/admin-accounts.integration.test.ts` for route authorization, required reasons, deletion terminal state, membership deactivate and restore disposition, session revocation, suspension races, rollback, nested acquisition, and last-admin guards; `/Users/anthony/Projects/preaching/src/lib/partner/auth-boundary.integration.test.ts` for resend constant responses, token supersession, independent limits, verification no-grant, 15-character password and blocklist policy, reset cookie/session behavior, persisted email-change states and route family, fragment-to-POST token handling, 24-hour expiry, supersession, cancellation, expiry, replay, enumeration-safe responses, delivery and timing failures, proxy and key failures; `/Users/anthony/Projects/preaching/src/lib/partner/outbox.test.ts` for post-commit owner notification; `/Users/anthony/Projects/preaching/scripts/partner-migrations.test.ts` for production-like `DATABASE_URL`, aliases, markers, and no-override refusal; `/Users/anthony/Projects/preaching/src/lib/partner/http.test.ts` for request method, route, and zero-mutation boundaries; `/Users/anthony/Projects/preaching/src/lib/rooms/access.integration.test.ts` for active-grant `started_at`; and the existing `/Users/anthony/Projects/preaching/src/lib/partner/security.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/email-auth.integration.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/email-delivery.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/signup-rate-limit.integration.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/actor-authorization.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/postgres-workflow.integration.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts`, and `/Users/anthony/Projects/preaching/src/proxy.test.ts`. Run `npm_config_cache=/tmp/npm-cache npx vitest run --maxWorkers=1 --minWorkers=1 src/lib/partner/admin-route-inventory.test.ts src/lib/partner/postgres-guard.test.ts src/lib/partner/module-access.integration.test.ts src/lib/partner/sqlite-auth.integration.test.ts src/lib/partner/sqlite-upgrade.integration.test.ts scripts/partner-migrations.test.ts src/lib/partner/http.test.ts src/lib/partner/admin-accounts.integration.test.ts src/lib/partner/auth-boundary.integration.test.ts src/lib/partner/outbox.test.ts src/lib/partner/security.test.ts src/lib/partner/email-auth.integration.test.ts src/lib/partner/email-delivery.test.ts src/lib/partner/signup-rate-limit.integration.test.ts src/lib/partner/actor-authorization.test.ts src/lib/partner/postgres-workflow.integration.test.ts src/lib/partner/test-database-guard.test.ts src/lib/rooms/access.integration.test.ts src/proxy.test.ts` sequentially with one worker and no parallel invocation; run `/Users/anthony/Projects/preaching/scripts/check-password-policy-bundle.mjs`; run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`. Verify the password metadata source tag, source commit, source hash, and count, the server-only bundle boundary, all new-password UI and call sites, deterministic race barriers with no sleeps, and the complete route and migration dispositions. Browser coverage is deferred to the Section 4C guard and journeys; production release evidence is deferred to Section 9A.
 - Completion output: operation matrix, transaction and audit evidence, changed files, reviews, commit and push status, limitations, and Section 4B handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/app/api/partner/members
 /Users/anthony/Projects/preaching/src/app/api/partner/invitations
+/Users/anthony/Projects/preaching/src/app/api/partner/members/[id]/delete/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/members/[id]/delete-impact/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/memberships/[id]/deactivate/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/memberships/[id]/restore/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/organization/delete/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/organization/delete-impact/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/module-grants/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/global-roles/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/recovery/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/recovery/[token]/accept/route.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/audit/route.ts
-/Users/anthony/Projects/preaching/src/app/api/partner/admin/accounts
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/accounts/**
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/invitations/**
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/audit
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/modules/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/admin/modules/[moduleKey]/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/bootstrap/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/consume/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/inspect/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/link/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/email/change
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/enroll/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/logout/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/password/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/signin/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/signup/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/username/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/recovery/accept/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/members/[id]/recovery-email/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/notifications/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/phone/verification/start/route.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/phone/verification/check/route.ts
 /Users/anthony/Projects/preaching/src/lib/partner/service.ts
+/Users/anthony/Projects/preaching/src/lib/partner/admin-accounts.ts
+/Users/anthony/Projects/preaching/src/lib/partner/admin-route-inventory.ts
+/Users/anthony/Projects/preaching/src/lib/partner/admin-route-inventory.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/types.ts
 /Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
 /Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-auth.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-delivery.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-identity.ts
+/Users/anthony/Projects/preaching/src/lib/partner/recovery.ts
+/Users/anthony/Projects/preaching/src/lib/partner/recovery-authority.ts
+/Users/anthony/Projects/preaching/src/lib/partner/enrollment.ts
+/Users/anthony/Projects/preaching/src/lib/partner/rate-limit.ts
+/Users/anthony/Projects/preaching/src/lib/partner/outbox.ts
+/Users/anthony/Projects/preaching/src/lib/partner/password-policy-contract.ts
+/Users/anthony/Projects/preaching/src/lib/partner/password-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/password-blocklist.sha256.bin
+/Users/anthony/Projects/preaching/src/lib/partner/password-blocklist.meta.json
+/Users/anthony/Projects/preaching/src/lib/partner/deletion.ts
+/Users/anthony/Projects/preaching/src/lib/partner/invitation-delivery.ts
+/Users/anthony/Projects/preaching/src/lib/partner/support.ts
+/Users/anthony/Projects/preaching/src/lib/partner/db.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/access.ts
+/Users/anthony/Projects/preaching/src/lib/db/connection.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts
 /Users/anthony/Projects/preaching/src/lib/partner/admin-accounts.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-boundary.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/outbox.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/password-policy.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/postgres-guard.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/module-access.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/sqlite-auth.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/sqlite-upgrade.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/security.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-auth.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/email-delivery.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/signup-rate-limit.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/actor-authorization.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/postgres-workflow.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
+/Users/anthony/Projects/preaching/scripts/partner-migrations.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/access.integration.test.ts
+/Users/anthony/Projects/preaching/src/proxy.ts
+/Users/anthony/Projects/preaching/src/proxy.test.ts
+/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/01-getting-started/15-route-handlers.md
+/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/authentication.md
+/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/data-security.md
+/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/backend-for-frontend.md
+/Users/anthony/Projects/preaching/node_modules/next/dist/docs/01-app/02-guides/environment-variables.md
+/Users/anthony/Projects/preaching/src/app/signin/page.tsx
+/Users/anthony/Projects/preaching/src/app/signup/page.tsx
+/Users/anthony/Projects/preaching/src/app/partner/access/page.tsx
+/Users/anthony/Projects/preaching/src/app/partner/email/page.tsx
+/Users/anthony/Projects/preaching/src/app/partner/recover/page.tsx
+/Users/anthony/Projects/preaching/src/app/partner/recover/[token]/page.tsx
+/Users/anthony/Projects/preaching/src/components/auth/AuthFormFallback.tsx
+/Users/anthony/Projects/preaching/src/components/auth/SignInForm.tsx
+/Users/anthony/Projects/preaching/src/components/auth/SignUpForm.tsx
+/Users/anthony/Projects/preaching/src/components/auth/auth-fetch.ts
+/Users/anthony/Projects/preaching/src/components/partner/AccountEmailSettings.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/client.ts
+/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/PeoplePanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/MembersAccessPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage
 /Users/anthony/Projects/preaching/migrations/partner/044_admin_account_lifecycle.sql
+/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs
+/Users/anthony/Projects/preaching/scripts/check-partner-migrations.mjs
+/Users/anthony/Projects/preaching/scripts/partner-migration-manifest.mjs
+/Users/anthony/Projects/preaching/scripts/generate-password-blocklist.mjs
+/Users/anthony/Projects/preaching/scripts/check-password-policy-bundle.mjs
+/Users/anthony/Projects/preaching/package.json
+/Users/anthony/Projects/preaching/README.md
+/Users/anthony/Projects/preaching/docs/SETUP-GUIDE.md
+/Users/anthony/Projects/preaching/docs/THIRD-PARTY-NOTICES.md
+/Users/anthony/Projects/preaching/docs/USER-MANUAL.md
+/Users/anthony/Projects/preaching/docs/TROUBLESHOOTING.md
+/Users/anthony/Projects/preaching/src/app/api/internal/partner-outbox/process/route.ts
+/Users/anthony/Projects/preaching/vercel.json
 ```
 
 ## Section 4B: Duplicate-account transfer contract and implementation
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: one usage-gated call is permitted after this section for administrator and transfer security; no other Claude call is authorized.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: `explorer` first performs a read-only foreign-key inventory. Sol records the final transfer matrix in this section before one `executor_luna` writer starts. No parallel writers.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max, reads the complete foreign-key inventory and transfer matrix in `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`, then implements only the named contract. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review; the permitted Claude checkpoint is additional and usage-gated
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Transfer matrix locked before implementation
 
-- **Move and merge:** active module grants, active organization memberships and placements, active global and scoped roles, Worship roster links and department memberships, Worship member preferences and accommodations, Rooms coordinator appointments, ownership of Rooms reservations that have not concluded, active notification preferences, and future assignment-member ownership. Concluded and cancelled reservations remain historical and do not move.
-- **Destination wins on collision:** verified email, username, password credential, recovery configuration, notification destination, and any already-active equivalent grant, membership, or role. Source values may fill only a destination field that is empty and non-credential.
-- **Never move:** password credentials, email-auth tokens, recovery tokens, passkeys, PIN credentials, sessions, auth attempts, invitation secrets, support-session secrets, push tokens, or any credential-adjacent row.
-- **Preserve historical actor references:** `created_by`, `updated_by`, `approved_by`, `reviewed_by`, `recorded_by`, `inviter`, `actor_user_id`, audit events, prior reservation decisions, prior assignment versions, and other evidence of who actually acted stay linked to the source account.
-- **Source cleanup after verified apply:** revoke all source sessions and pending auth or recovery tokens, cancel unaccepted invitations addressed to the source identity, end duplicate active grants or roles that were merged, deactivate the source profile, retain tombstoned email and username uniqueness, and retain an immutable informational redirect reference to the destination account. The redirect is never consulted during authentication.
+- **Move and merge safety:** active module grants, active organization memberships and placements, active global and scoped roles, Worship roster links and department memberships, Worship member preferences and accommodations, Rooms coordinator appointments, active notification preferences, and future assignment-member ownership may move or merge. Concluded, cancelled, or declined Rooms reservation rows remain immutable historical records and do not move. Active or pending Rooms reservation rows never move automatically and remain manual-review blockers below.
+- **Destination wins on collision:** verified email, username, recovery configuration, notification destination, and any already-active equivalent grant, membership, or role. A destination credential remains at the destination. Source credential values never fill a destination field, and source credentials are revoked after verified apply. Source values may fill only an empty, non-credential destination field.
+- **Never move:** password credentials, email-auth tokens, recovery tokens, passkeys, PIN credentials, sessions, auth attempts, invitation secrets, support-session secrets, push tokens, export secrets, or any credential-adjacent row.
+- **Preserve historical actor references:** `created_by`, `updated_by`, `approved_by`, `reviewed_by`, `recorded_by`, `inviter`, `actor_user_id`, recipients, audit events, prior reservation decisions, prior assignment versions, and other evidence of who actually acted stay linked to the source account and are never rewritten.
+- **Roles and source cleanup:** immutable historical roles end and are recreated for the destination only when the role is an active, safe current role. After verified apply, revoke all source sessions and pending auth or recovery tokens, cancel unaccepted invitations addressed to the source identity, revoke and reissue export credentials, end duplicate active grants or roles that were merged, deactivate the source profile, retain tombstoned email and username uniqueness, and retain an immutable informational redirect reference to the destination account. The redirect is never consulted during authentication.
+- **Manual-review blockers:** grant and denial conflicts, active or pending Rooms reservations, live suspensions, open access requests or transfer offers, external Google Sheet workflows, current Preaching or ministry ownership, and any other collision that cannot be classified as a safe current move or merge stop the transfer for manual review. No automatic decision rewrites those records.
+- **Source freeze and authority:** every writer, queue, notification worker, export, and ingestion path observes `transfer_in_progress` and rejects source writes while preview or apply is active. Only PostgreSQL is supported for transfer preview, apply, and reversal. No SQLite compatibility path may perform a transfer.
 - **Eligibility:** both accounts must be active at preview; destination must already have a usable credential; source and destination must differ; transferring the last administrator is refused unless destination already holds active administrator authority; suspended or already-transferred accounts are refused.
-- **Concurrency and replay:** preview returns an opaque transfer revision derived from both account versions and the complete move/collision set; apply locks the two profile rows in stable ID order, sets `transfer_in_progress` on the source, makes every grant, membership, role, reservation-owner, and preference write reject that source, re-computes the preview, rejects stale revisions, runs one transaction, records one transfer ID, and returns the prior result on an exact idempotent replay. The idempotency key is the hash of transfer revision, source ID, destination ID, and reason. Reusing that key with different parameters returns 409.
-- **Rollback and correction:** any collision or failed verification rolls back the full transaction and leaves both accounts active and sessions unchanged. The transfer journal stores the exact moved rows and before-values. A preview-first reversal may apply only that journal when neither account nor moved row has changed since transfer; otherwise reversal is blocked for manual review. No broad database restore is automatic.
+- **Concurrency and replay:** preview returns an opaque transfer revision derived from both account versions and the complete move, merge, collision, blocker, and revocation set; apply acquires the app-admin quorum advisory lock when needed, then sorted per-user authority advisory locks, sorted profile row locks, sessions, credentials and auth tokens, roles, grants and denials, and lifecycle audit. It sets `transfer_in_progress` on the source, makes every grant, membership, role, reservation-owner, preference, writer, and queue write reject that source, re-computes the preview, rejects stale revisions, runs one transaction, records one transfer ID and full journal, and returns the prior result on an exact idempotent replay. The idempotency key is the hash of transfer revision, source ID, destination ID, and reason. Reusing that key with different parameters returns 409.
+- **Rollback and correction:** any collision, manual-review blocker, or failed verification rolls back the full transaction and leaves both accounts active and sessions unchanged. The transfer journal stores the exact moved rows, before-values, ended roles, revoked credentials, and reissued exports. A preview-first reversal may apply only that journal when neither account nor moved row has changed since transfer; otherwise reversal is blocked for manual review. Tombstoning occurs last. No broad database restore is automatic.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 4B, Duplicate-account transfer contract and implementation
-- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/migrations/partner/044_admin_account_lifecycle.sql`
-- In scope: preview-first transfer and reversal service APIs implementing the locked matrix; transaction, source freeze, revision, idempotency, audit, source deactivation, and default-off `LV_ZION_ACCOUNT_TRANSFER_ENABLED` gate.
-- Protected / out of scope: never transfer credentials or rewrite historical actor references; no apply without preview revision and required reason; no automatic deletion.
-- Acceptance: the read-only inventory confirms every live foreign key is classified in the matrix before writing; preview lists every move, merge, preserved reference, collision, revocation, and refusal; all writes reject a `transfer_in_progress` source; apply is atomic and stale-safe; exact replay is idempotent and same-key-different-parameters returns 409; a concurrent mid-apply grant cannot be orphaned; source deactivates only after post-write verification inside the transaction; the feature returns 404 while its flag is off; reversal preview and apply obey the journal and stale checks; every transaction helper uses the passed client.
-- Verify: create `src/lib/partner/account-transfer.integration.test.ts`; test every matrix class, stable lock ordering, stale preview, collision rollback, concurrent grant rejection, exact replay, key conflict, last-admin refusal, session revocation, unchanged credentials, default-off flag, successful reversal, and stale reversal refusal; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/account-transfer.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/test-database-guard.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/migrations/partner/044_admin_account_lifecycle.sql`
+- In scope: preview-first transfer and reversal service APIs implementing the locked matrix in `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`; PostgreSQL-only transaction, stable lock order, source freeze, opaque revision, idempotency, full journal, audit, safe current-row move or merge, destination-wins collision handling, credential and export revocation or reissue, source deactivation, last-admin protection, manual-review blockers, tombstone-last ordering, and default-off `LV_ZION_ACCOUNT_TRANSFER_ENABLED` gate.
+- Protected / out of scope: never transfer or copy credentials, sessions, tokens, push tokens, export secrets, or historical actor, recipient, audit, event, or evidence references; no apply without preview revision, required reason, and no blockers; no SQLite transfer path; no automatic deletion, broad restore, live support session, active reservation move, open request or offer merge, external Sheet mutation, current Preaching or ministry ownership rewrite, or production enablement.
+- Acceptance: the complete research ledger confirms every live foreign key is classified in the matrix before writing. The machine-checked inventory at `/Users/anthony/Projects/preaching/src/lib/partner/account-transfer-inventory.test.ts` must fail on any unclassified current or new user, member, profile, or actor foreign key and every array, JSON, polymorphic, contact-hash, or free-text identity carrier, and must match the durable research matrix before apply or reversal code can pass. Preview lists every safe move, merge, destination collision, preserved reference, ended immutable role, manual-review blocker, credential or export revocation, refusal, and source cleanup. Every writer and queue rejects a `transfer_in_progress` source. PostgreSQL-only apply is atomic and stale-safe with one transaction, stable lock order, opaque revision, full journal, required reason, tombstone last, and passed transaction client. Exact replay is idempotent and same-key-different-parameters returns 409. A concurrent mid-apply grant cannot be orphaned. Destination credentials remain unchanged, source credentials and exports are revoked or reissued, historical references never change, and source deactivates only after post-write verification inside the transaction. The feature returns 404 while its flag is off. Reversal preview and apply obey journal and stale checks, and stale or changed rows require manual review.
+- Verify: create `/Users/anthony/Projects/preaching/src/lib/partner/account-transfer-inventory.test.ts` and require `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/account-transfer-inventory.test.ts` to fail on any unclassified current or new user, member, profile, or actor foreign key and every array, JSON, polymorphic, contact-hash, or free-text identity carrier, then to pass only when the machine-checked inventory matches the durable research matrix. Create `/Users/anthony/Projects/preaching/src/lib/partner/account-transfer.integration.test.ts`; test every matrix class, safe memberships and placements, grants and denials, immutable roles, active and pending Rooms reservations, live suspensions, open requests and offers, external Sheet and current Preaching or ministry blockers, stable lock ordering, source freeze across writers and queues, stale preview, collision rollback, concurrent grant rejection, exact replay, key conflict, last-admin refusal, session and token revocation, unchanged destination credentials, export revoke and reissue, PostgreSQL-only enforcement, default-off flag, full journal, successful reversal, and stale reversal refusal. Include `/Users/anthony/Projects/preaching/src/lib/rooms/service.ts`, `/Users/anthony/Projects/preaching/src/lib/rooms/overrides.ts`, `/Users/anthony/Projects/preaching/src/lib/rooms/authorization.ts`, `/Users/anthony/Projects/preaching/src/lib/rooms/access.ts`, `/Users/anthony/Projects/preaching/src/lib/worship/service.ts`, `/Users/anthony/Projects/preaching/src/lib/worship/roster-lifecycle.integration.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/access-requests.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/invitation-delivery.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/support-session.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/db.ts`, `/Users/anthony/Projects/preaching/src/lib/db/connection.ts`, and `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts` in the review surface. Run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/account-transfer.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/test-database-guard.test.ts src/lib/rooms/access.integration.test.ts src/lib/rooms/service.integration.test.ts src/lib/rooms/overrides.integration.test.ts src/lib/worship/roster-lifecycle.integration.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
 - Completion output: final table-by-table matrix, changed files, transaction and test evidence, reviews, commit and push status, limitations, and Section 4C handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
 /Users/anthony/Projects/preaching/migrations/partner/045_account_transfers.sql
 /Users/anthony/Projects/preaching/src/lib/partner/account-transfer.ts
+/Users/anthony/Projects/preaching/src/lib/partner/account-transfer-inventory.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/account-transfer.integration.test.ts
 /Users/anthony/Projects/preaching/src/lib/partner/service.ts
+/Users/anthony/Projects/preaching/src/lib/partner/types.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/db.ts
+/Users/anthony/Projects/preaching/src/lib/partner/access-requests.ts
+/Users/anthony/Projects/preaching/src/lib/partner/invitation-delivery.ts
+/Users/anthony/Projects/preaching/src/lib/partner/support-session.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/service.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/overrides.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/authorization.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/access.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.ts
+/Users/anthony/Projects/preaching/src/lib/worship/roster-lifecycle.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/db/connection.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/admin/accounts/transfer
 ```
 
 ## Section 4C: Administrator account interface and lifecycle journeys
 
-Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller high, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high advisory only
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: boundary-switch fallback only, gemini-3.1-pro-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` UI writer. A separate `explorer` may perform a read-only accessibility walkthrough after implementation.
+Agents: one bounded UI implementation owner, defaulting to `executor_luna` at Luna Max. The owner performs the read-only accessibility walkthrough within the named allowlist after implementation. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only, no substitute
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review, no substitute
 
-Hygiene: Haiku 4.5 low read-only sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 4C, Administrator account interface and lifecycle journeys
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/types.ts`, `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx`
-- In scope: replace Preaching Companion organization framing with platform Administrator; build searchable account, invitation, access, organization, Worship role, session, audit, deletion-review, transfer, and reversal interfaces against the recorded Sections 4A and 4B contracts.
-- Protected / out of scope: no service, migration, authentication-policy, or transfer-contract changes; no password or secret display; no transfer or reversal control while its server flag is off.
-- Acceptance: every lifecycle operation previews impact, requires a reason where specified, confirms server success, and displays effective access source; pending unverified registrations are clearly labeled and cannot receive grants; deletion approval explains its non-destructive terminal state; transfer and reversal are disabled with plain-language explanation while the flag is off; phone, desktop, keyboard, loading, empty, error, and success journeys pass.
-- Verify: create `tests/e2e/lv-zion-admin-accounts.spec.ts` and `tests/e2e/lv-zion-account-transfer.spec.ts`; run both with `LV_ZION_TEST_MODE=true`, `SQLITE_PATH=/private/tmp/lv-zion-app-tests.sqlite`, `DATABASE_URL` unset, and Playwright `workers=1`; include axe checks; run `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
+- Implementation order: 4C1 is the first and only active Luna unit for lifecycle and account directory UI. Complete its focused review and handoff before 4C2 starts. 4C2 then adds transfer and reversal UI against the locked Section 4B contract. One `executor_luna` writer is active at a time; no concurrent UI writer or design rewrite is allowed.
+- In scope, 4C1: replace Preaching Companion organization framing with platform Administrator; build URL-addressable searchable account, invitation, access, organization, Worship role, session, audit, deletion-review, and recovery-admin interfaces against the Section 4A contract. The UI must expose explicit recovery-admin selection, pending verification state, effective access source and denials, required reasons, impact previews, and a truthful saved-but-refresh-failed state.
+- In scope, 4C2: add URL-addressable transfer preview, apply, and reversal journeys against Section 4B. Show every move, merge, collision, preserved reference, blocker, revocation, and stale result. Keep transfer and reversal controls disabled with a plain-language explanation while `LV_ZION_ACCOUNT_TRANSFER_ENABLED` is off.
+- In scope, browser safety and navigation: before any Section 4C browser test, harden the shared guard and every LV Zion Playwright configuration and launcher against inherited `DATABASE_URL`, persistent SQLite, production aliases or markers, non-temporary databases, and multiple workers. Cover URL, back, and bookmark navigation, platform Administrator framing, contrast, focus restore, inert dialogs, loading, error, empty, retry, clipboard fallback, fictional fixtures, phone `390 x 844`, desktop `1440 x 900`, `320` CSS pixels, `200%` text, text spacing, orientation, reduced motion, and axe.
+- Protected / out of scope: no service, migration, authentication-policy, or transfer-contract changes from the UI unit; no password, credential, token, or secret display; no transfer or reversal control while its server flag is off; no new global member-home rail or bottom bar; no redesign of Worship or Rooms; no material change to the frozen Current LV Zion target without Anthony reapproval; no real member data, production database, or production browser session.
+- Acceptance: 4C1 lifecycle operations preview impact, require reasons where specified, confirm server success, display effective access source and denials, and preserve the saved-but-refresh-failed distinction. Pending unverified registrations are clearly labeled and cannot receive grants. Recovery-admin selection is explicit and never inferred from the browser. Deletion approval explains its non-destructive terminal state. 4C2 previews and displays the complete transfer and reversal contract, remains unavailable while its flag is off, and refuses stale or blocked operations. Administrator routes are URL-addressable inside the frozen platform framing without adding a global rail or bottom bar. Back, forward, direct URL, and bookmark navigation preserve the correct tab and safe authorization boundary. The hardened browser harness rejects inherited or persistent production state and runs one worker with fictional fixtures. Phone, desktop, keyboard, loading, empty, error, success, retry, clipboard fallback, 320 CSS pixel, 200 percent text, text spacing, orientation, reduced-motion, and axe checks pass.
+- Verify: before browser work, run `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts`, `/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts`, and `/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.test.ts` plus the new `/Users/anthony/Projects/preaching/scripts/start-lv-zion-admin-e2e.test.ts` and `/Users/anthony/Projects/preaching/scripts/start-lv-zion-account-transfer-e2e.test.ts`; prove `DATABASE_URL` is unset or rejected, SQLite is fresh and temporary, production host and Vercel markers are rejected, and `workers=1` is enforced. Create `/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-accounts.spec.ts` for 4C1 and `/Users/anthony/Projects/preaching/tests/e2e/lv-zion-account-transfer.spec.ts` for 4C2. Run both with `LV_ZION_TEST_MODE=true`, `SQLITE_PATH=/private/tmp/lv-zion-app-tests.sqlite`, `DATABASE_URL` unset, a loopback base URL, and Playwright `workers=1`; include URL and bookmark navigation, all required states, fictional fixtures, and axe checks. Run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-admin-accounts.spec.ts tests/e2e/lv-zion-account-transfer.spec.ts --workers=1`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`. Any guard failure blocks browser testing and is fixed in the guard unit before the next run.
 - Completion output: interface and journey evidence, changed files, reviews, commit and push status, limitations, and Section 5A handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/app/partner/manage/page.tsx
+/Users/anthony/Projects/preaching/src/app/globals.css
 /Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/MembersAccessPanel.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/InvitationsPanel.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/PeoplePanel.tsx
 /Users/anthony/Projects/preaching/src/components/partner/manage/AccountTransferPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/ui.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/OverviewPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/StructurePanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/SupportPanel.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/icons.tsx
+/Users/anthony/Projects/preaching/src/components/partner/manage/mock-data.ts
 /Users/anthony/Projects/preaching/src/components/partner/manage/client.ts
 /Users/anthony/Projects/preaching/src/components/partner/manage/types.ts
+/Users/anthony/Projects/preaching/src/components/AppFrame.tsx
+/Users/anthony/Projects/preaching/src/components/partner/AppShell.tsx
+/Users/anthony/Projects/preaching/src/lib/partner/navigation.ts
+/Users/anthony/Projects/preaching/src/lib/partner/client-http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
+/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts
+/Users/anthony/Projects/preaching/playwright.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-member.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-prototype.config.ts
+/Users/anthony/Projects/preaching/playwright.private-pilot.config.ts
+/Users/anthony/Projects/preaching/playwright.public-demo.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms-section3.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms-unification.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms.config.ts
+/Users/anthony/Projects/preaching/playwright.worship.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-admin.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-account-transfer.config.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.test.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-admin-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-admin-e2e.test.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-account-transfer-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-account-transfer-e2e.test.ts
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-accounts.spec.ts
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-account-transfer.spec.ts
 ```
 
 ## Section 5A: Support-session security foundation
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: one usage-gated call is permitted after this section for support security; no other Claude call is authorized.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer for server policy, persistence, APIs, and tests. A separate `explorer` may inspect the finished restriction matrix read-only.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max, owns server policy, persistence, APIs, and tests. The owner performs any read-only restriction-matrix inspection within the named allowlist. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review; the permitted Claude checkpoint is additional and usage-gated
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 5A, Support-session security foundation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/support.ts`
-- In scope: separate support-session persistence, server context, policy, API, and audit model under `/api/partner/admin/support-sessions`; administrator is always the actor and target member is always the subject; maximum lifetime is 15 minutes; one active support session per administrator; maximum five creations per administrator and target per rolling 24 hours with a 30-minute cooldown; creation requires a reason; explicit exit, expiry, administrator logout, administrator authority loss or suspension, and target suspension or deactivation terminate the session; default-off `LV_ZION_SUPPORT_MODE_ENABLED` gate.
-- Protected / out of scope: preserve `src/lib/partner/support.ts` and all existing support-request APIs unchanged; no member credential issuance, password or recovery-secret access, credential changes, write actions, destructive actions, administrator-authority changes, silent impersonation, or repurposing of support-request records.
-- Acceptance: support mode returns 404 while its flag is off; when enabled it is default-deny and read-only; the positive allowlist is limited to viewing the target's member home, Worship member view, Rooms member view, module access explanation, and member-visible activity; subject resolution occurs only in the server support context and never replaces the authenticated actor; every request rechecks administrator authority, target state, session state, expiry, rate limit, and allowed route through central auth and HTTP policy; member activity is created immediately at session start and no email notification is sent by default; audit events store both identities, reason, scope, start, use, termination, and expiry; records follow the permanent audit-retention policy; every transaction helper uses the passed client.
-- Verify: create `src/lib/partner/support-session.integration.test.ts`; test the default-off flag, positive allowlist, every denied credential and mutation route, 15-minute boundary, one-active-session rule, five-per-day limit, cooldown, logout and authority revocation, target suspension, immediate member activity, actor and subject audit fields, nested acquisition, and rollback; run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/support-session.integration.test.ts src/lib/partner/security.test.ts src/lib/partner/http.test.ts src/lib/partner/test-database-guard.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
+- In scope: separate support-session persistence, server context, policy, API, and audit model under `/api/partner/admin/support-sessions`; define one exact path and method allowlist; keep the administrator as actor and target member as subject; deny administrator targets; use a 15-minute absolute lifetime with no separate idle timeout; allow one active session per administrator; allow five successful actor-target creations per rolling 24 hours with a 30-minute cooldown; require a reason. Failed starts are audited and rate-limited but never consume the successful quota. Store only a hash of the support token. Explicit exit, expiry, administrator logout, administrator authority or account loss, and target suspension, deactivation, or state loss terminate the session. Check `LV_ZION_SUPPORT_MODE_ENABLED` on every request and send `Cache-Control: no-store`.
+- Protected / out of scope: preserve `/Users/anthony/Projects/preaching/src/lib/partner/support.ts` and all existing support-request APIs unchanged; no administrator target, member credential issuance, password or recovery-secret access, credential changes, write actions, destructive actions, administrator-authority changes, silent impersonation, token value storage, or repurposing of support-request records. Support mode remains default-off and read-only, and no production or real-member operation is in scope.
+- Acceptance: support mode returns 404 while its flag is off and every request rechecks the flag, actor authority, actor account state, target state, session state, absolute expiry, rate limits, and the exact path and method allowlist through central auth and HTTP policy. Only the approved read-only member-home, Worship member view, Rooms member view, module-access explanation, and member-visible activity routes are allowed. Administrator targets and all credentials, secrets, mutations, exports, and destructive routes are denied. Subject resolution occurs only in server support context and never replaces the authenticated actor. One active session per administrator, five successful actor-target starts per rolling 24 hours, and a 30-minute cooldown are enforced. Failed starts are permanently audited and rate-limited without consuming successful quota. The token is hash-only. Member activity is created immediately at session start, no email notification is sent by default, and audit events store both identities, reason, scope, start, use, termination, and expiry in a permanent PII-minimized append-only record. Logout, authority or account loss, target state loss, expiry, and flag disable terminate active sessions. Every response is no-store and every transaction helper uses the passed client.
+- Verify: create `/Users/anthony/Projects/preaching/src/lib/partner/support-session.integration.test.ts` and `/Users/anthony/Projects/preaching/src/lib/partner/support-session-policy.test.ts`; test the default-off flag on every route, exact path and method allowlist, administrator-target denial, positive read-only routes, every denied credential, export, write, and destructive route, 15-minute boundary with no idle extension, one-active-administrator rule, five successful actor-target creations per rolling 24 hours, 30-minute cooldown, failed-start audit and non-consuming quota, hash-only token storage, logout and authority or account loss, target suspension or deactivation, immediate member activity, actor and subject audit fields, no-store headers, nested acquisition, rollback, and flag-disable termination. Include `/Users/anthony/Projects/preaching/src/lib/partner/support.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/http.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/http.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/security.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/postgres-workflow.integration.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts`, and `/Users/anthony/Projects/preaching/src/lib/db/connection.ts` in the review surface. Run `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/partner/support-session.integration.test.ts src/lib/partner/support-session-policy.test.ts src/lib/partner/security.test.ts src/lib/partner/http.test.ts src/lib/partner/postgres-workflow.integration.test.ts src/lib/partner/test-database-guard.test.ts`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run build`, and `git diff --check`.
 - Completion output: positive action and route matrix, audit and expiry evidence, changed files, reviews, commit and push status, limitations, and Section 5B handoff.
 
 ```allowlist
@@ -450,26 +655,34 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/lib/partner/support-session.ts
 /Users/anthony/Projects/preaching/src/lib/partner/support-session-policy.ts
 /Users/anthony/Projects/preaching/src/lib/partner/support-session.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/support-session-policy.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/support.ts
 /Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
 /Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/security.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/postgres-workflow.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
+/Users/anthony/Projects/preaching/src/lib/db/connection.ts
 /Users/anthony/Projects/preaching/src/app/api/partner/admin/support-sessions
 ```
 
 ## Section 5B: Support-mode interface and member activity
 
-Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller high, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` UI writer. A separate `explorer` may perform a read-only accessibility and restriction walkthrough afterward.
+Agents: one bounded UI implementation owner, defaulting to `executor_luna` at Luna Max. The owner performs the read-only accessibility and restriction walkthrough within the named allowlist afterward. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
@@ -479,7 +692,7 @@ Hygiene: Haiku 4.5 low sweep before review
 - Protected / out of scope: no support policy changes, no hidden or dismissible active banner, no credential or destructive controls, no member-auth cookie or credential creation.
 - Acceptance: banner persists on every allowed screen until exit or expiry; keyboard and screen-reader users receive the same identity and expiry information; forbidden destinations remain unavailable; member activity shows administrator identity, reason, start, end, and status without secrets; the UI is unavailable while the server flag is off; any material fidelity change returns to Anthony.
 - Verify: create `tests/e2e/lv-zion-support-mode.spec.ts`; run it on phone and desktop with fictional accounts; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-support-mode.spec.ts`; run the accessibility assertions in that spec, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
-- Completion output: interface evidence, accessibility and restriction results, changed files, reviews, commit and push status, limitations, and Section 6A handoff.
+- Completion output: interface evidence, accessibility and restriction results, changed files, reviews, commit and push status, limitations, and Section 6B handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/components/partner/manage/SupportModePanel.tsx
@@ -497,29 +710,33 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ## Section 6A: Platform operations interface and data clarity
 
-Setup: frontier controller high, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller high, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol high controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer for UI and operational integration. No documentation writer runs in this section.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max, owns UI and operational integration after Section 6B is complete. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel UI or documentation writer runs in this section.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 6A, Platform operations interface and data clarity
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx`
+- Execution order: Section 6B runs immediately after Section 5B and completes its privacy-safe Firebase authority inventory before this section starts. This document keeps the numeric labels 6A and 6B, but the required implementation order is 6B, then 6A. Browser testing in this section is blocked until the shared non-production Playwright guard in Section 9A has been pulled forward and passes.
 - In scope: Administrator areas for Apps, Accounts, Access and roles, Worship Duty, Study Rooms, Support, Audit, and System status; reuse existing Worship and Rooms server capabilities; show source, last update, freshness, unresolved mappings, counts, Sheet-overridden-by-Firebase correction counts, and actionable errors; explain at placeholder-module creation time that activation is disabled until a matching code registry entry ships.
-- Protected / out of scope: no duplicate scheduling logic, no Preaching route or feature-flag opening, no change to Study Rooms Firebase retirement plan, no raw member-name inventory in docs.
-- Acceptance: each area is reachable and permission-correct; system status explains data clearly; operational components reuse existing services; placeholder activate controls are disabled with an explanation; Firebase-only corrections override conflicting Sheet values during transition and the status area surfaces those override counts; Preaching remains Coming soon; any material fidelity change returns to Anthony.
-- Verify: create `tests/e2e/lv-zion-admin-operations.spec.ts` and `src/components/partner/manage/SystemStatusPanel.test.tsx`; run `npm_config_cache=/tmp/npm-cache npx vitest run src/components/partner/manage/SystemStatusPanel.test.tsx src/components/worship/MemberWorshipDutyApp.test.ts src/components/rooms/RoomsSchedulerApp.test.tsx`; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-admin-operations.spec.ts` with phone, desktop, and axe assertions; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
-- Completion output: operations map, changed files, reviews, commit and push status, limitations, and Section 6B handoff.
+- In scope, accepted Rooms findings: correct the Rooms initial-load failure, TV no-cache false-open behavior, response and hydration races, date and off-grid closure handling, and policy drift; retain public Rooms redaction exactly as it is; complete future grant checks here only if Section 4A has not already completed them, without opening Preaching.
+- In scope, accepted platform and legacy findings: enforce the private-pilot `VERCEL_ENV` guard in addition to host checks, and hard-404 every legacy Preaching API wrapper while the Preaching catalog flag is off. This records a safety closure only. It does not open, migrate, or otherwise implement Preaching functionality.
+- Protected / out of scope: no duplicate scheduling logic, no Preaching route or feature-flag opening, no change to the Study Rooms Firebase retirement plan, no public Rooms redaction change, no raw member-name inventory in docs, no production or real-member data, and no unrelated partner API behavior.
+- Acceptance: each area is reachable and permission-correct; system status explains data clearly; operational components reuse existing services; placeholder activate controls are disabled with an explanation; Firebase-only corrections override conflicting Sheet values during transition and the status area surfaces those override counts; Rooms initial, TV, hydration, date, off-grid, and policy cases fail closed and preserve public redaction; private-pilot production environment checks fail closed; every legacy Preaching API wrapper returns a hard 404 while its catalog flag is off; Preaching remains Coming soon; any material fidelity change returns to Anthony.
+- Verify: create `/Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-operations.spec.ts` and `/Users/anthony/Projects/preaching/src/components/partner/manage/SystemStatusPanel.test.tsx`; run `npm_config_cache=/tmp/npm-cache npx vitest run src/components/partner/manage/SystemStatusPanel.test.tsx src/components/worship/MemberWorshipDutyApp.test.ts src/components/rooms/RoomsSchedulerApp.test.tsx src/lib/rooms/access.integration.test.ts src/lib/rooms/day-of.integration.test.ts src/lib/rooms/overrides.integration.test.ts src/lib/rooms/policy.test.ts src/lib/rooms/routes.flag-off.test.ts src/lib/rooms/kill-switch.test.ts src/lib/rooms/service.integration.test.ts src/lib/partner/private-pilot.test.ts src/proxy.test.ts`; run `npm_config_cache=/tmp/npm-cache npx playwright test tests/e2e/lv-zion-admin-operations.spec.ts` with phone, desktop, and axe assertions only after the Section 9A guard passes; run `npm run design:lv-zion:verify`, `npm run lint`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`. Verify the hard 404 with `/Users/anthony/Projects/preaching/tests/e2e/legacy-security.spec.ts`, `/Users/anthony/Projects/preaching/tests/e2e/partner-production-ui.spec.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/companion-policy.test.ts`, and the private-pilot and proxy tests listed below. Record that production remains unchanged.
+- Completion output: operations map, Rooms and legacy-closure evidence, changed files, reviews, commit and push status, limitations, and Section 7 handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/src/components/partner/manage/ManagementApp.tsx
@@ -531,34 +748,106 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
 /Users/anthony/Projects/preaching/src/components/rooms/RoomsSchedulerApp.tsx
 /Users/anthony/Projects/preaching/src/app/partner/manage/page.tsx
+/Users/anthony/Projects/preaching/src/app/rooms/page.tsx
+/Users/anthony/Projects/preaching/src/app/rooms/tv/page.tsx
+/Users/anthony/Projects/preaching/src/app/api/rooms/public-snapshot/route.ts
+/Users/anthony/Projects/preaching/src/app/api/rooms/snapshot/route.ts
+/Users/anthony/Projects/preaching/src/app/api/rooms/tv/route.ts
+/Users/anthony/Projects/preaching/src/app/api/rooms/day-of/route.ts
+/Users/anthony/Projects/preaching/src/app/api/rooms/check-ins/route.ts
+/Users/anthony/Projects/preaching/src/app/api/rooms/reservations
+/Users/anthony/Projects/preaching/src/app/api/rooms/access-requests
+/Users/anthony/Projects/preaching/src/app/api/rooms/overrides
+/Users/anthony/Projects/preaching/src/app/api/rooms/override-offers
+/Users/anthony/Projects/preaching/src/app/api/rooms/override-suspensions
+/Users/anthony/Projects/preaching/src/components/rooms/RoomsApp.tsx
+/Users/anthony/Projects/preaching/src/components/rooms/RoomsTv.tsx
+/Users/anthony/Projects/preaching/src/components/rooms/rooms-app.module.css
+/Users/anthony/Projects/preaching/src/components/rooms/rooms-tv.module.css
+/Users/anthony/Projects/preaching/src/lib/rooms/access.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/authorization.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/day-of.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/day-of.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/flags.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/http.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/internals.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/kill-switch.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/check-ins-route.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/migration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/overrides.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/policy.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/policy.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/routes.flag-off.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/schema-cache.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/service.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/service.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/types.ts
+/Users/anthony/Projects/preaching/src/lib/rooms/notifications.ts
+/Users/anthony/Projects/preaching/src/proxy.ts
+/Users/anthony/Projects/preaching/src/proxy.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot-fixtures.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/companion-access.ts
+/Users/anthony/Projects/preaching/src/lib/partner/companion-policy.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/member-preaching-service.ts
+/Users/anthony/Projects/preaching/src/lib/partner/ministry-service.ts
+/Users/anthony/Projects/preaching/src/lib/partner/ministry.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/navigation.ts
+/Users/anthony/Projects/preaching/src/lib/partner/http.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/assignments
+/Users/anthony/Projects/preaching/src/app/api/partner/availability
+/Users/anthony/Projects/preaching/src/app/api/partner/calendar-export
+/Users/anthony/Projects/preaching/src/app/api/partner/calendar-feed
+/Users/anthony/Projects/preaching/src/app/api/partner/calendar
+/Users/anthony/Projects/preaching/src/app/api/partner/contacts
+/Users/anthony/Projects/preaching/src/app/api/partner/group-join-links
+/Users/anthony/Projects/preaching/src/app/api/partner/join-applications
+/Users/anthony/Projects/preaching/src/app/api/partner/leaders
+/Users/anthony/Projects/preaching/src/app/api/partner/locations
+/Users/anthony/Projects/preaching/src/app/api/partner/ministry
+/Users/anthony/Projects/preaching/src/app/api/partner/planning-weeks
+/Users/anthony/Projects/preaching/src/app/api/partner/preaching-profile
+/Users/anthony/Projects/preaching/src/app/api/partner/reminders
+/Users/anthony/Projects/preaching/src/app/api/partner/self-assignments
+/Users/anthony/Projects/preaching/src/app/api/partner/suggestions
+/Users/anthony/Projects/preaching/src/app/api/partner/twilio
+/Users/anthony/Projects/preaching/src/app/api/partner/organization
+/Users/anthony/Projects/preaching/src/app/api/partner/support
 /Users/anthony/Projects/preaching/tests/e2e/lv-zion-admin-operations.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/legacy-security.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/partner-production-ui.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/partner-companion.spec.ts
 ```
 
 ## Section 6B: Firebase collection inventory and operational documentation
 
-Setup: balanced controller high, Luna documentation xhigh, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high required independent reviewer, Sonnet 5 high advisory only
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
-Codex: gpt-5.6-sol high controller, gpt-5.6-luna xhigh documentation writer, fallback gpt-5.6-luna high
+Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: boundary-switch fallback only, gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `doc-writer` after Sol completes the read-only inventory. It owns only the three documentation paths below.
+Agents: one bounded documentation implementation owner, defaulting to `executor_luna` at Luna Max, performs the metadata-only inventory and writes only the three documentation paths below under Sol oversight. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers or source, Firebase, credential, or production edits are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only, no substitute
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review, no substitute
 
-Hygiene: Haiku 4.5 low read-only sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 6B, Firebase collection inventory and operational documentation
-- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md`
-- In scope: inventory every Firebase Worship collection and classify it as synchronized, already migrated, Vercel-only equivalent, legacy-only, excluded secret or credential data, or intentionally retained; document source, authority, fields allowed across the bridge, cutover treatment, and rollback treatment using names, schema labels, counts, and hashes only.
-- Protected / out of scope: no Firestore read that prints document contents or member names; no code, config, secret, Firebase, or production change; no Study Rooms retirement change.
-- Acceptance: every documented collection has exactly one classification; the inventory agrees with the authority matrix; excluded credentials and tokens are explicit; manual Firebase corrections and their Sheet conflict rule are documented; HANDOFF and USER-MANUAL explain current transition behavior in plain language.
-- Verify: compare the inventory to repository source and existing docs read-only; confirm no member names, credentials, tokens, raw documents, or private values appear; run link checks and `git diff --check`.
-- Completion output: collection counts by classification, changed docs, verification evidence, reviews, commit and push status, limitations, and Section 7 handoff.
+- Execution order: this is the first implementation unit after Section 5B. It must finish before Section 6A UI or browser testing begins. The bounded Luna Max executor performs the read-only research inventory and writes only the privacy-safe result under Sol oversight; Sol reviews and records decisions only.
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md`, `/Users/anthony/Projects/worship-duty-app/functions/index.js`, `/Users/anthony/Projects/worship-duty-app/functions/sheet-lib.js`, `/Users/anthony/Projects/worship-duty-app/functions/public-schedule.js`, `/Users/anthony/Projects/worship-duty-app/functions/ics-lib.js`, `/Users/anthony/Projects/worship-duty-app/firebase.json`, `/Users/anthony/Projects/worship-duty-app/firestore.rules`, `/Users/anthony/Projects/worship-duty-app/README.md`
+- In scope: execute the privacy-safe Firebase authority inventory before Section 6A. Current authorization permits live metadata counts, hashes, and schema names only. Inventory every Firebase Worship collection and classify it exactly once as synchronized, already migrated, Vercel-only equivalent, legacy-only, excluded secret or credential data, or intentionally retained; record the source authority, bridge-allowed fields, cutover treatment, rollback treatment, manual-correction precedence, and external Sheet conflict rule. Use schema names, labels, counts, and hashes only, with no document contents or member names in docs.
+- In scope, accepted transfer constraints: credentials, sessions, tokens, push secrets, export secrets, and other secrets never cross the bridge; historical actors, recipients, audits, events, and evidence never rewrite; Firebase-only corrections remain explicit and win over conflicting Sheet values only where the authority matrix allows; the inventory must identify data that needs manual review rather than silently mapping it.
+- Protected / out of scope: no document read that prints document contents or member names; no code, config, secret, Firebase, or production change; no Study Rooms retirement change; no source or destination credential movement; no names or secret values in docs, logs, fixtures, screenshots, or review payloads.
+- Acceptance: every documented collection has exactly one classification and one authority owner; the inventory agrees with the Section 4B matrix and names every excluded credential or token class; manual Firebase corrections and their Sheet conflict rule are documented; rollback preserves Firebase evidence and never rewrites historical actors; HANDOFF and USER-MANUAL explain current transition behavior in plain language; the ledger is sufficient for Section 7 staging and Sections 9A and 10 parity checks without exposing private values.
+- Verify: compare the inventory to `/Users/anthony/Projects/worship-duty-app/functions/index.js`, `/Users/anthony/Projects/worship-duty-app/functions/sheet-lib.js`, `/Users/anthony/Projects/worship-duty-app/functions/public-schedule.js`, `/Users/anthony/Projects/worship-duty-app/functions/ics-lib.js`, `/Users/anthony/Projects/worship-duty-app/firebase.json`, `/Users/anthony/Projects/worship-duty-app/firestore.rules`, and existing docs read-only; record only aggregate counts, hashes, and schema names; confirm no member names, credentials, tokens, raw documents, private values, or secret values appear; run link checks, a privacy scan, and `git diff --check`. Do not start Section 6A browser tests until this review and the Section 9A test-database guard are recorded as passed.
+- Completion output: privacy-safe collection counts by classification, authority and cutover ledger, changed docs, verification evidence, reviews, commit and push status, limitations, and Section 6A handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md
@@ -582,62 +871,75 @@ Every HTTP body is bounded to 1 MiB, 50 services, 40 assignments per service, 12
 
 ## Section 7: Vercel Firebase ingestion and reconciliation
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer. A read-only `explorer` may inspect existing Worship source contracts first. No parallel writers because ingestion, ledger, mapping, and reconciliation share transactions.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max, owns the ingestion, ledger, mapping, and reconciliation contract. The owner performs any read-only Worship source-contract inspection within the named allowlist. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed because ingestion, ledger, mapping, and reconciliation share transactions.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 7, Vercel Firebase ingestion and reconciliation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/firebase-public-schedules.ts`, `/Users/anthony/Projects/preaching/vercel.json`
-- In scope: authenticated idempotent ingestion endpoint and durable run ledger; event and ordered multipart full-snapshot modes; globally monotonic source sequence, source revision, service IDs, approved schedule fields, assignment names, timestamps, part and payload hashes; explicit roster mappings; unresolved-name queue; last success and attempt status; managed-key rotation support. Section 7 accepts scheduled full snapshots, while Section 8 owns the Firebase scheduler that sends them. No `vercel.json` change is required.
-- Protected / out of scope: unknown names never create accounts or cross departments; Firebase authentication tokens, push tokens, passcode hashes, credentials, and unrelated collections are rejected or excluded; failed sync never replaces the last verified schedule.
-- Acceptance: HMAC, five-minute timestamp, key ID, 1 MiB body, 50-service part, 40-assignment, 2,000-service snapshot, and 128-character limits are enforced before staging; source sequence must be strictly greater than the last adopted sequence, including for a validly signed in-window request; stale, replayed, malformed, oversized, partial, expired, and conflicting payloads fail predictably; exact valid repeats are idempotent; explicit same-department mapping is required; complete multipart snapshots repair missed events; no partial snapshot changes live data; the internal route returns 401 for unauthenticated and ordinary-member session requests, sets `Cache-Control: no-store`, and is absent from public navigation and indexing; status and all logs contain counts, hashes, key IDs, source IDs, and timing only, never member names; the last verified Vercel schedule remains active after any failed run; transaction helpers never acquire a nested connection.
-- Verify: create `src/lib/worship/firebase-sync.integration.test.ts`; run HMAC, rotation overlap, timestamp, signed stale sequence, replay, event, multipart full snapshot, missing part, conflicting part, expiry, limits, mapping, conflict, nested acquisition, rollback, no-store, member-session 401, and preserve-last-good cases with `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/worship/firebase-sync.integration.test.ts src/lib/worship/service.test.ts src/lib/partner/test-database-guard.test.ts`; run `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`.
+- In scope: authenticated, idempotent bounded HMAC raw-body ingestion endpoint and durable run ledger; event and ordered multipart full-snapshot modes; staging and cleanup of partial snapshots; globally monotonic source sequence, source revision, service IDs, approved schedule fields, assignment names, timestamps, part and payload hashes; explicit roster mappings; unresolved-name queue; last-good data, last success, attempt status, managed-key rotation, and bounded retries. Section 7 accepts scheduled full snapshots, while Section 8 owns the Firebase sender that sends them. No `vercel.json` change is required.
+- Protected / out of scope: unknown names never create accounts or cross departments; Firebase authentication tokens, push tokens, passcode hashes, credentials, export secrets, and unrelated collections are rejected or excluded; failed sync never replaces the last verified schedule; Section 8 is sender-only in `/Users/anthony/Projects/worship-duty-app` and must never modify or redeploy `onScheduleWrite`.
+- Acceptance: HMAC authenticates the exact raw body with a managed key; five-minute timestamp, key ID, 1 MiB body, 50-service part, 40-assignment, 2,000-service snapshot, and 128-character limits are enforced before staging; source sequence must be strictly greater than the last adopted sequence, including for a validly signed in-window request; stale, replayed, malformed, oversized, partial, expired, and conflicting payloads fail predictably; exact valid repeats are idempotent; explicit same-department mapping is required; complete multipart snapshots repair missed events; missing, duplicate-conflicting, or expired partial data is cleaned without changing last-good data; retries are bounded and do not duplicate adoption; no partial snapshot changes live data; the internal route returns 401 for unauthenticated and ordinary-member session requests, sets `Cache-Control: no-store`, and is absent from public navigation and indexing; status, audit, and logs contain counts, hashes, key IDs, source IDs, and timing only, never member names; the last verified Vercel schedule remains active after any failed run; transaction helpers never acquire a nested connection.
+- Verify: create `/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.integration.test.ts`; run HMAC, raw-body, rotation overlap, timestamp, signed stale sequence, replay, event, ordered multipart full snapshot, missing part, conflicting part, expiry and cleanup, limits, mapping, conflict, retry, nested acquisition, rollback, no-store, member-session 401, and preserve-last-good cases with `npm_config_cache=/tmp/npm-cache npx vitest run src/lib/worship/firebase-sync.integration.test.ts src/lib/worship/service.test.ts src/lib/partner/test-database-guard.test.ts`; inspect `/Users/anthony/Projects/preaching/src/lib/db/connection.ts`, `/Users/anthony/Projects/preaching/src/lib/worship/db.ts`, `/Users/anthony/Projects/preaching/src/lib/worship/types.ts`, and `/Users/anthony/Projects/preaching/src/lib/worship/service.ts` for transaction ownership; run `npm run migrate:partner:check`, `npm run migrate:partner:rehearse`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, and `git diff --check`. Verify that the existing `/Users/anthony/Projects/worship-duty-app/functions/index.js` `onScheduleWrite` export is unchanged by Section 8 and that no sender failure alters it.
 - Completion output: API contract, ledger and mapping evidence, changed files, reviews, commit and push status, limitations, and Section 8 handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/migrations/partner/047_worship_firebase_sync.sql
 /Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts
 /Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/db.ts
+/Users/anthony/Projects/preaching/src/lib/worship/types.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.test.ts
+/Users/anthony/Projects/preaching/src/lib/db/connection.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
 /Users/anthony/Projects/preaching/src/app/api/internal/worship-firebase-sync
 /Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
+/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs
+/Users/anthony/Projects/preaching/scripts/check-partner-migrations.mjs
+/Users/anthony/Projects/preaching/package.json
+/Users/anthony/Projects/preaching/vitest.config.ts
 ```
 
 ## Section 8: Firebase sender and transition safeguards
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer in `/Users/anthony/Projects/worship-duty-app`. A separate `explorer` may verify payload minimization and retry behavior read-only. No writer may touch the Vercel repository in this section.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max in `/Users/anthony/Projects/worship-duty-app`. The owner performs read-only payload-minimization and retry checks within the named allowlist. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, no parallel writers are allowed, and no writer may touch the Vercel repository in this section.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 8, Firebase sender and transition safeguards
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/functions/index.js`
-- In scope: add new exported functions `onVercelScheduleWrite` and `worshipVercelReconcile` without modifying or redeploying the existing `onScheduleWrite`; maintain a global source sequence transactionally; send bounded event projections and ordered multipart full snapshots; retry, deduplication, timeout, failure logging, managed secret and key-ID references, 24-hour rotation overlap, and privacy-safe parity counts and hashes.
-- Protected / out of scope: no Firebase user-experience change, redirect, hosting shutdown, auth token, push token, passcode hash, credential, or unrelated collection transfer; no secret in either repository or logs.
-- Acceptance: sender emits only the authority-matrix schedule fields; event and periodic paths share one canonical projection, monotonic sequence, chunking algorithm, and hashes; retries are limited to three attempts with exponential delay and a 10-second request timeout; duplicate revisions do not create duplicate Vercel runs; Vercel failures never fail the existing notification trigger or Firebase editing; logs and failure receipts contain revision, sequence, counts, hashes, key ID, timing, and status only, never member names; existing push, reminder, `onScheduleWrite`, ICS, scheduled Sheet sync, public schedule, and song behavior remain unchanged; Completion output records exact exported function names and narrow deploy command.
-- Verify: from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and the new `node --test test/worship-sync.test.js`; run the local mocked-endpoint test for success, timeout, retry exhaustion, duplicate revision, and full snapshot; inspect the fixture and captured logs for prohibited fields; run `git diff --check` in `/Users/anthony/Projects/worship-duty-app`.
+- In scope: add new exported functions `onVercelScheduleWrite` and `worshipVercelReconcile` without modifying or redeploying the existing `onScheduleWrite`; maintain a global source sequence transactionally; send bounded event projections and ordered multipart full snapshots; retry, deduplication, timeout, failure logging, managed secret and key-ID references, 24-hour rotation overlap, source-freeze observance, and privacy-safe parity counts and hashes. This section is sender-only and does not implement the Vercel receiver.
+- Protected / out of scope: no Firebase user-experience change, redirect, hosting shutdown, auth token, push token, passcode hash, credential, or unrelated collection transfer; no secret in either repository or logs; no edit or redeploy of `onScheduleWrite`; no Vercel source, migration, configuration, or production mutation; every writer and queue must continue to observe the Section 4B source freeze during transfer or cutover.
+- Acceptance: sender emits only the authority-matrix schedule fields; event and periodic paths share one canonical projection, monotonic sequence, chunking algorithm, and hashes; retries are limited to three attempts with exponential delay and a 10-second request timeout; duplicate revisions do not create duplicate Vercel runs; Vercel failures never fail the existing notification trigger or Firebase editing; logs and failure receipts contain revision, sequence, counts, hashes, key ID, timing, and status only, never member names; existing push, reminder, `onScheduleWrite`, ICS, scheduled Sheet sync, public schedule, and song behavior remain unchanged; the sender observes an active source freeze and cannot write through it; completion output records exact exported function names and narrow deploy command.
+- Verify: from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and the new `node --test test/worship-sync.test.js`; run the local mocked-endpoint test for success, timeout, retry exhaustion, duplicate revision, full snapshot, source freeze, and prohibited-field rejection; inspect the fixture and captured logs for prohibited fields; compare the pre-section and post-section `onScheduleWrite` export and deployment allowlist; run `git diff --check` in `/Users/anthony/Projects/worship-duty-app`.
 - Completion output: sender contract, privacy evidence, retry evidence, changed files, reviews, commit and push status, limitations, and Section 8B handoff.
 
 ```allowlist
@@ -654,28 +956,30 @@ Hygiene: Haiku 4.5 low sweep before review
 
 ## Section 8B: Complete Vercel Worship authoring and cutover controls
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer in the Vercel repository. An `explorer` may first inventory existing Worship authoring read-only. No parallel writers because service mutation, assignments, publication, source authority, and audit share one transaction contract.
+Agents: one bounded implementation owner, defaulting to `executor_luna` at Luna Max in the Vercel repository. The owner performs any read-only Worship-authoring inventory within the named allowlist. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed because service mutation, assignments, publication, source authority, and audit share one transaction contract.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 8B, Complete Vercel Worship authoring and cutover controls
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/src/lib/worship/service.ts`, `/Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx`
 - In scope: inventory and complete Vercel authoring for regular and extra services, service date and time, service and worship labels, choir song line, Media, Parking, Offering, assignment drafts, publish, cancellation, rollback, history, validation, audit, and source-authority status; reuse existing generation and assignment services; add missing service-management routes; keep imported Firebase rows read-only while Firebase is authoritative; add an atomic authority transition that can move from `firebase` to `vercel` only after a verified final snapshot; add a default-off `LV_ZION_WORSHIP_AUTHORING_ENABLED` feature flag.
-- Protected / out of scope: no cutover, Firebase write freeze, Sheet shutdown, redirect, production flag enablement, or production mutation; no duplicate scheduling engine when an existing server capability can be reused.
-- Acceptance: the fictional Administrator journey can create, edit, cancel, publish, and roll back every schedule field listed in the authority matrix; published assignment and song history remain auditable; bridge-owned rows reject Vercel mutation before cutover; the authority transition is transactional, reasoned, audited, reversible before any subsequent Vercel-authored write, and rejects transition unless final-sync parity evidence is current; after transition, the ingestion endpoint records and rejects schedule adoption rather than overwriting Vercel-authored data; the Google Sheet becomes a read-only historical source after cutover and its scheduled synchronization has no ongoing upstream authority; when the feature flag is off, every new authoring route fails closed and the UI explains that Firebase remains authoritative.
-- Verify: add focused service-authoring, authority-transition, nested-connection, permission, audit, flag-off, imported-row, publish, cancellation, rollback, and post-transition-ingestion tests; run those tests with the global non-production guard and one worker; run `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, the fictional Worship Administrator Playwright journey, and `git diff --check`.
+- In scope, accepted offline and UX findings: scope Worship local-storage data and drafts to the signed-in account, clear them on logout and account switch, show a truthful offline state, preserve dialog and menu focus, remove the bundle and read waterfall, report the correct authoring success state, and make the Firebase-to-Vercel authority transition visible and recoverable. Offline drafts must never become another account's data or imply that a write succeeded.
+- Protected / out of scope: no cutover, Firebase write freeze, Sheet shutdown, redirect, production flag enablement, or production mutation; no duplicate scheduling engine when an existing server capability can be reused; no credential, session, or push-token storage in offline state; no global member-home navigation redesign.
+- Acceptance: the fictional Administrator journey can create, edit, cancel, publish, and roll back every schedule field listed in the authority matrix; published assignment and song history remain auditable; bridge-owned rows reject Vercel mutation before cutover; local storage and drafts are account-scoped, cleared on logout and account switch, and never contain prohibited secrets; offline, loading, error, and saved-but-refresh-failed states are truthful; dialogs and menus restore focus and are inert while closed; bundle and read waterfalls meet the performance budget; success is shown only after the durable server result; authoring and authority transition receipts identify source, revision, and freshness; the authority transition is transactional, reasoned, audited, reversible before any subsequent Vercel-authored write, and rejects transition unless final-sync parity evidence is current; after transition, the ingestion endpoint records and rejects schedule adoption rather than overwriting Vercel-authored data; the Google Sheet becomes a read-only historical source after cutover and its scheduled synchronization has no ongoing upstream authority; when the feature flag is off, every new authoring route fails closed and the UI explains that Firebase remains authoritative.
+- Verify: add focused service-authoring, authority-transition, nested-connection, permission, audit, flag-off, imported-row, publish, cancellation, rollback, post-transition-ingestion, offline-storage, logout-clearing, account-switch, focus, bundle, waterfall, and truthful-success tests; run them with the global non-production guard and one worker; run `/Users/anthony/Projects/preaching/tests/private-pilot-pwa-service.test.ts`, `/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/client-http.test.ts`, `/Users/anthony/Projects/preaching/src/app/api/partner/auth/logout/route.ts` coverage, and the Worship E2E journey; run `npm run performance:verify`, `npm run test`, `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`, `npm run build`, the fictional Worship Administrator Playwright journey with one worker, and `git diff --check`. Inspect the PWA and shared configs before every browser run.
 - Completion output: exact existing capabilities reused, new authoring routes, feature-flag behavior, authority-transition contract, changed files, reviews, commit and push status, limitations, and Section 9A handoff.
 
 ```allowlist
@@ -684,39 +988,68 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/src/lib/worship/service.test.ts
 /Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts
 /Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/db.ts
+/Users/anthony/Projects/preaching/src/lib/worship/types.ts
+/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.ts
+/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/preview-fixture.ts
+/Users/anthony/Projects/preaching/src/components/worship/WorshipOfflineDuties.tsx
+/Users/anthony/Projects/preaching/src/components/rooms/preview-fixture.ts
+/Users/anthony/Projects/preaching/src/components/AppFrame.tsx
+/Users/anthony/Projects/preaching/src/components/partner/AppShell.tsx
+/Users/anthony/Projects/preaching/src/lib/partner/client-http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/client-http.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/auth-policy.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/logout/route.ts
+/Users/anthony/Projects/preaching/src/app/offline/page.tsx
 /Users/anthony/Projects/preaching/src/app/api/worship/services/manage
 /Users/anthony/Projects/preaching/src/app/api/worship/services/[serviceId]/manage
 /Users/anthony/Projects/preaching/src/app/api/worship/services/[serviceId]/cancel
 /Users/anthony/Projects/preaching/src/app/api/worship/assignments/draft
 /Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
 /Users/anthony/Projects/preaching/tests/lv-zion-worship-authoring.spec.ts
+/Users/anthony/Projects/preaching/tests/private-pilot-pwa-service.test.ts
+/Users/anthony/Projects/preaching/tests/private-pilot-e2e/private-pilot.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/lv-zion-member-home.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/worship-timeline.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/partner-timeouts.spec.ts
+/Users/anthony/Projects/preaching/scripts/performance-quality.mjs
+/Users/anthony/Projects/preaching/performance-quality.config.mjs
+/Users/anthony/Projects/preaching/playwright.config.ts
+/Users/anthony/Projects/preaching/playwright.worship.config.ts
+/Users/anthony/Projects/preaching/playwright.private-pilot.config.ts
+/Users/anthony/Projects/preaching/vitest.config.ts
+/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts
+/Users/anthony/Projects/preaching/package.json
 ```
 
 ## Section 9A: Full release readiness with no production mutation
 
-Setup: frontier controller xhigh, Luna implementation max for bounded fixes, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max for verification and bounded fixes, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: one usage-gated call is permitted after this section for cumulative readiness; no other Claude call is authorized.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max bounded fixes, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: Sol runs the verification commands. One `explorer` may inspect evidence read-only. A sequential `doc-writer` may then update only the named documentation paths. If verification finds a production defect, Sol must first add its exact path and acceptance criterion to this section before spawning one `executor_luna` fixer.
+Agents: one bounded readiness implementation owner, defaulting to `executor_luna` at Luna Max, performs the release-readiness verification, any explicitly allowlisted scoped fixes, and the named documentation updates under Sol oversight. The same owner performs the read-only evidence inspection. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel writers are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native cumulative review; independent=`Claude Opus 5` high, read-only cumulative completion review
+Reviewers: controller=`gpt-5.6-sol` native cumulative review; independent=`Terra` read-only cumulative challenge and review; the permitted Claude checkpoint is additional and usage-gated
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 9A, Full release readiness with no production mutation
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/AGENTS.md`
 - In scope: migration inventory and rehearsal, unit and integration tests, lint, TypeScript, production build, Playwright, accessibility, LV Zion fidelity, performance, restore rehearsal, cumulative security and privacy review, fictional phone and desktop journeys, Firebase sender tests, and a final-candidate manifest for both repositories.
+- In scope, accepted verification findings: pull the shared E2E production-database guard forward before any Section 4C browser test; reject inherited `DATABASE_URL`, persistent SQLite, production aliases and markers, non-temporary databases, production `VERCEL_ENV`, and multiple workers; use synthetic-only default roster and account fixtures; verify the migration manifest, checksum and rehearsal path; invoke the correct backup rehearsal; run the exact final-candidate manifest and privacy scan; cover PWA account switching, logout clearing, offline state, local drafts, focus restoration, bundle and read-waterfall budgets, and every deferred finding from Sections 4A through 8B.
 - Protected / out of scope: no production migration, environment change, secret creation, merge to `main`, Vercel deploy, Firebase deploy, live reconciliation, hosting redirect, or production walkthrough.
-- Acceptance: all acceptance scenarios below pass against local or protected fictional fixtures; every migration is additive and rehearsed in manifest order; backup restore rehearsal passes; support mode, account transfer, and Vercel Worship authoring remain default-off; after all documentation changes, Sol freezes a final-candidate manifest containing every commit SHA, migration filename and checksum, deployable function name, feature-flag state, and changed-file hash for both repositories; the Sol and Opus cumulative reviews evaluate exactly that manifest; the final branch tree and commit SHAs must still match it after reviews; the only valid completion state is `READY_NOT_RELEASED` until Anthony separately authorizes Section 9B.
-- Verify: from `/Users/anthony/Projects/preaching`, run the global commands, `npm run test:e2e`, the Section 1B `design:lv-zion:verify` and `design:lv-zion:review` commands, `npm run performance:verify`, `npm run backup:rehearse-restore`, and a repository secret and privacy scan; from `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and `node --test test/worship-sync.test.js`; run the sequential docs update, freeze the final-candidate manifest, inspect both cumulative diffs, then run the declared Sol and Opus cumulative reviews against that exact manifest. Any accepted code fix requires its exact path to be added to this allowlist first, reruns every affected section's focused tests and required section reviews, updates docs, and produces a new final-candidate manifest before the cumulative reviews.
-- Completion output: `READY_NOT_RELEASED` or exact blocker, complete verification matrix, restore evidence, cumulative review results, changed files, commits and non-production branch pushes, remaining limitations, and Section 9B authorization handoff.
+- Acceptance: all acceptance scenarios below pass against local or protected fictional fixtures; every migration is additive and rehearsed in manifest order; the shared guard passes before any unsafe full E2E run and before Section 4C browser tests; no test can inherit `DATABASE_URL`, a persistent SQLite path, a production alias or marker, a production `VERCEL_ENV`, a non-temporary database, or more than one worker; default roster fixtures contain synthetic values only; backup restore self-test passes through the package's `backup:rehearse-restore` script with its required `--self-test` argument; PWA account switching, logout clearing, offline and draft behavior, focus restoration, bundle and read-waterfall budgets, and deferred findings pass; support mode, account transfer, and Vercel Worship authoring remain default-off; after all documentation changes, the Luna Max executor freezes a final-candidate manifest containing every commit SHA, migration filename and checksum, deployable function name, feature-flag state, and changed-file hash for both repositories, plus a privacy scan result; Sol and Terra evaluate exactly that manifest, with the permitted Claude checkpoint only after this section; the final branch tree and commit SHAs must still match it after review; the only valid completion state is `READY_NOT_RELEASED` until the written Section 9B gates pass under the current owner authorization.
+- Verify: from `/Users/anthony/Projects/preaching`, first run the shared guard tests at `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts`, `/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts`, and `/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.test.ts`; inspect every Playwright config and launcher in the allowlist for `DATABASE_URL`, production aliases and markers, persistent databases, and worker count; then run `npm run test:e2e`, the Section 1B `design:lv-zion:verify` and `design:lv-zion:review` commands, `npm run performance:verify`, and `npm run backup:rehearse-restore -- --self-test`, which resolves to `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON /Users/anthony/Projects/preaching/scripts/rehearse-backup-restore.mjs --self-test`; run the repository secret and privacy scan, PWA account-switch and offline tests, local-storage and draft tests, and one-worker fictional phone and desktop journeys. From `/Users/anthony/Projects/worship-duty-app/functions`, run `npm test` and `node --test test/worship-sync.test.js`; run the sequential documentation update, freeze the exact final-candidate manifest, record its privacy scan, inspect both cumulative diffs, then run the declared Sol controller review and Terra challenge against that exact manifest. Any accepted code fix requires its exact path to be added to this allowlist first, reruns every affected section's focused tests and required section reviews, updates docs, and produces a new final-candidate manifest before cumulative review.
+- Completion output: `READY_NOT_RELEASED` or exact blocker, complete verification matrix, guard evidence, migration manifest and checksum evidence, restore evidence, performance and PWA evidence, final-candidate manifest and privacy scan, cumulative review results, changed files, commits and non-production branch pushes, remaining limitations, and Section 9B authorization handoff.
 
 ```allowlist
 /Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
@@ -726,27 +1059,85 @@ Hygiene: Haiku 4.5 low sweep before review
 /Users/anthony/Projects/preaching/README.md
 /Users/anthony/Projects/preaching/AGENTS.md
 /Users/anthony/Projects/README.md
+/Users/anthony/Projects/preaching/playwright.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-member.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-prototype.config.ts
+/Users/anthony/Projects/preaching/playwright.private-pilot.config.ts
+/Users/anthony/Projects/preaching/playwright.public-demo.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms-section3.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms-unification.config.ts
+/Users/anthony/Projects/preaching/playwright.rooms.config.ts
+/Users/anthony/Projects/preaching/playwright.worship.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-admin.config.ts
+/Users/anthony/Projects/preaching/playwright.lv-zion-account-transfer.config.ts
+/Users/anthony/Projects/preaching/vitest.config.ts
+/Users/anthony/Projects/preaching/package.json
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts
+/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.test.ts
+/Users/anthony/Projects/preaching/src/test/vitest-database-guard.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-member-e2e.test.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-admin-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-admin-e2e.test.ts
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-account-transfer-e2e.mjs
+/Users/anthony/Projects/preaching/scripts/start-lv-zion-account-transfer-e2e.test.ts
+/Users/anthony/Projects/preaching/scripts/setup-private-pilot-env.mjs
+/Users/anthony/Projects/preaching/scripts/setup-private-pilot-env.test.ts
+/Users/anthony/Projects/preaching/scripts/start-private-pilot.mjs
+/Users/anthony/Projects/preaching/scripts/prepare-preview-deploy.mjs
+/Users/anthony/Projects/preaching/scripts/check-partner-migrations.mjs
+/Users/anthony/Projects/preaching/scripts/migrate-partner.mjs
+/Users/anthony/Projects/preaching/scripts/rehearse-backup-restore.mjs
+/Users/anthony/Projects/preaching/scripts/performance-quality.mjs
+/Users/anthony/Projects/preaching/performance-quality.config.mjs
+/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.ts
+/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/preview-fixture.ts
+/Users/anthony/Projects/preaching/src/components/worship/WorshipOfflineDuties.tsx
+/Users/anthony/Projects/preaching/src/components/rooms/preview-fixture.ts
+/Users/anthony/Projects/preaching/src/app/offline/page.tsx
+/Users/anthony/Projects/preaching/src/app/manifest.ts
+/Users/anthony/Projects/preaching/src/components/AppFrame.tsx
+/Users/anthony/Projects/preaching/src/components/partner/AppShell.tsx
+/Users/anthony/Projects/preaching/src/lib/partner/client-http.ts
+/Users/anthony/Projects/preaching/src/lib/partner/client-http.test.ts
+/Users/anthony/Projects/preaching/src/app/api/partner/auth/logout/route.ts
+/Users/anthony/Projects/preaching/src/lib/worship/authorization.ts
+/Users/anthony/Projects/preaching/src/lib/worship/authorization.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.ts
+/Users/anthony/Projects/preaching/src/lib/worship/service.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts
+/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot-fixtures.ts
+/Users/anthony/Projects/preaching/src/lib/partner/private-pilot.test.ts
+/Users/anthony/Projects/preaching/src/lib/partner/preview/sample-week.ts
+/Users/anthony/Projects/preaching/src/lib/partner/preview/sample-week.test.ts
+/Users/anthony/Projects/preaching/tests/private-pilot-pwa-service.test.ts
+/Users/anthony/Projects/preaching/tests/private-pilot-e2e/private-pilot.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/worship-timeline.spec.ts
+/Users/anthony/Projects/preaching/tests/e2e/partner-timeouts.spec.ts
 ```
 
 ## Section 9B: Anthony-authorized production release
 
-Setup: frontier controller xhigh, Luna implementation max only for a newly bounded defect, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max for owner-authorized release operations and any newly bounded defect, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max bounded implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: none for production operations. Sol performs the owner-authorized release sequentially. If a defect appears, stop and return to a newly narrowed Luna capsule rather than patching production during release.
+Agents: one bounded release implementation owner, defaulting to `executor_luna` at Luna Max, performs the owner-authorized release sequentially, including the reviewed migration, deployment, merge, and push operations, under Sol oversight. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel production operations are allowed. If a defect appears, stop and return to a newly narrowed bounded capsule rather than patching production during release.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` release-evidence review; independent=`Claude Opus 5` high only if the reviewed payload changes after Section 9A
+Reviewers: controller=`gpt-5.6-sol` release-evidence review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before any renewed review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before any renewed review; no separate hygiene runtime.
 
 ### Release order
 
-1. Record Anthony's explicit release authorization and confirm Section 9A is `READY_NOT_RELEASED` with unchanged reviewed manifests.
+1. Confirm the current August 30, 2026 owner authorization recorded in this plan, with no additional approval pause for these named operations, and confirm Section 9A is `READY_NOT_RELEASED` with unchanged reviewed manifests.
 2. Obtain and verify a production backup receipt created no more than 60 minutes before the first migration and after the last production write included in the release baseline. Stop if it is missing, older, incomplete, restore-unverified, or already consumed. Mark it consumed when the first migration begins.
 3. Read the migration filenames and SHA-256 checksums from Section 9A's unchanged final-candidate manifest. Apply exactly that reviewed list in manifest order using the repository's documented transaction-locked Supabase Management API procedure. Verify each checksum, schema version, RLS, grants, and expected empty or seeded counts before continuing.
 4. Store the Vercel bridge keys only in Vercel managed secrets. Merge the reviewed `codex/lv-zion-app` branch into reviewed `main`, confirm the final-candidate manifest is unchanged, then push `main` once. That push is the Vercel production deployment.
@@ -759,9 +1150,9 @@ Hygiene: Haiku 4.5 low sweep before any renewed review
 
 - Project / unit: LV Zion App, Section 9B, Anthony-authorized production release
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`
-- In scope: only the release order above after Anthony's explicit authorization.
+- In scope: only the release order above after Section 9A is `READY_NOT_RELEASED` and its written gates pass under the current owner authorization.
 - Protected / out of scope: no code edits, unreviewed migration, Firebase Hosting deploy, Firestore rules deploy, Firebase write freeze, redirect, or data deletion.
-- Acceptance: the backup receipt was created no more than 60 minutes before the first production mutation, includes every production write completed before that mutation, passes restore verification, and is marked consumed when the first migration starts; production schema and deployment IDs are recorded; the live journeys pass; Firebase schedule editing remains available; one full sync succeeds; failed sync preserves last-good Vercel data; all three high-risk feature flags remain off; the 24-hour stability gate passes; rollback identifiers are recorded.
+- Acceptance: the current owner authorization is already recorded and no additional approval pause is required for the named release operations; the backup receipt was created no more than 60 minutes before the first production mutation, includes every production write completed before that mutation, passes restore verification, and is marked consumed when the first migration starts; production schema and deployment IDs are recorded; the live journeys pass; Firebase schedule editing remains available; one full sync succeeds; failed sync preserves last-good Vercel data; all three high-risk feature flags remain off; the 24-hour stability gate passes; rollback identifiers are recorded.
 - Rollback: immediately roll Vercel back to the recorded pre-release deployment and disable the new Firebase sender if a material defect appears. Keep additive database tables and migrations in place, do not run destructive down migrations, and leave Firebase schedule editing live.
 - Verify: execute and record every numbered release gate, plus unsigned and member-session ingestion checks, live privacy-safe smoke tests, one full-sync receipt, feature-flag checks, and the complete 24-hour monitoring window.
 - Completion output: Anthony authorization, backup receipt age and consumption evidence, manifest-derived migration checksums, Vercel and Firebase deployment IDs, live verification, feature-flag state, rollback identifiers, 24-hour monitoring result, limitations, and Section 9C authorization handoff.
@@ -774,28 +1165,29 @@ Hygiene: Haiku 4.5 low sweep before any renewed review
 
 ## Section 9C: Owner-authorized high-risk feature enablement
 
-Setup: frontier controller xhigh, Luna implementation max only for a newly bounded defect, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max for owner-authorized feature operations and any newly bounded defect, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max bounded implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: none for production operations. Sol enables each feature sequentially only after a separate Anthony authorization. A defect returns to a newly bounded Luna capsule and renewed affected-section review.
+Agents: one bounded feature implementation owner, defaulting to `executor_luna` at Luna Max, enables and verifies each named feature sequentially after the Section 9B stability gate, under Sol oversight. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel feature operations are allowed. The current August 30, 2026 owner authorization covers the named support and transfer enablement after the written gates, so no additional approval pause is required. A defect returns to a newly bounded capsule and renewed affected-section review.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` production-evidence review; independent=`Claude Opus 5` high only if reviewed code changes
+Reviewers: controller=`gpt-5.6-sol` production-evidence review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before any renewed review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before any renewed review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 9C, Owner-authorized high-risk feature enablement
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`
-- In scope: after Section 9B's 24-hour stability gate, separately ask Anthony whether to enable support mode and whether to enable duplicate-account transfer; enable one flag at a time; perform a fictional or designated privacy-safe production smoke journey; verify support expiry, cooldown, member activity, and termination; verify transfer preview, stale-preview rejection, atomic apply, tombstoned source, and preview-first reversal evidence.
-- Protected / out of scope: no Vercel Worship authoring enablement, Firebase freeze, redirect, real transfer, real support session, or combined flag enablement without separate authorization; no code edit during enablement.
-- Acceptance: each enabled feature has its own Anthony authorization, timestamp, prior flag state, new flag state, deployment ID, privacy-safe smoke evidence, kill-switch check, and rollback evidence; a failed check turns that feature off immediately without changing the other feature.
-- Verify: inspect managed flag state, run each approved privacy-safe journey, verify audit and affected-member activity, then turn the feature off once as a kill-switch rehearsal and restore it only if Anthony authorized continued enablement.
+- In scope: after Section 9B's 24-hour stability gate, use the current recorded owner authorization for support mode and duplicate-account transfer; enable one flag at a time; perform a fictional or designated privacy-safe production smoke journey; verify support expiry, cooldown, member activity, and termination; verify transfer preview, stale-preview rejection, atomic apply, tombstoned source, and preview-first reversal evidence.
+- Protected / out of scope: no Vercel Worship authoring enablement, Firebase freeze, redirect, real transfer, or real support session; no combined flag enablement because support and transfer remain separate sequential operations; no code edit during enablement.
+- Acceptance: each enabled feature records its current owner-authorization reference, timestamp, prior flag state, new flag state, deployment ID, privacy-safe smoke evidence, kill-switch check, and rollback evidence; a failed check turns that feature off immediately without changing the other feature; no additional approval pause is inserted for the two named operations after the written gates pass.
+- Verify: inspect managed flag state, run each approved privacy-safe journey, verify audit and affected-member activity, then turn each feature off once as a kill-switch rehearsal and restore it only while all written gates remain satisfied and the current owner authorization covers continued enablement; otherwise leave it off.
 - Completion output: separate authorization and evidence for each feature, final flag states, kill-switch results, limitations, and Section 10 blocked handoff.
 
 ```allowlist
@@ -805,26 +1197,27 @@ Hygiene: Haiku 4.5 low sweep before any renewed review
 
 ## Section 10: Deferred Firebase redirect
 
-Setup: frontier controller xhigh, Luna implementation max, fallback Luna high, Lane: Codex, Review: controller + independent
+Setup: frontier controller xhigh, Luna implementation max, Lane: Codex, Review: controller + independent
 
-Claude: Opus 5 high, fallback Sonnet 5 high
+Claude: no call for this section; only the usage-gated checkpoints after Sections 4B, 5A, and 9A may use Claude.
 
 Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna max implementation, fallback gpt-5.6-luna high
 
-Antigravity: gemini-3.1-pro-high high, fallback gemini-3.7-flash-high high
+Antigravity: inactive and unauthorized. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
 
-Agents: one `executor_luna` writer only after Anthony explicitly authorizes the redirect. A separate `explorer` may verify final parity and redirect behavior read-only. No parallel writers.
+Agents: one bounded cutover implementation owner, defaulting to `executor_luna` at Luna Max, performs the deferred redirect and cutover only after the written parity, reconciliation, backup, stability, and review gates pass under the current August 30, 2026 owner authorization. The same owner performs final parity and redirect verification. A Sol or Terra subagent may take that owner role only when explicitly assigned with its exact model and effort recorded in the capsule. Root Sol remains controller-only, reviewer-role Terra remains read-only, and no parallel cutover operations are allowed.
+Availability: before any Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability. The applicable family needs at least 40 percent; below threshold or unconfirmed returns the affected Sol family to planning, architecture, coordination, and review only or the affected Terra family to read-only review and challenge only, blocks new family capsules, and stops any running family mutation capsule at its next safe boundary for Sol or Luna handoff. This is routing only, not a new approval pause.
 
-Reviewers: controller=`gpt-5.6-sol` native review; independent=`Claude Opus 5` high, read-only
+Reviewers: controller=`gpt-5.6-sol` native review; independent=`Terra` read-only challenge and review
 
-Hygiene: Haiku 4.5 low sweep before review
+Hygiene: the same bounded `executor_luna` at Luna Max performs a read-only, reporting-only mechanical sweep before review; no separate hygiene runtime.
 
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 10, Deferred Firebase redirect
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`, `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md`, `/Users/anthony/Projects/preaching/docs/HANDOFF.md`
-- In scope: only after Anthony's explicit authorization and verified Section 8B Vercel authoring readiness, use this stable order: record current Vercel and Firebase deployment IDs; resolve the Administrator reconciliation queue to zero unresolved mappings while confirming the cumulative confirmed-mapping count never decreases; verify a new backup and restore receipt; enable `LV_ZION_WORSHIP_AUTHORING_ENABLED` and complete a fictional production authoring smoke journey; pause Firebase UI schedule writes, scheduled Sheet synchronization, and only the Firebase side of the Signal song pipeline; keep the sender alive; send one final full projection from frozen Firestore; compare privacy-safe counts and hashes; transactionally switch schedule authority from `firebase` to `vercel`; verify Vercel authoring again; deploy a narrow Hosting redirect for the interactive app routes only; monitor; then disable bridge delivery while retaining its ledger.
-- Protected / out of scope: no work before Anthony authorizes; never delete the Firebase project or database without separate explicit authorization; never disable the bridge before verified parity and monitoring; never redirect or rewrite the exact existing Firebase ICS, public schedule, and subscribed-client paths until a separately approved Vercel equivalent passes subscribed-client testing; never treat the Google Sheet as an upstream authority after cutover.
+- In scope: only after the written parity, reconciliation, backup, stability, and review gates pass under the current August 30, 2026 owner authorization and verified Section 8B Vercel authoring readiness, use this stable order: record current Vercel and Firebase deployment IDs; resolve the Administrator reconciliation queue to zero unresolved mappings while confirming the cumulative confirmed-mapping count never decreases; verify a new backup and restore receipt; enable `LV_ZION_WORSHIP_AUTHORING_ENABLED` and complete a fictional production authoring smoke journey; pause Firebase UI schedule writes, scheduled Sheet synchronization, and only the Firebase side of the Signal song pipeline; keep the sender alive; send one final full projection from frozen Firestore; compare privacy-safe counts and hashes; transactionally switch schedule authority from `firebase` to `vercel`; verify Vercel authoring again; deploy a narrow Hosting redirect for the interactive app routes only; monitor; then disable bridge delivery while retaining its ledger. No additional approval pause is required for these named operations.
+- Protected / out of scope: no work before the written gates; never delete the Firebase project or database without separate explicit authorization; never disable the bridge before verified parity and monitoring; never redirect or rewrite the exact existing Firebase ICS, public schedule, and subscribed-client paths until a separately approved Vercel equivalent passes subscribed-client testing; never treat the Google Sheet as an upstream authority after cutover.
 - Acceptance: zero unresolved mappings and a nondecreasing confirmed-mapping count; matching approved service, assignment, roster-mapping, setlist, and song-history counts and hashes; Firebase schedule writes, scheduled Sheet sync, and Firebase song writes are frozen while reads remain available; the Google Sheet is retained read-only as historical evidence with scheduled synchronization disabled; Vercel successfully authors every field in the authority matrix after the atomic authority switch; exact ICS and public schedule paths remain served by Firebase without redirect; old interactive installed links and bookmarks route to [https://lvzion.vercel.app/worship](https://lvzion.vercel.app/worship); Firebase data, the pre-cutover deployment, and the bridge ledger remain recoverable; Vercel song delivery continues.
 - Rollback order: remove the Hosting redirect; switch schedule authority back to `firebase` only if no Vercel-authored write occurred, otherwise stop for an owner-approved reconciliation plan; unfreeze Firebase UI schedule writes; resume scheduled Sheet synchronization; resume the Firebase side of song delivery; re-enable the bridge sender; run full parity reconciliation; verify Firebase interactive, ICS, public schedule, song, and Vercel last-good behavior before closing rollback.
 - Verify: final frozen-source reconciliation, backup restore evidence, privacy-safe parity report, full Vercel authoring journey, authority-state receipt, explicit checks for scheduled Sheet state, Signal Vercel delivery, excluded ICS paths, excluded public schedule paths, Firebase Hosting interactive redirect, installed PWA link, bookmark, Vercel Worship, ordered rollback rehearsal, and post-redirect monitoring receipts.
@@ -872,7 +1265,7 @@ Hygiene: Haiku 4.5 low sweep before review
 10. Unknown Firebase names never create accounts or silently map across departments.
 11. Failed synchronization preserves the last verified Vercel schedule and shows a clear Administrator warning.
 12. Worship, Study Rooms, registration, account-only home, Administrator, offline, loading, empty, and recoverable-error journeys pass on phone and desktop.
-13. No Firebase redirect or production launch occurs without Anthony's explicit approval.
+13. No Firebase redirect or production launch occurs without the written gates and Anthony's current owner authorization.
 
 ## Build log
 
@@ -1060,6 +1453,33 @@ Hygiene: Haiku 4.5 low sweep before review
 - The Section 3 implementation and pre-Git documentation were committed in `/Users/anthony/Projects/preaching` as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed successfully to `origin/codex/lv-zion-app`.
 - Both protected untracked plans remain outside the commit and unchanged. Nothing was merged to `main`, deployed, migrated, or changed in production; the live production app remains unchanged.
 
+### Planning gate and execution reset, 2026-08-30
+
+- The completed research and design sweep used 21 named Luna Max read-only research, design, and code-review lanes plus two Terra read-only challenges. The lanes produced findings only. No source, migration, test, package, lock, configuration, setting, secret, deployment, Git state, production data, or real member data changed during the sweep.
+- The complete evidence table is `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`. Key blockers accepted into their owning sections are the reachable permanent-delete route and account lifecycle races in Section 4A; auth verification, password, reset, email-change, timing, proxy, key, and outbox failures in Section 4A; transfer matrix, credential, historical-reference, blocker, source-freeze, transaction, and reversal rules in Section 4B; the sequential 4C1 lifecycle and 4C2 transfer UI split plus the guarded browser harness; support-session limits and termination in Section 5A; Firebase authority inventory before UI in Section 6B; Rooms initial, TV, hydration, date, off-grid, policy, private-pilot, and closed Preaching API safety in Section 6A; bounded ingestion and sender separation in Sections 7 and 8; account-safe Worship offline, draft, focus, waterfall, and authoring transition behavior in Section 8B; and the shared E2E guard, synthetic fixtures, manifest, backup rehearsal, privacy scan, PWA, performance, and deferred findings in Section 9A.
+- Routing is now unambiguous: root Sol oversees, coordinates, plans, reviews, and records decisions but never implements or operates production changes; fast mode permits up to 10 Sol agents, 20 Terra agents, and 100 Luna agents subject to the platform hard cap of 100 active agents including root. Independent read-only lanes and disjoint absolute-path implementation capsules may run in parallel only after Sol records the ownership map. Sol or Terra subagents may implement, test, document, perform Git work, release, enable flags, or cut over only with explicit bounded ownership plus recorded model and effort and at least 40 percent applicable weekly availability; reviewer-role Terra remains read-only. Before each new Sol or Terra mutation or operations dispatch, root Sol records visible weekly availability when available. If either applicable family is below 40 percent or unconfirmed, that family returns to its original role, with Sol planning, architecture, coordination, and review only, Terra read-only review and challenge only, no new family mutation or operations capsule, and any running family capsule stopping at its next safe boundary for Sol or Luna handoff. Luna implementation workers remain at max effort. Shared migrations, schemas, services, interfaces, Git integration, release, flags, cutover, and production operations keep one explicit owner and remain sequential. Claude is usage-gated to at most three calls total, only after Sections 4B, 5A, and 9A. Required section dependencies and handoffs remain sequential in this current chat, and unbounded resident fan-out is not authorized.
+- Anthony's current August 30, 2026 instruction explicitly authorizes completing Sections 4A through 10, the named in-scope mutations, section commits, final merge and push, production release after all written 9A and 9B gates, sequential high-risk flag enablement after the 24-hour stability gate, and Section 10 cutover after parity and reconciliation gates. Backup, safety, privacy, verification, review, reconciliation, rollback, and monitoring gates are not waived, but no additional approval pause is required for those named operations.
+- The bounded design authorization covers material changes required to make Administrator sections URL-addressable within `LV-ZION-CURRENT-1B-20260828`. It does not authorize a global member-home rail or bottom bar. Quiet State Cards, Operational Ledger, and Progressive Review remain compatible patterns. Typography targets remain product targets, not universal WCAG mandates, and the deliberate Worship and Rooms design families remain intact unless a proven accessibility defect requires a bounded correction.
+- Required execution order is Section 4A, Section 4B, Section 4C1, Section 4C2, Section 5A, Section 5B, Section 6B, Section 6A, Section 7, Section 8, Section 8B, Section 9A, Section 9B, Section 9C, then Section 10. The shared test-database guard is pulled forward before Section 4C browser testing. No new implementation section is marked complete by this planning gate; prior Sections 1A through 3 remain recorded as completed historical work. Section 4A is ready and not started.
+- This planning gate changed documentation only. Production, `main`, deployments, migrations, settings, secrets, and live data remain unchanged. Historical Build log entries, including earlier fresh-chat and Claude-review evidence, remain preserved as historical records.
+
+### Accepted finding ownership ledger, 2026-08-30
+
+The full absolute-path allowlist, acceptance criteria, and verification commands remain in each section body. This ledger is the cross-section routing index.
+
+| Finding | Owning section and path surface | Required gate |
+| --- | --- | --- |
+| Delete safety, account lifecycle, and authentication boundaries | Section 4A, `/Users/anthony/Projects/preaching/src/app/api/partner/members/[id]/delete/route.ts`, `/Users/anthony/Projects/preaching/src/lib/partner/service.ts`, auth and outbox tests | Non-destructive terminal state, current-session Administrator auth, audit, reason, last-admin protection, race and migration checks pass before 4B. |
+| Duplicate-account transfer and reversal | Section 4B, `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`, `/Users/anthony/Projects/preaching/src/lib/partner/account-transfer.ts`, transfer integration tests | Locked matrix, PostgreSQL transaction, source freeze, journal, stale-safe reversal, and credential and historical-reference protections pass before 4C. |
+| Administrator lifecycle and transfer interface | Section 4C, `/Users/anthony/Projects/preaching/src/components/partner/manage/ui.tsx`, `/Users/anthony/Projects/preaching/src/app/globals.css`, Playwright configs and launchers | 4C1 lifecycle completes its review before 4C2 transfer; the shared non-production guard passes before browser testing. |
+| Support-session security | Section 5A, `/Users/anthony/Projects/preaching/src/lib/partner/support-session.ts`, support policy and integration tests | Exact path and method allowlist, 15-minute absolute session, quota, cooldown, hash-only token, actor and subject audit, termination, and no-store checks pass before 5B. |
+| Firebase authority inventory | Section 6B, `/Users/anthony/Projects/worship-duty-app/functions/index.js`, `/Users/anthony/Projects/worship-duty-app/firestore.rules`, privacy-safe documentation paths | Every collection has one classification, metadata only is recorded, secrets and names are excluded, and the review passes before 6A. |
+| Rooms, private pilot, and closed Preaching APIs | Section 6A, `/Users/anthony/Projects/preaching/src/app/rooms/page.tsx`, `/Users/anthony/Projects/preaching/src/lib/rooms/access.ts`, `/Users/anthony/Projects/preaching/src/proxy.ts`, legacy security tests | Rooms initial, TV, hydration, date, off-grid, and policy cases fail closed; `VERCEL_ENV` is guarded; legacy Preaching wrappers hard-404 while the flag is off. |
+| Vercel ingestion and Firebase sender | Sections 7 and 8, `/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts`, `/Users/anthony/Projects/worship-duty-app/functions/worship-sync.js` | Bounded raw-body HMAC, staging, sequence, cleanup, last-good, rotation, retries, source freeze, and unchanged `onScheduleWrite` pass. |
+| Worship authoring, offline data, drafts, focus, and performance | Section 8B, `/Users/anthony/Projects/preaching/src/lib/worship/preview-storage.ts`, `/Users/anthony/Projects/preaching/src/components/worship/WorshipOfflineDuties.tsx`, logout and performance tests | Account-scoped and cleared offline state, truthful recovery, focus behavior, durable success, authority transition, bundle, and read-waterfall checks pass while the flag stays off. |
+| Release readiness, guard, manifest, backup, privacy, PWA, and deferred findings | Section 9A, shared Playwright and Vitest configs, `/Users/anthony/Projects/preaching/src/lib/partner/test-database-guard.ts`, `/Users/anthony/Projects/preaching/scripts/rehearse-backup-restore.mjs` | Guard passes before 4C browser tests; synthetic fixtures, `--self-test` backup rehearsal, exact manifest, privacy scan, PWA, performance, Sol, Terra, and permitted Claude gates pass to reach `READY_NOT_RELEASED`. |
+| Production release, high-risk enablement, and final cutover | Sections 9B, 9C, and 10, `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md` plus the named cross-repository release allowlists | Luna Max performs operations under Sol oversight only after written backup, stability, parity, reconciliation, review, and rollback gates; current owner authorization is already recorded and no additional pause is inserted for named operations. |
+
 ### Section status
 
 - Section 1A: complete under Anthony's explicit independent-review waiver
@@ -1071,12 +1491,12 @@ Hygiene: Haiku 4.5 low sweep before review
 - Section 4C: pending Section 4B
 - Section 5A: pending Section 4C
 - Section 5B: pending Section 5A
-- Section 6A: pending Section 5B
-- Section 6B: pending Section 6A
-- Section 7: pending Section 6B
+- Section 6B: pending Section 5B
+- Section 6A: pending Section 6B
+- Section 7: pending Section 6A
 - Section 8: pending Section 7
 - Section 8B: pending Section 8
 - Section 9A: pending Section 8B
-- Section 9B: blocked pending Section 9A `READY_NOT_RELEASED` and Anthony's explicit production-release authorization
-- Section 9C: blocked pending Section 9B's 24-hour stability gate and separate Anthony authorization for each high-risk feature
-- Section 10: blocked until Anthony explicitly authorizes the Firebase redirect after Section 9B stability evidence and Section 8B authoring readiness
+- Section 9B: blocked pending Section 9A `READY_NOT_RELEASED` and its written release gates under the current owner authorization
+- Section 9C: blocked pending Section 9B's 24-hour stability gate and its written release evidence under the current owner authorization
+- Section 10: blocked pending Section 9C evidence plus written parity, reconciliation, backup, stability, and review gates under the current owner authorization

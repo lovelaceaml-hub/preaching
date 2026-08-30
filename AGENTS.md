@@ -1,34 +1,95 @@
 <!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+This version has breaking changes: APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
 # Start here
 
 **This app is LIVE.** Real congregation members use https://lvzion.vercel.app.
 There is no staging environment. Pushing to `main` auto-deploys to production;
-follow the current step's publication workflow.
+follow the current section's publication workflow.
 
-Read these two, in this order, before any work:
+Read these complete paths before any work:
 
-1. `docs/HANDOFF.md` — the briefing. **Read fact −1 at the very top first.**
-   Sign-in changed completely on 2026-08-07: one form, username or email plus a
-   password, administrators included. Passkeys, PINs, magic-link sign-in and
-   every step-up were removed. Much of that file below fact −1 is history.
-2. `docs/PLAN-LV-ZION-APP.md` is the active plan and Build log. It is a
-   Sol-controlled Luna Steps plan on `codex/lv-zion-app`. Implementation is
-   complete through Section 2. Section 2 closed under Anthony's explicit owner
-   waiver after five unsuccessful Claude review results. Section 3 is next in a
-   fresh chat. No independent Section 2 approval is claimed.
-   `docs/PLAN-2026-ENTRY-REPAIR.md` is the completed August repair record.
+1. `/Users/anthony/Projects/preaching/docs/HANDOFF.md`: the briefing. Read fact
+   −1 at the top first. Sign-in is one form, username or email plus password,
+   for members, coordinators, and administrators. Passkeys, PINs, magic-link
+   sign-in, and generic step-up prompts are not current flows.
+2. `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`: the active plan
+   and its full `## Build log`. Sections 1A, 1B, 2, and 3 are complete. The
+   August 30, 2026 research and review planning gate is complete. Section 4A,
+   Administrator account services, APIs, roles, and audit, is the next code
+   unit, ready and not started.
+3. `/Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md`: confirmed
+   current production behavior only.
+4. `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`:
+   the durable, read-only planning ledger for Sections 4A through 10. It is
+   planning evidence and does not make future behavior live.
+5. `/Users/anthony/Projects/preaching/docs/PLAN-2026-ENTRY-REPAIR.md`: the
+   completed August repair record when that history is needed.
 
-`docs/CODEX-HANDOFF.md` is **superseded** — it still describes PIN and passkey
-sign-in. Do not work from it.
+Fast mode is enabled for this LV Zion plan as of August 30, 2026. Interpret
+Anthony's word 'Soul' as Sol. Root Sol remains controller-only and never
+implements or mutates project or production state. Up to 10 Sol agents, 20
+Terra agents, and 100 Luna agents may run, subject to the platform hard limit
+of 100 active agents total, including root and all models. Additional Sol and
+Terra agents may receive bounded ownership for research, planning,
+implementation, testing, documentation, Git, release, flags, monitoring, or
+cutover. At 40 percent or more weekly availability for the relevant model
+family, extra Sol and Terra agents may take any bounded role. Below 40 percent
+for a model family, Sol subagents return to planning, architecture,
+coordination, and review only, while Terra agents return to read-only review
+and challenge only. Do not start new Sol or Terra mutation capsules for a model
+family below that threshold; any running mutation capsule for that family stops
+at its next safe boundary and hands off to Luna Max. Luna Max is then the only
+implementation lane for that model family. A Sol or Terra implementation agent
+uses its explicitly assigned model and effort. Luna agents may perform
+research, testing, documentation, and implementation, and every Luna
+implementation agent runs at Luna Max. A Terra agent assigned the reviewer role
+is read-only for that assignment, but Terra is not globally review-only.
+
+Fast-mode parallel work requires independent read-only work or disjoint
+absolute-path ownership. Shared migrations, schemas, authorization interfaces,
+Git integration, release, production deployment, feature flags, monitoring, and
+cutover retain one explicit owner at a time. Root Sol remains controller-only
+and never implements. Claude remains usage-gated to at most three calls total,
+only after Sections 4B, 5A, and 9A.
+
+This full plan continues sequentially in the current chat. Do not require a
+fresh chat between sections. Preserve the current section gates, Build log,
+required reviews, safety, privacy, protected files, and current authorization.
+At each section boundary, complete the active plan Build log, required review,
+section commit and push, and next-section handoff before starting the next
+unit. A runtime or lane change requires a recorded section-boundary decision.
+
+All planning and implementation commits stay on `codex/lv-zion-app`. Only
+Section 9B may merge the reviewed branch into `main`, and only after Anthony's
+explicit production-release authorization. Never deploy, migrate, change a
+production flag, redirect Firebase, or cut over authority before the named
+section gates and owner authorization.
+
+Preserve unrelated Rooms work and these pre-existing untracked plans. Never
+edit, stage, overwrite, or discard them:
+
+- `/Users/anthony/Projects/preaching/docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md`
+- `/Users/anthony/Projects/preaching/docs/PLAN-WORSHIP-PARKING-OFFERING.md`
+
+`/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` is superseded. It
+still describes PIN and passkey sign-in. Do not work from it.
 
 The Postgres pool is `max: 1`: never put concurrent database reads in a
 `Promise.all` on the server. As of August 14, 2026 every query is serialized
-through an in-process lock and carries a hard deadline, so breaking that rule
-now fails fast instead of hanging for 300 seconds — the rule still stands,
-because each read then burns its own deadline waiting in line. See
-`src/lib/db/connection.ts`.
+through an in-process lock and carries a hard deadline, so a wedged connection
+fails fast instead of hanging for 300 seconds. The rule still stands because
+each read then uses its own deadline while waiting in line. Inside a
+transaction, every helper must use the passed transaction client. A nested pool
+acquisition is a failure. See
+`/Users/anthony/Projects/preaching/src/lib/db/connection.ts`.
+
+Use fictional fixtures for design and browser journeys. Keep real member names,
+credentials, tokens, recovery data, secrets, and raw production exports out of
+source, docs, logs, tests, screenshots, and review payloads. Authorization is
+server-owned. New signup begins with zero module grants, Preaching remains
+closed as Coming soon, public Rooms remains redacted and read-only, and
+private Worship and Rooms access must not be derived in the browser.

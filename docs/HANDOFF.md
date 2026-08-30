@@ -1,22 +1,68 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 29, 2026 (LV Zion App Section 3 complete, commit 9d037c7 pushed)
+Last updated: August 30, 2026 (research gate complete, Section 4A next)
+
+## Current planning gate: August 30, 2026
+
+The read-only planning and review sweep is complete. It used 21 named Luna Max
+lanes for research, design, and code review, plus two Terra challenges. No
+source, migration, test, configuration, Git, deployment, Firebase, Vercel,
+feature flag, or production data changed during the sweep. No Section 4A code
+implementation has started, and no future behavior described by the planning
+records is live.
+
+The accepted planning blockers remain explicit gates in the active plan:
+account lifecycle and the irreversible delete boundary in Section 4A;
+duplicate-account transfer completeness, identity carriers, source freeze, and
+lock order in Section 4B; default-deny support mode in Sections 5A and 5B;
+metadata-only Firebase inventory in Section 6B; authenticated ingestion and
+source authority in Sections 7 and 8; Vercel authoring and parity in Section
+8B; cumulative readiness in Section 9A; release and stability in Sections 9B
+and 9C; and deferred redirect and cutover in Section 10.
+
+The durable evidence is the [August 30 research and review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>).
+The current branch is `codex/lv-zion-app` at baseline
+`2683e7054aec20ebf18b08fe02b9118e91973ded`, matching
+`origin/codex/lv-zion-app`. The protected untracked plans remain unchanged:
+
+- [Entry repair backup plan](</Users/anthony/Projects/preaching/docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md>) with SHA-256 `64b80780e6e2ce92694d8ac22a4a58326da3c133283a15eb40a010f56f18293d`
+- [Worship parking and offering plan](</Users/anthony/Projects/preaching/docs/PLAN-WORSHIP-PARKING-OFFERING.md>) with SHA-256 `fb354f2f6da8d49d88ac339a65a6ec99fe439b7a4de77f4e5bf50363158ee96d`
+
+Anthony's August 30 instruction authorizes Sections 4A through 10, all named
+in-scope mutations, section commits, the final merge and push, production after
+the written gates, sequential high-risk feature enablement after stability,
+and redirect or cutover after parity. It does not waive backup, privacy,
+reconciliation, verification, review, rollback, or monitoring gates.
+
+Routing: root Sol is controller-only. It oversees, coordinates, plans, reviews,
+and records decisions, but never implements or mutates project or production
+state. The fast-mode caps are 10 Sol, 20 Terra, and 100 Luna agents, subject to
+the platform limit of 100 active agents including root Sol. Additional Sol and
+Terra subagents may take any bounded role, including implementation, testing,
+documentation, Git operations, release, feature-flag, monitoring, and cutover
+work, when the weekly availability of their model family is at least 40 percent.
+Every Sol or Terra subagent capsule names an explicit model and effort, and each
+Luna implementation agent uses Luna Max. When a Sol or Terra family falls below
+40 percent weekly availability, no new mutation capsule for that family may
+start. A running mutation capsule stops at the next safe boundary and hands off
+to a Luna Max agent. At that point, Sol subagents return to planning,
+architecture, coordination, and review only; Terra subagents return to read-only
+challenge and review only; and Luna Max is the only implementation lane for that
+family's work. A Terra reviewer is read-only for its review, but Terra is not
+globally review-only. Independent read-only and disjoint absolute-path lanes may
+run in parallel. Shared and production surfaces retain one explicit owner at a
+time. Claude is usage-gated to at most three calls total, only after Sections
+4B, 5A, and 9A.
+
+The exact next unit is Section 4A, Administrator account services, APIs, roles,
+and audit. It is ready and not started. Work continues sequentially in the
+current chat. The next handoff must not claim code, production behavior, or a
+released feature before the Section 4A gates are complete.
 
 ## Active LV Zion App plan
 
-The active forward plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Anthony
-selected the Steps workflow with Sol as controller and bounded Luna executors.
-Work stays on `codex/lv-zion-app`; only the separately authorized production
-release section may merge reviewed work into `main`. Sections 1A, 1B, and 2 are
-complete. Anthony explicitly waived the Section 2 Claude gate after five
-unsuccessful results, so no independent Section 2 approval is claimed. The
-module catalog and access foundation is locally verified but is not deployed.
-Section 3 is complete, fully verified, and review-complete locally after a final
-independent Terra `PASS` on `codex/lv-zion-app`. The third and final permitted
-Claude Opus review returned `CHANGES_REQUIRED` with one P3 that was corrected; no
-Claude approval is claimed. The implementation and pre-Git documentation were
-committed as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed
-successfully to `origin/codex/lv-zion-app`. Section 4A is ready and not started.
+The active forward plan is the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>), including its `## Build log`. Anthony selected the Steps workflow with Sol as controller and bounded Luna executors. Work stays on `codex/lv-zion-app`; only the separately authorized production release section may merge reviewed work into `main`. Sections 1A, 1B, 2, and 3 are complete. Anthony explicitly waived the Section 2 Claude gate after five unsuccessful results, so no independent Section 2 approval is claimed. The module catalog and access foundation is locally verified but is not deployed. Section 3 is complete, fully verified, and review-complete locally after a final independent Terra `PASS` on `codex/lv-zion-app`. The third and final permitted Claude Opus review returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude approval is claimed. The implementation and pre-Git documentation were committed as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed successfully to `origin/codex/lv-zion-app`. The August 30 planning gate is complete, and Section 4A is ready and not started.
+
 The August Entry repair below is complete historical release evidence.
 
 ## Section 3 completion status
@@ -1359,7 +1405,9 @@ Command output from July 28 is the evidence for these checks; do not substitute 
 
 ## Launch sequence (approved July 30, 2026)
 
-Sections 1–3 are done. The rest run in order, each in its own working session.
+Sections 1A, 1B, 2, and 3 are complete. Remaining sections run in order in the
+current chat, with one implementation writer at a time. Each section ends with
+its Build log, required review, commit, push, and next-section handoff.
 
 1. **Done — merge.** `origin/main` merged into `codex/lv-zion-worship-duty`
    (merge `aff5556`).

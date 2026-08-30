@@ -1,19 +1,22 @@
-# LV Zion — Current Release Contract
+# LV Zion Current Release Contract
 
-Last updated: August 9, 2026
+Last updated: August 30, 2026
 
 Use this page for the live contract. Older design, audit, and handoff records
 remain in `docs/` for history, but their dated authentication and rollout
-descriptions do not override this page, `docs/HANDOFF.md` fact −1, or the
-current simple sign-in plan.
+descriptions do not override this page, fact −1 in
+`/Users/anthony/Projects/preaching/docs/HANDOFF.md`, or the active plan at
+`/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`.
 
 ## Production
 
 - **Live app:** [https://lvzion.vercel.app](https://lvzion.vercel.app)
-- **Published baseline:** commit `8a3334a` on `main`
+- **Published production baseline:** commit `8a3334a` on `main`; the current
+  branch work remains non-production
 - **Production schema:** Partner schema `1032`, including module grants
-- **Current code plan:** [PLAN-SIMPLE-SIGNIN-STEPS.md](PLAN-SIMPLE-SIGNIN-STEPS.md)
-- **Current briefing:** [HANDOFF.md](HANDOFF.md), starting with fact −1
+- **Active plan:** [PLAN-LV-ZION-APP.md](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>), with Sections 1A, 1B, 2, and 3 complete, the August 30 planning gate complete, and Section 4A ready and not started
+- **Current briefing:** [HANDOFF.md](</Users/anthony/Projects/preaching/docs/HANDOFF.md>), starting with fact −1
+- **Research ledger:** [LV-ZION-RESEARCH-REVIEW-2026-08-30.md](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>), planning evidence only
 
 ## Authentication
 
@@ -58,7 +61,42 @@ booking test. Protected Rooms APIs remain the server-side permission boundary.
 - Approval creates a private one-use invitation and mails it to the confirmed
   address.
 - A normal username/email-plus-password setup completes the invitation.
-- Invitations expire after 72 hours and can be revoked or replaced.
+- The active plan's verification resend, invitation replacement, and broader
+  account-lifecycle behavior are planned work. They are not current behavior
+  unless separately confirmed in this contract.
+
+## Planning status, not current product behavior
+
+The [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>) is the active sequential plan. Sections 1A, 1B, 2, and 3 are complete, the August 30 research and review planning gate is complete, and Section 4A is the next code unit, ready and not started. The current branch baseline is `codex/lv-zion-app` at `2683e7054aec20ebf18b08fe02b9118e91973ded`; production remains on `main` and is unchanged by this branch work.
+
+Current routing keeps root Sol controller-only for oversight, coordination,
+planning, review, and recorded decisions. Root Sol never implements or mutates
+project or production state. The fast-mode caps are 10 Sol, 20 Terra, and 100
+Luna agents, subject to the platform limit of 100 active agents including root
+Sol. Additional Sol and Terra subagents may take any bounded role, including
+implementation, testing, documentation, Git operations, release, feature-flag,
+monitoring, and cutover work, when the weekly availability of their model family
+is at least 40 percent. Every Sol or Terra subagent capsule names an explicit
+model and effort, and each Luna implementation agent uses Luna Max. When a Sol
+or Terra family falls below 40 percent weekly availability, no new mutation
+capsule for that family may start. A running mutation capsule stops at the next
+safe boundary and hands off to a Luna Max agent. At that point, Sol subagents
+return to planning, architecture, coordination, and review only; Terra
+subagents return to read-only challenge and review only; and Luna Max is the
+only implementation lane for that family's work. A Terra reviewer is read-only
+for its review, but Terra is not globally review-only. Independent read-only and
+disjoint absolute-path lanes may run in parallel. Shared and production surfaces
+retain one explicit owner at a time. Claude remains limited to at most three
+usage-gated calls after Sections 4B, 5A, and 9A. The [August 30 research and
+review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>) records planning findings only.
+
+The following remain planned and are not current production behavior: account
+lifecycle and audit work in Section 4A; duplicate-account transfer in Section
+4B; support-session policy and interface in Sections 5A and 5B; Firebase
+ingestion, sender safeguards, authoring, release readiness, production release,
+high-risk enablement, and redirect or cutover in Sections 6B through 10. These
+items remain subject to their stated verification, review, backup, privacy,
+rollback, stability, parity, and owner-authorization gates.
 
 ## Owner walkthrough status
 
@@ -93,8 +131,10 @@ remains open and not passed.
 - [User Manual](USER-MANUAL.md) — member and coordinator actions
 - [Setup Guide](SETUP-GUIDE.md) — operator procedures and environment boundaries
 - [Troubleshooting](TROUBLESHOOTING.md) — current recovery and failure paths
-- [Handoff](HANDOFF.md) — measured release facts and historical context
-- [Simple Sign-in Plan](PLAN-SIMPLE-SIGNIN-STEPS.md) — ordered work and Build log
+- [Handoff](</Users/anthony/Projects/preaching/docs/HANDOFF.md>): measured release facts and historical context
+- [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>): ordered work and Build log
+- [August 30 research and review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>): planning evidence for Sections 4A through 10
+- [Simple Sign-in Plan](</Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md>): completed historical work and Build log
 - [Creation Guide](CREATION-GUIDE.md) — architecture and decisions
 - [Authentication History](AUTHENTICATION-HISTORY.md) — retired flows and the
   boundary between current instructions and dated evidence
