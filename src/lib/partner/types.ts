@@ -1,4 +1,5 @@
 import type { ModuleAccess, ModuleAccessDecisions } from "../module-access";
+import type { AccountLifecycleState } from "./account-contracts";
 
 /**
  * One stable policy response for every direct module-grant path. Keep this
@@ -27,6 +28,13 @@ export interface PartnerProfile {
   memberTitle: import("./titles").MemberTitle | null;
   language: "en" | "es";
   active: boolean;
+  /** Present on PostgreSQL lifecycle rows, omitted only by legacy SQLite fixtures. */
+  lifecycleState?: AccountLifecycleState;
+  lifecycleVersion?: number;
+  accountRevision?: number;
+  authGeneration?: number;
+  transferInProgress?: boolean;
+  transferRevision?: number;
 }
 
 export interface PartnerMembership {

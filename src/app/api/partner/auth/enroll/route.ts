@@ -3,6 +3,7 @@ import { completeEnrollmentWithPassword } from "@/lib/partner/enrollment";
 import {
   bodyObject,
   clearPartnerEnrollmentCookie,
+  clearPartnerSessionCookie,
   enrollmentTokenFromRequest,
   json,
   partnerRoute,
@@ -29,12 +30,15 @@ export const POST = partnerRoute(async (request: NextRequest) => {
     await recordAuthOutcome(request, "password_setup", "enrollment_completed", {
       succeeded: true,
     });
-    const response = json({ authenticated: true }, 201);
-    setPartnerSessionCookie(
-      response,
-      result.session.token,
-      result.session.expiresAt,
-    );
+    const response = json({
+      authenticated: result.authenticated,
+      signInRequired: result.signInRequired,
+    }, 201);
+    if (result.session) {
+      setPartnerSessionCookie(response, result.session.token, result.session.expiresAt);
+    } else {
+      clearPartnerSessionCookie(response);
+    }
     clearPartnerEnrollmentCookie(response);
     return response;
   } catch (error) {

@@ -3,6 +3,7 @@ import { consumeEmailAuthToken } from "@/lib/partner/email-auth";
 import {
   bodyObject,
   clearPartnerEnrollmentCookie,
+  clearPartnerSessionCookie,
   json,
   partnerRoute,
   setPartnerSessionCookie,
@@ -24,12 +25,19 @@ export const POST = partnerRoute(async (request: NextRequest) => {
       `email_${result.purpose}_consumed`,
       { succeeded: true },
     );
+    const passwordReset = result.purpose === "password_reset";
     const response = json({
       purpose: result.purpose,
-      authenticated: Boolean(result.session),
+      authenticated: passwordReset ? false : result.authenticated ?? Boolean(result.session),
+      ...(passwordReset || result.signInRequired !== undefined
+        ? { signInRequired: passwordReset || result.signInRequired }
+        : {}),
       emailMasked: result.emailMasked ?? null,
     });
-    if (result.session) {
+    if (passwordReset) {
+      clearPartnerSessionCookie(response);
+    }
+    if (result.session && !passwordReset) {
       setPartnerSessionCookie(
         response,
         result.session.token,

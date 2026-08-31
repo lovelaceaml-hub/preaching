@@ -1,11 +1,10 @@
-import { bodyObject, json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { deleteOrganization } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
-export const DELETE = partnerRoute(async (request, nullableActor) => {
-  return json(await deleteOrganization(
-    requireRouteActor(nullableActor),
-    await bodyObject(request),
-  ));
-}, { auth: true, write: true });
+export const DELETE = partnerCurrentSessionRoute(async () => json({
+  error: {
+    code: "permanent_deletion_retired",
+    message: "Permanent deletion is retired. Use the Administrator account workflow for a non-destructive review.",
+  },
+}, 410), { write: true });

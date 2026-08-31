@@ -522,7 +522,8 @@ describe("signing in with a username or email and a password", () => {
     await expect(
       signInWithPassword({ identifier: "unconfirmed.member", password: GOOD_PASSWORD }),
     ).resolves.toMatchObject({ session: { token: expect.any(String) } });
-    // Everything that references the profile goes before the profile itself.
+    // The lifecycle foundation rejects physical profile deletion. Keep this
+    // synthetic account as a terminal fixture after its child rows are cleared.
     await db.query(
       `DELETE FROM partner_audit_events WHERE actor_user_id = $1;`,
       [created.userId],
@@ -534,7 +535,6 @@ describe("signing in with a username or email and a password", () => {
     ]) {
       await db.query(`DELETE FROM ${table} WHERE user_id = $1`, [created.userId]);
     }
-    await db.query("DELETE FROM partner_profiles WHERE id = $1", [created.userId]);
   });
 
   it("signs an administrator in with a password, like everyone else", async () => {
@@ -590,7 +590,8 @@ describe("open sign-up", () => {
       DELETE FROM partner_sessions WHERE user_id NOT IN ${KEEP};
       DELETE FROM partner_email_auth_tokens WHERE user_id NOT IN ${KEEP};
       DELETE FROM partner_password_credentials WHERE user_id NOT IN ${KEEP};
-      DELETE FROM partner_profiles WHERE id NOT IN ${KEEP};
+      -- Profiles are retained because the lifecycle foundation rejects physical
+      -- deletion. Child rows above are enough to isolate the next test.
     `);
   });
 
@@ -821,11 +822,17 @@ describe("forgot password", () => {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     })).rejects.toThrow();
-    expect((await consumeEmailAuthToken({
+    const result = await consumeEmailAuthToken({
       token: second,
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
-    })).session).toBeTruthy();
+    });
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
   });
 
   it("will not open an expired link", async () => {
@@ -862,6 +869,18 @@ describe("forgot password", () => {
     await signIn(MEMBER_ID);
     await signIn(MEMBER_ID);
     expect(await activeSessionCount(MEMBER_ID)).toBeGreaterThan(1);
+    const sessionRowsBeforeReset = (await db.query<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM partner_sessions WHERE user_id = $1",
+      [MEMBER_ID],
+    )).rows[0]?.count ?? 0;
+    const before = await db.query<{ account_revision: number; auth_generation: number }>(
+      `SELECT account_revision, auth_generation
+         FROM partner_profiles
+        WHERE id = $1`,
+      [MEMBER_ID],
+    );
+    const beforeProfile = before.rows[0];
+    if (!beforeProfile) throw new Error("Reset profile was not created.");
 
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
     const resetLink = tokenMailedTo(MEMBER_EMAIL);
@@ -870,9 +889,34 @@ describe("forgot password", () => {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
-    expect(result.session?.token).toBeTruthy();
-    // Every earlier session is gone; only the one the reset just opened survives.
-    expect(await activeSessionCount(MEMBER_ID)).toBe(1);
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
+    expect((await db.query<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM partner_sessions WHERE user_id = $1",
+      [MEMBER_ID],
+    )).rows[0]?.count).toBe(sessionRowsBeforeReset);
+    const after = await db.query<{ account_revision: number; auth_generation: number }>(
+      `SELECT account_revision, auth_generation
+         FROM partner_profiles
+        WHERE id = $1`,
+      [MEMBER_ID],
+    );
+    expect(after.rows[0]).toEqual({
+      account_revision: beforeProfile.account_revision,
+      auth_generation: beforeProfile.auth_generation + 1,
+    });
+    expect(
+      (await db.query<{ count: number }>(
+        `SELECT COUNT(*)::INTEGER AS count
+           FROM partner_sessions
+          WHERE user_id = $1 AND revocation_reason_code = 'admin_revoked'`,
+        [MEMBER_ID],
+      )).rows[0]?.count,
+    ).toBeGreaterThan(0);
     expect(await countOpenTokens(MEMBER_ID)).toBe(0);
     expect(
       (await signInWithPassword({ identifier: MEMBER_EMAIL, password: GOOD_PASSWORD }))
@@ -892,13 +936,17 @@ describe("forgot password", () => {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
-    expect(retry.session?.token).toBeTruthy();
+    expect(retry).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
   });
 
-  it("is the whole way back for an administrator, with no second ceremony", async () => {
-    // What used to be "account recovery by email": an administrator whose
-    // password is gone proves the mailbox and sets a new one. The result is a
-    // working session, not a restricted enrollment.
+  it("requires an administrator to sign in after a reset", async () => {
+    // An administrator whose password is gone proves the mailbox and sets a
+    // new one, then completes the ordinary sign-in ceremony.
     await verifyEmailFor(ADMIN_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
     const result = await consumeEmailAuthToken({
@@ -906,8 +954,16 @@ describe("forgot password", () => {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
-    expect(result.session?.token).toBeTruthy();
-    expect(await sessionsOpenedBy(ADMIN_ID, "password")).toBeGreaterThan(0);
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(ADMIN_ID)).toBe(0);
+    expect(
+      (await signInWithPassword({ identifier: MEMBER_EMAIL, password: GOOD_PASSWORD }))
+        .session.token,
+    ).toBeTruthy();
   });
 });
 
@@ -930,7 +986,12 @@ describe("the backup administrator's way in", () => {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
-    expect(result.session?.token).toBeTruthy();
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(BACKUP_ADMIN_ID)).toBe(0);
     expect(
       (await signInWithPassword({ identifier: BACKUP_EMAIL, password: GOOD_PASSWORD }))
         .session.token,
@@ -1026,9 +1087,13 @@ describe("enrollment links set a password", () => {
         { password: GOOD_PASSWORD, confirmPassword: GOOD_PASSWORD },
         "recovery-enrollment-token",
       );
-      expect(finished.session.token).toBeTruthy();
-      expect(await sessionsOpenedBy(BACKUP_ADMIN_ID, "password")).toBe(1);
-      expect(finished.session.expiresAt).toEqual(expect.any(String));
+      expect(finished).toEqual({
+        purpose: "recovery",
+        session: null,
+        authenticated: false,
+        signInRequired: true,
+      });
+      expect(await sessionsOpenedBy(BACKUP_ADMIN_ID, "password")).toBe(0);
       const spent = await db.query<{ consumed_at: string | null }>(
         "SELECT consumed_at FROM partner_restricted_enrollment_sessions WHERE id = 'enr_recover'",
       );

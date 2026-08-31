@@ -135,3 +135,206 @@ describe("the session cookie a handler sets", () => {
     });
   });
 });
+
+describe("strict current-session route boundaries", () => {
+  const CURRENT_TOKEN = "current-session-token";
+  const LEGACY_TOKEN = "legacy-session-token";
+  const adminActor = {
+    sessionId: "session_admin",
+    sessionExpiresAt: "2026-09-01T00:00:00.000Z",
+    user: { id: "user_admin" },
+    memberships: [],
+    modules: { worship: false, rooms: false },
+    isAppAdmin: true,
+    ageGroupIds: [],
+    managedGroupIds: [],
+    managedUnitIds: [],
+    capabilities: {},
+  };
+  const memberActor = { ...adminActor, sessionId: "session_member", user: { id: "user_member" }, isAppAdmin: false };
+  let actorFromSessionToken: ReturnType<typeof vi.fn>;
+  let renewSessionIfNeeded: ReturnType<typeof vi.fn>;
+  let privatePilotActorForRequest: ReturnType<typeof vi.fn>;
+  let beginIdempotentMutation: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.resetModules();
+    actorFromSessionToken = vi.fn(async (token?: string) => token ? adminActor : null);
+    renewSessionIfNeeded = vi.fn(async () => undefined);
+    privatePilotActorForRequest = vi.fn(async () => null);
+    beginIdempotentMutation = vi.fn(async () => ({ kind: "reserved", id: "reservation" }));
+    vi.doMock("./service", () => ({ actorFromSessionToken, renewSessionIfNeeded }));
+    vi.doMock("./private-pilot", () => ({
+      privatePilotActorForRequest,
+      PRIVATE_PILOT_SESSION_ID: "ses_private_pilot",
+    }));
+    vi.doMock("./idempotency", () => ({
+      beginIdempotentMutation,
+      completeIdempotentMutation: vi.fn(async () => undefined),
+      failIdempotentMutation: vi.fn(async () => undefined),
+    }));
+  });
+
+  afterEach(() => {
+    vi.doUnmock("./service");
+    vi.doUnmock("./private-pilot");
+    vi.doUnmock("./idempotency");
+    vi.resetModules();
+  });
+
+  it("allows a current-session app administrator and never calls private pilot", async () => {
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ ok: true }));
+    const route = http.partnerAdminRoute(handler, { write: true });
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/admin/modules", {
+      method: "POST",
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}`,
+        "idempotency-key": "admin-success",
+      },
+    }));
+    expect(response.status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
+    expect(actorFromSessionToken).toHaveBeenCalledWith(CURRENT_TOKEN);
+    expect(privatePilotActorForRequest).not.toHaveBeenCalled();
+    expect(beginIdempotentMutation).not.toHaveBeenCalled();
+  });
+
+  it("does not replay admin writes through the legacy key-only wrapper", async () => {
+    const http = await import("./http");
+    const handler = vi.fn(async (req: NextRequest) => {
+      const body = await req.json() as { value: string };
+      return http.json({ ok: true, value: body.value }, 201);
+    });
+    const route = http.partnerAdminRoute(handler, { write: true });
+    const request = (value: string) => new NextRequest(
+      "https://lvzion.example/api/partner/admin/modules",
+      {
+        method: "POST",
+        headers: {
+          cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}`,
+          "content-type": "application/json",
+          "idempotency-key": "admin-reused-key",
+        },
+        body: JSON.stringify({ value }),
+      },
+    );
+
+    const first = await route(request("A"));
+    const second = await route(request("B"));
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    await expect(first.json()).resolves.toEqual({ ok: true, value: "A" });
+    await expect(second.json()).resolves.toEqual({ ok: true, value: "B" });
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(beginIdempotentMutation).not.toHaveBeenCalled();
+  });
+
+  it("retains the legacy idempotency wrapper for ordinary writes", async () => {
+    beginIdempotentMutation.mockResolvedValue({
+      kind: "completed",
+      response: { ok: true, source: "legacy" },
+      responseStatus: 201,
+    });
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ shouldNotRun: true }, 201));
+    const route = http.partnerRoute(handler, { auth: true, write: true });
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/modules", {
+      method: "POST",
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}`,
+        "idempotency-key": "ordinary-reused-key",
+      },
+    }));
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ ok: true, source: "legacy" });
+    expect(handler).not.toHaveBeenCalled();
+    expect(beginIdempotentMutation).toHaveBeenCalledOnce();
+  });
+
+  it("renews the current session cookie without consulting a legacy cookie", async () => {
+    renewSessionIfNeeded.mockResolvedValue("2026-10-01T00:00:00.000Z");
+    const http = await import("./http");
+    const route = http.partnerAdminRoute(async () => http.json({ ok: true }));
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/admin/modules", {
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}; ${http.PARTNER_LEGACY_SESSION_COOKIE}=${LEGACY_TOKEN}`,
+      },
+    }));
+    expect(response.status).toBe(200);
+    expect(renewSessionIfNeeded).toHaveBeenCalledWith(adminActor, CURRENT_TOKEN);
+    expect(response.cookies.get(http.PARTNER_SESSION_COOKIE)?.value).toBe(CURRENT_TOKEN);
+    expect(response.cookies.get(http.PARTNER_LEGACY_SESSION_COOKIE)).toBeUndefined();
+  });
+
+  it("returns admin_required before idempotency or handler work for a current member", async () => {
+    actorFromSessionToken.mockResolvedValue(memberActor);
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ ok: true }));
+    const route = http.partnerAdminRoute(handler, { write: true });
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/admin/modules", {
+      method: "POST",
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}`,
+        "idempotency-key": "blocked-before-reservation",
+      },
+    }));
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "admin_required" } });
+    expect(handler).not.toHaveBeenCalled();
+    expect(beginIdempotentMutation).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["missing", ""],
+    ["legacy-only", `${"__Host-preaching_partner_session"}=${LEGACY_TOKEN}`],
+  ])("returns unauthenticated for %s strict admin calls", async (_label, cookie) => {
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ ok: true }));
+    const route = http.partnerAdminRoute(handler);
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/admin/modules", {
+      headers: cookie ? { cookie } : undefined,
+    }));
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not accept private-pilot-only authority for strict admin calls", async () => {
+    privatePilotActorForRequest.mockResolvedValue(adminActor);
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ ok: true }));
+    const response = await http.partnerAdminRoute(handler)(new NextRequest(
+      "https://lvzion.example/api/partner/admin/modules",
+    ));
+    expect(response.status).toBe(401);
+    expect(privatePilotActorForRequest).not.toHaveBeenCalled();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("retires a current-session route without parsing the body or reserving idempotency", async () => {
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({
+      error: { code: "permanent_deletion_retired" },
+    }, 410));
+    const route = http.partnerCurrentSessionRoute(handler, { write: true });
+    const response = await route(new NextRequest("https://lvzion.example/api/partner/organization/delete", {
+      method: "DELETE",
+      headers: {
+        cookie: `${http.PARTNER_SESSION_COOKIE}=${CURRENT_TOKEN}`,
+        "content-type": "application/json",
+        "idempotency-key": "retired-route",
+      },
+      body: "not-json",
+    }));
+    expect(response.status).toBe(410);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: "permanent_deletion_retired" },
+    });
+    expect(handler).toHaveBeenCalledOnce();
+    expect(beginIdempotentMutation).not.toHaveBeenCalled();
+    expect(renewSessionIfNeeded).not.toHaveBeenCalled();
+  });
+});

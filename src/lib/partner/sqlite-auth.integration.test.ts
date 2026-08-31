@@ -35,6 +35,7 @@ describe("SQLite username enrollment", () => {
     );
     // Finishing setup signs the administrator in directly: under simple
     // sign-in there is no required passkey step after the password.
+    if (!setup.session) throw new Error("Bootstrap enrollment did not create a session.");
     expect(setup.session.token).toEqual(expect.any(String));
 
     const profile = await getPartnerDb().get<Record<string, unknown>>(

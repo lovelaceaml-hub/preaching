@@ -115,6 +115,48 @@ export function partnerRoute(
     authorize?: (actor: PartnerActor) => void | Promise<void>;
   } = {},
 ) {
+  return createPartnerRoute(handler, options, "ordinary");
+}
+
+/**
+ * Route boundary for privileged Partner administration.
+ *
+ * Only the current LV Zion session cookie is accepted here. In particular,
+ * private-pilot and legacy-session authority must never reach an admin route.
+ */
+export function partnerAdminRoute(
+  handler: PartnerHandler,
+  options: {
+    write?: boolean;
+  } = {},
+) {
+  return createPartnerRoute(handler, { ...options, auth: true }, "admin");
+}
+
+/**
+ * Authenticated current-session boundary for routes retired without mutation.
+ */
+export function partnerCurrentSessionRoute(
+  handler: PartnerHandler,
+  options: {
+    write?: boolean;
+  } = {},
+) {
+  return createPartnerRoute(handler, { ...options, auth: true }, "current");
+}
+
+type PartnerRouteMode = "ordinary" | "admin" | "current";
+
+function createPartnerRoute(
+  handler: PartnerHandler,
+  options: {
+    auth?: boolean;
+    write?: boolean;
+    loadActor?: boolean;
+    authorize?: (actor: PartnerActor) => void | Promise<void>;
+  },
+  mode: PartnerRouteMode,
+) {
   return async (req: NextRequest): Promise<NextResponse> => {
     const startedAt = performance.now();
     const requestId =
@@ -139,17 +181,29 @@ export function partnerRoute(
       if (options.write) assertSameOrigin(req);
       stage = "session";
       const currentToken = req.cookies.get(PARTNER_SESSION_COOKIE)?.value;
-      const legacyToken = req.cookies.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
+      const legacyToken = mode === "ordinary"
+        ? req.cookies.get(PARTNER_LEGACY_SESSION_COOKIE)?.value
+        : undefined;
       const token = currentToken || legacyToken;
-      const ordinaryActor = () => privatePilotActorForRequest(req)
-        .then((pilotActor) => pilotActor ?? actorFromSessionToken(token));
-      const actor = options.loadActor === false ? null : await ordinaryActor();
+      const actor = options.loadActor === false
+        ? null
+        : mode === "ordinary"
+          ? await privatePilotActorForRequest(req).then((pilotActor) => pilotActor ?? actorFromSessionToken(token))
+          : currentToken
+            ? await actorFromSessionToken(currentToken)
+            : null;
       if (options.auth && !actor) throw new PartnerError("unauthenticated", "Sign in to continue.", 401);
+      if (mode === "admin" && actor && !actor.isAppAdmin) {
+        stage = "authorization";
+        throw new PartnerError("admin_required", "Administrator access is required.", 403);
+      }
       if (actor && options.authorize) {
         stage = "authorization";
         await options.authorize(actor);
       }
-      if (options.write && actor && req.method !== "GET") {
+      // Admin mutations own fingerprinted idempotency inside their business
+      // transaction. They must not enter this legacy pool-acquiring wrapper.
+      if (mode === "ordinary" && options.write && actor && req.method !== "GET") {
         const idempotencyKey = req.headers.get("idempotency-key");
         if (idempotencyKey) {
           stage = "idempotency";
@@ -235,18 +289,19 @@ export function partnerRoute(
       if (handlerSetSessionCookie && legacyToken) {
         clearLegacyPartnerSessionCookie(response);
       }
-      if (actor && token && !handlerSetSessionCookie) {
+      const renewalToken = mode === "ordinary" ? token : currentToken;
+      if (mode !== "current" && actor && renewalToken && !handlerSetSessionCookie) {
         stage = "session_renewal";
         try {
-          const renewedUntil = await renewSessionIfNeeded(actor, token);
-          if (renewedUntil || (!currentToken && legacyToken)) {
+          const renewedUntil = await renewSessionIfNeeded(actor, renewalToken);
+          if (renewedUntil || (mode === "ordinary" && !currentToken && legacyToken)) {
             setPartnerSessionCookie(
               response,
-              token,
+              renewalToken,
               renewedUntil || actor.sessionExpiresAt || new Date(Date.now() + 60_000).toISOString(),
             );
           }
-          if (!currentToken && legacyToken) clearLegacyPartnerSessionCookie(response);
+          if (mode === "ordinary" && !currentToken && legacyToken) clearLegacyPartnerSessionCookie(response);
         } catch (error) {
           // Renewal is opportunistic. A still-valid 400-day session should not
           // turn an already completed mutation into a retryable error.

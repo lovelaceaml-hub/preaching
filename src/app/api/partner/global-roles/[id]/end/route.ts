@@ -1,26 +1,10 @@
-import type { NextRequest } from "next/server";
-import {
-  bodyObject,
-  json,
-  partnerRoute,
-  requireRouteActor,
-} from "@/lib/partner/http";
-import { endGlobalRole } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  request: NextRequest,
-  context: { params: Promise<{ id: string }> },
-) {
-  const { id } = await context.params;
-  return partnerRoute(async (innerRequest, actor) => {
-    return json(
-      await endGlobalRole(
-        requireRouteActor(actor),
-        id,
-        await bodyObject(innerRequest),
-      ),
-    );
-  }, { auth: true, write: true })(request);
-}
+export const POST = partnerCurrentSessionRoute(async () => json({
+  error: {
+    code: "global_role_write_retired",
+    message: "Global role changes are retired. Use the Administrator account workflow. No change was made.",
+  },
+}, 410), { write: true });

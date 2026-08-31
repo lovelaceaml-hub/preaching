@@ -3,7 +3,12 @@ import { AUTH_POLICY } from "./auth-policy";
 import { newId, newOpaqueToken } from "./crypto";
 import { getPartnerDb } from "./db";
 import { createEnrollmentSession } from "./enrollment";
-import { requireRecoveryAuthority } from "./recovery-authority";
+import {
+  acquireRecoveryAuthorityLocks,
+  discoverRecoveryAuthority,
+  revalidateRecoveryAuthority,
+} from "./recovery-authority";
+import { withPassedTransactionContext } from "./account-authority";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
@@ -90,21 +95,10 @@ export async function acceptRecoveryLink(token: string) {
   if (db.dialect !== "postgres") {
     throw new PartnerError("recovery_unavailable", "This recovery link is unavailable.", 404);
   }
-  return db.transaction(async (tx) => {
-    const recovery = await tx.get<Row>(
-      `SELECT * FROM partner_recovery_tokens
-        WHERE token_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL
-          AND expires_at > ? FOR UPDATE`,
-      [tokenHash(token), at()],
-    );
-    if (!recovery) {
-      throw new PartnerError(
-        "recovery_unavailable",
-        "This recovery link is unavailable. Ask an authorized leader for a new link.",
-        404,
-      );
-    }
-    await requireRecoveryAuthority(tx, String(recovery.id));
+  const discovery = await discoverRecoveryAuthority(db, token);
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireRecoveryAuthorityLocks(tx, discovery);
+    const recovery = await revalidateRecoveryAuthority(tx, discovery, token);
     const enrollment = await createEnrollmentSession(
       tx,
       String(recovery.target_user_id),
@@ -115,8 +109,10 @@ export async function acceptRecoveryLink(token: string) {
     const used = await tx.run(
       `UPDATE partner_recovery_tokens
           SET consumed_at = ?
-        WHERE id = ? AND consumed_at IS NULL AND revoked_at IS NULL`,
-      [at(), recovery.id],
+        WHERE id = ? AND token_hash = ? AND consumed_at IS NULL
+          AND revoked_at IS NULL AND enrollment_completed_at IS NULL
+          AND expires_at > CURRENT_TIMESTAMP`,
+      [at(), recovery.id, tokenHash(token)],
     );
     if (used.changes !== 1) {
       throw new PartnerError("recovery_unavailable", "This recovery link is unavailable.", 404);

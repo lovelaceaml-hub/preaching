@@ -27,6 +27,12 @@ import {
   profileEmailContext,
 } from "./email-identity";
 import { createSession } from "./service";
+import {
+  advanceAuthorityRevisionAtomically,
+  acquireCanonicalAuthorityLocks,
+  withPassedTransactionContext,
+  type PassedTransactionContext,
+} from "./account-authority";
 import { administratorNotificationAddress } from "./support";
 import { normalizeLoginName } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
@@ -520,8 +526,64 @@ async function deliverAfterResponding(
 export interface ConsumedEmailToken {
   purpose: TokenPurpose;
   session?: { token: string; expiresAt: string };
+  authenticated?: boolean;
+  signInRequired?: boolean;
   emailMasked?: string | null;
   requiresPassword?: boolean;
+}
+
+type EmailAuthTokenDiscovery = Readonly<{
+  row: Row;
+  tokenHash: Buffer;
+}>;
+
+function sameTokenByteValue(left: unknown, right: unknown): boolean {
+  if (left === null || left === undefined || right === null || right === undefined) {
+    return left === right;
+  }
+  return bytes(left).equals(bytes(right));
+}
+
+function sameEmailAuthTokenProvenance(
+  discovered: EmailAuthTokenDiscovery,
+  current: Row,
+): boolean {
+  const expected = discovered.row;
+  return String(expected.id ?? "") === String(current.id ?? "")
+    && String(expected.user_id ?? "") === String(current.user_id ?? "")
+    && String(expected.purpose ?? "") === String(current.purpose ?? "")
+    && Number(expected.auth_generation) === Number(current.auth_generation)
+    && Number(expected.profile_auth_generation) === Number(current.profile_auth_generation)
+    && sameTokenByteValue(expected.token_hash, current.token_hash)
+    && sameTokenByteValue(expected.email_lookup_hash, current.email_lookup_hash)
+    && sameTokenByteValue(expected.profile_email_lookup_hash, current.profile_email_lookup_hash)
+    && sameTokenByteValue(expected.email_ciphertext, current.email_ciphertext)
+    && sameTokenByteValue(expected.email_iv, current.email_iv)
+    && sameTokenByteValue(expected.email_tag, current.email_tag)
+    && String(expected.email_key_version ?? "") === String(current.email_key_version ?? "")
+    && String(expected.expires_at ?? "") === String(current.expires_at ?? "");
+}
+
+async function discoverEmailAuthToken(
+  db: PartnerSql,
+  tokenHash: Buffer,
+): Promise<EmailAuthTokenDiscovery> {
+  const row = await db.get<Row>(
+    `SELECT token.*, profile.auth_generation AS profile_auth_generation,
+            profile.email_lookup_hash AS profile_email_lookup_hash
+       FROM partner_email_auth_tokens token
+       JOIN partner_profiles profile ON profile.id = token.user_id
+      WHERE token.token_hash = ?
+        AND token.consumed_at IS NULL
+        AND token.invalidated_at IS NULL
+        AND token.expires_at > ?::TIMESTAMPTZ
+        AND profile.active = 1
+        AND profile.deleted_at IS NULL
+        AND profile.auth_locked_at IS NULL`,
+    [tokenHash, at()],
+  );
+  if (!row) throw emailLinkError();
+  return { row, tokenHash };
 }
 
 /**
@@ -568,23 +630,30 @@ export async function consumeEmailAuthToken(input: Row): Promise<ConsumedEmailTo
   const token = typeof input.token === "string" ? input.token : "";
   if (token.length < 20) throw emailLinkError();
   const db = await requirePostgres();
-  return db.transaction(async (tx) => {
+  const tokenHash = digest(token);
+  const discovery = await discoverEmailAuthToken(db, tokenHash);
+  const discoveredUserId = String(discovery.row.user_id ?? "");
+  if (!discoveredUserId) throw emailLinkError();
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: [discoveredUserId],
+    });
     const row = await tx.get<Row>(
       `SELECT token.*, profile.auth_generation AS profile_auth_generation,
               profile.email_lookup_hash AS profile_email_lookup_hash
          FROM partner_email_auth_tokens token
          JOIN partner_profiles profile ON profile.id = token.user_id
-        WHERE token.token_hash = ?
+      WHERE token.id = ? AND token.token_hash = ?
           AND token.consumed_at IS NULL
           AND token.invalidated_at IS NULL
           AND token.expires_at > ?::TIMESTAMPTZ
           AND profile.active = 1
           AND profile.deleted_at IS NULL
           AND profile.auth_locked_at IS NULL
-        FOR UPDATE OF token`,
-      [digest(token), at()],
+        FOR UPDATE OF token, profile`,
+      [discovery.row.id, tokenHash, at()],
     );
-    if (!row) throw emailLinkError();
+    if (!row || !sameEmailAuthTokenProvenance(discovery, row)) throw emailLinkError();
     const purpose = row.purpose as TokenPurpose;
     const userId = String(row.user_id);
     if (Number(row.auth_generation) !== Number(row.profile_auth_generation)) {
@@ -699,7 +768,7 @@ async function confirmPendingEmail(
 }
 
 async function resetPasswordFromLink(
-  tx: PartnerSql,
+  tx: PassedTransactionContext,
   row: Row,
   userId: string,
   input: Row,
@@ -713,24 +782,18 @@ async function resetPasswordFromLink(
     throw new PartnerError("password_mismatch", "The passwords do not match.");
   }
   await writePasswordCredential(tx, userId, password);
-  const changedAt = at();
   // A reset is a statement that the old credentials may be in the wrong hands.
-  await tx.run(
-    "UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-    [changedAt, userId],
-  );
-  await tx.run(
-    `UPDATE partner_profiles
-        SET auth_generation = auth_generation + 1, updated_at = ?
-      WHERE id = ?`,
-    [changedAt, userId],
-  );
+  await advanceAuthorityRevisionAtomically(tx, userId);
   await invalidateOpenTokens(tx, userId);
   await auditAccountEvent(tx, userId, "password.reset", userId, {
     outcome: "success",
   });
-  const session = await createSession(tx, userId, "password");
-  return { purpose: "password_reset", session };
+  return {
+    purpose: "password_reset",
+    session: undefined,
+    authenticated: false,
+    signInRequired: true,
+  };
 }
 
 async function profileEmailRow(db: PartnerSql, userId: string): Promise<Row> {

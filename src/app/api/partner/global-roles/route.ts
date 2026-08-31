@@ -1,21 +1,20 @@
-import type { NextRequest } from "next/server";
 import {
-  bodyObject,
   json,
-  partnerRoute,
+  partnerAdminRoute,
+  partnerCurrentSessionRoute,
   requireRouteActor,
 } from "@/lib/partner/http";
-import { appointGlobalRole, listGlobalRoles } from "@/lib/partner/service";
+import { listGlobalRoles } from "@/lib/partner/service";
 
 export const dynamic = "force-dynamic";
 
-export const GET = partnerRoute(async (_request, actor) => {
+export const GET = partnerAdminRoute(async (_request, actor) => {
   return json(await listGlobalRoles(requireRouteActor(actor)));
-}, { auth: true });
+});
 
-export const POST = partnerRoute(async (request: NextRequest, actor) => {
-  return json(
-    await appointGlobalRole(requireRouteActor(actor), await bodyObject(request)),
-    201,
-  );
-}, { auth: true, write: true });
+export const POST = partnerCurrentSessionRoute(async () => json({
+  error: {
+    code: "global_role_write_retired",
+    message: "Global role changes are retired. Use the Administrator account workflow. No change was made.",
+  },
+}, 410), { write: true });
