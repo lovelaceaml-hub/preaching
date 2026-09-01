@@ -1,12 +1,5 @@
 import type { NextRequest } from "next/server";
-import { setRecoveryEmailForAccount } from "@/lib/partner/email-auth";
-import {
-  bodyObject,
-  json,
-  partnerRoute,
-  requireRouteActor,
-} from "@/lib/partner/http";
-import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
+import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,15 +14,10 @@ export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await context.params;
-  return partnerRoute(async (innerRequest, actor) => {
-    const routeActor = requireRouteActor(actor);
-    const input = await bodyObject(innerRequest);
-    await enforceAuthRateLimit(innerRequest, "email_change", {
-      subject: routeActor.user.id,
-    });
-    return json(
-      await setRecoveryEmailForAccount(routeActor, { ...input, userId: id }),
-    );
-  }, { auth: true, write: true })(request);
+  void request;
+  void context;
+  return NextResponse.json(
+    { error: { code: "endpoint_retired", message: "This recovery email action is no longer available." } },
+    { status: 410, headers: { "Cache-Control": "no-store" } },
+  );
 }

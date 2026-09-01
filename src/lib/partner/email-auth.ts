@@ -4,16 +4,15 @@ import {
   scrypt as nodeScrypt,
   timingSafeEqual,
 } from "node:crypto";
-import { after } from "next/server";
 import { AUTH_POLICY, AUTH_RESPONSE_POLICY } from "./auth-policy";
-import { newId, newOpaqueToken } from "./crypto";
+import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
 import {
-  publicOrigin,
-  sendTransactionalEmail,
-  transactionalEmailConfigured,
-  type EmailDeliveryOutcome,
-} from "./email-delivery";
+  deriveVersionedPartnerToken,
+  hashPartnerToken,
+  type PartnerOutboxEnqueueInput,
+} from "./account-contracts";
+import { transactionalEmailConfigured } from "./email-delivery";
 import {
   accountEmailLookupHash,
   accountEmailLookupHashesEqual,
@@ -30,10 +29,13 @@ import { createSession } from "./service";
 import {
   advanceAuthorityRevisionAtomically,
   acquireCanonicalAuthorityLocks,
+  revalidateCurrentSession,
   withPassedTransactionContext,
   type PassedTransactionContext,
 } from "./account-authority";
-import { administratorNotificationAddress } from "./support";
+import { enqueuePartnerOutbox, encryptOutboxRecipient, schedulePartnerOutboxProcessing } from "./outbox";
+import { bytea, nullableBytea } from "./bytea";
+import { createEnrollmentSession } from "./enrollment-session";
 import { normalizeLoginName } from "./titles";
 import { PartnerError, type PartnerActor } from "./types";
 import { normalizeUsername, validateUsername } from "./usernames";
@@ -48,7 +50,7 @@ type Row = Record<string, unknown>;
  * an account's own flows (sign-up, address change), never on request.
  */
 export type EmailLinkPurpose = "password_reset";
-type TokenPurpose = EmailLinkPurpose | "email_verification";
+type TokenPurpose = EmailLinkPurpose | "email_verification" | "email_change_old_approval" | "email_change_new_verification";
 
 const LINK_PURPOSES: readonly EmailLinkPurpose[] = ["password_reset"];
 
@@ -68,8 +70,34 @@ function at(): string {
   return new Date().toISOString();
 }
 
+function databaseTimestamp(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  const text = String(value ?? "");
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : text;
+}
+
+/** Public email requests share one minimum response floor plus cryptographic jitter. */
+export async function holdPublicEmailResponseFloor(startedAt: number, jitterByte = randomBytes(1)[0]): Promise<void> {
+  const jitter = jitterByte % 51;
+  const remaining = 300 + jitter - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+}
+
 function digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
+}
+
+function emailTokenKey(): Buffer {
+  const configured = process.env.PARTNER_EMAIL_TOKEN_KEY_V1 ?? process.env.PARTNER_EMAIL_LOOKUP_KEY;
+  if (configured) {
+    const key = Buffer.from(configured.trim(), "base64");
+    if (key.length >= 32) return key;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new PartnerError("email_auth_unavailable", "Email sign-in is not available yet.", 503);
+  }
+  return Buffer.alloc(32, 17);
 }
 
 function bytes(value: unknown): Buffer {
@@ -193,7 +221,7 @@ async function profileForVerifiedEmail(
         AND active = 1
         AND deleted_at IS NULL
         AND auth_locked_at IS NULL`,
-    [accountEmailLookupHash(email)],
+    [bytea(accountEmailLookupHash(email))],
   );
 }
 
@@ -255,9 +283,7 @@ async function issueToken(
   },
 ): Promise<{ token: string; id: string; expiresAt: string }> {
   const id = newId("eml");
-  const token = newOpaqueToken();
-  const createdAt = at();
-  const expiresAt = new Date(Date.now() + input.ttlMs).toISOString();
+  const token = deriveVersionedPartnerToken(emailTokenKey(), input.purpose, id);
   const pending = input.pendingEmail
     ? encryptAccountEmail(input.pendingEmail, pendingEmailContext(id))
     : null;
@@ -266,171 +292,69 @@ async function issueToken(
       (id, token_hash, user_id, purpose, email_lookup_hash,
        email_ciphertext, email_iv, email_tag, email_key_version, email_masked,
        auth_generation, created_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP,
+       CURRENT_TIMESTAMP + (?::BIGINT * INTERVAL '1 millisecond'))`,
     [
       id,
-      digest(token),
+      bytea(digest(token)),
       input.userId,
       input.purpose,
-      input.emailLookupHash,
-      pending?.ciphertext ?? null,
-      pending?.iv ?? null,
-      pending?.tag ?? null,
+      bytea(input.emailLookupHash),
+      nullableBytea(pending?.ciphertext),
+      nullableBytea(pending?.iv),
+      nullableBytea(pending?.tag),
       pending?.keyVersion ?? null,
       input.pendingEmail ? maskAccountEmail(input.pendingEmail) : null,
       input.authGeneration,
-      createdAt,
-      expiresAt,
+      input.ttlMs,
     ],
   );
+  const timestamps = await db.get<Row>(
+    "SELECT created_at, expires_at FROM partner_email_auth_tokens WHERE id = ?",
+    [id],
+  );
+  if (!timestamps) throw new PartnerError("email_auth_unavailable", "Email sign-in is not available yet.", 503);
+  const expiresAt = databaseTimestamp(timestamps.expires_at);
   // Housekeeping without a scheduled job: a member who asks for a link clears
   // their own spent ones. Nothing else reads them.
   await db.run(
     `DELETE FROM partner_email_auth_tokens
       WHERE user_id = ?
-        AND expires_at < ?`,
-    [input.userId, new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()],
+        AND expires_at < CURRENT_TIMESTAMP - INTERVAL '24 hours'`,
+    [input.userId],
   );
   return { token, id, expiresAt };
 }
 
-/**
- * The token rides in the URL *fragment*, not the path.
- *
- * A fragment is never sent to a server, so a link in an inbox cannot end up in
- * the hosting platform's request log, in a proxy log, or in a Referer header —
- * and the page reads it in the browser. `Referrer-Policy: no-referrer` and
- * `Cache-Control: private, no-store` already cover `/partner/:path*`
- * (next.config.ts); this closes the one channel they cannot.
- */
-function linkUrl(token: string): string {
-  return `${publicOrigin()}/partner/email#${encodeURIComponent(token)}`;
-}
-
-const LINK_MINUTES = Math.round(AUTH_POLICY.emailLinkTtlMs / 60_000);
-const VERIFICATION_HOURS = Math.round(AUTH_POLICY.emailVerificationTtlMs / 3_600_000);
-
-const MESSAGES: Record<TokenPurpose, (url: string) => { subject: string; text: string }> = {
-  password_reset: (url) => ({
-    subject: "Set a new LV Zion password",
-    text: [
-      "Open this link to choose a new password for LV Zion:",
-      url,
-      "",
-      `The link works once and expires in ${LINK_MINUTES} minutes.`,
-      "If you did not ask for this, you can ignore this message — your password has not changed.",
-    ].join("\n"),
-  }),
-  email_verification: (url) => ({
-    subject: "Confirm your email address for LV Zion",
-    text: [
-      "Open this link to confirm this address for your LV Zion account:",
-      url,
-      "",
-      "Once confirmed you can sign in with this address as well as your username,",
-      "and “Forgot password” can reach you here.",
-      `The link works once and expires in ${VERIFICATION_HOURS} hours.`,
-      "If you did not ask for this, you can ignore this message.",
-    ].join("\n"),
-  }),
-};
-
-async function deliverLink(
-  purpose: TokenPurpose,
-  email: string,
-  token: string,
-): Promise<EmailDeliveryOutcome> {
-  const message = MESSAGES[purpose](linkUrl(token));
-  return sendTransactionalEmail({ to: email, ...message });
-}
-
-/**
- * Tells an address it is no longer the one on the account.
- *
- * The address that can recover an account is the account. Moving it silently is
- * how somebody riding a borrowed session takes an account permanently, so the
- * outgoing address always hears about it.
- */
-async function noticeReplacedAddress(
-  previous: string | null,
-  by: "owner" | "administrator",
+async function queueTokenDelivery(
+  tx: PassedTransactionContext,
+  input: {
+    userId: string;
+    email: string;
+    token: { id: string; token: string };
+    event: "password_reset_request" | "email_verification_initial" | "email_verification_resend";
+    expiresAt?: string;
+  },
 ): Promise<void> {
-  if (!previous) return;
-  await sendTransactionalEmail({
-    to: previous,
-    subject: "The email address on your LV Zion account changed",
-    text: [
-      by === "administrator"
-        ? "An administrator replaced the email address on an LV Zion account that used this address."
-        : "The email address on the LV Zion account that used this address was changed.",
-      "",
-      "That address, not this one, can now sign in and recover the account.",
-      "",
-      "If you did not do this, tell the church administrator today.",
-    ].join("\n"),
-  });
-}
-
-/**
- * Tells the other administrators that a protected account changed hands.
- *
- * Self-service email recovery is what makes the backup administrator
- * lockout-proof, and an administrator can attach a recovery address to any
- * account. Both are real grants of power over an account that can read member
- * health and contact details, so neither happens quietly: every other
- * administrator with a support notification address hears about it.
- */
-async function noticeOtherAdministrators(
-  db: PartnerSql,
-  subjectUserId: string,
-  what: string,
-): Promise<void> {
-  const protectedTarget = await db.get<Row>(
-    `SELECT EXISTS (
-       SELECT 1 FROM partner_global_role_appointments
-        WHERE user_id = ? AND ended_at IS NULL
-     ) OR EXISTS (
-       SELECT 1 FROM partner_scoped_role_appointments
-        WHERE user_id = ? AND role = 'group_leader' AND ended_at IS NULL
-     ) AS protected`,
-    [subjectUserId, subjectUserId],
-  );
-  if (!protectedTarget?.protected) return;
-  const subject = await db.get<Row>(
-    "SELECT display_name FROM partner_profiles WHERE id = ?",
-    [subjectUserId],
-  );
-  const rows = await db.all<Row>(
-    `SELECT DISTINCT profile.id,
-            profile.support_notification_email_ciphertext,
-            profile.support_notification_email_iv,
-            profile.support_notification_email_tag,
-            profile.support_notification_email_key_version
-       FROM partner_profiles profile
-       JOIN partner_global_role_appointments role
-         ON role.user_id = profile.id
-        AND role.role = 'app_admin'
-        AND role.ended_at IS NULL
-      WHERE profile.active = 1
-        AND profile.deleted_at IS NULL
-        AND profile.id <> ?
-        AND profile.support_notification_email_ciphertext IS NOT NULL`,
-    [subjectUserId],
-  );
-  for (const row of rows) {
-    const address = administratorNotificationAddress(row);
-    if (!address) continue;
-    await sendTransactionalEmail({
-      to: address,
-      subject: "LV Zion: a leadership account changed",
-      text: [
-        `${what} on the account for ${String(subject?.display_name ?? "a leader")}.`,
-        "",
-        "If this was not expected, review the account today at",
-        `${publicOrigin()}/partner/manage`,
-      ].join("\n"),
-    });
-  }
+  const recipient = encryptOutboxRecipient(input.email, input.token.id);
+  const event = input.event;
+  await enqueuePartnerOutbox(tx, {
+    id: newId("out"),
+    userId: input.userId,
+    event,
+    template: event === "password_reset_request" ? "password_reset_request" : "email_verification",
+    recipientCiphertext: recipient.ciphertext,
+    recipientIv: recipient.iv,
+    recipientTag: recipient.tag,
+    recipientKeyId: recipient.keyId,
+    workflowReference: input.token.id,
+    dedupeHash: hashPartnerToken(`${event}:${input.token.id}`),
+    tokenReference: input.token.id,
+    tokenHash: hashPartnerToken(input.token.token),
+    tokenKeyId: "email-token-v1",
+    tokenPurpose: event === "password_reset_request" ? "password_reset" : "email_verification",
+    payload: input.expiresAt ? { expiresAt: input.expiresAt } : {},
+  } as PartnerOutboxEnqueueInput);
 }
 
 /**
@@ -465,62 +389,161 @@ export async function requestEmailAuthLink(input: Row): Promise<{
     return acknowledgement;
   }
   const userId = String(profile.id);
-  await invalidateOpenTokens(db, userId, purpose);
-  const issued = await issueToken(db, {
-    userId,
-    purpose,
-    authGeneration: Number(profile.auth_generation ?? 1),
-    emailLookupHash: bytes(profile.email_lookup_hash),
-    ttlMs: AUTH_POLICY.emailLinkTtlMs,
+  const queued = await withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, { userIds: [userId] });
+    const current = await tx.get<Row>(
+      `SELECT id, auth_generation, email_lookup_hash, email_ciphertext,
+              email_iv, email_tag, email_key_version, email_verified_at,
+              active, lifecycle_state, deleted_at, auth_locked_at,
+              transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [userId],
+    );
+    const liveEmail = current
+      ? decryptAccountEmailOrNull(current, profileEmailContext(userId))
+      : null;
+    if (!current
+      || String(current.id) !== String(profile.id)
+      || Number(current.auth_generation) !== Number(profile.auth_generation)
+      || Number(current.active) !== 1
+      || String(current.lifecycle_state) !== "operational"
+      || current.deleted_at !== null
+      || current.auth_locked_at !== null
+      || Boolean(current.transfer_in_progress)
+      || current.email_verified_at === null
+      || !liveEmail
+      || !accountEmailLookupHashesEqual(
+        bytes(current.email_lookup_hash),
+        accountEmailLookupHash(liveEmail),
+      )
+      || !accountEmailLookupHashesEqual(
+        bytes(profile.email_lookup_hash),
+        accountEmailLookupHash(email),
+      )
+      || !accountEmailLookupHashesEqual(
+        bytes(current.email_lookup_hash),
+        accountEmailLookupHash(email),
+      )) {
+      return false;
+    }
+    await invalidateOpenTokens(tx, userId, purpose);
+    const issued = await issueToken(tx, {
+      userId,
+      purpose,
+      authGeneration: Number(current.auth_generation ?? 1),
+      emailLookupHash: bytes(current.email_lookup_hash),
+      ttlMs: AUTH_POLICY.emailLinkTtlMs,
+    });
+    await queueTokenDelivery(tx, {
+      userId,
+      email: liveEmail,
+      token: issued,
+      event: "password_reset_request",
+      expiresAt: issued.expiresAt,
+    });
+    await auditAccountEvent(tx, null, "email.password_reset_requested", userId, { outcome: "queued" });
+    return true;
   });
-  // Delivery happens AFTER the response is sent. Waiting on Brevo here would
-  // make the known-address branch hundreds of milliseconds slower than the
-  // unknown-address branch, and a stopwatch would read out the membership list
-  // that the identical response bodies above exist to hide.
-  await deliverAfterResponding(db, purpose, email, issued, userId);
+  if (queued) schedulePartnerOutboxProcessing();
   return acknowledgement;
 }
 
-/**
- * Sends the link and records the outcome once the caller has already been
- * answered. Exported shape kept awaitable so tests can drive it inline: outside
- * a request `after()` is unavailable, and the work simply runs in place.
- */
-async function deliverAfterResponding(
-  db: PartnerSql,
-  purpose: TokenPurpose,
-  email: string,
-  issued: { token: string; id: string },
-  userId: string,
-): Promise<void> {
-  // Started once. `after()` is handed the running promise rather than a
-  // callback, so a runtime that refuses the hand-off cannot cause a second
-  // send — the same promise is simply awaited inline instead.
-  const pending = (async () => {
-    try {
-      const outcome = await deliverLink(purpose, email, issued.token);
-      if (outcome !== "sent") {
-        await db.run(
-          "UPDATE partner_email_auth_tokens SET invalidated_at = ? WHERE id = ?",
-          [at(), issued.id],
-        );
-      }
-      console.info("partner_email_link_requested", { purpose, outcome });
-      await auditAccountEvent(db, null, `email.${purpose}_requested`, userId, {
-        outcome,
-      });
-    } catch {
-      // The caller has already been answered, so a failure here must not become
-      // an unhandled rejection. The unsent link simply expires.
-      console.warn("partner_email_link_delivery_failed", { purpose });
-    }
-  })();
-  try {
-    after(pending);
-  } catch {
-    // Not inside a request (a test, a script): finish the same work inline.
-    await pending;
-  }
+/** Resend the pending sign-up address confirmation with a generic answer. */
+export async function resendEmailVerification(
+  input: PartnerActor | Row,
+): Promise<{ acknowledged: true; message: string }> {
+  const acknowledgement = { acknowledged: true as const, message: AUTH_RESPONSE_POLICY.emailLinkAcknowledgement };
+  const db = await requirePostgres();
+  const request = input as Row;
+  const candidateUser = (input as { user?: { id?: unknown } }).user;
+  const actor = candidateUser && typeof candidateUser.id === "string"
+    ? input as PartnerActor
+    : null;
+  const requestedEmail = actor ? null : accountEmailOrNull(request.email);
+  if (!actor && !requestedEmail) return acknowledgement;
+  const pending = actor
+    ? await db.get<Row>(
+      `SELECT id, user_id, email_ciphertext, email_iv, email_tag, email_key_version,
+              email_lookup_hash, auth_generation, created_at
+        FROM partner_email_auth_tokens
+        WHERE user_id = ? AND purpose = 'email_verification'
+          AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+          AND created_at <= CURRENT_TIMESTAMP - INTERVAL '60 seconds'
+        ORDER BY created_at DESC LIMIT 1`,
+      [actor.user.id],
+    )
+    : await db.get<Row>(
+      `SELECT token.id, token.user_id, token.email_ciphertext, token.email_iv,
+              token.email_tag, token.email_key_version, token.email_lookup_hash,
+              token.auth_generation, token.created_at
+         FROM partner_email_auth_tokens token
+         JOIN partner_profiles profile ON profile.id = token.user_id
+        WHERE token.email_lookup_hash = ? AND token.purpose = 'email_verification'
+          AND token.consumed_at IS NULL AND token.invalidated_at IS NULL
+          AND token.expires_at > CURRENT_TIMESTAMP
+          AND token.created_at <= CURRENT_TIMESTAMP - INTERVAL '60 seconds'
+          AND profile.active = 1
+          AND profile.deleted_at IS NULL AND profile.auth_locked_at IS NULL
+          AND profile.email_verified_at IS NULL
+        ORDER BY token.created_at DESC LIMIT 1`,
+      [bytea(accountEmailLookupHash(requestedEmail as string))],
+    );
+  if (!pending) return acknowledgement;
+  const userId = String(pending.user_id ?? "");
+  if (!userId) return acknowledgement;
+  const queued = await withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, { userIds: [userId] });
+    const current = await tx.get<Row>(
+      `SELECT token.id, token.user_id, token.email_ciphertext, token.email_iv,
+              token.email_tag, token.email_key_version, token.email_lookup_hash,
+              token.auth_generation, token.created_at, token.expires_at,
+              token.consumed_at, token.invalidated_at,
+              profile.active, profile.deleted_at, profile.auth_locked_at,
+              profile.auth_generation AS profile_auth_generation,
+              profile.email_verified_at
+         FROM partner_email_auth_tokens token
+         JOIN partner_profiles profile ON profile.id = token.user_id
+        WHERE token.id = ? AND token.user_id = ? AND token.purpose = 'email_verification'
+          AND token.consumed_at IS NULL AND token.invalidated_at IS NULL
+          AND token.expires_at > CURRENT_TIMESTAMP
+          AND token.created_at <= CURRENT_TIMESTAMP - INTERVAL '60 seconds'
+          AND profile.email_verified_at IS NULL
+        FOR UPDATE`,
+      [pending.id, userId],
+    );
+    if (!current || String(current.id) !== String(pending.id)
+      || String(current.user_id) !== userId
+      || Number(current.auth_generation) !== Number(pending.auth_generation)
+      || !accountEmailLookupHashesEqual(bytes(current.email_lookup_hash), bytes(pending.email_lookup_hash))
+      || Number(current.active) !== 1 || current.deleted_at !== null
+      || current.auth_locked_at !== null || Number(current.auth_generation) !== Number(current.profile_auth_generation)
+      || current.email_verified_at !== null
+      || (requestedEmail && !accountEmailLookupHashesEqual(
+        bytes(current.email_lookup_hash),
+        accountEmailLookupHash(requestedEmail),
+      ))) return;
+    const email = decryptAccountEmailOrNull(current, pendingEmailContext(String(current.id)));
+    if (!email) return;
+    await invalidateOpenTokens(tx, userId, "email_verification");
+    const issued = await issueToken(tx, {
+      userId,
+      purpose: "email_verification",
+      authGeneration: Number(current.profile_auth_generation ?? current.auth_generation ?? 1),
+      emailLookupHash: bytes(current.email_lookup_hash),
+      pendingEmail: email,
+      ttlMs: AUTH_POLICY.emailVerificationTtlMs,
+    });
+    await queueTokenDelivery(tx, {
+      userId,
+      email,
+      token: issued,
+      event: "email_verification_resend",
+      expiresAt: issued.expiresAt,
+    });
+    return true;
+  });
+  if (queued) schedulePartnerOutboxProcessing();
+  return acknowledgement;
 }
 
 export interface ConsumedEmailToken {
@@ -530,6 +553,7 @@ export interface ConsumedEmailToken {
   signInRequired?: boolean;
   emailMasked?: string | null;
   requiresPassword?: boolean;
+  enrollment?: { token: string; expiresAt: string };
 }
 
 type EmailAuthTokenDiscovery = Readonly<{
@@ -576,11 +600,11 @@ async function discoverEmailAuthToken(
       WHERE token.token_hash = ?
         AND token.consumed_at IS NULL
         AND token.invalidated_at IS NULL
-        AND token.expires_at > ?::TIMESTAMPTZ
+        AND token.expires_at > CURRENT_TIMESTAMP
         AND profile.active = 1
         AND profile.deleted_at IS NULL
         AND profile.auth_locked_at IS NULL`,
-    [tokenHash, at()],
+    [bytea(tokenHash)],
   );
   if (!row) throw emailLinkError();
   return { row, tokenHash };
@@ -605,14 +629,32 @@ export async function inspectEmailAuthToken(token: unknown): Promise<{
       WHERE token.token_hash = ?
         AND token.consumed_at IS NULL
         AND token.invalidated_at IS NULL
-        AND token.expires_at > ?::TIMESTAMPTZ
+        AND token.expires_at > CURRENT_TIMESTAMP
         AND token.auth_generation = profile.auth_generation
         AND profile.active = 1
         AND profile.deleted_at IS NULL
         AND profile.auth_locked_at IS NULL`,
-    [digest(token), at()],
+    [bytea(digest(token))],
   );
-  if (!row) throw emailLinkError();
+  if (!row) {
+    const change = await db.get<Row>(
+      `SELECT CASE WHEN old_token_hash = ? THEN 'email_change_old_approval' ELSE 'email_change_new_verification' END AS purpose,
+              profile.display_name
+         FROM partner_email_change_requests request
+         JOIN partner_profiles profile ON profile.id = request.user_id
+        WHERE (old_token_hash = ? OR new_token_hash = ?)
+          AND request.state IN ('pending_old_approval', 'pending_new_verification')
+          AND request.expires_at > CURRENT_TIMESTAMP
+          AND profile.active = 1 AND profile.deleted_at IS NULL`,
+    [bytea(digest(token)), bytea(digest(token)), bytea(digest(token))],
+    );
+    if (!change) throw emailLinkError();
+    return {
+      purpose: change.purpose as TokenPurpose,
+      displayName: String(change.display_name),
+      requiresPassword: false,
+    };
+  }
   return {
     purpose: row.purpose as TokenPurpose,
     displayName: String(row.display_name),
@@ -631,12 +673,35 @@ export async function consumeEmailAuthToken(input: Row): Promise<ConsumedEmailTo
   if (token.length < 20) throw emailLinkError();
   const db = await requirePostgres();
   const tokenHash = digest(token);
+  const emailChange = await db.get<Row>(
+    `SELECT user_id,
+            CASE WHEN old_token_hash = ? THEN 'old' ELSE 'new' END AS token_kind
+       FROM partner_email_change_requests
+      WHERE (old_token_hash = ? OR new_token_hash = ?)
+        AND state IN ('pending_old_approval', 'pending_new_verification')
+        AND expires_at > CURRENT_TIMESTAMP`,
+    [bytea(tokenHash), bytea(tokenHash), bytea(tokenHash)],
+  );
+  if (emailChange) {
+    if (emailChange.token_kind === "old") {
+      const result = await approveOldEmailChange({ token });
+      return { purpose: "email_change_old_approval", emailMasked: result.emailMasked };
+    }
+    const result = await verifyNewEmailChange({ token });
+    return { purpose: "email_change_new_verification", emailMasked: result.emailMasked, signInRequired: true };
+  }
   const discovery = await discoverEmailAuthToken(db, tokenHash);
   const discoveredUserId = String(discovery.row.user_id ?? "");
   if (!discoveredUserId) throw emailLinkError();
   return withPassedTransactionContext(db, async (tx) => {
+    const ownershipDomainHash = discovery.row.purpose === "email_verification"
+      ? bytes(discovery.row.email_lookup_hash)
+      : null;
     await acquireCanonicalAuthorityLocks(tx, {
       userIds: [discoveredUserId],
+      domainAdvisoryKeys: ownershipDomainHash && ownershipDomainHash.length > 0
+        ? [`partner-email:${ownershipDomainHash.toString("hex")}`]
+        : [],
     });
     const row = await tx.get<Row>(
       `SELECT token.*, profile.auth_generation AS profile_auth_generation,
@@ -646,12 +711,12 @@ export async function consumeEmailAuthToken(input: Row): Promise<ConsumedEmailTo
       WHERE token.id = ? AND token.token_hash = ?
           AND token.consumed_at IS NULL
           AND token.invalidated_at IS NULL
-          AND token.expires_at > ?::TIMESTAMPTZ
+          AND token.expires_at > CURRENT_TIMESTAMP
           AND profile.active = 1
           AND profile.deleted_at IS NULL
           AND profile.auth_locked_at IS NULL
         FOR UPDATE OF token, profile`,
-      [discovery.row.id, tokenHash, at()],
+      [discovery.row.id, bytea(tokenHash)],
     );
     if (!row || !sameEmailAuthTokenProvenance(discovery, row)) throw emailLinkError();
     const purpose = row.purpose as TokenPurpose;
@@ -713,6 +778,14 @@ async function confirmPendingEmail(
     },
     pendingEmailContext(String(row.id)),
   );
+  const owner = await tx.get<Row>(
+    `SELECT id
+       FROM partner_profiles
+      WHERE email_lookup_hash = ? AND id <> ?
+      FOR UPDATE`,
+    [bytea(accountEmailLookupHash(email)), userId],
+  );
+  if (owner) throw emailLinkError();
   const encrypted = encryptAccountEmail(email, profileEmailContext(userId));
   const changedAt = at();
   try {
@@ -723,10 +796,10 @@ async function confirmPendingEmail(
               email_verified_at = ?, email_updated_at = ?, updated_at = ?
         WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
       [
-        accountEmailLookupHash(email),
-        encrypted.ciphertext,
-        encrypted.iv,
-        encrypted.tag,
+        bytea(accountEmailLookupHash(email)),
+        bytea(encrypted.ciphertext),
+        bytea(encrypted.iv),
+        bytea(encrypted.tag),
         encrypted.keyVersion,
         maskAccountEmail(email),
         changedAt,
@@ -753,14 +826,7 @@ async function confirmPendingEmail(
     emailMasked: maskAccountEmail(email),
     replacedPrevious: Boolean(previous),
   });
-  if (previous && previous !== email) {
-    await noticeReplacedAddress(previous, "owner");
-    await noticeOtherAdministrators(
-      tx,
-      userId,
-      "The email address that can recover the account was changed",
-    );
-  }
+  void previous;
   return {
     purpose: "email_verification",
     emailMasked: maskAccountEmail(email),
@@ -773,26 +839,19 @@ async function resetPasswordFromLink(
   userId: string,
   input: Row,
 ): Promise<ConsumedEmailToken> {
-  const email = decryptAccountEmailOrNull(
-    await profileEmailRow(tx, userId),
-    profileEmailContext(userId),
-  );
-  const password = validateAccountPassword(input.password, email ?? undefined);
-  if (input.confirmPassword !== password) {
-    throw new PartnerError("password_mismatch", "The passwords do not match.");
-  }
-  await writePasswordCredential(tx, userId, password);
-  // A reset is a statement that the old credentials may be in the wrong hands.
-  await advanceAuthorityRevisionAtomically(tx, userId);
-  await invalidateOpenTokens(tx, userId);
-  await auditAccountEvent(tx, userId, "password.reset", userId, {
-    outcome: "success",
+  void row;
+  void input;
+  const enrollment = await createEnrollmentSession(tx, userId, "email_recovery");
+  await auditAccountEvent(tx, null, "password.reset_link_accepted", userId, {
+    outcome: "enrollment_issued",
   });
   return {
     purpose: "password_reset",
     session: undefined,
     authenticated: false,
     signInRequired: true,
+    requiresPassword: true,
+    enrollment,
   };
 }
 
@@ -826,7 +885,7 @@ export async function writePasswordCredential(
        algorithm = 'scrypt-v1',
        updated_at = excluded.updated_at,
        last_used_at = NULL`,
-    [userId, salt, hash, changedAt, changedAt],
+    [userId, bytea(salt), bytea(hash), changedAt, changedAt],
   );
 }
 
@@ -1016,7 +1075,7 @@ export async function openSignup(input: Row): Promise<{
   const lookupHash = accountEmailLookupHash(email);
   const emailOnProfile = await db.get<Row>(
     "SELECT 1 AS taken FROM partner_profiles WHERE email_lookup_hash = ?",
-    [lookupHash],
+    [bytea(lookupHash)],
   );
   const emailClaimed = emailOnProfile ?? await db.get<Row>(
     `SELECT 1 AS taken
@@ -1025,8 +1084,8 @@ export async function openSignup(input: Row): Promise<{
         AND purpose = 'email_verification'
         AND consumed_at IS NULL
         AND invalidated_at IS NULL
-        AND expires_at > ?::TIMESTAMPTZ`,
-    [lookupHash, at()],
+        AND expires_at > CURRENT_TIMESTAMP`,
+    [bytea(lookupHash)],
   );
   const usernameTaken = await db.get<Row>(
     "SELECT 1 AS taken FROM partner_profiles WHERE username_normalized = ?",
@@ -1105,46 +1164,7 @@ export async function deliverSignupMail(
     userId: string;
   },
 ): Promise<void> {
-  if (result.verification) {
-    const db = await requirePostgres();
-    await deliverAfterResponding(
-      db,
-      "email_verification",
-      result.verification.email,
-      result.verification.issued,
-      result.userId,
-    );
-    return;
-  }
-  if (!result.collidedEmail) return;
-  // Somebody typed this address into the sign-up form and it is already on an
-  // account. The person who owns it hears about it; the person who typed it
-  // hears exactly what everyone else hears, which is nothing.
-  const address = result.collidedEmail;
-  const pending = (async () => {
-    try {
-      await sendTransactionalEmail({
-        to: address,
-        subject: "Someone tried to sign up with your address on LV Zion",
-        text: [
-          "Somebody created an LV Zion account and gave this email address.",
-          "Nothing changed on your account, and that address was not attached to theirs.",
-          "",
-          "If this was you, sign in to the account that already uses this address —",
-          "or choose “Forgot password” on the sign-in screen.",
-          "If it was not, you can ignore this message.",
-        ].join("\n"),
-      });
-      console.info("partner_signup_address_collision", { outcome: "notified_owner" });
-    } catch {
-      console.warn("partner_signup_collision_notice_failed");
-    }
-  })();
-  try {
-    after(pending);
-  } catch {
-    await pending;
-  }
+  void result;
 }
 
 /**
@@ -1154,78 +1174,443 @@ export async function deliverSignupMail(
 export async function requestAccountEmailChange(actor: PartnerActor, input: Row) {
   const db = await requirePostgres();
   const email = normalizeAccountEmail(input.email);
-  if (!transactionalEmailConfigured()) {
-    throw new PartnerError(
-      "email_delivery_unavailable",
-      "Email is not configured for this site yet, so the confirmation link cannot be sent.",
-      503,
-    );
-  }
   const profile = await db.get<Row>(
-    "SELECT auth_generation FROM partner_profiles WHERE id = ? AND active = 1 AND deleted_at IS NULL",
+    `SELECT id, auth_generation, account_revision, lifecycle_version,
+            email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version,
+            email_verified_at, active, lifecycle_state, deleted_at, auth_locked_at,
+            transfer_in_progress
+       FROM partner_profiles WHERE id = ?`,
     [actor.user.id],
   );
-  if (!profile) throw new PartnerError("not_found", "Account not found.", 404);
+  if (!profile || Number(profile.active) !== 1 || profile.deleted_at !== null) {
+    throw new PartnerError("not_found", "Account not found.", 404);
+  }
+  const oldEmail = decryptAccountEmailOrNull(profile, profileEmailContext(actor.user.id));
   const lookupHash = accountEmailLookupHash(email);
   const owner = await db.get<Row>(
-    "SELECT id FROM partner_profiles WHERE email_lookup_hash = ?",
-    [lookupHash],
+    `SELECT id, email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version
+       FROM partner_profiles WHERE email_lookup_hash = ? AND id <> ?`,
+    [bytea(lookupHash), actor.user.id],
   );
-  await invalidateOpenTokens(db, actor.user.id, "email_verification");
+  const ownerId = owner?.id ? String(owner.id) : null;
+  const ownerEmail = ownerId && owner
+    ? decryptAccountEmailOrNull(owner, profileEmailContext(ownerId))
+    : null;
   const answer = { pending: true as const, emailMasked: maskAccountEmail(email) };
-  if (owner && String(owner.id) !== actor.user.id) {
-    // Taken by somebody else. The requester is told exactly what they would be
-    // told if it were free; the real owner is told that it happened.
-    const pending = (async () => {
-      try {
-        await sendTransactionalEmail({
-          to: email,
-          subject: "Someone tried to add your address to LV Zion",
-          text: [
-            "Somebody asked to attach this address to a different LV Zion account.",
-            "Nothing changed, and no link was sent to them.",
-            "",
-            "If this was you, sign in to the account that already uses this address.",
-            "If it was not, you can ignore this message.",
-          ].join("\n"),
-        });
-        console.info("partner_email_change_collision", { outcome: "notified_owner" });
-      } catch {
-        console.warn("partner_email_change_collision_notice_failed");
+  const queued = await withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: ownerId ? [actor.user.id, ownerId] : [actor.user.id],
+      domainAdvisoryKeys: [`partner-email:${lookupHash.toString("hex")}`],
+    });
+    await revalidateCurrentSession(tx, {
+      sessionId: actor.sessionId,
+      actorUserId: actor.user.id,
+      expectedAuthGeneration: Number(profile.auth_generation),
+      expectedLifecycleVersion: Number(profile.lifecycle_version),
+    });
+    const current = await tx.get<Row>(
+      `SELECT id, auth_generation, account_revision, lifecycle_version,
+              email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version,
+              email_verified_at, active, lifecycle_state, deleted_at, auth_locked_at,
+              transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [actor.user.id],
+    );
+    const currentEmail = current
+      ? decryptAccountEmailOrNull(current, profileEmailContext(actor.user.id))
+      : null;
+    const currentEmailHash = currentEmail ? accountEmailLookupHash(currentEmail) : null;
+    const discoveredOldEmailHash = oldEmail ? accountEmailLookupHash(oldEmail) : null;
+    const currentProfileEmailHash = bytes(current?.email_lookup_hash);
+    const discoveredProfileEmailHash = bytes(profile.email_lookup_hash);
+    const currentStable = Boolean(current)
+      && String(current?.id) === String(profile.id)
+      && Number(current?.auth_generation) === Number(profile.auth_generation)
+      && Number(current?.account_revision) === Number(profile.account_revision)
+      && Number(current?.lifecycle_version) === Number(profile.lifecycle_version)
+      && Number(current?.active) === 1
+      && String(current?.lifecycle_state) === "operational"
+      && current?.deleted_at === null
+      && current?.auth_locked_at === null
+      && !Boolean(current?.transfer_in_progress)
+      && ((currentProfileEmailHash.length === 0 && discoveredProfileEmailHash.length === 0)
+        || accountEmailLookupHashesEqual(currentProfileEmailHash, discoveredProfileEmailHash))
+      && ((currentEmailHash === null && discoveredOldEmailHash === null)
+        || (currentEmailHash !== null && discoveredOldEmailHash !== null
+          && accountEmailLookupHashesEqual(currentEmailHash, discoveredOldEmailHash)));
+    if (!currentStable) throw emailChangeError();
+
+    const liveOwner = await tx.get<Row>(
+      `SELECT id, email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version
+         FROM partner_profiles
+        WHERE email_lookup_hash = ? AND id <> ?
+        FOR UPDATE`,
+      [bytea(lookupHash), actor.user.id],
+    );
+    const liveOwnerId = liveOwner?.id ? String(liveOwner.id) : null;
+    if (liveOwnerId !== ownerId) return false;
+    if (liveOwnerId) {
+      const liveOwnerEmail = liveOwner
+        ? decryptAccountEmailOrNull(liveOwner, profileEmailContext(liveOwnerId))
+        : null;
+      if (!liveOwnerEmail || !ownerEmail
+        || !accountEmailLookupHashesEqual(accountEmailLookupHash(liveOwnerEmail), accountEmailLookupHash(ownerEmail))) {
+        return false;
       }
-    })();
-    try {
-      after(pending);
-    } catch {
-      await pending;
+      const noticeReference = `${actor.user.id}:claim-notice:${lookupHash.toString("hex")}`;
+      const recipient = encryptOutboxRecipient(liveOwnerEmail, noticeReference);
+      await enqueuePartnerOutbox(tx, {
+        id: newId("out"),
+        userId: liveOwnerId,
+        event: "email_address_claim_notice",
+        template: "email_address_claim_notice",
+        recipientCiphertext: recipient.ciphertext,
+        recipientIv: recipient.iv,
+        recipientTag: recipient.tag,
+        recipientKeyId: recipient.keyId,
+        workflowReference: noticeReference,
+        dedupeHash: hashPartnerToken(`email_address_claim_notice:${actor.user.id}:${lookupHash.toString("hex")}`),
+        payload: {},
+      });
+      return true;
     }
-    return answer;
-  }
-  const issued = await issueToken(db, {
-    userId: actor.user.id,
-    purpose: "email_verification",
-    authGeneration: Number(profile.auth_generation ?? 1),
-    emailLookupHash: lookupHash,
-    pendingEmail: email,
-    ttlMs: AUTH_POLICY.emailVerificationTtlMs,
+
+    const requestId = newId("emc");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const oldReference = oldEmail ? `${requestId}:old` : null;
+    const newReference = `${requestId}:new`;
+    const oldToken = oldEmail ? deriveVersionedPartnerToken(emailTokenKey(), "email_change_old_approval", oldReference!) : null;
+    const newToken = deriveVersionedPartnerToken(emailTokenKey(), "email_change_new_verification", newReference);
+    const oldEnvelope = oldEmail ? encryptAccountEmail(oldEmail, `email-change-old:${requestId}`) : null;
+    const newEnvelope = encryptAccountEmail(email, `email-change-new:${requestId}`);
+    await tx.run(
+      `UPDATE partner_email_change_requests
+          SET state = 'cancelled', cancellation_reason = 'Superseded by a newer email change request'
+        WHERE user_id = ? AND state IN ('pending_old_approval', 'pending_new_verification')`,
+      [actor.user.id],
+    );
+    await tx.run(
+      `INSERT INTO partner_email_change_requests
+        (id, user_id, starting_auth_generation, starting_account_revision, state,
+         old_email_lookup_hash, old_email_ciphertext, old_email_iv, old_email_tag, old_email_key_id, old_email_reference,
+         new_email_lookup_hash, new_email_ciphertext, new_email_iv, new_email_tag, new_email_key_id, new_email_reference,
+         old_token_reference, old_token_hash, old_token_key_id, old_token_purpose,
+         new_token_reference, new_token_hash, new_token_key_id, new_token_purpose,
+         expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP + INTERVAL '24 hours', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      [
+        requestId,
+        actor.user.id,
+        Number(current?.auth_generation ?? 1),
+        Number(current?.account_revision ?? 1),
+        "pending_old_approval",
+        nullableBytea(oldEmail ? accountEmailLookupHash(oldEmail) : null),
+        nullableBytea(oldEnvelope?.ciphertext),
+        nullableBytea(oldEnvelope?.iv),
+        nullableBytea(oldEnvelope?.tag),
+        oldEnvelope ? "account-email-v1" : null,
+        oldReference,
+        bytea(lookupHash),
+        bytea(newEnvelope.ciphertext),
+        bytea(newEnvelope.iv),
+        bytea(newEnvelope.tag),
+        "account-email-v1",
+        newReference,
+        oldReference,
+        nullableBytea(oldReference ? hashPartnerToken(oldToken!) : null),
+        oldReference ? "email-token-v1" : null,
+        oldReference ? "email_change_old_approval" : null,
+        newReference,
+        bytea(hashPartnerToken(newToken)),
+        "email-token-v1",
+        "email_change_new_verification",
+      ],
+    );
+    if (!oldEmail) {
+      await tx.run(
+        `UPDATE partner_email_change_requests
+            SET state = 'pending_new_verification',
+                old_approved_at = CURRENT_TIMESTAMP,
+                old_consumed_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND state = 'pending_old_approval'`,
+        [requestId],
+      );
+    }
+    if (oldEmail && oldReference && oldToken) {
+      const recipient = encryptOutboxRecipient(oldEmail, oldReference);
+      await enqueuePartnerOutbox(tx, {
+        id: newId("out"), userId: actor.user.id, event: "email_change_old_approval", template: "email_change_old_approval",
+        recipientCiphertext: recipient.ciphertext, recipientIv: recipient.iv, recipientTag: recipient.tag, recipientKeyId: recipient.keyId,
+        workflowReference: oldReference, dedupeHash: hashPartnerToken(`email_change_old_approval:${requestId}`),
+        tokenReference: oldReference, tokenHash: hashPartnerToken(oldToken), tokenKeyId: "email-token-v1", tokenPurpose: "email_change_old_approval",
+        payload: { expiresAt },
+      });
+    } else {
+      const recipient = encryptOutboxRecipient(email, newReference);
+      await enqueuePartnerOutbox(tx, {
+        id: newId("out"), userId: actor.user.id, event: "email_change_new_verification", template: "email_change_new_verification",
+        recipientCiphertext: recipient.ciphertext, recipientIv: recipient.iv, recipientTag: recipient.tag, recipientKeyId: recipient.keyId,
+        workflowReference: newReference, dedupeHash: hashPartnerToken(`email_change_new_verification:${requestId}`),
+        tokenReference: newReference, tokenHash: hashPartnerToken(newToken), tokenKeyId: "email-token-v1", tokenPurpose: "email_change_new_verification",
+        payload: { expiresAt },
+      });
+    }
+    await auditAccountEvent(tx, actor.user.id, "email.change_requested", actor.user.id, { emailMasked: maskAccountEmail(email) });
+    return true;
   });
-  // Delivery moved off the response path on 2026-08-07. Open sign-up means
-  // anyone can hold a session and reach this, and the free branch used to be
-  // able to answer 502 where the taken branch structurally never could — which
-  // made the difference between the two readable, address by address.
-  await deliverAfterResponding(db, "email_verification", email, issued, actor.user.id);
-  await auditAccountEvent(
-    db,
-    actor.user.id,
-    "email.change_requested",
-    actor.user.id,
-    { emailMasked: maskAccountEmail(email) },
-  );
+  if (queued) schedulePartnerOutboxProcessing();
   return answer;
+}
+
+function emailChangeError(): PartnerError {
+  return new PartnerError("email_change_unavailable", "This email change is no longer available.", 410);
+}
+
+async function emailChangeRow(tx: PassedTransactionContext, tokenHash: Buffer, column: "old_token_hash" | "new_token_hash") {
+  const row = await tx.get<Row>(
+    `SELECT * FROM partner_email_change_requests
+      WHERE ${column} = ?
+        AND state IN ('pending_old_approval', 'pending_new_verification')
+        AND expires_at > CURRENT_TIMESTAMP
+      FOR UPDATE`,
+    [bytea(tokenHash)],
+  );
+  if (!row) throw emailChangeError();
+  return row;
+}
+
+export async function approveOldEmailChange(input: Row): Promise<{ approved: true; emailMasked: string | null }> {
+  const token = typeof input.token === "string" ? input.token : "";
+  if (token.length < 20) throw emailChangeError();
+  const db = await requirePostgres();
+  const hash = digest(token);
+  const discovered = await db.get<Row>(
+    "SELECT user_id, new_email_lookup_hash FROM partner_email_change_requests WHERE old_token_hash = ?",
+    [bytea(hash)],
+  );
+  if (!discovered?.user_id) throw emailChangeError();
+  return withPassedTransactionContext(db, async (tx) => {
+    const userId = String(discovered.user_id);
+    const newEmailHash = bytes(discovered.new_email_lookup_hash);
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: [userId],
+      domainAdvisoryKeys: newEmailHash.length ? [`partner-email:${newEmailHash.toString("hex")}`] : [],
+    });
+    const row = await emailChangeRow(tx, hash, "old_token_hash");
+    if (String(row.user_id) !== userId || String(row.state) !== "pending_old_approval") throw emailChangeError();
+    const profile = await tx.get<Row>(
+      `SELECT id, auth_generation, account_revision, email_lookup_hash,
+              email_ciphertext, email_iv, email_tag, email_key_version,
+              active, lifecycle_state, deleted_at, auth_locked_at, transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [userId],
+    );
+    if (!profile || Number(profile.active) !== 1 || String(profile.lifecycle_state) !== "operational"
+      || profile.deleted_at !== null || profile.auth_locked_at !== null || Boolean(profile.transfer_in_progress)
+      || Number(profile.auth_generation) !== Number(row.starting_auth_generation)
+      || Number(profile.account_revision) !== Number(row.starting_account_revision)
+      || !((bytes(profile.email_lookup_hash).length === 0 && bytes(row.old_email_lookup_hash).length === 0)
+        || accountEmailLookupHashesEqual(bytes(profile.email_lookup_hash), bytes(row.old_email_lookup_hash)))) {
+      throw emailChangeError();
+    }
+    const liveOldEmail = decryptAccountEmailOrNull(profile, profileEmailContext(userId));
+    const storedOldEmail = row.old_email_ciphertext
+      ? decryptAccountEmail(
+        { email_ciphertext: row.old_email_ciphertext, email_iv: row.old_email_iv, email_tag: row.old_email_tag, email_key_version: 1 },
+        `email-change-old:${row.id}`,
+      )
+      : null;
+    const liveOldHash = liveOldEmail ? accountEmailLookupHash(liveOldEmail) : null;
+    const storedOldHash = storedOldEmail ? accountEmailLookupHash(storedOldEmail) : null;
+    if ((liveOldHash === null) !== (storedOldHash === null)
+      || (liveOldHash !== null && storedOldHash !== null && !accountEmailLookupHashesEqual(liveOldHash, storedOldHash))) {
+      throw emailChangeError();
+    }
+    const updated = await tx.run(
+      `UPDATE partner_email_change_requests
+          SET state = 'pending_new_verification', old_approved_at = CURRENT_TIMESTAMP,
+              old_consumed_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND state = 'pending_old_approval'`,
+      [row.id],
+    );
+    if (updated.changes !== 1) throw emailChangeError();
+    const newEmail = decryptAccountEmail(
+      { email_ciphertext: row.new_email_ciphertext, email_iv: row.new_email_iv, email_tag: row.new_email_tag, email_key_version: 1 },
+      `email-change-new:${row.id}`,
+    );
+    const recipient = encryptOutboxRecipient(newEmail, String(row.new_token_reference));
+    const newToken = deriveVersionedPartnerToken(emailTokenKey(), "email_change_new_verification", String(row.new_token_reference));
+    await enqueuePartnerOutbox(tx, {
+      id: newId("out"), userId, event: "email_change_new_verification", template: "email_change_new_verification",
+      recipientCiphertext: recipient.ciphertext, recipientIv: recipient.iv, recipientTag: recipient.tag, recipientKeyId: recipient.keyId,
+      workflowReference: String(row.new_token_reference), dedupeHash: hashPartnerToken(`email_change_new_verification:${row.id}`),
+      tokenReference: String(row.new_token_reference), tokenHash: hashPartnerToken(newToken), tokenKeyId: "email-token-v1", tokenPurpose: "email_change_new_verification",
+      payload: { expiresAt: String(row.expires_at) },
+    });
+    await auditAccountEvent(tx, userId, "email.change_old_approved", userId, { outcome: "queued_new_verification" });
+    return { approved: true as const, emailMasked: row.new_email_lookup_hash ? "new address" : null };
+  });
+}
+
+export async function verifyNewEmailChange(input: Row): Promise<{ signInRequired: true; emailMasked: string | null }> {
+  const token = typeof input.token === "string" ? input.token : "";
+  if (token.length < 20) throw emailChangeError();
+  const db = await requirePostgres();
+  const hash = digest(token);
+  const discovered = await db.get<Row>(
+    "SELECT user_id, new_email_lookup_hash FROM partner_email_change_requests WHERE new_token_hash = ?",
+    [bytea(hash)],
+  );
+  if (!discovered?.user_id) throw emailChangeError();
+  return withPassedTransactionContext(db, async (tx) => {
+    const userId = String(discovered.user_id);
+    const newEmailHash = bytes(discovered.new_email_lookup_hash);
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: [userId],
+      domainAdvisoryKeys: newEmailHash.length ? [`partner-email:${newEmailHash.toString("hex")}`] : [],
+    });
+    const row = await emailChangeRow(tx, hash, "new_token_hash");
+    if (String(row.user_id) !== userId || String(row.state) !== "pending_new_verification") throw emailChangeError();
+    const profile = await tx.get<Row>(
+      `SELECT id, auth_generation, account_revision, email_lookup_hash,
+              email_ciphertext, email_iv, email_tag, email_key_version,
+              active, lifecycle_state, deleted_at, auth_locked_at, transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [userId],
+    );
+    if (!profile || Number(profile.active) !== 1 || String(profile.lifecycle_state) !== "operational"
+      || profile.deleted_at !== null || profile.auth_locked_at !== null || Boolean(profile.transfer_in_progress)
+      || Number(profile.auth_generation) !== Number(row.starting_auth_generation)
+      || Number(profile.account_revision) !== Number(row.starting_account_revision)
+      || !((bytes(profile.email_lookup_hash).length === 0 && bytes(row.old_email_lookup_hash).length === 0)
+        || accountEmailLookupHashesEqual(bytes(profile.email_lookup_hash), bytes(row.old_email_lookup_hash)))) {
+      throw emailChangeError();
+    }
+    const newEmail = decryptAccountEmail(
+      { email_ciphertext: row.new_email_ciphertext, email_iv: row.new_email_iv, email_tag: row.new_email_tag, email_key_version: 1 },
+      `email-change-new:${row.id}`,
+    );
+    const oldEmail = row.old_email_ciphertext
+      ? decryptAccountEmail({ email_ciphertext: row.old_email_ciphertext, email_iv: row.old_email_iv, email_tag: row.old_email_tag, email_key_version: 1 }, `email-change-old:${row.id}`)
+      : null;
+    const liveOldEmail = decryptAccountEmailOrNull(profile, profileEmailContext(userId));
+    const liveOldHash = liveOldEmail ? accountEmailLookupHash(liveOldEmail) : null;
+    const storedOldHash = oldEmail ? accountEmailLookupHash(oldEmail) : null;
+    if ((liveOldHash === null) !== (storedOldHash === null)
+      || (liveOldHash !== null && storedOldHash !== null && !accountEmailLookupHashesEqual(liveOldHash, storedOldHash))) {
+      throw emailChangeError();
+    }
+    const owner = await tx.get<Row>(
+      `SELECT id
+         FROM partner_profiles
+        WHERE email_lookup_hash = ? AND id <> ?
+        FOR UPDATE`,
+      [bytea(newEmailHash), userId],
+    );
+    if (owner) throw emailChangeError();
+    const encrypted = encryptAccountEmail(newEmail, profileEmailContext(userId));
+    const changedAt = at();
+    let updated;
+    try {
+      updated = await tx.run(
+        `UPDATE partner_profiles
+            SET email_lookup_hash = ?, email_ciphertext = ?, email_iv = ?, email_tag = ?,
+                email_key_version = ?, email_masked = ?, email_verified_at = ?, email_updated_at = ?, updated_at = ?
+          WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
+        [bytea(accountEmailLookupHash(newEmail)), bytea(encrypted.ciphertext), bytea(encrypted.iv), bytea(encrypted.tag), encrypted.keyVersion, maskAccountEmail(newEmail), changedAt, changedAt, changedAt, userId],
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message.toLowerCase() : "";
+      if (message.includes("unique") || message.includes("duplicate")) throw emailChangeError();
+      throw error;
+    }
+    if (updated.changes !== 1) throw emailChangeError();
+    await tx.run("UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", [changedAt, userId]);
+    await advanceAuthorityRevisionAtomically(tx, userId);
+    const enqueueNotice = async (event: "email_change_completed_old_notice" | "email_change_completed_new_notice", recipientAddress: string, reference: string) => {
+      const recipient = encryptOutboxRecipient(recipientAddress, reference);
+      await enqueuePartnerOutbox(tx, {
+        id: newId("out"), userId, event, template: event, recipientCiphertext: recipient.ciphertext,
+        recipientIv: recipient.iv, recipientTag: recipient.tag, recipientKeyId: recipient.keyId,
+        workflowReference: reference, dedupeHash: hashPartnerToken(`${event}:${row.id}`), payload: { completedAt: changedAt },
+      } as PartnerOutboxEnqueueInput);
+    };
+    if (liveOldEmail && liveOldEmail !== newEmail) await enqueueNotice("email_change_completed_old_notice", liveOldEmail, `${row.id}:old-notice`);
+    await enqueueNotice("email_change_completed_new_notice", newEmail, `${row.id}:new-notice`);
+    const completed = await tx.run(
+      `UPDATE partner_email_change_requests
+          SET state = 'completed', new_verified_at = ?, new_consumed_at = ?
+        WHERE id = ? AND state = 'pending_new_verification'`,
+      [changedAt, changedAt, row.id],
+    );
+    if (completed.changes !== 1) throw emailChangeError();
+    await auditAccountEvent(tx, userId, "email.change_completed", userId, { outcome: "success" });
+    return { signInRequired: true as const, emailMasked: maskAccountEmail(newEmail) };
+  });
+}
+
+export async function cancelAccountEmailChange(actor: PartnerActor): Promise<{ cancelled: true }> {
+  const db = await requirePostgres();
+  const profile = await db.get<Row>(
+    `SELECT id, auth_generation, account_revision, lifecycle_version,
+            email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version,
+            active, lifecycle_state, deleted_at, auth_locked_at, transfer_in_progress
+       FROM partner_profiles WHERE id = ?`,
+    [actor.user.id],
+  );
+  if (!profile) throw emailChangeError();
+  const discoveredEmail = decryptAccountEmailOrNull(profile, profileEmailContext(actor.user.id));
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, { userIds: [actor.user.id] });
+    await revalidateCurrentSession(tx, {
+      sessionId: actor.sessionId,
+      actorUserId: actor.user.id,
+      expectedAuthGeneration: Number(profile.auth_generation),
+      expectedLifecycleVersion: Number(profile.lifecycle_version),
+    });
+    const current = await tx.get<Row>(
+      `SELECT id, auth_generation, account_revision, lifecycle_version,
+              email_lookup_hash, email_ciphertext, email_iv, email_tag, email_key_version,
+              active, lifecycle_state, deleted_at, auth_locked_at, transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [actor.user.id],
+    );
+    const currentEmail = current
+      ? decryptAccountEmailOrNull(current, profileEmailContext(actor.user.id))
+      : null;
+    const currentHash = currentEmail ? accountEmailLookupHash(currentEmail) : null;
+    const discoveredHash = discoveredEmail ? accountEmailLookupHash(discoveredEmail) : null;
+    if (!current || String(current.id) !== String(profile.id)
+      || Number(current.auth_generation) !== Number(profile.auth_generation)
+      || Number(current.account_revision) !== Number(profile.account_revision)
+      || !accountEmailLookupHashesEqual(bytes(current.email_lookup_hash), bytes(profile.email_lookup_hash))
+      || (currentHash === null) !== (discoveredHash === null)
+      || (currentHash !== null && discoveredHash !== null && !accountEmailLookupHashesEqual(currentHash, discoveredHash))) {
+      throw emailChangeError();
+    }
+    const pending = await tx.get<Row>(
+      `SELECT id FROM partner_email_change_requests
+        WHERE user_id = ? AND state IN ('pending_old_approval', 'pending_new_verification')
+        ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [actor.user.id],
+    );
+    if (!pending?.id) throw emailChangeError();
+    const result = await tx.run(
+      `UPDATE partner_email_change_requests
+          SET state = 'cancelled', cancellation_reason = 'Cancelled by account owner'
+        WHERE id = ? AND user_id = ? AND state IN ('pending_old_approval', 'pending_new_verification')`,
+      [pending.id, actor.user.id],
+    );
+    if (result.changes !== 1) throw emailChangeError();
+    return { cancelled: true as const };
+  });
 }
 
 /** Detaches the address. The password stays — the username still names it. */
 export async function removeAccountEmail(actor: PartnerActor) {
+  void actor;
+  throw new PartnerError("endpoint_retired", "This account email action is no longer available.", 410);
+  /*
   const db = await requirePostgres();
   // Without a username, the address is the account's only sign-in name and its
   // only recovery path; removing it would orphan the account outright.
@@ -1268,6 +1653,7 @@ export async function removeAccountEmail(actor: PartnerActor) {
     "The email address that could recover the account was removed",
   );
   return removed;
+  */
 }
 
 /**
@@ -1312,6 +1698,10 @@ export async function accountEmailStatus(actor: PartnerActor) {
  * and the previous address (if any) is told it lost the account.
  */
 export async function setRecoveryEmailForAccount(actor: PartnerActor, input: Row) {
+  void actor;
+  void input;
+  throw new PartnerError("endpoint_retired", "This recovery email action is no longer available.", 410);
+  /*
   const db = await requirePostgres();
   if (!actor.isAppAdmin) throw new PartnerError("not_found", "Resource not found.", 404);
   const targetUserId = typeof input.userId === "string" ? input.userId : "";
@@ -1330,7 +1720,7 @@ export async function setRecoveryEmailForAccount(actor: PartnerActor, input: Row
   const lookupHash = accountEmailLookupHash(email);
   const owner = await db.get<Row>(
     "SELECT id FROM partner_profiles WHERE email_lookup_hash = ?",
-    [lookupHash],
+    [bytea(lookupHash)],
   );
   if (owner && String(owner.id) !== targetUserId) {
     throw new PartnerError(
@@ -1391,4 +1781,5 @@ export async function setRecoveryEmailForAccount(actor: PartnerActor, input: Row
     emailMasked: maskAccountEmail(email),
     emailVerified: true,
   };
+  */
 }

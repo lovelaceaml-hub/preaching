@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
-import { AUTH_POLICY } from "./auth-policy";
-import { newId, newOpaqueToken } from "./crypto";
+import { newId } from "./crypto";
 import { getPartnerDb, type PartnerSql } from "./db";
-import { validateAccountPassword, writePasswordCredential } from "./email-auth";
+import { validateNewAccountPassword } from "./password-policy-entry";
+import { writePasswordCredential } from "./password-credential";
 import {
   acquireCanonicalAuthorityLocks,
-  advanceAuthorityRevisionAtomically,
   asPassedTransactionContext,
   leadershipScopeKeysFromInvitation,
   type PassedTransactionContext,
@@ -19,7 +18,11 @@ import {
   revalidateClaimedInvitation,
 } from "./service";
 import { PartnerError } from "./types";
+import { bytea } from "./bytea";
 import { validateUsername } from "./usernames";
+import { hashPartnerToken } from "./account-contracts";
+import { decryptAccountEmailOrNull, profileEmailContext } from "./email-identity";
+import { enqueuePartnerOutbox, encryptOutboxRecipient } from "./outbox";
 import {
   activateClaimedWorshipInvitation,
   revalidateClaimedWorshipInvitation,
@@ -55,58 +58,7 @@ function digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-/**
- * A short-lived setup session: prove a link (invitation, recovery, bootstrap),
- * get fifteen minutes to choose credentials. It is deliberately not a signed-in
- * session. The account works only once the credentials are set.
- */
-export async function createEnrollmentSession(
-  db: PartnerSql,
-  userId: string,
-  purpose: "invitation" | "recovery" | "bootstrap" | "email_recovery",
-  invitationId: string | null = null,
-  recoveryTokenId: string | null = null,
-): Promise<{ token: string; expiresAt: string }> {
-  if (db.dialect !== "postgres" && purpose === "email_recovery") {
-    throw new PartnerError(
-      "postgres_required",
-      "Email recovery requires the pilot PostgreSQL database.",
-      503,
-    );
-  }
-  const token = newOpaqueToken();
-  const createdAt = at();
-  const expiresAt = new Date(
-    Date.now() + AUTH_POLICY.restrictedEnrollmentSessionTtlMs,
-  ).toISOString();
-  const tokenHash = digest(token);
-  if (db.dialect === "postgres") {
-    await db.run(
-      `INSERT INTO partner_restricted_enrollment_sessions
-        (id, token_hash, user_id, purpose, invitation_id, recovery_token_id,
-         created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        newId("enr"),
-        tokenHash,
-        userId,
-        purpose,
-        invitationId,
-        recoveryTokenId,
-        createdAt,
-        expiresAt,
-      ],
-    );
-  } else {
-    await db.run(
-      `INSERT INTO partner_restricted_enrollment_sessions
-        (id, token_hash, user_id, purpose, invitation_id, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [newId("enr"), tokenHash, userId, purpose, invitationId, createdAt, expiresAt],
-    );
-  }
-  return { token, expiresAt };
-}
+export { createEnrollmentSession } from "./enrollment-session";
 
 async function enrollmentForSetup(db: PartnerSql, token: string): Promise<Row> {
   const recoveryColumn = db.dialect === "postgres"
@@ -147,7 +99,7 @@ async function enrollmentForSetup(db: PartnerSql, token: string): Promise<Row> {
           OR
           (enrollment.purpose <> 'invitation' AND profile.active = 1)
         )`,
-    [digest(token), at()],
+    [bytea(digest(token)), at()],
   );
   if (!enrollment && db.dialect === "postgres") {
     const worshipEnrollment = await worshipEnrollmentForSetup(db, token);
@@ -501,7 +453,7 @@ export async function completeEnrollmentWithPassword(
   if (!enrollmentToken) {
     throw new PartnerError("enrollment_required", "Secure setup is required.", 401);
   }
-  const password = validateAccountPassword(input.password);
+  const password = validateNewAccountPassword(input.password);
   if (input.confirmPassword !== password) {
     throw new PartnerError("password_mismatch", "The passwords do not match.");
   }
@@ -562,7 +514,7 @@ export async function completeEnrollmentWithPassword(
             WHERE user_id = ? AND revoked_at IS NULL`,
           [changedAt, userId, "Removed during account recovery", userId],
         );
-        await advanceAuthorityRevisionAtomically(tx, userId);
+        await tx.run("SELECT partner_advance_authority_revision(?)", [userId]);
         await tx.run(
           `UPDATE partner_email_auth_tokens
               SET invalidated_at = ?
@@ -616,6 +568,31 @@ export async function completeEnrollmentWithPassword(
       ],
     );
     if (recovering) {
+      const profile = await tx.get<Row>(
+        `SELECT email_ciphertext, email_iv, email_tag, email_key_version
+           FROM partner_profiles WHERE id = ?`,
+        [userId],
+      );
+      const address = profile
+        ? decryptAccountEmailOrNull(profile, profileEmailContext(userId))
+        : null;
+      if (address) {
+        const reference = `${enrollment.id}:password-reset-completed`;
+        const recipient = encryptOutboxRecipient(address, reference);
+        await enqueuePartnerOutbox(tx, {
+          id: newId("out"),
+          userId,
+          event: "password_reset_completed",
+          template: "password_reset_completed",
+          recipientCiphertext: recipient.ciphertext,
+          recipientIv: recipient.iv,
+          recipientTag: recipient.tag,
+          recipientKeyId: recipient.keyId,
+          workflowReference: reference,
+          dedupeHash: hashPartnerToken(`password_reset_completed:${enrollment.id}`),
+          payload: { completedAt: changedAt },
+        });
+      }
       return {
         purpose: enrollment.purpose as "recovery" | "email_recovery",
         session: null,

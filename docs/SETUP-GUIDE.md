@@ -50,7 +50,45 @@ grant and ending reasons, and explicitly enables row-level security while
 revoking the table from `PUBLIC`, `anon`, and `authenticated`. Do not copy the
 rooms-only RLS loop from migration `026`: it does not match a `partner_*` table.
 
-### Anthony's production procedure and application record
+### Current Partner migration runner safety
+
+The checked-in Partner migration set is loaded by one shared validator and
+manifest serializer. It requires regular non-symlink files named
+`NNN_lowercase_slug.sql`, contiguous ordinals from `000`, valid UTF-8 without
+NUL bytes, exact file-byte SHA-256 checksums, one outer transaction, and the
+expected schema-version declaration. Migrations `000` and `036` are the only
+historical files without a schema-version declaration.
+
+Run these local checks with `DATABASE_URL`, database aliases, and production
+environment markers unset:
+
+```bash
+npm run migrate:partner:check
+npm run migrate:partner:manifest
+npm run migrate:partner:rehearse
+```
+
+The check and manifest commands do not create a database client. The rehearsal
+uses fresh in-memory PGlite databases only. Every rehearsal and apply path uses
+the same manifest, exact-prefix reconciliation, and one-transaction-per-file
+engine. Replaying an exact prefix writes nothing. Unknown, gapped, renamed, or
+checksum-drifted ordered-ledger rows fail closed, as does a missing recorded
+schema version or a pending file whose schema version already exists.
+
+The apply runner accepts an isolated database connection only after its target
+is classified. It rejects transaction-pooler port `6543`, known production
+databases under an isolated target, production aliases, and environment flag
+overrides. The repository runner refuses `--target=production` before creating
+a Postgres client. [Section 9B](PLAN-LV-ZION-APP.md#section-9b-anthony-authorized-production-release)
+is the only production application procedure and records the exact reviewed
+signals `--target=production`, `--authority=section-9b`, and
+`--expected-manifest-sha256=<reviewed digest>`. No environment variable can
+override those signals. Connection strings and passwords are never printed.
+
+### Historical August 8 production migration record
+
+The numbered steps in this historical record document the August 8 change and
+are not a current production procedure. Use [Section 9B](PLAN-LV-ZION-APP.md#section-9b-anthony-authorized-production-release) for every current production migration.
 
 Anthony owns the production database change. Apply it only after confirming a
 current, restorable encrypted backup and recording the current migration
@@ -549,7 +587,7 @@ non-commercial.
 
 The complete branch install path applies
 `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
-`032`. The Partner runner refuses to start when the shared legacy tables are
+`043`. The Partner runner refuses to start when the shared legacy tables are
 absent. Both runners reject missing files, changed checksums, or failed
 transactions. Migration `022` adds the server-only Worship domain. Migration
 `023` adds retention, generic push-delivery bookkeeping, and capacity
@@ -565,12 +603,14 @@ versioned responses/requests/settings, member landing and Support routing,
 delivery/calendar/freshness contracts, privacy-preserving exact daily usage,
 version-checked unified Songs, and the promised twelve-month identifiable member
 schedule window. All remain additive; do not remove or rename previous migrations.
+Migrations `039` through `043` add the Rooms access foundations, priority
+overrides, day-of tools, Worship backup receipts, and the module catalog.
 
-Run them against production only inside the launch sequence below, after a fresh
-verified backup schema. **Use the Supabase session pooler on port `5432` for the
-migration run**, never the transaction pooler on `6543`: the runner takes a
-session-level advisory lock that the transaction pooler cannot hold. The app's
-own `DATABASE_URL` stays on `6543`.
+Use this sequence for an isolated preview only. The repository runner is
+isolated-database only and rejects every Supabase host, including session and
+transaction poolers. It never applies production SQL. Production migration
+uses the Section 9B Supabase Management API procedure, which is the sole
+production SQL application path.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -598,8 +638,8 @@ On a new database, the first command creates the shared Prime Time tables that P
 8. Run the complete browser smoke test, cross-department denial checks, Sheet
    publish verification, retention preview, and encrypted backup restore.
 9. Confirm existing same-name legacy records and all historical rows survive.
-10. Only after the pilot and Anthony’s release approval, apply the same checked
-    migrations to production and move the live Sheet.
+10. Only after the pilot and Anthony’s release approval, hand the reviewed
+    manifest digest and backup evidence to the Section 9B production procedure.
 11. Keep Firebase available until post-cutover parity is verified.
 
 Production is current through the simple sign-in and module-grants work recorded
@@ -692,6 +732,38 @@ Anthony owns the Twilio account.
 Do not enable reminders merely because code tests pass. Carrier approval and real delivery evidence are release gates.
 
 The app exposes `/api/partner/reminders/process` for authenticated scheduled processing. Its checked-in Vercel cron runs daily so expired invitation delivery contacts are purged even while reminders are disabled. Administrators opt into privacy-safe support alerts from the support inbox; the address is encrypted and only active administrators with that preference receive the secure app link.
+
+### Partner email outbox processing
+
+The durable Partner email outbox is processed by
+`/api/internal/partner/outbox/process`. The checked-in Vercel cron invokes this
+route once daily, which is valid on Vercel Hobby and is only a fallback. The
+application also schedules a best-effort processor after a successful response;
+the database outbox remains the source of truth when that runtime hook is not
+available.
+
+For timely delivery in production, a later operations step must provision
+Supabase Cron plus Vault and `pg_net` to call the authenticated route every
+minute. That scheduler is not provisioned by this lane. Use the following
+shape only after the production URL and the Vault secret have been approved:
+
+```sql
+select cron.schedule(
+  'lv-zion-partner-outbox',
+  '* * * * *',
+  $$select net.http_post(
+    url := 'https://lvzion.vercel.app/api/internal/partner/outbox/process',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets
+        where name = 'lv_zion_cron_secret')),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000);$$
+);
+```
+
+Keep the route's `CRON_SECRET` in Vercel and the matching value in Vault. Do
+not put either value in the repository, and do not treat this SQL as evidence
+that the production scheduler has been installed.
 
 Before enabling reminders, configure an approved scheduler to call the same
 endpoint at least every ten minutes with `CRON_SECRET`. Vercel Hobby allows

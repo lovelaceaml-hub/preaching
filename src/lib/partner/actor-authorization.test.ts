@@ -26,6 +26,7 @@ const profileColumns: Row = {
   member_title: "brother",
   language: "en",
   active: 1,
+  lifecycle_state: "operational",
   auth_generation: 1,
 };
 
@@ -161,7 +162,7 @@ class RecordingPartnerSql implements PartnerSql {
         session_created_at: new Date().toISOString(),
       } as unknown as T;
     }
-    if (query.includes("FROM partner_profiles WHERE id = ?")) {
+    if (query.includes("FROM partner_profiles") && query.includes("id = ?")) {
       return { ...profileColumns } as unknown as T;
     }
     throw new Error(`Unexpected get query: ${query}`);
@@ -319,7 +320,7 @@ describe("optional-table probe caching", () => {
 
     expect(db.count(WORSHIP_PROBE)).toBe(1);
     expect(db.count(GRANTS_PROBE)).toBe(1);
-    // Only the existence check is cached — the rows are re-read every call.
+    // Only the existence check is cached, the rows are re-read every call.
     expect(db.count("FROM worship_department_memberships")).toBe(2);
     expect(db.count("FROM partner_module_grants")).toBe(2);
   });

@@ -20,7 +20,7 @@ export const AUTH_POLICY = Object.freeze({
   // not a credential, so it may wait until the member gets back to their mail.
   emailLinkTtlMs: 20 * MINUTE,
   emailVerificationTtlMs: 24 * HOUR,
-  minimumPasswordLength: 10,
+  minimumPasswordLength: 15,
   maximumPasswordLength: 128,
   // Anthony chose 60 minutes on July 31, 2026, accepting the trade-off: fewer
   // Face ID prompts during admin working sessions, at the cost of a longer
@@ -101,6 +101,7 @@ export interface RateLimitRule {
     | "pin_setup"
     | "pin_verify"
     | "email_link_request"
+    | "email_verification_resend"
     | "email_link_consume"
     | "password_verify"
     | "password_setup"
@@ -147,6 +148,8 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   // waiting for the first Sabbath somebody forgot their password.
   { operation: "email_link_request", dimension: "ip", maxAttempts: 60, windowMs: HOUR },
   { operation: "email_link_request", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
+  { operation: "email_verification_resend", dimension: "ip", maxAttempts: 60, windowMs: HOUR },
+  { operation: "email_verification_resend", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
   { operation: "email_link_consume", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
   // Same reasoning, and worse: this counts ATTEMPTS, not failures, and every
   // sign-in in the app now funnels through it. At 20 per 15 minutes the

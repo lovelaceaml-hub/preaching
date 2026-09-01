@@ -228,13 +228,107 @@ export const RETIRED_PARTNER_ROUTES: readonly RetiredPartnerRoute[] = [
 export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
   route: string;
   method: PartnerRouteMethod;
+  classification: "app_admin_account" | "audit" | "admin_modules";
+  featureGate: "module_catalog" | null;
+  mutationDisposition?: "canonical_admin_read" | "canonical_admin_write";
 }[] = [
-  { route: "/api/partner/admin/modules", method: "GET" },
-  { route: "/api/partner/admin/modules", method: "POST" },
-  { route: "/api/partner/admin/modules", method: "PATCH" },
-  { route: "/api/partner/admin/modules/[moduleKey]", method: "GET" },
-  { route: "/api/partner/admin/modules/[moduleKey]", method: "PATCH" },
-  { route: "/api/partner/admin/modules/[moduleKey]", method: "DELETE" },
+  {
+    route: "/api/partner/admin/accounts",
+    method: "GET",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/search",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: null,
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]",
+    method: "GET",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]",
+    method: "PATCH",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]/lifecycle",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]/lifecycle",
+    method: "PATCH",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]/modules/[moduleKey]",
+    method: "POST",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]/modules/[moduleKey]",
+    method: "PATCH",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/accounts/[accountId]/recovery",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/audit",
+    method: "GET",
+    classification: "audit",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/modules",
+    method: "GET",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/modules",
+    method: "POST",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/modules",
+    method: "PATCH",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/modules/[moduleKey]",
+    method: "GET",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/modules/[moduleKey]",
+    method: "PATCH",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
+  {
+    route: "/api/partner/admin/modules/[moduleKey]",
+    method: "DELETE",
+    classification: "admin_modules",
+    featureGate: "module_catalog",
+  },
 ] as const;
 
 export const REVIEWED_PARTNER_APP_ADMIN_ROUTES: readonly {
@@ -246,9 +340,6 @@ export const REVIEWED_PARTNER_APP_ADMIN_ROUTES: readonly {
 
 const RETIRED_ROUTE_KEYS = new Map(
   RETIRED_PARTNER_ROUTES.map((entry) => [`${entry.method}:${entry.route}`, entry]),
-);
-const REVIEWED_ADMIN_ROUTE_KEYS = new Set(
-  REVIEWED_PARTNER_ADMIN_ROUTES.map((entry) => `${entry.method}:${entry.route}`),
 );
 const REVIEWED_APP_ADMIN_ROUTE_KEYS = new Set(
   REVIEWED_PARTNER_APP_ADMIN_ROUTES.map((entry) => `${entry.method}:${entry.route}`),
@@ -293,6 +384,10 @@ const PUBLIC_SESSION_ROUTES = [
   "/api/partner/auth/signin",
   "/api/partner/auth/signup",
 ];
+
+const CURRENT_SESSION_ONLY_ROUTES = new Set([
+  "/api/partner/recovery",
+]);
 
 function walkRouteFiles(directory: string): string[] {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -376,17 +471,21 @@ function dispositionForKnownRoute(
   if (routeMatchesPrefix(route, "/api/partner/global-roles")) return null;
 
   const isAdminRoute = routeMatchesPrefix(route, "/api/partner/admin");
-  if (isAdminRoute && !REVIEWED_ADMIN_ROUTE_KEYS.has(key)) return null;
+  const reviewedEntry = REVIEWED_PARTNER_ADMIN_ROUTES.find(
+    (entry) => entry.route === route && entry.method === method,
+  );
   if (isAdminRoute) {
+    if (!reviewedEntry) return null;
     return {
       route,
       method,
-      classification: "admin_modules",
+      classification: reviewedEntry.classification,
       actorRequirement: "current_app_admin",
       sessionRequirement: "current_session_only",
       legacyCookieDisposition: "rejected",
-      mutationDisposition: method === "GET" ? "canonical_admin_read" : "canonical_admin_write",
-      featureGate: "module_catalog",
+      mutationDisposition: reviewedEntry?.mutationDisposition
+        ?? (method === "GET" ? "canonical_admin_read" : "canonical_admin_write"),
+      featureGate: reviewedEntry.featureGate,
       focusedTest: "src/lib/partner/admin-route-inventory.test.ts",
       owner: "Section 4A Gate 1",
     };
@@ -412,13 +511,22 @@ function dispositionForKnownRoute(
   const frozenGroup = FROZEN_PARTNER_ROUTE_GROUPS.find((group) => routeMatchesPrefix(route, group.pathPrefix));
   if (frozenGroup) {
     const isPublicSession = frozenGroup.name === "session" && isPublicSessionRoute(route);
+    const isCurrentSessionOnly = CURRENT_SESSION_ONLY_ROUTES.has(route);
     return {
       route,
       method,
       classification: frozenGroup.name,
       actorRequirement: isPublicSession ? "none_or_token" : "ordinary_authenticated_actor",
-      sessionRequirement: isPublicSession ? "no_session_or_token" : "current_or_legacy_session",
-      legacyCookieDisposition: isPublicSession ? "token_only" : "ordinary_compatibility",
+      sessionRequirement: isPublicSession
+        ? "no_session_or_token"
+        : isCurrentSessionOnly
+          ? "current_session_only"
+          : "current_or_legacy_session",
+      legacyCookieDisposition: isPublicSession
+        ? "token_only"
+        : isCurrentSessionOnly
+          ? "rejected"
+          : "ordinary_compatibility",
       mutationDisposition: method === "GET" ? "ordinary_partner_read" : "ordinary_partner_write",
       featureGate: frozenGroup.name === "module_access" ? "module_catalog" : null,
       focusedTest: "src/lib/partner/admin-route-inventory.test.ts",

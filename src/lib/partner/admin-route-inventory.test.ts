@@ -62,6 +62,20 @@ describe("Partner privileged route inventory", () => {
     expect(inventory.some((entry) => entry.classification === "audit")).toBe(true);
   });
 
+  it("classifies recovery issuance as a current-session leader action", () => {
+    const route = routeFor("/api/partner/recovery");
+    expect(route.methods).toContain("POST");
+    expect(route.usesPartnerCurrentSessionRoute).toBe(true);
+    expect(route.usesPartnerAdminRoute).toBe(false);
+    expect(dispositionForPartnerRoute("/api/partner/recovery", "POST")).toMatchObject({
+      classification: "session",
+      actorRequirement: "ordinary_authenticated_actor",
+      sessionRequirement: "current_session_only",
+      legacyCookieDisposition: "rejected",
+      mutationDisposition: "ordinary_partner_write",
+    });
+  });
+
   it("requires every current admin route to use the strict wrapper", () => {
     const adminRoutes = scannedRoutes.filter((entry) => routeMatchesPrefix(entry.route, "/api/partner/admin"));
     expect(adminRoutes.length).toBeGreaterThan(0);
@@ -72,10 +86,49 @@ describe("Partner privileged route inventory", () => {
         expect(reviewedKeys.has(`${method}:${route.route}`), `${method}:${route.route}`).toBe(true);
       }
     }
-    expect(inventory
-      .filter((entry) => routeMatchesPrefix(entry.route, "/api/partner/admin"))
-      .every((entry) => entry.classification === "admin_modules" && entry.actorRequirement === "current_app_admin"))
-      .toBe(true);
+    for (const entry of inventory.filter((item) => routeMatchesPrefix(item.route, "/api/partner/admin"))) {
+      const reviewed = REVIEWED_PARTNER_ADMIN_ROUTES.find(
+        (item) => item.route === entry.route && item.method === entry.method,
+      );
+      expect(reviewed, `${entry.method}:${entry.route}`).toBeDefined();
+      expect(entry.classification).toBe(reviewed?.classification);
+      expect(entry.featureGate).toBe(reviewed?.featureGate);
+      expect(entry.actorRequirement).toBe("current_app_admin");
+      expect(entry.sessionRequirement).toBe("current_session_only");
+    }
+  });
+
+  it("classifies the Section 4A account and audit methods with current-admin authority", () => {
+    const expected = [
+      ["GET", "/api/partner/admin/accounts", "app_admin_account", null, "canonical_admin_read"],
+      ["POST", "/api/partner/admin/accounts/search", "app_admin_account", null, "canonical_admin_read"],
+      ["GET", "/api/partner/admin/accounts/[accountId]", "app_admin_account", null, "canonical_admin_read"],
+      ["PATCH", "/api/partner/admin/accounts/[accountId]", "app_admin_account", null, "canonical_admin_write"],
+      ["POST", "/api/partner/admin/accounts/[accountId]/lifecycle", "app_admin_account", null, "canonical_admin_write"],
+      ["PATCH", "/api/partner/admin/accounts/[accountId]/lifecycle", "app_admin_account", null, "canonical_admin_write"],
+      ["POST", "/api/partner/admin/accounts/[accountId]/modules/[moduleKey]", "admin_modules", "module_catalog", "canonical_admin_write"],
+      ["PATCH", "/api/partner/admin/accounts/[accountId]/modules/[moduleKey]", "admin_modules", "module_catalog", "canonical_admin_write"],
+      ["POST", "/api/partner/admin/accounts/[accountId]/recovery", "app_admin_account", null, "canonical_admin_write"],
+      ["GET", "/api/partner/admin/audit", "audit", null, "canonical_admin_read"],
+    ] as const;
+    for (const [method, route, classification, featureGate, mutationDisposition] of expected) {
+      expect(REVIEWED_PARTNER_ADMIN_ROUTES.some((entry) =>
+        entry.method === method && entry.route === route
+        && entry.classification === classification
+        && entry.featureGate === featureGate
+        && (entry.mutationDisposition ?? (method === "GET" ? "canonical_admin_read" : "canonical_admin_write")) === mutationDisposition,
+      ), `${method}:${route}`).toBe(true);
+      expect(inventory).toContainEqual(expect.objectContaining({
+        method,
+        route,
+        classification,
+        featureGate,
+        actorRequirement: "current_app_admin",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition,
+      }));
+    }
   });
 
   it("requires an explicit disposition for every app-admin route", () => {

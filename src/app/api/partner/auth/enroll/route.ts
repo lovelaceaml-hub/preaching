@@ -11,6 +11,7 @@ import {
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
 import { PartnerError } from "@/lib/partner/types";
+import { schedulePartnerOutboxProcessing } from "@/lib/partner/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export const POST = partnerRoute(async (request: NextRequest) => {
       input,
       enrollmentTokenFromRequest(request),
     );
+    schedulePartnerOutboxProcessing();
     await recordAuthOutcome(request, "password_setup", "enrollment_completed", {
       succeeded: true,
     });

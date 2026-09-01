@@ -17,6 +17,10 @@
     {
       "path": "/api/internal/worship-notifications/process",
       "schedule": "30 12 * * *"
+    },
+    {
+      "path": "/api/internal/partner/outbox/process",
+      "schedule": "0 13 * * *"
     }
   ]
 }

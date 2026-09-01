@@ -439,9 +439,9 @@ describe.sequential("module access integration", () => {
     ];
     for (const requestAsMember of memberRequests) {
       const response = await requestAsMember();
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(403);
       await expect(response.json()).resolves.toMatchObject({
-        error: { code: "not_found" },
+        error: { code: "admin_required" },
       });
     }
 
@@ -875,7 +875,7 @@ describe.sequential("module access integration", () => {
     await database!.exec("DROP TABLE partner_module_grants");
     // The existence probe caches a positive result for the life of the
     // process. A real unmigrated deployment starts without that table, so
-    // clear the cache to model it — dropping a live table is a test-only move.
+    // clear the cache to model it, dropping a live table is a test-only move.
     resetAuthorizationTableCacheForTests();
 
     await expect(actorFromSessionToken(fresh.session.token)).resolves.toMatchObject({

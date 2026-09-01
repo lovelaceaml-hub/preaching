@@ -1,6 +1,6 @@
 "use client";
 
-import { AtSign, KeyRound, LoaderCircle, Trash2 } from "lucide-react";
+import { AtSign, KeyRound, LoaderCircle } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { partnerFetch } from "@/lib/partner/client-http";
 
@@ -24,6 +24,7 @@ const inputClass =
 export function AccountEmailSettings() {
   const [status, setStatus] = useState<AccountEmailStatus | null>(null);
   const [email, setEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   /** Set from the reply to a change request, never read back from the server —
@@ -76,42 +77,17 @@ export function AccountEmailSettings() {
     try {
       await partnerFetch(
         "/api/partner/auth/password",
-        { method: "POST", body: JSON.stringify({ password, confirmPassword }) },
+        { method: "POST", body: JSON.stringify({ currentPassword, password, confirmPassword }) },
         { fallbackMessage: "Your password could not be saved." },
       );
       setStatus((current) => (current ? { ...current, hasPassword: true } : current));
       setPassword("");
       setConfirmPassword("");
+      setCurrentPassword("");
       setMessage("Your password is saved. Other devices were signed out.");
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Your password could not be saved.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeEmail() {
-    setBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await partnerFetch("/api/partner/auth/email", { method: "DELETE" }, {
-        fallbackMessage: "Your email address could not be removed.",
-      });
-      setStatus((current) =>
-        current
-          ? { ...current, emailMasked: null, emailVerified: false, hasPassword: false }
-          : current,
-      );
-      setPendingEmailMasked(null);
-      setMessage("Your email address and password were removed.");
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Your email address could not be removed.",
       );
     } finally {
       setBusy(false);
@@ -195,16 +171,28 @@ export function AccountEmailSettings() {
             {status.hasPassword ? "Change password" : "Create a password"}
           </p>
           <p className="mt-1 text-xs leading-5 text-[#716b63]">
-            At least 10 characters. A short phrase you will remember beats a
-            scramble you will not. Optional — the emailed link works without one.
+            At least 15 characters. A short phrase you will remember beats a
+            scramble you will not. Optional, the emailed link works without one.
           </p>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {status.hasPassword ? (
+              <label className="text-sm font-semibold sm:col-span-2">
+                Current password
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            ) : null}
             <label className="text-sm font-semibold">
               New password
               <input
                 required
                 type="password"
-                minLength={10}
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -216,7 +204,6 @@ export function AccountEmailSettings() {
               <input
                 required
                 type="password"
-                minLength={10}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
@@ -225,7 +212,7 @@ export function AccountEmailSettings() {
             </label>
           </div>
           <button
-            disabled={busy || password.length < 10 || confirmPassword.length < 10}
+            disabled={busy || !password || !confirmPassword || (status.hasPassword && !currentPassword)}
             className="mt-4 min-h-12 w-full rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60"
           >
             {busy ? "Saving…" : "Save password"}
@@ -234,15 +221,9 @@ export function AccountEmailSettings() {
       ) : null}
 
       {status.emailVerified ? (
-        <button
-          type="button"
-          onClick={() => void removeEmail()}
-          disabled={busy}
-          className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold text-[#514c46] disabled:opacity-60"
-        >
-          <Trash2 className="size-4" aria-hidden="true" />
-          Remove email and password
-        </button>
+        <p className="mt-4 text-xs leading-5 text-[#716b63]">
+          Removing an account email is handled by an administrator so the account cannot lose its recovery path.
+        </p>
       ) : null}
     </section>
   );

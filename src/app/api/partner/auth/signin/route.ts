@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { signInWithPassword } from "@/lib/partner/email-auth";
+import { signInWithPassword } from "@/lib/partner/account-password-signin";
 import { signInIdentifierRateLimitSubject } from "@/lib/partner/email-identity";
 import {
   bodyObject,

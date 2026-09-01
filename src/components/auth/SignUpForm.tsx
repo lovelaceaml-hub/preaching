@@ -18,6 +18,8 @@ export function SignUpForm() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
 
   useEffect(() => {
     if (created) successRef.current?.focus();
@@ -35,6 +37,7 @@ export function SignUpForm() {
       );
       setSubmitting(false);
       setCreated(true);
+      setResendMessage("");
       setPassword("");
       setConfirmPassword("");
     } catch (reason) {
@@ -108,7 +111,6 @@ export function SignUpForm() {
               name="password"
               required
               type="password"
-              minLength={10}
               autoComplete="new-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -117,7 +119,7 @@ export function SignUpForm() {
               aria-describedby={error ? "signup-password-help signup-error" : "signup-password-help"}
             />
             <span id="signup-password-help" className="mt-1 block text-sm font-normal text-[#716b63]">
-              At least 10 characters. A short phrase you will remember beats a
+              At least 15 characters. A short phrase you will remember beats a
               scramble you will not.
             </span>
           </label>
@@ -128,7 +130,6 @@ export function SignUpForm() {
               name="confirmPassword"
               required
               type="password"
-              minLength={10}
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
@@ -162,6 +163,31 @@ export function SignUpForm() {
               <p className="mt-2 font-normal leading-6">
                 New accounts start with zero modules. This page will keep your account context available while verification is pending.
               </p>
+              <button
+                type="button"
+                disabled={resending}
+                onClick={async () => {
+                  setResending(true);
+                  setResendMessage("");
+                  try {
+                    await authFetch(
+                      "/api/partner/auth/email/resend",
+                      { email },
+                      "We could not resend the verification message.",
+                    );
+                  } catch {
+                    // Keep the public response indistinguishable for a known
+                    // or unknown address.
+                  } finally {
+                    setResendMessage("If this address has a pending confirmation, a fresh message is on its way.");
+                    setResending(false);
+                  }
+                }}
+                className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-[#8ab29a] bg-white px-4 text-sm font-semibold text-[#2c5d47] disabled:opacity-60"
+              >
+                {resending ? "Resending..." : "Resend verification email"}
+              </button>
+              {resendMessage ? <p className="mt-2 font-normal leading-6">{resendMessage}</p> : null}
               <Link
                 href="/"
                 className="mt-3 inline-flex min-h-11 items-center rounded-xl border border-[#8ab29a] bg-white px-4 text-sm font-semibold text-[#2c5d47] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"

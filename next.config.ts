@@ -13,6 +13,24 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
+  // These project-root patterns apply to server output-file traces only.
+  // Keep the asset boundary on password-setting routes. The route keys are
+  // URL globs, so unrelated server functions, including password sign-in,
+  // do not receive the screening asset.
+  outputFileTracingIncludes: {
+    "/api/partner/auth/signup": [
+      "src/lib/partner/password-blocklist.sha256.bin",
+      "src/lib/partner/password-blocklist.meta.json",
+    ],
+    "/api/partner/auth/password": [
+      "src/lib/partner/password-blocklist.sha256.bin",
+      "src/lib/partner/password-blocklist.meta.json",
+    ],
+    "/api/partner/auth/enroll": [
+      "src/lib/partner/password-blocklist.sha256.bin",
+      "src/lib/partner/password-blocklist.meta.json",
+    ],
+  },
   async headers() {
     const securityHeaders = [
       { key: "Content-Security-Policy", value: `default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: https:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; ${developmentScriptPolicy}; connect-src 'self' https: wss:` },

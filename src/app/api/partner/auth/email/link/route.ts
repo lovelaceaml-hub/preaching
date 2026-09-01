@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { requestEmailAuthLink } from "@/lib/partner/email-auth";
+import { holdPublicEmailResponseFloor, requestEmailAuthLink } from "@/lib/partner/email-auth";
 import { accountEmailRateLimitSubject } from "@/lib/partner/email-identity";
 import { bodyObject, json, partnerRoute } from "@/lib/partner/http";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
@@ -15,10 +15,12 @@ export const dynamic = "force-dynamic";
  * or hostile cookie from having any bearing on it.
  */
 export const POST = partnerRoute(async (request: NextRequest) => {
-  const input = await bodyObject(request);
-  const subject = accountEmailRateLimitSubject(input.email);
-  await enforceAuthRateLimit(request, "email_link_request", { subject });
+  const startedAt = Date.now();
+  let subject = "invalid";
   try {
+    const input = await bodyObject(request);
+    subject = accountEmailRateLimitSubject(input.email);
+    await enforceAuthRateLimit(request, "email_link_request", { subject });
     const result = await requestEmailAuthLink(input);
     await recordAuthOutcome(request, "email_link_request", "email_link_requested", {
       succeeded: true,
@@ -33,5 +35,7 @@ export const POST = partnerRoute(async (request: NextRequest) => {
       { succeeded: false, subject },
     );
     throw error;
+  } finally {
+    await holdPublicEmailResponseFloor(startedAt);
   }
 }, { write: true, loadActor: false });

@@ -1202,7 +1202,7 @@ describe("account authority primitives", () => {
         expect(db.mutationQueries.some((query) => query.includes("UPDATE worship_invitations"))).toBe(true);
       }
       if (recovering) {
-        expect(db.calls.some((call) => call.query.includes("partner_internal.advance_authority"))).toBe(true);
+        expect(db.calls.some((call) => call.query.includes("partner_advance_authority_revision"))).toBe(true);
         expect(db.mutationQueries.some((query) => query.includes("UPDATE partner_sessions SET revoked_at"))).toBe(false);
       }
     }
