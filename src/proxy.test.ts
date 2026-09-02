@@ -146,12 +146,16 @@ describe("Preaching Companion route kill switch", () => {
       "/api/signups",
       "/api/admin",
       "/api/rooms/tv",
+      // /api/partner/:path* now matches too, so the legacy Preaching API
+      // closure guard below actually runs on every /api/partner/* request,
+      // including shared ones like /api/partner/me that the guard leaves
+      // open.
+      "/api/partner/me",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
     }
 
     for (const url of [
-      "/api/partner/me",
       // The neutral auth pages are server pages that decide for themselves:
       // /signin bounces the already-signed-in, /signup likewise. Neither is
       // matched, and /signup in particular MUST NOT be — it used to be the
@@ -414,6 +418,152 @@ describe("the Study Rooms lobby feed opens with the flip", () => {
  * A demo page is a stand-in. Once the real thing is open, it has to hand over —
  * not keep answering with a week-old Firebase feed beside the live app.
  */
+/**
+ * The Preaching-only closure inventory (docs/PLAN-LV-ZION-APP.md, Section 6A):
+ * legacy Partner API wrapper families hard-404 while the Companion catalog
+ * flag is off, the same as their page counterparts. Shared account, admin,
+ * support, notification, recovery, invitation, and organization routes are
+ * never caught by this guard.
+ */
+describe("legacy Preaching API wrappers hard-404 while the catalog flag is off", () => {
+  const LEGACY_PREACHING_API_PREFIXES = [
+    "assignments",
+    "availability",
+    "calendar",
+    "calendar-export",
+    "calendar-feed",
+    "contacts",
+    "group-join-links",
+    "join-applications",
+    "leaders",
+    "locations",
+    "ministry",
+    "planning-weeks",
+    "preaching-profile",
+    "reminders",
+    "self-assignments",
+    "suggestions",
+    "twilio",
+  ] as const;
+
+  it("matches every legacy Preaching API family under the proxy config so the guard actually runs", () => {
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      const url = `/api/partner/${prefix}`;
+      expect(
+        unstable_doesMiddlewareMatch({ config, nextConfig: {}, url }),
+        url,
+      ).toBe(true);
+    }
+  });
+
+  it("404s each of the 17 legacy families, with a subpath, while the flag is off", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      for (const path of [`/api/partner/${prefix}`, `/api/partner/${prefix}/example_id`]) {
+        const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+        expect(response.status, path).toBe(404);
+        expect(response.headers.get("cache-control"), path).toBe(
+          "private, no-store, max-age=0",
+        );
+        expect(response.headers.get("x-middleware-next"), path).toBeNull();
+      }
+    }
+  });
+
+  it("fails closed on anything other than the exact string true", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    for (const value of ["", "false", "TRUE", "1", "yes"]) {
+      process.env.PREACHING_COMPANION_ENABLED = value;
+      expect(
+        proxy(new NextRequest("https://lvzion.example/api/partner/assignments")).status,
+        value,
+      ).toBe(404);
+    }
+  });
+
+  it("passes each family through once the catalog flag is exactly true", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    process.env.PREACHING_COMPANION_ENABLED = "true";
+
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      const response = proxy(new NextRequest(`https://lvzion.example/api/partner/${prefix}`));
+      expect(response.status, prefix).toBe(200);
+      expect(response.headers.get("x-middleware-next"), prefix).toBe("1");
+    }
+  });
+
+  it("matches on a path segment, not a substring, so a neighboring name is left open", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+
+    for (const path of [
+      "/api/partner/contactsx",
+      "/api/partner/assignmentsarchive",
+      "/api/partner/leadersboard",
+    ]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.status, path).not.toBe(404);
+    }
+  });
+
+  it("never 404s a shared route from this guard, flag on or off", () => {
+    const sharedPaths = [
+      "/api/partner/organization",
+      "/api/partner/organization/archive",
+      "/api/partner/organization/bulk",
+      "/api/partner/support",
+      "/api/partner/support/support_123",
+      "/api/partner/auth/signin",
+      "/api/partner/auth/bootstrap",
+      "/api/partner/auth/enroll",
+      "/api/partner/admin/accounts",
+      "/api/partner/admin/audit",
+      "/api/partner/admin/modules",
+      "/api/partner/admin/invitations",
+      "/api/partner/admin/support-sessions/home",
+      "/api/partner/admin/support-sessions/start",
+      "/api/partner/admin/support-sessions/context",
+      "/api/partner/admin/support-sessions/exit",
+      "/api/partner/admin/system-status",
+      "/api/partner/admin/apps",
+      "/api/partner/invitations",
+      "/api/partner/invitations/invitation_key_123",
+      "/api/partner/recovery/token_123",
+      "/api/partner/recovery/accept",
+      "/api/partner/notifications",
+      "/api/partner/phone/preferences",
+      "/api/partner/phone/verification",
+      "/api/partner/me",
+      "/api/partner/members",
+      "/api/partner/memberships",
+      "/api/partner/global-roles",
+      "/api/partner/module-grants",
+      "/api/partner/access-requests",
+      "/api/partner/access-requests/confirm",
+      "/api/partner/audit",
+    ];
+
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+    for (const path of sharedPaths) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${path}`)).status,
+        path,
+      ).not.toBe(404);
+    }
+
+    process.env.PREACHING_COMPANION_ENABLED = "true";
+    for (const path of sharedPaths) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${path}`)).status,
+        path,
+      ).not.toBe(404);
+    }
+  });
+});
+
 describe("the demo pages hand over once the app is open", () => {
   it("sends each demo page to the real module after the flip", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "false";

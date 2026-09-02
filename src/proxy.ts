@@ -28,6 +28,7 @@ export const config = {
     "/worship-preview/:path*",
     "/lv-zion-admin-preview/:path*",
     "/partner/:path*",
+    "/api/partner/:path*",
     "/worship/:path*",
     "/rooms/:path*",
     "/demo/:path*",
@@ -215,6 +216,45 @@ function previewNotFoundResponse(): NextResponse {
   });
 }
 
+/**
+ * The Preaching-only closure inventory: the legacy Partner API wrapper
+ * families that stay closed while the Companion catalog flag is off.
+ *
+ * This is a path-segment match, not a substring match, so a neighbor like
+ * `/api/partner/contactsx` does not fall in with `/api/partner/contacts`.
+ * Shared routes — auth, account, admin, support, notification, recovery,
+ * invitation, organization, and everything else under `/api/partner` that is
+ * not one of these 17 families — are never matched here.
+ */
+const LEGACY_PREACHING_API_PREFIXES = [
+  "assignments",
+  "availability",
+  "calendar",
+  "calendar-export",
+  "calendar-feed",
+  "contacts",
+  "group-join-links",
+  "join-applications",
+  "leaders",
+  "locations",
+  "ministry",
+  "planning-weeks",
+  "preaching-profile",
+  "reminders",
+  "self-assignments",
+  "suggestions",
+  "twilio",
+] as const;
+
+function isLegacyPreachingApi(pathname: string): boolean {
+  const base = "/api/partner/";
+  if (!pathname.startsWith(base)) return false;
+  const rest = pathname.slice(base.length);
+  return LEGACY_PREACHING_API_PREFIXES.some(
+    (segment) => rest === segment || rest.startsWith(`${segment}/`),
+  );
+}
+
 export function proxy(request: NextRequest): NextResponse {
   const pathname = request.nextUrl.pathname;
 
@@ -278,6 +318,18 @@ export function proxy(request: NextRequest): NextResponse {
         headers: { "Cache-Control": "private, no-store, max-age=0" },
       });
     }
+  }
+
+  // The Preaching-only closure inventory: the legacy Partner API wrapper
+  // families answer a hard 404 while the Companion catalog flag is off, the
+  // same as their page counterparts below. Shared account, admin, support,
+  // notification, recovery, invitation, and organization routes never match
+  // `isLegacyPreachingApi` and stay open regardless of the flag.
+  if (isLegacyPreachingApi(pathname) && process.env.PREACHING_COMPANION_ENABLED !== "true") {
+    return new NextResponse(null, {
+      status: 404,
+      headers: { "Cache-Control": "private, no-store, max-age=0" },
+    });
   }
 
   const isCompanionRoute =
