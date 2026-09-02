@@ -45,7 +45,7 @@ const REPRESENTATIVE_TABLES = [
   {
     table: "worship_accommodations",
     label: "encrypted accommodations",
-    columns: ["id", "details_ciphertext"],
+    columns: ["id", "encrypted_payload"],
   },
   {
     table: "rooms_reservations",
@@ -167,7 +167,11 @@ async function restore(db, payload, tables) {
   const present = [...tables];
   await db.exec("BEGIN");
   // A restore starts from an empty dataset, not on top of migration backfills.
+  // Setting session_replication_role to replica bypasses statement-level truncate
+  // triggers on permanent tables while CASCADE clears referencing tables.
+  await db.exec("SET session_replication_role = replica");
   await db.exec(`TRUNCATE ${present.map((table) => `public.${table}`).join(", ")} CASCADE`);
+  await db.exec("SET session_replication_role = DEFAULT");
   let inserted = 0;
   for (const [table, rows] of Object.entries(payload.tables)) {
     if (!tables.has(table)) {
@@ -275,14 +279,292 @@ function selfTestEnvelope() {
       ],
       partner_profiles: [
         {
-          id: "usr_rehearsal",
-          display_name: "Rehearsal Account",
+          id: "self_test_partner_profiles_1",
+          display_name: "Self Test Account 1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_partner_profiles_2",
+          display_name: "Self Test Account 2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_departments: [
+        {
+          id: "self_test_worship_departments_1",
+          name: "Self Test Department 1",
+          slug: "self-test-department-1",
+          sort_order: 1,
+          created_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_departments_2",
+          name: "Self Test Department 2",
+          slug: "self-test-department-2",
+          sort_order: 2,
+          created_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_duty_roles: [
+        {
+          id: "self_test_worship_duty_roles_1",
+          department_id: "self_test_worship_departments_1",
+          name: "Self Test Role 1",
+          stable_key: "self_test_role_1",
+          sheet_column_key: "self_test_role_1",
+          sheet_header: "Self Test Role 1",
+          created_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_duty_roles_2",
+          department_id: "self_test_worship_departments_2",
+          name: "Self Test Role 2",
+          stable_key: "self_test_role_2",
+          sheet_column_key: "self_test_role_2",
+          sheet_header: "Self Test Role 2",
+          created_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_roster_entries: [
+        {
+          id: "self_test_worship_roster_entries_1",
+          department_id: "self_test_worship_departments_1",
+          user_id: "self_test_partner_profiles_1",
+          display_name: "Self Test Member 1",
+          active: true,
+          created_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_roster_entries_2",
+          department_id: "self_test_worship_departments_2",
+          user_id: "self_test_partner_profiles_2",
+          display_name: "Self Test Member 2",
+          active: true,
+          created_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_services: [
+        {
+          id: "self_test_worship_services_1",
+          service_date: "2026-09-01",
+          service_slot: "saturday_morning",
+          name: "Self Test Service 1",
+          local_start_time: "10:00:00",
+          duration_minutes: 120,
+          timezone: "America/Los_Angeles",
+          state: "draft",
+          source: "generated",
+          created_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_services_2",
+          service_date: "2026-09-02",
+          service_slot: "saturday_morning",
+          name: "Self Test Service 2",
+          local_start_time: "14:00:00",
+          duration_minutes: 120,
+          timezone: "America/Los_Angeles",
+          state: "draft",
+          source: "generated",
+          created_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_assignments: [
+        {
+          id: "self_test_worship_assignments_1",
+          service_id: "self_test_worship_services_1",
+          duty_role_id: "self_test_worship_duty_roles_1",
+          roster_entry_id: "self_test_worship_roster_entries_1",
+          position: 1,
+          state: "draft",
+          source: "manual",
+          created_by_user_id: "self_test_partner_profiles_1",
+          updated_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_assignments_2",
+          service_id: "self_test_worship_services_2",
+          duty_role_id: "self_test_worship_duty_roles_2",
+          roster_entry_id: "self_test_worship_roster_entries_2",
+          position: 1,
+          state: "draft",
+          source: "manual",
+          created_by_user_id: "self_test_partner_profiles_2",
+          updated_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      worship_accommodations: [
+        {
+          id: "self_test_worship_accommodations_1",
+          subject_user_id: "self_test_partner_profiles_1",
+          roster_entry_id: null,
+          department_id: null,
+          encrypted_payload: { $binary: Buffer.from("synthetic_worship_payload_1").toString("base64") },
+          encryption_iv: { $binary: Buffer.alloc(12, 1).toString("base64") },
+          encryption_auth_tag: { $binary: Buffer.alloc(16, 1).toString("base64") },
+          encryption_key_version: 1,
+          version: 1,
+          updated_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_worship_accommodations_2",
+          subject_user_id: "self_test_partner_profiles_2",
+          roster_entry_id: null,
+          department_id: null,
+          encrypted_payload: { $binary: Buffer.from("synthetic_worship_payload_2").toString("base64") },
+          encryption_iv: { $binary: Buffer.alloc(12, 2).toString("base64") },
+          encryption_auth_tag: { $binary: Buffer.alloc(16, 2).toString("base64") },
+          encryption_key_version: 1,
+          version: 1,
+          updated_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      rooms_resource_units: [
+        {
+          id: "room-1",
+          resource_type: "room",
+          unit_number: 1,
+          label: "Study Room 1",
+          sort_order: 1,
+          active: true,
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "room-2",
+          resource_type: "room",
+          unit_number: 2,
+          label: "Study Room 2",
+          sort_order: 2,
+          active: true,
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      rooms_reservations: [
+        {
+          id: "self_test_rooms_reservations_1",
+          owner_user_id: "self_test_partner_profiles_1",
+          display_name_snapshot: "Self Test User 1",
+          booking_date: "2026-09-01",
+          starts_at: "2026-09-01T17:00:00.000Z",
+          ends_at: "2026-09-01T19:00:00.000Z",
+          original_ends_at: "2026-09-01T19:00:00.000Z",
+          requested_resource_types: ["room"],
+          purpose: "study-member",
+          status: "confirmed",
+          source: "member",
+          created_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+          version: 1,
+        },
+        {
+          id: "self_test_rooms_reservations_2",
+          owner_user_id: "self_test_partner_profiles_2",
+          display_name_snapshot: "Self Test User 2",
+          booking_date: "2026-09-02",
+          starts_at: "2026-09-02T17:00:00.000Z",
+          ends_at: "2026-09-02T19:00:00.000Z",
+          original_ends_at: "2026-09-02T19:00:00.000Z",
+          requested_resource_types: ["room"],
+          purpose: "meeting",
+          status: "confirmed",
+          source: "member",
+          created_by_user_id: "self_test_partner_profiles_2",
+          created_at: createdAt,
+          updated_at: createdAt,
+          version: 1,
+        },
+      ],
+      rooms_reservation_allocations: [
+        {
+          id: "self_test_rooms_reservation_allocations_1",
+          reservation_id: "self_test_rooms_reservations_1",
+          resource_unit_id: "room-1",
+          resource_type: "room",
+          starts_at: "2026-09-01T17:00:00.000Z",
+          ends_at: "2026-09-01T19:00:00.000Z",
+          active: true,
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          id: "self_test_rooms_reservation_allocations_2",
+          reservation_id: "self_test_rooms_reservations_2",
+          resource_unit_id: "room-2",
+          resource_type: "room",
+          starts_at: "2026-09-02T17:00:00.000Z",
+          ends_at: "2026-09-02T19:00:00.000Z",
+          active: true,
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+      ],
+      rooms_private_notes: [
+        {
+          reservation_id: "self_test_rooms_reservations_1",
+          encrypted_payload: { $binary: Buffer.from("synthetic_rooms_note_1").toString("base64") },
+          encryption_iv: { $binary: Buffer.alloc(12, 10).toString("base64") },
+          encryption_auth_tag: { $binary: Buffer.alloc(16, 10).toString("base64") },
+          encryption_key_version: 1,
+          updated_by_user_id: "self_test_partner_profiles_1",
+          created_at: createdAt,
+          updated_at: createdAt,
+        },
+        {
+          reservation_id: "self_test_rooms_reservations_2",
+          encrypted_payload: { $binary: Buffer.from("synthetic_rooms_note_2").toString("base64") },
+          encryption_iv: { $binary: Buffer.alloc(12, 11).toString("base64") },
+          encryption_auth_tag: { $binary: Buffer.alloc(16, 11).toString("base64") },
+          encryption_key_version: 1,
+          updated_by_user_id: "self_test_partner_profiles_2",
           created_at: createdAt,
           updated_at: createdAt,
         },
       ],
     },
   });
+}
+
+async function assertSelfTestRepresentativeCounts(db, payload) {
+  for (const entry of REPRESENTATIVE_TABLES) {
+    const seeded = payload.tables[entry.table]?.length ?? 0;
+    if (seeded < 2) {
+      fail(`Self-test requires at least 2 seeded rows for ${entry.table}, found ${seeded}.`);
+    }
+    const result = await db.query(`SELECT COUNT(*)::INTEGER AS count FROM public.${entry.table}`);
+    const restored = Number(result.rows[0]?.count);
+    if (restored !== seeded) {
+      fail(`Self-test table ${entry.table} restored ${restored} rows, expected ${seeded}.`);
+    }
+  }
 }
 
 const argument = process.argv[2];
@@ -328,6 +610,9 @@ const inserted = await restore(db, payload, tables);
 console.log(`Restored ${inserted} rows and committed with ${deferred} foreign keys checked.`);
 
 await verifyCounts(db, payload);
+if (selfTest) {
+  await assertSelfTestRepresentativeCounts(db, payload);
+}
 const representative = await verifyRepresentativeRows(db, payload);
 const schemaAfter = await verifySchemaVersion(db);
 await db.close();
@@ -337,7 +622,7 @@ console.log("Representative records:");
 for (const line of representative) console.log(line);
 console.log(
   schemaAfter.count === 0
-    ? "Restored migration ledger: empty — this envelope carried no partner_schema_migrations rows."
+    ? "Restored migration ledger: empty: this envelope carried no partner_schema_migrations rows."
     : `Restored migration ledger: schema ${schemaAfter.version}, ${schemaAfter.count} entries.`,
 );
 console.log(

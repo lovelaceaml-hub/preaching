@@ -166,8 +166,15 @@ async function openBootstrapDisclosure(page: Page): Promise<void> {
   const details = page.locator("details").first();
   for (let attempt = 0; attempt < 10; attempt += 1) {
     await page.getByText("First-time administrator setup").click();
-    await page.waitForTimeout(150);
-    if (await details.evaluate((element) => (element as HTMLDetailsElement).open)) return;
+    try {
+      // Deterministic wait on the element itself (the native "open" attribute
+      // the disclosure toggles), not a fixed delay: Playwright polls this
+      // assertion and returns as soon as it is true, or throws to retry the click.
+      await expect(details).toHaveAttribute("open", "", { timeout: 500 });
+      return;
+    } catch {
+      // Not open yet; the next click retries.
+    }
   }
   throw new Error("The first-time administrator setup disclosure did not stay open.");
 }
@@ -784,13 +791,17 @@ test.describe("LV Zion Administrator accounts and lifecycle journeys", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/manage?tab=audit");
     await expect(page.getByRole("heading", { name: "Audit", exact: true, level: 2 })).toBeVisible();
-    // Let a brief post-load client transition settle before reading computed
-    // styles, so the read does not race a torn-down execution context.
-    await page.waitForTimeout(300);
-    const durations = await page.locator("*").evaluateAll((elements) =>
-      elements.map((element) => getComputedStyle(element).transitionDuration)
-        .filter((value) => value !== "0s")
-        .map((value) => value.endsWith("ms") ? Number.parseFloat(value) : Number.parseFloat(value) * 1000));
+    let durations: number[] = [];
+    await expect
+      .poll(async () => {
+        durations = await page.locator("*").evaluateAll((elements) =>
+          elements.map((element) => getComputedStyle(element).transitionDuration)
+            .filter((value) => value !== "0s")
+            .map((value) => value.endsWith("ms") ? Number.parseFloat(value) : Number.parseFloat(value) * 1000),
+        );
+        return durations.every((value) => value <= 0.01);
+      })
+      .toBe(true);
     expect(durations.every((value) => value <= 0.01)).toBe(true);
     await expectNoSeriousAxeViolations(page, "audit view, reduced motion");
   });
@@ -798,8 +809,14 @@ test.describe("LV Zion Administrator accounts and lifecycle journeys", () => {
   test("reflows at 200 percent text size", async ({ page }) => {
     await page.goto("/manage?tab=accounts");
     await expect(page.getByRole("heading", { name: "Accounts", exact: true, level: 2 })).toBeVisible();
-    await page.waitForTimeout(300);
+    const defaultFontSize = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await expect
+      .poll(async () => {
+        const zoomedFontSize = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+        return Number.parseFloat(zoomedFontSize) > Number.parseFloat(defaultFontSize);
+      })
+      .toBe(true);
     await expectNoHorizontalOverflow(page);
     await expect(page.getByText("Morgan Reed")).toBeVisible();
   });
