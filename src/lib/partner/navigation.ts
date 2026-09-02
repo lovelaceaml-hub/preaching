@@ -32,11 +32,14 @@ export const ADMINISTRATOR_TABS = [
   "organization",
   "worship",
   "support",
+  "transfer",
 ] as const;
 
 type RouteSearchParams = URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
 /** Shared with the Audit view so URL and API validation never drift apart. */
 export const OPAQUE_ACCOUNT_ID = /^[a-z]+_[a-f0-9]{32}$/;
+/** Matches the server transfer ID pattern. */
+export const OPAQUE_TRANSFER_ID = /^tr_[a-f0-9]{32}$/;
 /** Matches the server's `listAdminAudit` action-filter pattern exactly. */
 export const AUDIT_ACTION_FILTER = /^[a-z0-9_.:-]{1,120}$/;
 /** Matches the server's `parseAdminInvitationStatusFilter` options exactly. */
@@ -73,8 +76,32 @@ export function canonicalManagementPath(searchParams: RouteSearchParams = new UR
   const statusState = normalizedTab === "invitations" && status && INVITATION_STATUS_FILTER.test(status)
     ? `&status=${encodeURIComponent(status)}`
     : "";
-  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}${actionState}${statusState}`;
+  const source = firstSearchParam(searchParams, "source");
+  const sourceState = normalizedTab === "transfer" && source && OPAQUE_ACCOUNT_ID.test(source)
+    ? `&source=${encodeURIComponent(source)}`
+    : "";
+  const destination = firstSearchParam(searchParams, "destination");
+  const destinationState = normalizedTab === "transfer" && destination && OPAQUE_ACCOUNT_ID.test(destination)
+    ? `&destination=${encodeURIComponent(destination)}`
+    : "";
+  const transfer = firstSearchParam(searchParams, "transfer");
+  const transferState = normalizedTab === "transfer" && transfer && OPAQUE_TRANSFER_ID.test(transfer)
+    ? `&transfer=${encodeURIComponent(transfer)}`
+    : "";
+  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}${actionState}${statusState}${sourceState}${destinationState}${transferState}`;
 }
+
+export function transferTabHref(
+  basePath: string,
+  state?: { source?: string | null; destination?: string | null; transfer?: string | null },
+): string {
+  const params = new URLSearchParams({ tab: "transfer" });
+  if (state?.source && OPAQUE_ACCOUNT_ID.test(state.source)) params.set("source", state.source);
+  if (state?.destination && OPAQUE_ACCOUNT_ID.test(state.destination)) params.set("destination", state.destination);
+  if (state?.transfer && OPAQUE_TRANSFER_ID.test(state.transfer)) params.set("transfer", state.transfer);
+  return `${basePath}?${params.toString()}`;
+}
+
 
 export function validatedInvitationStatus(value: string | null): string | null {
   return value && INVITATION_STATUS_FILTER.test(value) ? value : null;

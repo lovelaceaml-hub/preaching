@@ -348,3 +348,52 @@ export type AdminInvitationDirectoryResponse = Readonly<{
   nextCursor: string | null;
   limit: number;
 }>;
+
+export type AccountTransferItemAction = "move" | "merge" | "end" | "reissue" | "manual_review";
+
+export type AccountTransferItemDto = Readonly<{
+  ordinal: number;
+  itemKey: string;
+  resourceKind: string;
+  resourceId: string;
+  action: string;
+  collisionPolicy: string;
+  historyPolicy: string;
+  lockPolicy: string;
+  freezePolicy: string;
+  reversalPolicy: string;
+  beforeDigest: string | null;
+  afterDigest: string | null;
+}>;
+
+export type AccountTransferPreviewDto = Readonly<{
+  transferId: string;
+  transferRevision: number;
+  state: "previewed" | "blocked";
+  canApply: boolean;
+  blockers: readonly string[];
+  itemCount: number;
+  items: readonly AccountTransferItemDto[];
+  inventoryDigest: string;
+}>;
+
+export type AccountTransferApplyResultDto = Readonly<{
+  transferId: string;
+  state: "applied";
+  postDigest: string;
+  sourceFrozen: boolean;
+  credentialRecoveryRequired: boolean;
+}>;
+
+export type AccountTransferReversalPreviewDto = Readonly<{
+  transferId: string;
+  reversalRevision: number;
+  canReverse: boolean;
+  blockers: readonly string[];
+  appliedPostDigest: string | null;
+}>;
+
+export type AccountTransferReversalApplyResultDto = Readonly<{
+  transferId: string;
+  state: "reversed";
+}>;

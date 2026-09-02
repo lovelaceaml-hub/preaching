@@ -7,6 +7,7 @@ import {
   isPathOrChild,
   safePartnerReturnTo,
   signInPathFor,
+  transferTabHref,
   validatedInvitationStatus,
 } from "./navigation";
 
@@ -100,6 +101,37 @@ describe("safe Partner return paths", () => {
       .toBe("/manage?tab=invitations");
     expect(canonicalManagementPath({ tab: "invitations", status: "INVALID_STATUS" }))
       .toBe("/manage?tab=invitations");
+  });
+
+  it("preserves validated opaque source, destination, and transfer IDs on the transfer tab without PII", () => {
+    const sourceId = "usr_11111111111111111111111111111111";
+    const destId = "usr_22222222222222222222222222222222";
+    const transferId = "tr_33333333333333333333333333333333";
+
+    expect(canonicalManagementPath({ tab: "transfer" })).toBe("/manage?tab=transfer");
+    expect(canonicalManagementPath({ tab: "transfer", source: sourceId }))
+      .toBe(`/manage?tab=transfer&source=${sourceId}`);
+    expect(canonicalManagementPath({ tab: "transfer", source: sourceId, destination: destId }))
+      .toBe(`/manage?tab=transfer&source=${sourceId}&destination=${destId}`);
+    expect(canonicalManagementPath({ tab: "transfer", source: sourceId, destination: destId, transfer: transferId }))
+      .toBe(`/manage?tab=transfer&source=${sourceId}&destination=${destId}&transfer=${transferId}`);
+
+    // PII and invalid IDs are stripped cleanly
+    expect(canonicalManagementPath({ tab: "transfer", source: "casey@example.test", destination: destId }))
+      .toBe(`/manage?tab=transfer&destination=${destId}`);
+    expect(canonicalManagementPath({ tab: "transfer", transfer: "DROP TABLE;" }))
+      .toBe("/manage?tab=transfer");
+
+    // Transfer params do not leak to other tabs
+    expect(canonicalManagementPath({ tab: "accounts", source: sourceId, destination: destId, transfer: transferId }))
+      .toBe("/manage?tab=accounts");
+
+    // transferTabHref builds canonical URLs
+    expect(transferTabHref("/manage")).toBe("/manage?tab=transfer");
+    expect(transferTabHref("/manage", { source: sourceId, destination: destId, transfer: transferId }))
+      .toBe(`/manage?tab=transfer&source=${sourceId}&destination=${destId}&transfer=${transferId}`);
+    expect(transferTabHref("/manage", { source: "invalid@email.test" }))
+      .toBe("/manage?tab=transfer");
   });
 
   it("validates invitation status independently without leaking PII", () => {

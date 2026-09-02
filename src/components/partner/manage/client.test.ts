@@ -25,12 +25,33 @@ import {
   type InvitationPreset,
 } from "./InvitationsPanel";
 import { validatedInvitationStatus } from "@/lib/partner/navigation";
-import { beginManagementLoad, managementViewerFromSession, saveMemberChanges } from "./client";
+import {
+  beginManagementLoad,
+  blockerExplanation,
+  generateIdempotencyKey,
+  isStaleTransferResponse,
+  stableStringHash,
+  managementViewerFromSession,
+  mapTransferItemActionLabel,
+  mapTransferPolicyLabel,
+  mapTransferPreviewViewModel,
+  mapTransferReversalPreviewViewModel,
+  mutateTransferAndRefresh,
+  parseTransferSearchParams,
+  saveMemberChanges,
+  transferApplyPayload,
+  transferPreviewPayload,
+  transferReversalApplyPayload,
+  transferReversalPreviewPayload,
+} from "./client";
 import { ManagementApp } from "./ManagementApp";
 import { Modal } from "./ui";
 import type { AccessRequest } from "./MembersAccessPanel";
 import type { AccountRequest } from "./AccountDirectoryPanel";
 import type {
+  AccountTransferItemDto,
+  AccountTransferPreviewDto,
+  AccountTransferReversalPreviewDto,
   AdminAccountModuleDecision,
   AdminAccountRecord,
   AdminAuditEntry,
@@ -1123,6 +1144,284 @@ describe("Administrator invitations panel pure helpers", () => {
     expect(failResult.kind).toBe("saved_refresh_failed");
     if (failResult.kind === "saved_refresh_failed") {
       expect(failResult.message).toBe("Network timeout");
+    }
+  });
+});
+
+describe("Account Transfer Client Helpers", () => {
+  const validSource = "usr_11111111111111111111111111111111";
+  const validDest = "usr_22222222222222222222222222222222";
+  const validTransfer = "tr_33333333333333333333333333333333";
+
+  it("parses URL search params safely and rejects PII or malformed IDs", () => {
+    const params = new URLSearchParams({
+      source: validSource,
+      destination: validDest,
+      transfer: validTransfer,
+    });
+    const parsed = parseTransferSearchParams(params);
+    expect(parsed.source).toBe(validSource);
+    expect(parsed.destination).toBe(validDest);
+    expect(parsed.transfer).toBe(validTransfer);
+
+    // Drops emails, plain text, and injection attacks
+    const maliciousParams = new URLSearchParams({
+      source: "casey@example.test",
+      destination: "DROP TABLE users;",
+      transfer: "<script>alert(1)</script>",
+    });
+    const sanitized = parseTransferSearchParams(maliciousParams);
+    expect(sanitized.source).toBeNull();
+    expect(sanitized.destination).toBeNull();
+    expect(sanitized.transfer).toBeNull();
+
+    // Works with record objects
+    const recordParsed = parseTransferSearchParams({
+      source: validSource,
+      destination: ["not_valid", validDest],
+    });
+    expect(recordParsed.source).toBe(validSource);
+    expect(recordParsed.destination).toBeNull();
+    expect(recordParsed.transfer).toBeNull();
+  });
+
+  it("maps blocker codes to plain language explanations without dashes", () => {
+    const knownCodes = [
+      "last_app_admin",
+      "rooms_reservation",
+      "actor_source_forbidden",
+      "actor_destination_forbidden",
+      "source_not_operational",
+      "destination_not_operational",
+      "destination_credential_required",
+      "nonequivalent_membership_collision",
+      "nonequivalent_placement_collision",
+      "post_apply_drift",
+      "row_drift",
+      "reversal_role_prerequisite_missing",
+      "accommodation_anchor_drift",
+      "stale_transfer",
+    ];
+
+    for (const code of knownCodes) {
+      const explanation = blockerExplanation(code);
+      expect(explanation).toBeTruthy();
+      expect(explanation.length).toBeGreaterThan(10);
+      expect(explanation).not.toMatch(/[\u2013\u2014]/);
+    }
+
+    const fallback = blockerExplanation("custom_unrecognized_code");
+    expect(fallback).toBe("Transfer condition blocked: custom unrecognized code.");
+    expect(fallback).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("maps transfer item actions and policies to user-friendly labels", () => {
+    expect(mapTransferItemActionLabel("move")).toBe("Move");
+    expect(mapTransferItemActionLabel("merge")).toBe("Merge");
+    expect(mapTransferItemActionLabel("end")).toBe("End and recreate");
+    expect(mapTransferItemActionLabel("reissue")).toBe("Reissue secret");
+    expect(mapTransferItemActionLabel("manual_review")).toBe("Manual review");
+
+    expect(mapTransferPolicyLabel("destination_wins")).toBe("Destination wins");
+    expect(mapTransferPolicyLabel("fill_destination")).toBe("Fill empty destination");
+    expect(mapTransferPolicyLabel("end_and_recreate")).toBe("End and recreate");
+    expect(mapTransferPolicyLabel("preserve_source_history")).toBe("Preserve source history");
+    expect(mapTransferPolicyLabel("canonical_parent_before_child")).toBe("Parent before child");
+    expect(mapTransferPolicyLabel("source_frozen")).toBe("Source frozen");
+    expect(mapTransferPolicyLabel("exact_digest_only")).toBe("Exact digest only");
+  });
+
+  it("maps preview DTO to view model with collision count and explanations", () => {
+    const items: AccountTransferItemDto[] = [
+      {
+        ordinal: 1,
+        itemKey: "auth_credential",
+        resourceKind: "credential",
+        resourceId: "c1",
+        action: "move",
+        collisionPolicy: "fill_destination",
+        historyPolicy: "preserve_source_history",
+        lockPolicy: "none",
+        freezePolicy: "source_frozen",
+        reversalPolicy: "exact_digest_only",
+        beforeDigest: "aaa",
+        afterDigest: "bbb",
+      },
+      {
+        ordinal: 2,
+        itemKey: "worship_duty_assignment",
+        resourceKind: "worship_duty",
+        resourceId: "w1",
+        action: "merge",
+        collisionPolicy: "destination_wins",
+        historyPolicy: "preserve_source_history",
+        lockPolicy: "none",
+        freezePolicy: "source_frozen",
+        reversalPolicy: "exact_digest_only",
+        beforeDigest: "ccc",
+        afterDigest: "ddd",
+      },
+    ];
+
+    const dto: AccountTransferPreviewDto = {
+      transferId: validTransfer,
+      transferRevision: 1,
+      state: "previewed",
+      canApply: true,
+      blockers: ["last_app_admin"],
+      itemCount: 2,
+      items,
+      inventoryDigest: "inv_12345",
+    };
+
+    const vm = mapTransferPreviewViewModel(dto);
+    expect(vm.transferId).toBe(validTransfer);
+    expect(vm.transferRevision).toBe(1);
+    expect(vm.state).toBe("previewed");
+    expect(vm.canApply).toBe(true);
+    expect(vm.collisionCount).toBe(1);
+    expect(vm.blockersWithExplanation).toHaveLength(1);
+    expect(vm.blockersWithExplanation[0].code).toBe("last_app_admin");
+    expect(vm.blockersWithExplanation[0].explanation).toContain("fewer than two");
+  });
+
+  it("maps reversal preview DTO to view model", () => {
+    const dto: AccountTransferReversalPreviewDto = {
+      transferId: validTransfer,
+      reversalRevision: 2,
+      canReverse: false,
+      blockers: ["post_apply_drift"],
+      appliedPostDigest: "digest_999",
+    };
+
+    const vm = mapTransferReversalPreviewViewModel(dto);
+    expect(vm.transferId).toBe(validTransfer);
+    expect(vm.reversalRevision).toBe(2);
+    expect(vm.canReverse).toBe(false);
+    expect(vm.appliedPostDigest).toBe("digest_999");
+    expect(vm.blockersWithExplanation[0].code).toBe("post_apply_drift");
+  });
+
+  it("validates and builds transfer preview payload", () => {
+    const payload = transferPreviewPayload(
+      validSource,
+      validDest,
+      "Duplicate member account cleanup",
+    );
+    expect(payload.sourceUserId).toBe(validSource);
+    expect(payload.destinationUserId).toBe(validDest);
+    expect(payload.reason).toBe("Duplicate member account cleanup");
+
+    // Throws on same source and destination
+    expect(() =>
+      transferPreviewPayload(validSource, validSource, "Same account test"),
+    ).toThrow("must be different");
+
+    // Throws on invalid IDs
+    expect(() =>
+      transferPreviewPayload("not_an_id", validDest, "Valid reason"),
+    ).toThrow("valid source account identifier is required");
+
+    // Throws on empty reason or short reason
+    expect(() =>
+      transferPreviewPayload(validSource, validDest, "a"),
+    ).toThrow("between 2 and 500 characters");
+  });
+
+  it("validates and builds apply and reversal payloads", () => {
+    const applyPayload = transferApplyPayload(validTransfer, 3);
+    expect(applyPayload.transferId).toBe(validTransfer);
+    expect(applyPayload.transferRevision).toBe(3);
+
+    expect(() => transferApplyPayload("invalid_id", 1)).toThrow("valid transfer identifier");
+    expect(() => transferApplyPayload(validTransfer, 0)).toThrow("positive expected revision");
+    // Transfer ids always match tr_ plus 32 hex; an account-shaped id is no longer accepted here.
+    expect(() => transferApplyPayload(validSource, 1)).toThrow("valid transfer identifier");
+
+    const reversalPreviewPayload = transferReversalPreviewPayload(validTransfer, "Undo transfer");
+    expect(reversalPreviewPayload.transferId).toBe(validTransfer);
+    expect(reversalPreviewPayload.reason).toBe("Undo transfer");
+    // Reversal preview is read-only and non-idempotent by server contract
+    // (previewAccountTransferReversal and its route never read Idempotency-Key),
+    // so its payload carries only transferId and reason, nothing key-related.
+    expect(Object.keys(reversalPreviewPayload).sort()).toEqual(["reason", "transferId"]);
+
+    const reversalApplyPayload = transferReversalApplyPayload(
+      validTransfer,
+      3,
+      4,
+      "Confirmed undo transfer",
+    );
+    expect(reversalApplyPayload.transferId).toBe(validTransfer);
+    expect(reversalApplyPayload.transferRevision).toBe(3);
+    expect(reversalApplyPayload.reversalRevision).toBe(4);
+    expect(reversalApplyPayload.reason).toBe("Confirmed undo transfer");
+  });
+
+  it("flags a lower request id as stale against the latest one for its own category", () => {
+    expect(isStaleTransferResponse(1, 2)).toBe(true);
+    expect(isStaleTransferResponse(0, 3)).toBe(true);
+    expect(isStaleTransferResponse(2, 2)).toBe(false);
+    expect(isStaleTransferResponse(3, 2)).toBe(false);
+  });
+
+  it("derives a stable idempotency key per attempt, and a new revision yields a new key", () => {
+    // Two retries of the same attempt (same operation, target, and revision) produce the same key.
+    const firstAttempt = generateIdempotencyKey("apply", validTransfer, 3);
+    const retryOfFirstAttempt = generateIdempotencyKey("apply", validTransfer, 3);
+    expect(retryOfFirstAttempt).toBe(firstAttempt);
+
+    // A new preview (a new revision) produces a different key.
+    const newPreviewAttempt = generateIdempotencyKey("apply", validTransfer, 4);
+    expect(newPreviewAttempt).not.toBe(firstAttempt);
+
+    // Different operations or targets never collide either.
+    expect(generateIdempotencyKey("reverse", validTransfer, 3)).not.toBe(firstAttempt);
+    expect(generateIdempotencyKey("apply", "tr_44444444444444444444444444444444", 3)).not.toBe(firstAttempt);
+
+    // No timestamp component: the key contains no current-time value.
+    expect(firstAttempt).toBe(`apply-${validTransfer}-3`);
+  });
+
+  it("folds the trimmed reason into the preview idempotency key, so an edited reason is a new attempt", () => {
+    const pairTarget = `${validSource}:${validDest}`;
+    const reasonA = "Consolidating duplicate member account";
+    const reasonB = "Consolidating after a different duplicate report";
+
+    // Same pair, same reason, retried: the key is stable.
+    const firstPreview = generateIdempotencyKey("preview", pairTarget, stableStringHash(reasonA));
+    const retryOfFirstPreview = generateIdempotencyKey("preview", pairTarget, stableStringHash(reasonA));
+    expect(retryOfFirstPreview).toBe(firstPreview);
+
+    // Same pair, edited reason: a different key, matching the server's fingerprint
+    // (source, destination, and reason), so the server sees a new attempt rather
+    // than an idempotency_conflict against the first attempt's fingerprint.
+    const editedReasonPreview = generateIdempotencyKey("preview", pairTarget, stableStringHash(reasonB));
+    expect(editedReasonPreview).not.toBe(firstPreview);
+
+    // The hash itself is stable and deterministic.
+    expect(stableStringHash(reasonA)).toBe(stableStringHash(reasonA));
+    expect(stableStringHash(reasonA)).not.toBe(stableStringHash(reasonB));
+  });
+
+  it("tracks saved-but-refresh-failed state truthfully during transfer mutations", async () => {
+    const fakeAction = vi.fn().mockResolvedValue({ transferId: validTransfer, state: "applied" });
+    const fakeRefresh = vi.fn().mockResolvedValue({ ok: true });
+
+    const success = await mutateTransferAndRefresh({
+      action: fakeAction,
+      refresh: fakeRefresh,
+    });
+    expect(success.kind).toBe("refreshed");
+
+    const fakeRefreshFail = vi.fn().mockRejectedValue(new Error("Network disconnect"));
+    const fail = await mutateTransferAndRefresh({
+      action: fakeAction,
+      refresh: fakeRefreshFail,
+    });
+    expect(fail.kind).toBe("saved_refresh_failed");
+    if (fail.kind === "saved_refresh_failed") {
+      expect(fail.message).toBe("Network disconnect");
     }
   });
 });
