@@ -158,23 +158,37 @@ describe("Partner privileged route inventory", () => {
     }
   });
 
-  it("keeps the legacy invitation routes on the ordinary boundary until they are retired", () => {
-    const legacy = [
-      ["GET", "/api/partner/invitations", "ordinary_partner_read"],
-      ["POST", "/api/partner/invitations", "ordinary_partner_write"],
-      ["POST", "/api/partner/invitations/[key]/resend", "ordinary_partner_write"],
-      ["POST", "/api/partner/invitations/[key]/revoke", "ordinary_partner_write"],
+  it("retires the legacy invitation write and list routes, leaving the public token routes untouched", () => {
+    const retiredLegacy = [
+      ["GET", "/api/partner/invitations"],
+      ["POST", "/api/partner/invitations"],
+      ["POST", "/api/partner/invitations/[key]/resend"],
+      ["POST", "/api/partner/invitations/[key]/revoke"],
     ] as const;
     const retiredKeys = new Set(RETIRED_PARTNER_ROUTES.map((entry) => `${entry.method}:${entry.route}`));
-    for (const [method, route, mutationDisposition] of legacy) {
+    for (const [method, route] of retiredLegacy) {
+      expect(retiredKeys.has(`${method}:${route}`), `${method}:${route}`).toBe(true);
+      expect(dispositionForPartnerRoute(route, method), `${method}:${route}`).toMatchObject({
+        classification: "retired",
+        actorRequirement: "current_authenticated_actor",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition: "retired_zero_mutation",
+        owner: "Section 4A Gate 1",
+      });
+    }
+    const publicTokenRoutes = [
+      ["GET", "/api/partner/invitations/[key]"],
+      ["POST", "/api/partner/invitations/[key]/accept"],
+    ] as const;
+    for (const [method, route] of publicTokenRoutes) {
       expect(retiredKeys.has(`${method}:${route}`), `${method}:${route}`).toBe(false);
       expect(dispositionForPartnerRoute(route, method), `${method}:${route}`).toMatchObject({
-        classification: "invitation",
-        actorRequirement: "ordinary_authenticated_actor",
-        sessionRequirement: "current_or_legacy_session",
-        legacyCookieDisposition: "ordinary_compatibility",
-        mutationDisposition,
-        owner: "Section 4A Gate 1",
+        classification: "public_or_token",
+        actorRequirement: "none_or_token",
+        sessionRequirement: "no_session_or_token",
+        legacyCookieDisposition: "token_only",
+        mutationDisposition: "token_or_public",
       });
     }
   });
@@ -295,6 +309,10 @@ describe("Partner privileged route inventory", () => {
       "endGlobalRole",
       "listModuleGrants",
       "setModuleGrant",
+      "createInvitation",
+      "listInvitations",
+      "resendInvitation",
+      "revokeInvitation",
       "bodyObject",
     ];
     for (const retired of RETIRED_PARTNER_ROUTES) {
@@ -420,6 +438,24 @@ describe("retired route runtime boundary", () => {
     if (route === "/api/partner/module-grants") {
       const routeModule = await import("../../app/api/partner/module-grants/route");
       return method === "GET" ? routeModule.GET(request) : routeModule.PATCH(request);
+    }
+    if (route === "/api/partner/invitations") {
+      const routeModule = await import("../../app/api/partner/invitations/route");
+      return method === "GET" ? routeModule.GET(request) : routeModule.POST(request);
+    }
+    if (route === "/api/partner/invitations/[key]/resend") {
+      const routeModule = await import("../../app/api/partner/invitations/[key]/resend/route");
+      return (routeModule.POST as unknown as (
+        request: NextRequest,
+        context: { params: Promise<{ id: string }> },
+      ) => Promise<Response>)(request, { params });
+    }
+    if (route === "/api/partner/invitations/[key]/revoke") {
+      const routeModule = await import("../../app/api/partner/invitations/[key]/revoke/route");
+      return (routeModule.POST as unknown as (
+        request: NextRequest,
+        context: { params: Promise<{ id: string }> },
+      ) => Promise<Response>)(request, { params });
     }
     const routeModule = await import("../../app/api/partner/memberships/[id]/restore/route");
     return routeModule.POST(request, { params: Promise.resolve({ id: "membership" }) });

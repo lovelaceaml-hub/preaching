@@ -73,7 +73,8 @@ export interface RetiredPartnerRoute {
     | "permanent_deletion_retired"
     | "membership_lifecycle_retired"
     | "global_role_write_retired"
-    | "module_grant_route_retired";
+    | "module_grant_route_retired"
+    | "invitation_route_retired";
   owner: string;
 }
 
@@ -232,6 +233,30 @@ export const RETIRED_PARTNER_ROUTES: readonly RetiredPartnerRoute[] = [
     route: "/api/partner/module-grants",
     method: "PATCH",
     code: "module_grant_route_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/invitations",
+    method: "GET",
+    code: "invitation_route_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/invitations",
+    method: "POST",
+    code: "invitation_route_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/invitations/[key]/resend",
+    method: "POST",
+    code: "invitation_route_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/invitations/[key]/revoke",
+    method: "POST",
+    code: "invitation_route_retired",
     owner: "Section 4A Gate 1",
   },
 ] as const;
@@ -414,6 +439,16 @@ const REVIEWED_APP_ADMIN_ROUTE_KEYS = new Set(
   REVIEWED_PARTNER_APP_ADMIN_ROUTES.map((entry) => `${entry.method}:${entry.route}`),
 );
 
+// The three retired invitation write/list paths share the "/api/partner/invitations"
+// prefix with two still-live public token routes (preview and accept). A plain
+// prefix guard would wrongly blank those out, so this guard names the retired
+// paths exactly.
+const RETIRED_INVITATION_ROUTE_PATHS = new Set([
+  "/api/partner/invitations",
+  "/api/partner/invitations/[key]/resend",
+  "/api/partner/invitations/[key]/revoke",
+]);
+
 const PUBLIC_OR_TOKEN_ROUTES = new Set([
   "/api/partner/access-requests",
   "/api/partner/access-requests/confirm",
@@ -545,6 +580,12 @@ function dispositionForKnownRoute(
   // above. This line makes any method added to the retired route later fall to
   // "unclassified" instead of the live module_access boundary.
   if (routeMatchesPrefix(route, "/api/partner/module-grants")) return null;
+  // Future-proofing only: GET and POST on these three exact paths are already
+  // caught by RETIRED_ROUTE_KEYS above. This guard makes any later-added method
+  // on those same paths fall to "unclassified" instead of the ordinary
+  // invitation boundary, without touching the still-live public token routes
+  // that share the "/api/partner/invitations" prefix.
+  if (RETIRED_INVITATION_ROUTE_PATHS.has(route)) return null;
 
   const isAdminRoute = routeMatchesPrefix(route, "/api/partner/admin");
   if (isAdminRoute) {
