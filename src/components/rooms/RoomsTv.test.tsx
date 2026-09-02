@@ -66,7 +66,7 @@ test("shows Unknown instead of stale room state when the cached snapshot is olde
   expect(statusCards).toHaveLength(4);
   expect(statusCards.every((card) => card.textContent?.includes("Unknown"))).toBe(true);
   expect(container.textContent).not.toContain("Open Room");
-  expect(container.textContent).not.toContain("10:00 AM to 11:00 AM");
+  expect(container.textContent).not.toContain("10:00 AM–11:00 AM");
   expect(container.textContent).toContain("Reconnecting");
 });
 
