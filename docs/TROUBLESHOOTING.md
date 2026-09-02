@@ -332,6 +332,26 @@ This protects the shared team record. Refresh the report first. If it is complet
 
 Stop. Each file is transactional, and the migration runner checks filenames and checksums. Preserve the error, confirm `DATABASE_URL` points to the intended isolated environment, and restore only from the verified backup if data was actually damaged. Never point a preview deployment at production to “test” the fix.
 
+## Signup, password reset, or enroll returns "Password setup is temporarily unavailable"
+
+This means the server could not read the pinned password screening asset at
+`src/lib/partner/password-blocklist.sha256.bin` (`policy_unavailable` /
+`password_unavailable`, HTTP 503) in `src/lib/partner/password-policy.ts`.
+That loader resolves the asset with a plain `path.join(process.cwd(),
+"src/lib/partner", <fileName>)`, not `new URL(<pattern>, import.meta.url)`.
+Do not reintroduce that pattern: a literal specifier makes Turbopack's Next 16
+default build treat each call as its own static asset, but a computed or
+template-literal specifier is not recognized as static, so Turbopack silently
+collapsed both the asset path and the metadata path onto the same wrong
+bundled module; that same literal form is also read by webpack as a
+browser-style "Asset Modules" reference, which rewrites the file into a
+public-path string that is not a real file path and fails the build outright.
+`scripts/check-password-policy-bundle.mjs` (run after any production build,
+with `node scripts/check-password-policy-bundle.mjs`) boots the just-built
+server and screens a known blocklisted password against a password setter
+route to catch this class of regression before it reaches production; do not
+weaken or remove that runtime probe to make the checker pass faster.
+
 ## The reminder cron does not run
 
 Confirm `CRON_SECRET`, the `/api/partner/reminders/process` endpoint, deployment logs, and the external ten-minute scheduler. Vercel Hobby can run a cron only once per day, which is not sufficient. Do not expose the endpoint or remove its authentication.

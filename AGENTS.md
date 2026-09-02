@@ -71,8 +71,10 @@ used, so Anthony moved implementation to the Claude lane at the Section 4A and
 4B boundary. While this lane is active: Fable coordinates only; Claude Sonnet 5
 and Opus 5 subagents implement bounded work orders with absolute-path
 allowlists; Codex Spark handles bounded mechanical units and verification runs
-through `codex-dispatch`; Antigravity Gemini Flash handles read-only
-exploration, documentation sweeps, and verifier lanes. Claude grades every
+through `codex-dispatch`; Antigravity Gemini 3.8 Flash (High) implements bounded UI, test,
+documentation, and non-authorization backend units, and Codex Spark takes
+mechanical units; Claude keeps authorization, transfer, lifecycle, migration,
+and credential-adjacent code. Claude grades every
 helper's output, and a fresh Claude Opus 5 reviewer stands in for the Sol and
 Terra gates until the Codex pool refills. The three-call Claude usage gate
 above is superseded. Every other gate, boundary, protected file, and privacy

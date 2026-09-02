@@ -190,6 +190,22 @@ export interface AdminAccountDirectoryResponse {
   limit: number;
 }
 
+export interface AdminAuditEntry {
+  id: string;
+  actorUserId: string;
+  action: string;
+  resourceType: string;
+  resourceId: string;
+  before: Readonly<Record<string, unknown>>;
+  after: Readonly<Record<string, unknown>>;
+  createdAt: string;
+}
+
+export interface AdminAuditResponse {
+  events: readonly AdminAuditEntry[];
+  nextCursor: string | null;
+}
+
 export interface AdminRecoveryQueueResult {
   queued: true;
   requestId: string;

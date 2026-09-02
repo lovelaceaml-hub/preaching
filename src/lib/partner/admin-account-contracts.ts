@@ -167,3 +167,150 @@ export function parseExpectedRevision(value: unknown): number {
 export function isSafeAdminAccountDto(value: unknown): value is AdminAccountDto {
   return Boolean(value && typeof value === "object" && "id" in value && "displayName" in value);
 }
+
+export const ADMIN_INVITATION_STATUSES = [
+  "pending",
+  "setting_up",
+  "accepted",
+  "revoked",
+  "expired",
+] as const;
+export type AdminInvitationStatus = (typeof ADMIN_INVITATION_STATUSES)[number];
+
+export const ADMIN_INVITATION_DELIVERY_STATES = [
+  "not_requested",
+  "pending",
+  "sent",
+  "partially_sent",
+  "unavailable",
+  "failed",
+  "purged",
+] as const;
+export type AdminInvitationDeliveryState = (typeof ADMIN_INVITATION_DELIVERY_STATES)[number];
+
+export const ADMIN_INVITATION_ROLES = ["group_leader", "unit_leader", "member"] as const;
+export type AdminInvitationRole = (typeof ADMIN_INVITATION_ROLES)[number];
+
+export type AdminInvitationScopeSummary = Readonly<{
+  id: string;
+  name: string | null;
+}>;
+
+export type AdminInvitationPlacementSummary = Readonly<{
+  ageGroup: AdminInvitationScopeSummary;
+  group: AdminInvitationScopeSummary;
+  unit: AdminInvitationScopeSummary | null;
+}>;
+
+export type AdminInvitationDeliverySummary = Readonly<{
+  status: AdminInvitationDeliveryState;
+  errorCode: string | null;
+  attemptedAt: string | null;
+  deliveredAt: string | null;
+}>;
+
+export type AdminInvitationAllowedActions = Readonly<{
+  replace: boolean;
+  cancel: boolean;
+}>;
+
+/**
+ * Administrator-safe invitation projection. The row's token hash, intended
+ * recipient hash, and encrypted contact material never leave this boundary:
+ * the recipient is exposed only through the masked values the delivery ledger
+ * already stores.
+ */
+export type AdminInvitationDto = Readonly<{
+  id: string;
+  status: AdminInvitationStatus;
+  role: AdminInvitationRole;
+  placement: AdminInvitationPlacementSummary;
+  grants: Readonly<{ appAdmin: boolean; groupLeader: boolean; unitLeader: boolean }>;
+  recipientLabel: string | null;
+  recipientTitle: string | null;
+  recipientVerificationRequired: boolean;
+  maskedEmail: string | null;
+  maskedPhone: string | null;
+  delivery: AdminInvitationDeliverySummary;
+  inviterAccountId: string;
+  claimedByAccountId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  allowedActions: AdminInvitationAllowedActions;
+}>;
+
+export type AdminInvitationDirectoryResult = Readonly<{
+  invitations: readonly AdminInvitationDto[];
+  nextCursor: string | null;
+  limit: number;
+}>;
+
+export type AdminInvitationMutationResult = AdminAccountMutationResult;
+
+export const ADMIN_INVITATION_ID_PATTERN = /^inv_[a-f0-9]{32}$/;
+
+export function assertAdminInvitationId(value: unknown): string {
+  if (typeof value !== "string" || !ADMIN_INVITATION_ID_PATTERN.test(value)) {
+    throw new Error("invalid_invitation_id");
+  }
+  return value;
+}
+
+export function parseAdminInvitationStatusFilter(value: unknown): AdminInvitationStatus | "all" {
+  if (value === undefined || value === null || value === "" || value === "all") return "all";
+  if (typeof value !== "string") throw new Error("invalid_status");
+  const status = ADMIN_INVITATION_STATUSES.find((entry) => entry === value);
+  if (!status) throw new Error("invalid_status");
+  return status;
+}
+
+export function encodeAdminInvitationCursor(createdAt: string, id: string): string {
+  return Buffer.from(JSON.stringify({ createdAt, id }), "utf8").toString("base64url");
+}
+
+export function decodeAdminInvitationCursor(value: unknown): { createdAt: string; id: string } | null {
+  if (typeof value !== "string" || value.length < 2 || value.length > 512) return null;
+  try {
+    const decoded = JSON.parse(Buffer.from(value, "base64url").toString("utf8")) as Record<string, unknown>;
+    if (typeof decoded.createdAt !== "string" || typeof decoded.id !== "string") return null;
+    if (!ADMIN_INVITATION_ID_PATTERN.test(decoded.id)) return null;
+    if (decoded.createdAt.length < 4 || decoded.createdAt.length > 64) return null;
+    return { createdAt: decoded.createdAt, id: decoded.id };
+  } catch {
+    return null;
+  }
+}
+
+const ADMIN_INVITATION_SAFE_KEYS = new Set([
+  "id",
+  "status",
+  "role",
+  "placement",
+  "grants",
+  "recipientLabel",
+  "recipientTitle",
+  "recipientVerificationRequired",
+  "maskedEmail",
+  "maskedPhone",
+  "delivery",
+  "inviterAccountId",
+  "claimedByAccountId",
+  "createdAt",
+  "expiresAt",
+  "acceptedAt",
+  "revokedAt",
+  "allowedActions",
+]);
+
+/**
+ * Guards the projection boundary itself: a future column added to the mapper
+ * fails this check instead of silently reaching an administrator response.
+ */
+export function isSafeAdminInvitationDto(value: unknown): value is AdminInvitationDto {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return keys.every((key) => typeof key === "string" && ADMIN_INVITATION_SAFE_KEYS.has(key))
+    && ADMIN_INVITATION_SAFE_KEYS.size === keys.length;
+}

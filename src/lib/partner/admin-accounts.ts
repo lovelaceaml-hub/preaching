@@ -70,7 +70,7 @@ function invalid(message: string, status = 400): never {
   throw new PartnerError("invalid_request", message, status);
 }
 
-function requiredReason(value: unknown): string {
+export function requiredReason(value: unknown): string {
   try {
     const reason = normalizeReason(value);
     if (containsSensitiveAuditText(reason)) {
@@ -146,7 +146,7 @@ function accountId(value: unknown): string {
   return value;
 }
 
-function requireIdempotencyKey(value: unknown): string {
+export function requireIdempotencyKey(value: unknown): string {
   const key = text(value).trim();
   if (key.length < 8 || key.length > 200 || !/^[A-Za-z0-9._:-]+$/.test(key)) {
     throw new PartnerError("invalid_idempotency_key", "A retry key is required for this change.");
@@ -163,7 +163,7 @@ function safeJson(value: unknown): string {
   return serialized;
 }
 
-async function databaseNow(db: PartnerSql): Promise<string> {
+export async function databaseNow(db: PartnerSql): Promise<string> {
   const row = await db.get<Row>("SELECT CURRENT_TIMESTAMP AS current_timestamp");
   if (row?.current_timestamp instanceof Date) return row.current_timestamp.toISOString();
   const value = text(row?.current_timestamp);
@@ -191,7 +191,7 @@ async function advanceAccountRevision(tx: PassedTransactionContext, userId: stri
   await tx.run("SELECT partner_advance_authority_revision(?)", [userId]);
 }
 
-async function insertAudit(
+export async function insertAudit(
   tx: PassedTransactionContext,
   actorUserId: string,
   action: string,
@@ -199,14 +199,16 @@ async function insertAudit(
   resourceId: string,
   before: unknown,
   after: unknown,
+  ageGroupId: string | null = null,
 ): Promise<void> {
   await tx.run(
     `INSERT INTO partner_audit_events
-       (id, actor_user_id, action, resource_type, resource_id, before_json, after_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, actor_user_id, age_group_id, action, resource_type, resource_id, before_json, after_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       newId("aud"),
       actorUserId,
+      ageGroupId,
       action,
       resourceType,
       resourceId,
@@ -616,7 +618,7 @@ export async function searchAdminAccounts(input: Record<string, unknown>): Promi
   };
 }
 
-async function runAdminMutation(
+export async function runAdminMutation(
   actor: PartnerActor,
   operation: string,
   key: string,

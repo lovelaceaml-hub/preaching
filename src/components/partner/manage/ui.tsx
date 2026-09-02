@@ -82,8 +82,21 @@ export function Modal({ open, title, description, onClose, children, busy = fals
         inerted.push({ element, wasInert: Boolean(element.inert) });
         element.inert = true;
       }
-      const focusTarget = dialog.querySelector<HTMLElement>("[autofocus], button, input, select, textarea");
-      window.requestAnimationFrame(() => focusTarget?.focus());
+      // React's autoFocus prop focuses the field itself imperatively on
+      // mount; it never sets a literal [autofocus] DOM attribute, so that
+      // selector always misses. Left unscoped, this query's next fallback
+      // (button, input, select, textarea in DOM order) always landed on this
+      // dialog's own "Close dialog" button instead, since it is rendered
+      // before the caller's content. Excluding it here lets the first real
+      // field or action in the dialog body take focus, matching every
+      // caller's actual autoFocus intent. A title-only dialog has no such
+      // descendant, so fall back to the close control, then to the dialog
+      // itself (tabIndex -1 below makes it a valid programmatic target),
+      // so focus always lands inside the dialog rather than nowhere.
+      const focusTarget = dialog.querySelector<HTMLElement>(
+        "button:not([data-modal-close]), input, select, textarea",
+      ) ?? dialog.querySelector<HTMLElement>("[data-modal-close]") ?? dialog;
+      window.requestAnimationFrame(() => focusTarget.focus());
     }
     if (!open && dialog.open) {
       dialog.close();
@@ -102,6 +115,7 @@ export function Modal({ open, title, description, onClose, children, busy = fals
   return (
     <dialog
       ref={setDialogRef}
+      tabIndex={-1}
       aria-busy={busy || undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
@@ -114,7 +128,7 @@ export function Modal({ open, title, description, onClose, children, busy = fals
           <h2 id={titleId} className="text-xl font-bold tracking-[-0.02em]">{title}</h2>
           {description && <p id={descriptionId} className="mt-1 text-sm leading-6 text-[#707680]">{description}</p>}
         </div>
-        <button type="button" disabled={busy} onClick={requestClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f2f3f1] text-[#58606c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] disabled:cursor-not-allowed disabled:opacity-50" aria-label={busy ? "Saving, close unavailable" : "Close dialog"}><XIcon className="h-5 w-5" /></button>
+        <button type="button" data-modal-close disabled={busy} onClick={requestClose} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f2f3f1] text-[#58606c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8f5844] disabled:cursor-not-allowed disabled:opacity-50" aria-label={busy ? "Saving, close unavailable" : "Close dialog"}><XIcon className="h-5 w-5" /></button>
       </div>
       <div className="px-5 py-5 sm:px-6">{children}</div>
     </dialog>

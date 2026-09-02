@@ -7,6 +7,7 @@ import {
 } from "./start-lv-zion-member-e2e.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
 export const ADMIN_PLAYWRIGHT_CONFIG = path.join(PROJECT_ROOT, "playwright.lv-zion-admin.config.ts");
 export const ADMIN_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-admin-accounts.spec.ts");
 export const ADMIN_PLAYWRIGHT_ARGUMENTS = [

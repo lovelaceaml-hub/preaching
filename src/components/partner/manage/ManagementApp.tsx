@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ComponentType } from "react";
-import { Activity, AppWindow, History, LoaderCircle, MessageCircle, ShieldQuestion } from "lucide-react";
+import { Activity, AppWindow, History, LoaderCircle, MessageCircle, ScrollText, ShieldQuestion } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AccountDirectoryPanel } from "./AccountDirectoryPanel";
 import { AppsPanel, type AppStatusRecord } from "./AppsPanel";
+import { AuditPanel } from "./AuditPanel";
 import { BuildingIcon, CopyIcon, LayersIcon, LinkIcon, PlusIcon, ShareIcon, ShieldIcon, UserCogIcon, UsersIcon } from "./icons";
 import { InvitationsPanel } from "./InvitationsPanel";
 import { MemberActivityPanel, type MemberActivityEntry } from "@/components/MemberActivityPanel";
@@ -22,7 +23,7 @@ import type { GroupRecord, InviteRecord, ManagementSnapshot, MemberRecord, Membe
 import { generatedGroupNames, generatedUnitNames } from "@/lib/partner/organization-names";
 import { useWebShare } from "@/lib/use-web-share";
 
-type Tab = "overview" | "accounts" | "apps" | "system-status" | "support-mode" | "activity" | "invitations" | "access" | "organization" | "worship" | "support";
+type Tab = "overview" | "accounts" | "apps" | "system-status" | "support-mode" | "activity" | "invitations" | "access" | "audit" | "organization" | "worship" | "support";
 type AddTarget = { kind: "age-group" | "group" | "unit"; ageGroupId?: string; groupId?: string; contextLabel?: string; startAt?: number };
 type AddNodePayload =
   | { kind: "age-group"; name: string }
@@ -61,6 +62,7 @@ const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }
   { id: "activity", label: "Member activity", icon: History },
   { id: "invitations", label: "Invitations", icon: LinkIcon },
   { id: "access", label: "Access", icon: UserCogIcon },
+  { id: "audit", label: "Audit", icon: ScrollText },
   { id: "organization", label: "Organization", icon: LayersIcon },
   { id: "worship", label: "Worship", icon: ShieldIcon },
   { id: "support", label: "Support", icon: MessageCircle },
@@ -70,6 +72,7 @@ const FALLBACK_PAGE_TITLES: Partial<Record<Tab, string>> = {
   accounts: "Accounts",
   invitations: "Invitations",
   access: "Members and access",
+  audit: "Audit",
   organization: "Organization structure",
   worship: "Worship Duty",
   support: "Support inbox",
@@ -129,7 +132,7 @@ const PREVIEW_ACTIVITY: readonly MemberActivityEntry[] = [
 function tabFromQuery(value: string | null): Tab {
   if (value === "structure" || value === "organization") return "organization";
   if (value === "people" || value === "accounts") return "accounts";
-  if (value === "invitations" || value === "access" || value === "support" || value === "worship" || value === "overview" || value === "apps" || value === "system-status" || value === "support-mode" || value === "activity") return value;
+  if (value === "invitations" || value === "access" || value === "audit" || value === "support" || value === "worship" || value === "overview" || value === "apps" || value === "system-status" || value === "support-mode" || value === "activity") return value;
   return "overview";
 }
 
@@ -232,8 +235,8 @@ export function ManagementApp({
   const visibleTabs = snapshot.viewer.role === "app_admin"
     ? TABS
     : snapshot.viewer.role === "unit_leader"
-      ? TABS.filter((item) => item.id !== "organization" && item.id !== "support" && item.id !== "access" && item.id !== "accounts")
-      : TABS.filter((item) => item.id !== "support" && item.id !== "access" && item.id !== "accounts");
+      ? TABS.filter((item) => item.id !== "organization" && item.id !== "support" && item.id !== "access" && item.id !== "accounts" && item.id !== "audit")
+      : TABS.filter((item) => item.id !== "support" && item.id !== "access" && item.id !== "accounts" && item.id !== "audit");
   const tab = visibleTabs.some((item) => item.id === requestedTab) ? requestedTab : "overview";
   const legacyReady = !legacyLoading && !snapshot.legacyDataUnavailable;
   const roleLabel = snapshot.viewer.role === "app_admin" ? "App administrator" : snapshot.viewer.role === "group_leader" ? "Group leader" : "Unit leader";
@@ -346,6 +349,7 @@ export function ManagementApp({
       }} onEdit={setEditStructure} onAppoint={setLeaderTarget} onArchive={setArchiveTarget} onRestore={async (target) => { await runAction(() => client.restoreNode(target), `${target.name} was restored.`); }} /> : <LegacyDataStatePanel subject="Organization" unavailable={snapshot.legacyDataUnavailable} onRetry={() => { void load().catch(() => undefined); }} />)}
       {tab === "invitations" && (legacyLoading || snapshot.legacyDataUnavailable ? <LegacyDataStatePanel subject="Invitations" unavailable={snapshot.legacyDataUnavailable} onRetry={() => { void load().catch(() => undefined); }} /> : <InvitationsPanel invitations={snapshot.invitations} onCreate={() => setInvitePreset({})} onResend={(invite) => { if (invite.title) setReplaceInvite(invite); else setRepairInviteTitle(invite); }} onRevoke={setRevokeInvite} busyId={busyId} />)}
       {tab === "access" && snapshot.viewer.role === "app_admin" && <MembersAccessPanel basePath={basePath} preview={preview} />}
+      {tab === "audit" && snapshot.viewer.role === "app_admin" && <AuditPanel basePath={basePath} preview={preview} />}
       {tab === "worship" && <UnavailablePanel title="Worship Duty" body="Worship schedule management stays in its existing protected module. This Administrator surface can expose operations status after the server contract is connected." />}
       {tab === "support" && snapshot.viewer.role === "app_admin" && <SupportPanel preview={preview} />}
 

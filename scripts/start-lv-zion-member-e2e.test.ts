@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -1024,5 +1024,30 @@ describe("LV Zion member-home E2E launcher guard", () => {
     });
     expect(result.code).not.toBe(0);
     expect(result.output).toContain("Vercel production");
+  });
+});
+
+describe("shared LV Zion browser and launcher guard", () => {
+  const PROJECT_ROOT = process.cwd();
+
+  it("keeps every LV Zion browser spec and config free of networkidle", () => {
+    const specDirectory = path.join(PROJECT_ROOT, "tests", "e2e");
+    const specs = readdirSync(specDirectory)
+      .filter((name) => /^lv-zion-.*\.spec\.ts$/u.test(name))
+      .map((name) => path.join(specDirectory, name));
+    const configs = readdirSync(PROJECT_ROOT)
+      .filter((name) => /^playwright\.lv-zion-.*\.config\.ts$/u.test(name))
+      .map((name) => path.join(PROJECT_ROOT, name));
+    const files = [...specs, ...configs];
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      expect(readFileSync(file, "utf8"), file).not.toContain("networkidle");
+    }
+  });
+
+  it("builds the child environment from a fixed key list, never a process.env or caller spread", () => {
+    const source = readFileSync(launcher, "utf8");
+    expect(source).toContain("SAFE_CHILD_ENVIRONMENT_KEYS");
+    expect(source).not.toMatch(/\.\.\.\s*(?:process\.env|environment)\b/u);
   });
 });

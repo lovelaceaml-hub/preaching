@@ -130,6 +130,55 @@ describe("Partner privileged route inventory", () => {
     }
   });
 
+  it("classifies the canonical Administrator invitation namespace", () => {
+    const expected = [
+      ["GET", "/api/partner/admin/invitations", "canonical_admin_read"],
+      ["POST", "/api/partner/admin/invitations", "canonical_admin_write"],
+      ["GET", "/api/partner/admin/invitations/[invitationId]", "canonical_admin_read"],
+      ["POST", "/api/partner/admin/invitations/[invitationId]/replace", "canonical_admin_write"],
+      ["POST", "/api/partner/admin/invitations/[invitationId]/cancel", "canonical_admin_write"],
+    ] as const;
+    for (const [method, route, mutationDisposition] of expected) {
+      expect(REVIEWED_PARTNER_ADMIN_ROUTES.some((entry) =>
+        entry.method === method && entry.route === route
+        && entry.classification === "invitation"
+        && entry.featureGate === null,
+      ), `${method}:${route}`).toBe(true);
+      expect(inventory).toContainEqual(expect.objectContaining({
+        method,
+        route,
+        classification: "invitation",
+        featureGate: null,
+        actorRequirement: "current_app_admin",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition,
+      }));
+      expect(routeFor(route).usesPartnerAdminRoute, `${method}:${route}`).toBe(true);
+    }
+  });
+
+  it("keeps the legacy invitation routes on the ordinary boundary until they are retired", () => {
+    const legacy = [
+      ["GET", "/api/partner/invitations", "ordinary_partner_read"],
+      ["POST", "/api/partner/invitations", "ordinary_partner_write"],
+      ["POST", "/api/partner/invitations/[key]/resend", "ordinary_partner_write"],
+      ["POST", "/api/partner/invitations/[key]/revoke", "ordinary_partner_write"],
+    ] as const;
+    const retiredKeys = new Set(RETIRED_PARTNER_ROUTES.map((entry) => `${entry.method}:${entry.route}`));
+    for (const [method, route, mutationDisposition] of legacy) {
+      expect(retiredKeys.has(`${method}:${route}`), `${method}:${route}`).toBe(false);
+      expect(dispositionForPartnerRoute(route, method), `${method}:${route}`).toMatchObject({
+        classification: "invitation",
+        actorRequirement: "ordinary_authenticated_actor",
+        sessionRequirement: "current_or_legacy_session",
+        legacyCookieDisposition: "ordinary_compatibility",
+        mutationDisposition,
+        owner: "Section 4A Gate 1",
+      });
+    }
+  });
+
   it("classifies every account-transfer route under the Section 4B.1 gate", () => {
     const expected = [
       ["POST", "/api/partner/admin/accounts/transfer/preview"],

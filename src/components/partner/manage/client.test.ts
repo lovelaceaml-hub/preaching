@@ -6,11 +6,13 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { accessExplanation, accessTabHref, adminAccountDirectoryPath, adminAccountSearchPayload, isRecoveryEligible, issueAdminRecoveryAndRefresh, mergeAdminAccountPages, previewAdminModuleMutation, recoveryTargetForAccount, saveAdminModuleAccessAndRefresh } from "./MembersAccessPanel";
 import { accountDetailHref, accountRecoveryHref, adminAccountDetailPath, adminAccountLifecyclePayload, adminAccountSearchPayload as directorySearchPayload, mergeAdminAccountPages as mergeDirectoryPages, mutateAdminAccountLifecycleAndRefresh } from "./AccountDirectoryPanel";
+import { adminAuditPath, auditActionLabel, auditDetailFields, auditTabHref, mergeAuditPages, validatedAuditAccountId, validatedAuditAction } from "./AuditPanel";
 import { beginManagementLoad, managementViewerFromSession, saveMemberChanges } from "./client";
 import { ManagementApp } from "./ManagementApp";
+import { Modal } from "./ui";
 import type { AccessRequest } from "./MembersAccessPanel";
 import type { AccountRequest } from "./AccountDirectoryPanel";
-import type { AdminAccountModuleDecision, AdminAccountRecord, AgeGroupRecord, ManagementCoreSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
+import type { AdminAccountModuleDecision, AdminAccountRecord, AdminAuditEntry, AgeGroupRecord, ManagementCoreSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
 
 const navigationState = vi.hoisted(() => ({ tab: "accounts" }));
 vi.mock("next/navigation", () => ({
@@ -721,5 +723,112 @@ describe("Administrator viewer scope mapping", () => {
       placementError: new Error("Placement unavailable"),
       refreshError: new Error("Refresh unavailable"),
     });
+  });
+});
+
+describe("Audit view", () => {
+  const auditEvent = (overrides: Partial<AdminAuditEntry> = {}): AdminAuditEntry => ({
+    id: "aev_11111111111111111111111111111111",
+    actorUserId: "usr_11111111111111111111111111111111",
+    action: "admin.account_lifecycle.suspend",
+    resourceType: "account",
+    resourceId: "usr_33333333333333333333333333333333",
+    before: { lifecycleState: "operational" },
+    after: { lifecycleState: "suspended" },
+    createdAt: "2026-08-30T17:05:00.000Z",
+    ...overrides,
+  });
+
+  it("builds the audit API path with only the present filters", () => {
+    expect(adminAuditPath()).toBe("/api/partner/admin/audit?limit=50");
+    expect(adminAuditPath({ accountId: "usr_11111111111111111111111111111111" }))
+      .toBe("/api/partner/admin/audit?limit=50&accountId=usr_11111111111111111111111111111111");
+    expect(adminAuditPath({ action: "admin.account_lifecycle.suspend", cursor: "cursor-1" }))
+      .toBe("/api/partner/admin/audit?limit=50&action=admin.account_lifecycle.suspend&cursor=cursor-1");
+  });
+
+  it("builds the Audit tab URL contract with tab plus optional account and action state", () => {
+    expect(auditTabHref("/manage")).toBe("/manage?tab=audit");
+    expect(auditTabHref("/manage", { accountId: "usr_11111111111111111111111111111111" }))
+      .toBe("/manage?tab=audit&account=usr_11111111111111111111111111111111");
+    expect(auditTabHref("/manage", { action: "admin.account_lifecycle.suspend" }))
+      .toBe("/manage?tab=audit&action=admin.account_lifecycle.suspend");
+  });
+
+  it("validates the opaque account id and action filter independently, without PII leaking through", () => {
+    expect(validatedAuditAccountId("usr_11111111111111111111111111111111")).toBe("usr_11111111111111111111111111111111");
+    expect(validatedAuditAccountId("casey@example.test")).toBeNull();
+    expect(validatedAuditAccountId(null)).toBeNull();
+    expect(validatedAuditAction("admin.account_lifecycle.suspend")).toBe("admin.account_lifecycle.suspend");
+    expect(validatedAuditAction("DROP TABLE;")).toBeNull();
+    expect(validatedAuditAction("a".repeat(121))).toBeNull();
+    expect(validatedAuditAction(null)).toBeNull();
+  });
+
+  it("dedupes audit pages by event id and keeps the latest cursor", () => {
+    const first = { events: [auditEvent()], nextCursor: "cursor-1" };
+    const second = { events: [auditEvent(), auditEvent({ id: "aev_22222222222222222222222222222222" })], nextCursor: null };
+    expect(mergeAuditPages(first, second)).toEqual({
+      events: [auditEvent(), auditEvent({ id: "aev_22222222222222222222222222222222" })],
+      nextCursor: null,
+    });
+  });
+
+  it("formats an audit action code into a readable label", () => {
+    expect(auditActionLabel("admin.account_lifecycle.suspend")).toBe("Admin Account Lifecycle Suspend");
+    expect(auditActionLabel("admin.account_recovery.requested")).toBe("Admin Account Recovery Requested");
+  });
+
+  it("keeps only primitive audit detail fields, never an object or array", () => {
+    expect(auditDetailFields({ reason: "Requested by the member", count: 2, queued: true })).toEqual([
+      { key: "reason", value: "Requested by the member" },
+      { key: "count", value: "2" },
+      { key: "queued", value: "true" },
+    ]);
+    expect(auditDetailFields({ nested: { a: 1 }, list: [1, 2], missing: null })).toEqual([]);
+  });
+});
+
+describe("Modal focus lifecycle", () => {
+  // jsdom does not implement HTMLDialogElement.showModal/close (tracked
+  // upstream; the impl module is a stub), so a minimal, scoped polyfill is
+  // required to exercise the real Modal effect end to end. It mirrors only
+  // the "open" reflection the component relies on.
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.removeAttribute("open");
+    };
+  }
+
+  it("focuses the close control when the dialog body has no other focusable descendant", async () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      /* eslint-disable react/no-children-prop -- Modal's props type requires children;
+         createElement's typed overload only accepts it passed this way. */
+      await act(async () => {
+        root.render(createElement(
+          Modal,
+          {
+            open: true,
+            title: "Only a title",
+            onClose: () => {},
+            children: createElement("p", null, "Nothing focusable here."),
+          },
+        ));
+      });
+      /* eslint-enable react/no-children-prop */
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      const closeControl = host.querySelector("[data-modal-close]");
+      expect(closeControl).not.toBeNull();
+      expect(document.activeElement).toBe(closeControl);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 });

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -23,11 +24,13 @@ import {
 import {
   DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH,
   DEFAULT_PASSWORD_BLOCKLIST_PATH,
+  DEFAULT_PASSWORD_POLICY_ASSET_PATHS,
   getPasswordPolicyLoadCountForTests,
   hashPasswordForBlocklist,
   hashScreeningValue,
   isPasswordPolicyUnavailable,
   resetPasswordPolicyForTests,
+  resolvePasswordPolicyAssetPaths,
   screenNewPassword,
   screenNewPasswordWithAssetForTests,
 } from "./password-policy";
@@ -212,6 +215,54 @@ describe("new password contract", () => {
       expect(result.code).toBe("policy_unavailable");
     } finally {
       rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves the asset path from source the same way the default export does", () => {
+    // This is the exact pair a production bundler must never move, rename,
+    // or resolve differently between Turbopack and webpack: a project-root
+    // relative `path.join`, never `new URL(<pattern>, import.meta.url)`.
+    // See password-policy.ts for why that idiom broke both bundlers.
+    const fromSource = resolvePasswordPolicyAssetPaths(PROJECT_ROOT);
+    expect(fromSource).toEqual(DEFAULT_PASSWORD_POLICY_ASSET_PATHS);
+    expect(fromSource.assetPath).toBe(DEFAULT_PASSWORD_BLOCKLIST_PATH);
+    expect(fromSource.metadataPath).toBe(DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH);
+    expect(existsSync(fromSource.assetPath)).toBe(true);
+    expect(existsSync(fromSource.metadataPath)).toBe(true);
+  });
+
+  it("resolves and screens correctly against a simulated traced-deployment layout", () => {
+    // outputFileTracingIncludes in next.config.ts preserves this exact
+    // project-relative path (src/lib/partner/password-blocklist.*) when a
+    // traced serverless deployment copies the two files into a function's
+    // own root. Simulate that root here, at a location with nothing else in
+    // common with the real project, and confirm the resolver and the loader
+    // both work against it with no reliance on the real project directory.
+    const simulatedRoot = mkdtempSync(join(tmpdir(), "lv-zion-password-policy-build-layout-"));
+    try {
+      const simulatedAssetDirectory = join(simulatedRoot, "src/lib/partner");
+      mkdirSync(simulatedAssetDirectory, { recursive: true });
+      const simulatedPaths = resolvePasswordPolicyAssetPaths(simulatedRoot);
+      writeFileSync(simulatedPaths.assetPath, readFileSync(DEFAULT_PASSWORD_BLOCKLIST_PATH));
+      writeFileSync(simulatedPaths.metadataPath, readFileSync(DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH));
+
+      expect(simulatedPaths.assetPath).toBe(
+        join(simulatedRoot, "src/lib/partner/password-blocklist.sha256.bin"),
+      );
+      expect(simulatedPaths.metadataPath).toBe(
+        join(simulatedRoot, "src/lib/partner/password-blocklist.meta.json"),
+      );
+
+      const safeResult = screenNewPasswordWithAssetForTests(safePassword(15), simulatedPaths);
+      expect(safeResult.ok).toBe(true);
+
+      const blocklistedResult = screenNewPasswordWithAssetForTests(
+        "passwordpassword",
+        simulatedPaths,
+      );
+      expect(blocklistedResult.code).toBe("blocklisted");
+    } finally {
+      rmSync(simulatedRoot, { recursive: true, force: true });
     }
   });
 });

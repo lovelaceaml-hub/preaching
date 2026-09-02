@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
 import {
   PASSWORD_BLOCKLIST_ASSET,
@@ -13,23 +13,60 @@ import {
   type PasswordLengthResult,
 } from "./password-policy-contract";
 
-export const DEFAULT_PASSWORD_BLOCKLIST_PATH = fileURLToPath(
-  new URL(`./${PASSWORD_BLOCKLIST_ASSET.fileName}`, import.meta.url),
-);
+/**
+ * The asset lives at a fixed project-relative path next to this module. It
+ * MUST be resolved with a plain `path.join` against a project root, never
+ * with `new URL(<pattern>, import.meta.url)`. That idiom is a build-time
+ * static-asset trigger for both production bundlers, and the two bundlers
+ * disagree about it in incompatible ways:
+ *
+ * - A literal specifier (`new URL("./password-blocklist.sha256.bin",
+ *   import.meta.url)`) is required for Turbopack's Next 16 default build to
+ *   treat each call as its own static asset; a template literal such as
+ *   `` `./${PASSWORD_BLOCKLIST_ASSET.fileName}` `` is NOT recognized as
+ *   static, so Turbopack silently collapsed both calls (asset path and
+ *   metadata path) onto the SAME wrong bundled module, and every
+ *   password-setting route returned "Password setup is temporarily
+ *   unavailable."
+ * - That same literal form is recognized by webpack too, but webpack treats
+ *   it as a browser-style "Asset Modules" reference: it copies the file out
+ *   and rewrites the call to a public-path-relative string wrapped in
+ *   `new URL(...)`, which is not a real file URL and made
+ *   `next build --webpack` fail outright with "Failed to collect page data".
+ *
+ * A plain `path.join(process.cwd(), ...)` is invisible to both bundlers'
+ * static-asset analysis, so neither one moves, renames, or reinterprets the
+ * file, and both simply read it from its real location at request time.
+ * `outputFileTracingIncludes` in next.config.ts keeps this same
+ * project-relative path present for a traced serverless deployment.
+ */
+const PASSWORD_BLOCKLIST_ASSET_DIRECTORY = "src/lib/partner";
 
-export const DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH = fileURLToPath(
-  new URL(`./${PASSWORD_BLOCKLIST_ASSET.metadataFileName}`, import.meta.url),
-);
+export function resolvePasswordPolicyAssetPaths(
+  projectRoot: string = process.cwd(),
+): PasswordPolicyAssetPaths {
+  return Object.freeze({
+    assetPath: join(projectRoot, PASSWORD_BLOCKLIST_ASSET_DIRECTORY, PASSWORD_BLOCKLIST_ASSET.fileName),
+    metadataPath: join(
+      projectRoot,
+      PASSWORD_BLOCKLIST_ASSET_DIRECTORY,
+      PASSWORD_BLOCKLIST_ASSET.metadataFileName,
+    ),
+  });
+}
 
 export interface PasswordPolicyAssetPaths {
   readonly assetPath: string;
   readonly metadataPath: string;
 }
 
-export const DEFAULT_PASSWORD_POLICY_ASSET_PATHS: PasswordPolicyAssetPaths = Object.freeze({
-  assetPath: DEFAULT_PASSWORD_BLOCKLIST_PATH,
-  metadataPath: DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH,
-});
+export const DEFAULT_PASSWORD_POLICY_ASSET_PATHS: PasswordPolicyAssetPaths =
+  resolvePasswordPolicyAssetPaths();
+
+export const DEFAULT_PASSWORD_BLOCKLIST_PATH = DEFAULT_PASSWORD_POLICY_ASSET_PATHS.assetPath;
+
+export const DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH =
+  DEFAULT_PASSWORD_POLICY_ASSET_PATHS.metadataPath;
 
 export interface PasswordBlocklistMetadata {
   readonly metadataVersion: 1;

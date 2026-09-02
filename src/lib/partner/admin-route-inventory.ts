@@ -239,7 +239,7 @@ export const RETIRED_PARTNER_ROUTES: readonly RetiredPartnerRoute[] = [
 export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
   route: string;
   method: PartnerRouteMethod;
-  classification: "app_admin_account" | "audit" | "admin_modules";
+  classification: "app_admin_account" | "audit" | "admin_modules" | "invitation";
   featureGate: "module_catalog" | "account_transfer" | null;
   mutationDisposition?: "canonical_admin_read" | "canonical_admin_write";
 }[] = [
@@ -302,6 +302,36 @@ export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
     route: "/api/partner/admin/audit",
     method: "GET",
     classification: "audit",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/invitations",
+    method: "GET",
+    classification: "invitation",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/invitations",
+    method: "POST",
+    classification: "invitation",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/invitations/[invitationId]",
+    method: "GET",
+    classification: "invitation",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/invitations/[invitationId]/replace",
+    method: "POST",
+    classification: "invitation",
+    featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/invitations/[invitationId]/cancel",
+    method: "POST",
+    classification: "invitation",
     featureGate: null,
   },
   {

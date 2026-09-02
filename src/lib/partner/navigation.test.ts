@@ -54,6 +54,27 @@ describe("safe Partner return paths", () => {
       .toBe("/manage?tab=accounts");
   });
 
+  it("preserves a validated account and action filter on Audit, but nowhere else", () => {
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(canonicalManagementPath({ tab: "audit" })).toBe("/manage?tab=audit");
+    expect(canonicalManagementPath({ tab: "audit", account: accountId }))
+      .toBe(`/manage?tab=audit&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "audit", action: "admin.account_lifecycle.suspend" }))
+      .toBe("/manage?tab=audit&action=admin.account_lifecycle.suspend");
+    expect(canonicalManagementPath({ tab: "audit", account: accountId, action: "admin.account_lifecycle.suspend" }))
+      .toBe(`/manage?tab=audit&account=${accountId}&action=admin.account_lifecycle.suspend`);
+    // An action filter is Audit-only; it never leaks onto another tab.
+    expect(canonicalManagementPath({ tab: "accounts", action: "admin.account_lifecycle.suspend" }))
+      .toBe("/manage?tab=accounts");
+    // Malformed account IDs and action codes are dropped, not passed through.
+    expect(canonicalManagementPath({ tab: "audit", account: "casey@example.test" }))
+      .toBe("/manage?tab=audit");
+    expect(canonicalManagementPath({ tab: "audit", action: "DROP TABLE;" }))
+      .toBe("/manage?tab=audit");
+    expect(canonicalManagementPath({ tab: "audit", action: "a".repeat(121) }))
+      .toBe("/manage?tab=audit");
+  });
+
   it("canonicalizes legacy account aliases before sign-in", () => {
     expect(safePartnerReturnTo("/partner/me?setupUsername=1")).toBe("/me?setupUsername=1");
     expect(safePartnerReturnTo("/partner/manage?tab=access")).toBe("/manage?tab=access");

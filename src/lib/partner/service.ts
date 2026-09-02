@@ -171,7 +171,7 @@ function moduleGrantView(row: Row): ModuleGrantView {
   };
 }
 
-const DEFAULT_INVITE_HOURS = 72;
+export const DEFAULT_INVITE_HOURS = 72;
 
 function now(): string {
   return new Date().toISOString();
@@ -2190,7 +2190,7 @@ export async function getMembers(
   };
 }
 
-function invitationPlacementFromInput(input: Row): InvitationPlacement {
+export function invitationPlacementFromInput(input: Row): InvitationPlacement {
   const role = input.role;
   if (!PARTNER_ROLES.includes(role as PartnerRole) || role === "app_admin") {
     throw new PartnerError("invalid_role", "Invitations may create group leaders, unit leaders, or members.");
@@ -2236,7 +2236,7 @@ type InvitationReplacements = {
   unit: string | null;
 };
 
-async function createInvitationRecord(
+export async function createInvitationRecord(
   db: PartnerSql,
   actor: PartnerActor,
   placement: InvitationPlacement,

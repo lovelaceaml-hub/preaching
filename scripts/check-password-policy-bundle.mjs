@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -37,6 +39,28 @@ export const PASSWORD_SETTER_ROUTE_PATHS = Object.freeze([
   "/api/partner/auth/password",
   "/api/partner/auth/enroll",
 ]);
+// The enroll route validates a submitted password before it ever touches the
+// database (any non-empty enrollment cookie reaches password screening even
+// when the token itself does not exist), so this probe never needs a real
+// database. A known blocklisted password lets a fictional, self-contained
+// HTTP request tell "the asset failed to load" (password_unavailable) apart
+// from "the asset loaded and correctly matched" (weak_password) without
+// guessing at a bundler-specific compiled file path.
+const RUNTIME_PROBE_ROUTE_PATH = "/api/partner/auth/enroll";
+const RUNTIME_PROBE_ENROLLMENT_COOKIE =
+  "__Host-lv_zion_enrollment=lv-zion-password-bundle-check-fictional-token";
+const RUNTIME_PROBE_BLOCKLISTED_PASSWORD = "passwordpassword";
+const RUNTIME_PROBE_FICTIONAL_ENVIRONMENT = Object.freeze({
+  ADMIN_PASSCODE: "lv-zion-password-bundle-check-fictional-passcode",
+  PARTNER_PIN_PEPPER: "lv-zion-password-bundle-check-fictional-pin-pepper",
+  PARTNER_PASSWORD_PEPPER: "lv-zion-password-bundle-check-fictional-password-pepper",
+  PARTNER_MINISTRY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 7).toString("base64"),
+  PARTNER_EMAIL_LOOKUP_KEY: Buffer.alloc(32, 8).toString("base64"),
+  PARTNER_EMAIL_ENCRYPTION_KEY_V1: Buffer.alloc(32, 9).toString("base64"),
+  PARTNER_RATE_LIMIT_KEY: "lv-zion-password-bundle-check-fictional-rate-key",
+  PARTNER_EMAIL_FROM: "no-reply@example.test",
+  PARTNER_EMAIL_FROM_NAME: "LV Zion password bundle check fixture",
+});
 const EXCLUDED_PASSWORD_ROUTE_PATHS = Object.freeze([
   "/api/partner/recovery/[token]/accept",
 ]);
@@ -840,6 +864,13 @@ async function checkIsolatedServerLoader() {
   const temporaryRoot = mkdtempSync(join(tmpdir(), "lv-zion-password-policy-bundle-"));
   const temporaryModuleDirectory = join(temporaryRoot, "src/lib/partner");
   const temporaryServerOnlyDirectory = join(temporaryRoot, "node_modules/server-only");
+  // password-policy.ts resolves its default asset paths with
+  // `path.join(process.cwd(), "src/lib/partner", <fileName>)`, not
+  // `import.meta.url`, so true isolation from the real project tree
+  // requires actually changing the working directory to the temporary root
+  // (which mirrors that same "src/lib/partner" layout) before importing the
+  // transpiled module, and restoring it afterward no matter what happens.
+  const originalCwd = process.cwd();
   try {
     mkdirSync(temporaryModuleDirectory, { recursive: true });
     mkdirSync(temporaryServerOnlyDirectory, { recursive: true });
@@ -881,9 +912,16 @@ async function checkIsolatedServerLoader() {
     copyFileSync(ASSET_PATHS[0], join(temporaryModuleDirectory, basename(ASSET_PATHS[0])));
     copyFileSync(ASSET_PATHS[1], join(temporaryModuleDirectory, basename(ASSET_PATHS[1])));
 
+    process.chdir(temporaryRoot);
     const loaded = await import(
       `${pathToFileURL(temporaryPolicyPath).href}?bundle-check=${Date.now()}`,
     );
+    const expectedIsolatedAssetPath = realpathSync(
+      join(temporaryModuleDirectory, basename(ASSET_PATHS[0])),
+    );
+    if (realpathSync(loaded.DEFAULT_PASSWORD_BLOCKLIST_PATH) !== expectedIsolatedAssetPath) {
+      fail("The isolated server loader did not resolve its default asset path against the isolated root.");
+    }
     loaded.resetPasswordPolicyForTests();
     const sample = String.fromCodePoint(0x1f642).repeat(15);
     const result = loaded.screenNewPassword(sample);
@@ -898,8 +936,192 @@ async function checkIsolatedServerLoader() {
     }
     return "passed";
   } finally {
+    process.chdir(originalCwd);
     rmSync(temporaryRoot, { recursive: true, force: true });
   }
+}
+
+function allocateLoopbackPort() {
+  return new Promise((resolvePort, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      if (!address || typeof address === "string") {
+        probe.close();
+        reject(new Error("Password policy bundle check could not allocate a loopback port."));
+        return;
+      }
+      const { port } = address;
+      probe.close(() => resolvePort(port));
+    });
+  });
+}
+
+function waitForRuntimeProbeServer(port, child, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolveReady, reject) => {
+    let settled = false;
+    const onExit = (code, signal) => {
+      if (settled) return;
+      settled = true;
+      reject(
+        new Error(
+          `The runtime password-screening probe server exited before it was ready (code ${code}, signal ${signal}).`,
+        ),
+      );
+    };
+    child.once("exit", onExit);
+    const attempt = () => {
+      if (settled) return;
+      if (Date.now() > deadline) {
+        settled = true;
+        child.off("exit", onExit);
+        reject(new Error("The runtime password-screening probe server did not become ready in time."));
+        return;
+      }
+      const socket = net.connect({ host: "127.0.0.1", port }, () => {
+        socket.end();
+        if (settled) return;
+        settled = true;
+        child.off("exit", onExit);
+        resolveReady();
+      });
+      socket.once("error", () => {
+        socket.destroy();
+        setTimeout(attempt, 100);
+      });
+    };
+    attempt();
+  });
+}
+
+async function terminateRuntimeProbeServer(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+  child.kill("SIGTERM");
+  await new Promise((resolveTermination) => {
+    const timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGKILL");
+      }
+      resolveTermination();
+    }, 5000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolveTermination();
+    });
+  });
+}
+
+/**
+ * Boots the just-built production server straight from the `.next` output
+ * that the rest of this file already checked, and asks a real password
+ * setter route to screen a password known to be in the pinned blocklist.
+ *
+ * This is deliberately the one check in this file that resolves the asset
+ * the same way the Next.js runtime resolves it: by running that runtime,
+ * rather than re-deriving a path or reverse-engineering a bundler-specific
+ * compiled chunk id (which is exactly the kind of thing that silently
+ * differs between Turbopack and webpack). It exists because every other
+ * check here, including the isolated-source loader and the generated
+ * server-trace file contents, already passed on a build that returned 503
+ * "Password setup is temporarily unavailable" on every real request:
+ * `password-policy.ts`'s two `new URL(..., import.meta.url)` asset paths
+ * silently resolved to the SAME wrong bundled module under Turbopack's
+ * Next 16 default build, and nothing else here noticed.
+ *
+ * The enroll route validates a submitted password before it ever reads the
+ * database (any non-empty enrollment cookie reaches password screening even
+ * when the token itself does not exist there), so this probe needs no real
+ * database and no production secret; it uses the same kind of fictional,
+ * self-contained credentials the LV Zion E2E launchers use.
+ */
+export async function checkRuntimeAssetResolutionAt(projectRoot, nextOutputRoot) {
+  const resolvedProjectRoot = resolve(projectRoot);
+  const resolvedNextOutputRoot = resolve(nextOutputRoot);
+  if (!existsSync(join(resolvedNextOutputRoot, "BUILD_ID"))) {
+    fail("A current Next build is required for the runtime password-screening probe.");
+  }
+  const nextBinary = join(resolvedProjectRoot, "node_modules/next/dist/bin/next");
+  if (!existsSync(nextBinary)) {
+    fail("The runtime password-screening probe could not find the Next binary.");
+  }
+  const port = await allocateLoopbackPort();
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "lv-zion-password-policy-runtime-probe-"));
+  const environment = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    NODE_ENV: "production",
+    LV_ZION_TEST_MODE: "true",
+    NEXT_TELEMETRY_DISABLED: "1",
+    __NEXT_PROCESSED_ENV: "true",
+    npm_config_cache: process.env.npm_config_cache ?? join(temporaryRoot, "npm-cache"),
+    SQLITE_PATH: join(temporaryRoot, "runtime-probe.sqlite"),
+    ...RUNTIME_PROBE_FICTIONAL_ENVIRONMENT,
+    NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
+  };
+  const child = spawn(
+    process.execPath,
+    [nextBinary, "start", "--hostname", "127.0.0.1", "--port", String(port)],
+    { cwd: resolvedProjectRoot, env: environment, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let stderr = "";
+  child.stderr?.on("data", (chunk) => {
+    stderr += chunk.toString("utf8");
+  });
+  try {
+    await waitForRuntimeProbeServer(port, child);
+    let response;
+    try {
+      response = await fetch(`http://127.0.0.1:${port}${RUNTIME_PROBE_ROUTE_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: RUNTIME_PROBE_ENROLLMENT_COOKIE,
+        },
+        body: JSON.stringify({
+          password: RUNTIME_PROBE_BLOCKLISTED_PASSWORD,
+          confirmPassword: RUNTIME_PROBE_BLOCKLISTED_PASSWORD,
+        }),
+      });
+    } catch (error) {
+      fail(
+        `The runtime password-screening probe could not reach the built server: ${error instanceof Error ? error.message : String(error)}${stderr ? `\n${stderr}` : ""}`,
+      );
+    }
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      fail(
+        `The runtime password-screening probe returned a non-JSON response (status ${response.status}).${stderr ? `\n${stderr}` : ""}`,
+      );
+    }
+    const code = body?.error?.code;
+    if (code === "password_unavailable") {
+      fail(
+        "The built server cannot read the password screening asset at runtime " +
+          `(status ${response.status}, code ${code}). Check how password-policy.ts resolves ` +
+          "DEFAULT_PASSWORD_BLOCKLIST_PATH and DEFAULT_PASSWORD_BLOCKLIST_METADATA_PATH under this bundler.",
+      );
+    }
+    if (response.status !== 400 || code !== "weak_password") {
+      fail(
+        "The runtime password-screening probe did not reject the known blocklisted password as expected " +
+          `(status ${response.status}, code ${code ?? "<none>"}).`,
+      );
+    }
+    return { status: "probed", port, code };
+  } finally {
+    await terminateRuntimeProbeServer(child);
+    rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+}
+
+function checkRuntimeAssetResolution() {
+  return checkRuntimeAssetResolutionAt(PROJECT_ROOT, NEXT_OUTPUT_ROOT);
 }
 
 export async function checkPasswordPolicyBundle() {
@@ -930,6 +1152,7 @@ export async function checkPasswordPolicyBundle() {
     traceConfig,
     generatedTraceEvidence,
   );
+  const runtimeAssetResolution = await checkRuntimeAssetResolution();
   return {
     assetCount: assetResult.outputCount,
     traceConfig,
@@ -940,6 +1163,7 @@ export async function checkPasswordPolicyBundle() {
     traces,
     clientBundles,
     publicAssets,
+    runtimeAssetResolution,
   };
 }
 
@@ -959,6 +1183,7 @@ if (invokedPath === import.meta.url) {
         `Generated route traces: ${result.traces.status}${result.traces.traceCount ? ` (${result.traces.traceCount})` : ""}.`,
         `Client bundle scan: ${result.clientBundles.status}${result.clientBundles.fileCount ? ` (${result.clientBundles.fileCount} files)` : ""}.`,
         `Public asset scan: ${result.publicAssets.status}${result.publicAssets.fileCount ? ` (${result.publicAssets.fileCount} files)` : ""}.`,
+        `Runtime password-screening probe: ${result.runtimeAssetResolution.status} (code ${result.runtimeAssetResolution.code}).`,
       ].join("\n"),
     );
   } catch (error) {

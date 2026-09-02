@@ -28,13 +28,17 @@ export const ADMINISTRATOR_TABS = [
   "activity",
   "invitations",
   "access",
+  "audit",
   "organization",
   "worship",
   "support",
 ] as const;
 
 type RouteSearchParams = URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
-const OPAQUE_ACCOUNT_ID = /^[a-z]+_[a-f0-9]{32}$/;
+/** Shared with the Audit view so URL and API validation never drift apart. */
+export const OPAQUE_ACCOUNT_ID = /^[a-z]+_[a-f0-9]{32}$/;
+/** Matches the server's `listAdminAudit` action-filter pattern exactly. */
+export const AUDIT_ACTION_FILTER = /^[a-z0-9_.:-]{1,120}$/;
 
 function firstSearchParam(searchParams: RouteSearchParams, key: string): string | null {
   if (searchParams instanceof URLSearchParams) return searchParams.get(key);
@@ -56,10 +60,14 @@ export function canonicalManagementPath(searchParams: RouteSearchParams = new UR
       : requestedTab;
   if (!normalizedTab || !ADMINISTRATOR_TABS.includes(normalizedTab as (typeof ADMINISTRATOR_TABS)[number])) return "/manage";
   const account = firstSearchParam(searchParams, "account");
-  const accountState = (normalizedTab === "accounts" || normalizedTab === "access") && account && OPAQUE_ACCOUNT_ID.test(account)
+  const accountState = (normalizedTab === "accounts" || normalizedTab === "access" || normalizedTab === "audit") && account && OPAQUE_ACCOUNT_ID.test(account)
     ? `&account=${encodeURIComponent(account)}`
     : "";
-  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}`;
+  const action = firstSearchParam(searchParams, "action");
+  const actionState = normalizedTab === "audit" && action && AUDIT_ACTION_FILTER.test(action)
+    ? `&action=${encodeURIComponent(action)}`
+    : "";
+  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}${actionState}`;
 }
 
 /** Account setup is the only query state allowed on the canonical account page. */
