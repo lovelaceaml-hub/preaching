@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { actorFromSessionToken, renewSessionIfNeeded } from "./service";
 import {
   LEGACY_PREACHING_SESSION_COOKIE,
+  LV_ZION_SUPPORT_SESSION_COOKIE_POLICY,
   PARTNER_SESSION_COOKIE_POLICY,
 } from "./auth-policy";
 import { privatePilotActorForRequest } from "./private-pilot";
@@ -14,6 +15,7 @@ import {
 } from "./idempotency";
 export const PARTNER_SESSION_COOKIE = PARTNER_SESSION_COOKIE_POLICY.name;
 export const PARTNER_LEGACY_SESSION_COOKIE = LEGACY_PREACHING_SESSION_COOKIE;
+export const PARTNER_SUPPORT_SESSION_COOKIE = LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.name;
 export const PARTNER_ENROLLMENT_COOKIE = "__Host-lv_zion_enrollment";
 export const PARTNER_LEGACY_ENROLLMENT_COOKIE =
   "__Host-preaching_partner_enrollment";
@@ -401,6 +403,44 @@ export function clearPartnerSessionCookie(response: NextResponse): void {
     expires: new Date(0),
   });
   clearLegacyPartnerSessionCookie(response);
+  // Signing out ends support mode with the sign-in session it was bound to.
+  // The stored row is bound to the exact partner_sessions row, so the server
+  // side of the same termination happens on the next support-mode check.
+  clearPartnerSupportSessionCookie(response);
+}
+
+/** Read the support-mode credential. It is never accepted from any other place. */
+export function supportSessionTokenFromRequest(req: NextRequest): string | undefined {
+  return req.cookies.get(PARTNER_SUPPORT_SESSION_COOKIE)?.value || undefined;
+}
+
+export function setPartnerSupportSessionCookie(
+  response: NextResponse,
+  token: string,
+  expiresAt: string,
+): void {
+  response.cookies.set({
+    name: PARTNER_SUPPORT_SESSION_COOKIE,
+    value: token,
+    httpOnly: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.httpOnly,
+    sameSite: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.sameSite,
+    secure: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.secure,
+    path: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.path,
+    expires: new Date(expiresAt),
+    priority: "high",
+  });
+}
+
+export function clearPartnerSupportSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: PARTNER_SUPPORT_SESSION_COOKIE,
+    value: "",
+    httpOnly: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.httpOnly,
+    sameSite: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.sameSite,
+    secure: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.secure,
+    path: LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.path,
+    expires: new Date(0),
+  });
 }
 
 function clearLegacyPartnerSessionCookie(response: NextResponse): void {

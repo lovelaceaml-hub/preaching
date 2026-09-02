@@ -195,6 +195,25 @@ describe("account transfer inventory", () => {
     }
   });
 
+  it("never lets a support session or its audit be moved to another account", async () => {
+    const inventory = await loadAccountTransferInventory();
+    const supportItems = inventory.filter(
+      (item) => item.migration === "047_admin_support_sessions.sql",
+    );
+    expect(supportItems.length).toBeGreaterThan(0);
+    for (const item of supportItems) {
+      // A support credential is revoked, and a support audit row is history.
+      // Neither may ever be re-pointed at a different member.
+      expect(["revoke", "preserve_history"], item.key).toContain(item.action);
+    }
+    expect(supportItems.map((item) => item.key)).toContain(
+      "047_admin_support_sessions.sql:fk:partner_support_session_activity:subject_user_id->partner_profiles(id)",
+    );
+    expect(supportItems.map((item) => item.key)).toContain(
+      "047_admin_support_sessions.sql:carrier:partner_support_sessions:token_hash",
+    );
+  });
+
   it("pins the pure reviewed carrier inventory independently of the migration manifest", async () => {
     const sources = await Promise.all(ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES.map(async (filename) => ({
       filename,
@@ -203,7 +222,7 @@ describe("account transfer inventory", () => {
     const inventory = buildAccountTransferInventory(sources, {
       reviewedMigrationFilenames: new Set(ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES),
     });
-    expect(inventory).toHaveLength(915);
+    expect(inventory).toHaveLength(955);
     expect(accountTransferInventoryDigest(inventory)).toBe(ACCOUNT_TRANSFER_INVENTORY_DIGEST);
   });
 
@@ -1035,7 +1054,7 @@ describe("account transfer inventory", () => {
   it("fails closed when a future migration adds an unreviewed carrier", async () => {
     const currentMigration = await readFile(migrationPath, "utf8");
     const futureMigration = {
-      filename: "047_future_identity.sql",
+      filename: "048_future_identity.sql",
       sql: "CREATE TABLE future_identity (user_id TEXT NOT NULL REFERENCES partner_profiles(id), identity_payload JSONB NOT NULL);",
     };
     expect(() => buildAccountTransferInventory([
@@ -1045,7 +1064,7 @@ describe("account transfer inventory", () => {
     expect(() => buildAccountTransferInventory([
       { filename: "045_account_transfers.sql", sql: currentMigration },
       futureMigration,
-    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "047_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
+    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "048_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
     expect(() => buildAccountTransferInventory([
       {
         filename: "045_account_transfers.sql",
@@ -1067,7 +1086,7 @@ CREATE TABLE future_identity (
   user_id TEXT NOT NULL REFERENCES partner_profiles(id),
   identity_payload JSONB NOT NULL
 );
-INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1047, CURRENT_TIMESTAMP);
+INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1048, CURRENT_TIMESTAMP);
 COMMIT;
 `);
       await expect(loadAccountTransferInventory(directory)).rejects.toThrow(/manifest is not explicitly reviewed|unreviewed migration filenames/i);
@@ -1110,9 +1129,16 @@ COMMIT;
         "requested_user_id", "reviewed_by_user_id", "decided_by_user_id", "cancelled_by_user_id",
         "revoked_by_user_id", "deleted_by_user_id", "source_user_id", "destination_user_id",
       ];
+      // Base tables only. A view is not a write target and cannot carry a row
+      // trigger, so including one here would assert something Postgres cannot
+      // do; the tables the view reads from are each checked on their own.
       const unguardedTables = await db.query<{ table_name: string }>(`
         SELECT DISTINCT columns.table_name
           FROM information_schema.columns columns
+          JOIN information_schema.tables tables
+            ON tables.table_schema = columns.table_schema
+           AND tables.table_name = columns.table_name
+           AND tables.table_type = 'BASE TABLE'
          WHERE columns.table_schema = 'public'
            AND (columns.column_name = ANY($1) OR columns.table_name = 'partner_profiles')
            AND columns.table_name NOT IN (
@@ -1263,6 +1289,6 @@ COMMIT;
   });
 
   it("pins the current ordered manifest as the reviewed inventory boundary", () => {
-    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7");
+    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("4c1fcafaec272c15dd3f6884b799ed2d71aff337c937c506042b6960eaf0133c");
   });
 });

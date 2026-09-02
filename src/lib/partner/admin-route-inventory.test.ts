@@ -9,6 +9,7 @@ import {
   dispositionForPartnerRoute,
   scanPartnerApiTree,
 } from "./admin-route-inventory";
+import { SUPPORT_SESSION_ALLOWLIST } from "./support-session-policy";
 
 const scannedRoutes = scanPartnerApiTree();
 const inventory = buildPartnerRouteInventory(scannedRoutes);
@@ -212,6 +213,56 @@ describe("Partner privileged route inventory", () => {
         mutationDisposition: "canonical_admin_write",
       }));
     }
+  });
+
+  it("classifies every support-session route under the Section 5A support-mode gate", () => {
+    const expected = [
+      ["POST", "/api/partner/admin/support-sessions/start", "canonical_admin_write"],
+      ["GET", "/api/partner/admin/support-sessions/context", "canonical_admin_read"],
+      ["POST", "/api/partner/admin/support-sessions/exit", "canonical_admin_write"],
+      ["GET", "/api/partner/admin/support-sessions/home", "canonical_admin_read"],
+      ["GET", "/api/partner/admin/support-sessions/worship", "canonical_admin_read"],
+      ["GET", "/api/partner/admin/support-sessions/rooms", "canonical_admin_read"],
+      ["GET", "/api/partner/admin/support-sessions/module-access", "canonical_admin_read"],
+      ["GET", "/api/partner/admin/support-sessions/activity", "canonical_admin_read"],
+    ] as const;
+    for (const [method, route, mutationDisposition] of expected) {
+      expect(inventory).toContainEqual(expect.objectContaining({
+        method,
+        route,
+        classification: "support_session",
+        featureGate: "support_mode",
+        actorRequirement: "current_app_admin",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition,
+      }));
+      expect(routeFor(route).usesPartnerAdminRoute, `${method}:${route}`).toBe(true);
+    }
+    // The support-session namespace has exactly these methods and no others.
+    const scanned = scannedRoutes
+      .filter((entry) => routeMatchesPrefix(entry.route, "/api/partner/admin/support-sessions"))
+      .flatMap((entry) => entry.methods.map((method) => `${method}:${entry.route}`))
+      .sort();
+    expect(scanned).toEqual([...expected].map(([method, route]) => `${method}:${route}`).sort());
+  });
+
+  it("keeps the support route inventory and the runtime support allowlist identical", () => {
+    // Two independent lists have to agree, so a support path cannot be added to
+    // the routing tree, the inventory, or the runtime allowlist on its own.
+    const inventoryKeys = inventory
+      .filter((entry) => entry.classification === "support_session")
+      .map((entry) => `${entry.method} ${entry.route}`)
+      .sort();
+    const allowlistKeys = SUPPORT_SESSION_ALLOWLIST
+      .filter((entry) => entry.path.startsWith("/api/partner/admin/support-sessions"))
+      .map((entry) => `${entry.method} ${entry.path}`)
+      .sort();
+    expect(inventoryKeys).toEqual(allowlistKeys);
+    // Actor logout is the one allowlisted path outside the namespace, and it is
+    // an ordinary session route rather than an administrator route.
+    expect(SUPPORT_SESSION_ALLOWLIST.map((entry) => `${entry.method} ${entry.path}`))
+      .toContain("POST /api/partner/auth/logout");
   });
 
   it("requires an explicit disposition for every app-admin route", () => {

@@ -314,6 +314,60 @@ describe("strict current-session route boundaries", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("never treats the support-mode cookie as authentication", async () => {
+    const http = await import("./http");
+    const handler = vi.fn(async () => http.json({ ok: true }));
+    const response = await http.partnerAdminRoute(handler)(new NextRequest(
+      "https://lvzion.example/api/partner/admin/support-sessions/home",
+      { headers: { cookie: `${http.PARTNER_SUPPORT_SESSION_COOKIE}=support-token-only` } },
+    ));
+    // Support mode is an extra credential on top of a current administrator
+    // session, never a way to become one.
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
+    expect(handler).not.toHaveBeenCalled();
+    expect(actorFromSessionToken).not.toHaveBeenCalled();
+  });
+
+  it("reads the support credential only from its own cookie", async () => {
+    const http = await import("./http");
+    const withCookie = new NextRequest("https://lvzion.example/api/partner/admin/support-sessions/home", {
+      headers: { cookie: `${http.PARTNER_SUPPORT_SESSION_COOKIE}=support-token` },
+    });
+    expect(http.supportSessionTokenFromRequest(withCookie)).toBe("support-token");
+    // Not from a query string, not from a header, not from the session cookie.
+    const fromUrl = new NextRequest(
+      "https://lvzion.example/api/partner/admin/support-sessions/home?support=support-token",
+      { headers: { "x-support-token": "support-token", cookie: `${http.PARTNER_SESSION_COOKIE}=session-token` } },
+    );
+    expect(http.supportSessionTokenFromRequest(fromUrl)).toBeUndefined();
+  });
+
+  it("issues and clears the support credential as a strict host-only cookie", async () => {
+    const http = await import("./http");
+    const { NextResponse } = await import("next/server");
+    const issued = NextResponse.json({ ok: true });
+    http.setPartnerSupportSessionCookie(issued, "support-token", "2099-01-01T00:15:00.000Z");
+    expect(issued.cookies.get(http.PARTNER_SUPPORT_SESSION_COOKIE)).toMatchObject({
+      value: "support-token",
+      httpOnly: true,
+      sameSite: "strict",
+      secure: true,
+      path: "/",
+    });
+    const cleared = NextResponse.json({ ok: true });
+    http.setPartnerSupportSessionCookie(cleared, "support-token", "2099-01-01T00:15:00.000Z");
+    http.clearPartnerSupportSessionCookie(cleared);
+    expect(cleared.cookies.get(http.PARTNER_SUPPORT_SESSION_COOKIE)?.value).toBe("");
+    // Signing out drops the support credential with the session it rode on.
+    const signedOut = NextResponse.json({ ok: true });
+    http.setPartnerSupportSessionCookie(signedOut, "support-token", "2099-01-01T00:15:00.000Z");
+    http.clearPartnerSessionCookie(signedOut);
+    expect(signedOut.cookies.get(http.PARTNER_SUPPORT_SESSION_COOKIE)?.value).toBe("");
+    expect(signedOut.cookies.get(http.PARTNER_SESSION_COOKIE)?.value).toBe("");
+    expect(signedOut.cookies.get(http.PARTNER_LEGACY_SESSION_COOKIE)?.value).toBe("");
+  });
+
   it("retires a current-session route without parsing the body or reserving idempotency", async () => {
     const http = await import("./http");
     const handler = vi.fn(async () => http.json({

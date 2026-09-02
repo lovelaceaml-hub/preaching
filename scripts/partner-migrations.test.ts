@@ -109,21 +109,59 @@ async function temporaryDirectory() {
 }
 
 describe("Partner migration loader and manifest", () => {
-  it("loads the current contiguous 000 through 046 set with historical exceptions", async () => {
+  it("loads the current contiguous 000 through 047 set with historical exceptions", async () => {
     const migrations = await loadPartnerMigrations();
     const manifest = buildPartnerMigrationManifest(migrations);
 
-    expect(migrations).toHaveLength(47);
+    expect(migrations).toHaveLength(48);
     expect(migrations.map((migration) => migration.ordinal)).toEqual(
-      Array.from({ length: 47 }, (_, ordinal) => ordinal),
+      Array.from({ length: 48 }, (_, ordinal) => ordinal),
     );
     expect(migrations[0]?.declaredSchemaVersion).toBeNull();
     expect(migrations[36]?.declaredSchemaVersion).toBeNull();
     expect(migrations.slice(1, 36).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
     expect(migrations.slice(37).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
-    expect(manifest.digest).toBe("81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7");
+    expect(migrations.at(-1)?.filename).toBe("047_admin_support_sessions.sql");
+    expect(manifest.digest).toBe("4c1fcafaec272c15dd3f6884b799ed2d71aff337c937c506042b6960eaf0133c");
     expect(migrations[0]?.checksum).toBe("a6e6f4e55314cc09fc639e7ff6419a90c2413872ad572443fcea9480a28efca1");
-    expect(migrations.at(-1)?.checksum).toBe("31855c6a8830e11609dbf43209ee4d025bf109fd66ac4dc30f2cc0111c0de9e0");
+    expect(migrations.at(-1)?.checksum).toBe("156c35e7f4b8ab527fd4e72d471f460f83963dfac303365f062df0e1b7a23b04");
+  });
+
+  it("keeps support-session authority inside the private database-owned boundary", async () => {
+    const migration = await readFile(join(process.cwd(), "migrations", "partner", "047_admin_support_sessions.sql"), "utf8");
+    expect(migration).toContain("CREATE SCHEMA IF NOT EXISTS partner_internal");
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION partner_internal.assert_support_subject_eligible(");
+    expect(migration).toContain("Support mode never targets an Administrator account");
+    expect(migration).toContain("SECURITY DEFINER\nSET search_path = ''");
+    expect(migration).toContain("CHECK (expires_at = started_at + INTERVAL '15 minutes')");
+    expect(migration).toContain("uniq_partner_support_session_active");
+    expect(migration).toContain("REVOKE ALL ON TABLE partner_support_sessions,");
+    // Every browser-facing Supabase role loses everything on all four tables
+    // and both public guard functions, matching the 044 and 045 convention.
+    for (const role of ["PUBLIC", "anon", "authenticated", "service_role"]) {
+      const branch = role === "PUBLIC"
+        ? migration.slice(migration.indexOf("REVOKE ALL ON TABLE partner_support_sessions,"))
+        : migration.slice(migration.indexOf(`rolname = '${role}'`));
+      const scope = branch.slice(0, branch.indexOf("END IF;") + 1 || undefined);
+      expect(scope, role).toContain("REVOKE ALL ON TABLE partner_support_sessions,");
+      expect(scope, role).toContain("partner_support_session_events FROM");
+      expect(scope, role).toContain("partner_support_session_append_only_guard() FROM");
+      expect(scope, role).toContain("partner_support_session_guard() FROM");
+    }
+    // Nothing is re-granted to service_role, unlike 044 and 045, because
+    // support mode exposes no SECURITY DEFINER entry point the app calls.
+    expect(migration).not.toMatch(/GRANT [\s\S]*TO service_role/);
+    // The 045 sweep ran once, so every table added afterwards attaches the
+    // account-transfer freeze guard for itself.
+    expect(
+      migration.match(/CREATE TRIGGER trg_partner_transfer_source_freeze/g) ?? [],
+    ).toHaveLength(4);
+    // Only the hash of the support token is stored, and no credential or
+    // contact column of any kind appears in this schema.
+    expect(migration).toContain("token_hash BYTEA NOT NULL UNIQUE");
+    expect(migration).not.toMatch(
+      /\b(?:token_value|token_plaintext|password_hash|password_salt|recovery_secret|email_ciphertext|phone_ciphertext|email_lookup_hash|phone_lookup_hash)\b/,
+    );
   });
 
   it("keeps lifecycle authority inside the private database-owned boundary", async () => {

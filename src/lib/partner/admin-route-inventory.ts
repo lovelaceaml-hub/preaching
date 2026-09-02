@@ -24,6 +24,7 @@ export type PartnerRouteClassification =
   | "session"
   | "audit"
   | "admin_modules"
+  | "support_session"
   | "retired"
   | "later_section"
   | "public_or_token"
@@ -264,8 +265,8 @@ export const RETIRED_PARTNER_ROUTES: readonly RetiredPartnerRoute[] = [
 export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
   route: string;
   method: PartnerRouteMethod;
-  classification: "app_admin_account" | "audit" | "admin_modules" | "invitation";
-  featureGate: "module_catalog" | "account_transfer" | null;
+  classification: "app_admin_account" | "audit" | "admin_modules" | "invitation" | "support_session";
+  featureGate: "module_catalog" | "account_transfer" | "support_mode" | null;
   mutationDisposition?: "canonical_admin_read" | "canonical_admin_write";
 }[] = [
   {
@@ -422,6 +423,66 @@ export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
     method: "DELETE",
     classification: "admin_modules",
     featureGate: "module_catalog",
+  },
+  // Section 5A support-session security foundation. Every one of these paths is
+  // also named in the exact positive allowlist in support-session-policy.ts;
+  // that module, not this inventory, is what the runtime enforces. Both are
+  // listed so a new support path cannot appear in only one of them.
+  {
+    route: "/api/partner/admin/support-sessions/start",
+    method: "POST",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_write",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/context",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/exit",
+    method: "POST",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_write",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/home",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/worship",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/rooms",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/module-access",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/support-sessions/activity",
+    method: "GET",
+    classification: "support_session",
+    featureGate: "support_mode",
+    mutationDisposition: "canonical_admin_read",
   },
 ] as const;
 

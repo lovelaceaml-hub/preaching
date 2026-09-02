@@ -110,6 +110,7 @@ export const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES = Object.freeze([
   "044_admin_account_lifecycle.sql",
   "045_account_transfers.sql",
   "046_app_admin_quorum_transfer.sql",
+  "047_admin_support_sessions.sql",
 ] as const);
 const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAME_SET: ReadonlySet<string> = new Set(
   ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES,
@@ -976,6 +977,7 @@ export const ACCOUNT_TRANSFER_REVIEWED_POLICY_ANCHORS: Readonly<Record<string, s
   "043_module_catalog.sql": "a7a9337065c8fd2b18663eb116541a1fbc99c851a876560c25631d8b4703d33c",
   "044_admin_account_lifecycle.sql": "ad5be0a9f13b44f88e740a29b20629d5a0587c035321f0b285b1ad47f3a8d087",
   "045_account_transfers.sql": "d78e85cdb4751b209386eba5872cd7f34b84bf4229cc5a6317768ff264e035c6",
+  "047_admin_support_sessions.sql": "1d31d92c43276df147bd94585f05860f6532691c1f5cc56b3f667147be6dcb72",
 });
 
 export function buildAccountTransferInventory(
@@ -1136,9 +1138,9 @@ export const ACCOUNT_TRANSFER_EXPECTED_POLICY_FIXTURE = Object.freeze([
   { key: "027:terminal-email-auth-tokens", policyClass: "secret_terminal", action: "preserve_history" },
 ]);
 
-export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7";
+export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "4c1fcafaec272c15dd3f6884b799ed2d71aff337c937c506042b6960eaf0133c";
 
 // Updated only when the reviewed carrier-policy fixture changes. Serialization
 // includes every parsed carrier and every policy field, so a new carrier cannot
 // pass without an explicit migration filename and digest update.
-export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "e511d879cc3383eb9fbdfbf67a3800c25dad78559921de9d55881d674ce19ecc";
+export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "4dae1480e8d30bbd16ffdaab4481abab56d6a8ddac97d0db6918567a895d988e";

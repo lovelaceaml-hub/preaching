@@ -33,9 +33,18 @@ import {
   AUTH_POLICY,
   AUTH_RATE_LIMITS,
   AUTH_RESPONSE_POLICY,
+  LV_ZION_SUPPORT_SESSION_COOKIE_POLICY,
   PARTNER_SESSION_COOKIE_POLICY,
+  SESSION_LIFETIMES,
   sessionLifetimeFor,
 } from "./auth-policy";
+import {
+  isSupportModeEnabled,
+  isSupportPathAllowed,
+  SUPPORT_MODE_FLAG,
+  SUPPORT_SESSION_ALLOWLIST,
+  SUPPORT_SESSION_POLICY,
+} from "./support-session-policy";
 import {
   isStopCommand,
   recoverAmbiguousDelivery,
@@ -202,6 +211,66 @@ describe("authentication policy", () => {
     expect(admin.absoluteTtlMs).toBeLessThan(coordinator.absoluteTtlMs);
     expect(coordinator.absoluteTtlMs).toBeLessThan(member.absoluteTtlMs);
     expect(AUTH_POLICY.recoveryTokenTtlMs).toBe(15 * 60_000);
+  });
+
+  it("keeps support mode default off, short lived, and strictly scoped", () => {
+    // Default off. Only the exact string "true" opens it, so a stray value, a
+    // truthy string, or a missing variable all keep it shut.
+    expect(isSupportModeEnabled({})).toBe(false);
+    expect(isSupportModeEnabled({ [SUPPORT_MODE_FLAG]: "1" })).toBe(false);
+    expect(isSupportModeEnabled({ [SUPPORT_MODE_FLAG]: "true" })).toBe(true);
+
+    // A separate credential from the sign-in session, strict and host-only, so
+    // it can never ride a cross-site navigation or stand in for sign-in.
+    expect(LV_ZION_SUPPORT_SESSION_COOKIE_POLICY).toMatchObject({
+      name: "__Host-lv_zion_support",
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+    expect(LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.name)
+      .not.toBe(PARTNER_SESSION_COOKIE_POLICY.name);
+    expect(LV_ZION_SUPPORT_SESSION_COOKIE_POLICY.sameSite)
+      .not.toBe(PARTNER_SESSION_COOKIE_POLICY.sameSite);
+
+    // Fifteen minutes absolute, no idle extension, and far shorter than the
+    // administrator session it depends on.
+    expect(SUPPORT_SESSION_POLICY.absoluteTtlMs).toBe(15 * 60_000);
+    expect(SUPPORT_SESSION_POLICY.idleExtensionMs).toBe(0);
+    expect(SESSION_LIFETIMES.supportSession.absoluteTtlMs)
+      .toBeLessThan(SESSION_LIFETIMES.appAdmin.absoluteTtlMs);
+    expect(SUPPORT_SESSION_POLICY.maxActiveSessionsPerActor).toBe(1);
+  });
+
+  it("never lets support mode reach a credential, export, mutation, or destructive path", () => {
+    // The allowlist is positive, so this is a spot check of the categories the
+    // plan names, not the definition. support-session-policy.test.ts owns the
+    // exhaustive list.
+    for (const [method, route] of [
+      ["POST", "/api/partner/auth/password"],
+      ["POST", "/api/partner/auth/signin"],
+      ["POST", "/api/partner/admin/accounts/[accountId]/recovery"],
+      ["POST", "/api/partner/recovery"],
+      ["GET", "/api/partner/calendar-export"],
+      ["GET", "/api/partner/calendar-feed/[token]"],
+      ["PATCH", "/api/partner/admin/accounts/[accountId]"],
+      ["DELETE", "/api/partner/organization/delete"],
+      ["GET", "/api/worship/assignments"],
+      ["GET", "/api/rooms/reservations"],
+      ["GET", "/api/partner/assignments"],
+      ["GET", "/api/partner/admin/audit"],
+    ] as const) {
+      expect(isSupportPathAllowed(route, method), `${method} ${route}`).toBe(false);
+    }
+    // Every allowlisted page is a read except the three session controls and
+    // the actor's own sign-out.
+    const writeMethods = SUPPORT_SESSION_ALLOWLIST.filter((entry) => entry.method !== "GET");
+    expect(writeMethods.map((entry) => entry.path).sort()).toEqual([
+      "/api/partner/admin/support-sessions/exit",
+      "/api/partner/admin/support-sessions/start",
+      "/api/partner/auth/logout",
+    ]);
   });
 
   it("says the same thing to everybody who asks for access, and never names an address", () => {

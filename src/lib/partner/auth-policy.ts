@@ -41,6 +41,21 @@ export const LV_ZION_SESSION_COOKIE_POLICY = Object.freeze({
   path: "/",
 });
 
+/**
+ * The support-mode credential is a separate cookie from the sign-in session.
+ * It is SameSite=Strict because it must never ride a cross-site navigation,
+ * and it is a `__Host-` cookie, so the browser also requires Secure and a
+ * host-only, path-"/" scope. Its value is an opaque token whose hash alone is
+ * stored; the token never appears in a URL, a body, browser storage, or a cache.
+ */
+export const LV_ZION_SUPPORT_SESSION_COOKIE_POLICY = Object.freeze({
+  name: "__Host-lv_zion_support",
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict" as const,
+  path: "/",
+});
+
 // Accepted temporarily so the existing Preaching pilot can move to the
 // shared LV Zion session without signing everybody out at once.
 export const LEGACY_PREACHING_SESSION_COOKIE =
@@ -76,6 +91,11 @@ export const SESSION_LIFETIMES = Object.freeze({
   scopedLeader: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
   globalScheduler: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
   appAdmin: Object.freeze({ idleTtlMs: 12 * HOUR, absoluteTtlMs: 12 * HOUR }),
+  // Support mode is a separate credential with one absolute lifetime and no
+  // idle timeout at all, so idle and absolute are deliberately identical: use
+  // never extends it. Migration 047 pins the same 15 minutes as a CHECK
+  // constraint measured by the database clock.
+  supportSession: Object.freeze({ idleTtlMs: 15 * MINUTE, absoluteTtlMs: 15 * MINUTE }),
 });
 
 export function sessionLifetimeFor(
