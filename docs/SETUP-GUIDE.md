@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: August 9, 2026 (current-contract refresh after Step E1)
+Last updated: September 1, 2026 (Section 6B operator orientation)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
@@ -16,12 +16,12 @@ permission map. This guide contains both current operator procedures and dated
 release records; dated records are not instructions to restore retired access
 paths.
 
-## Migrations `031`–`032` — applied production state
+## Historical production migration record: `031`-`032`
 
 Migration `031` widened the `CHECK` on `partner_auth_attempts.operation` to
 accept `'signup'`. Migration `032` added server-derived Worship and Rooms
-module grants. Both are now applied in production; no new rows were created by
-the rollout.
+module grants. The August 8 rollout applied both in production; no new rows were
+created by that rollout.
 
 The migrations are additive and immutable. `recordAuthOutcome` deliberately
 swallows a CHECK violation so a missing rate-limit migration cannot replace a
@@ -32,8 +32,11 @@ files in its ordered ledger. The source files are:
 /Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql
 ```
 
-`031` leaves the database at schema `1031`; the production rollout then applied
-`032` and now reads schema `1032`.
+`031` left the database at schema `1031`; the August 8 production rollout then
+applied `032` and recorded schema `1032`. A later [August 28 production activation
+record](HANDOFF.md#verified-production-activation) documents migration `042` /
+schema `1042` as the last locally documented and verified state. Live schema was
+not queried in this documentation pass.
 
 Migration `032` adds the server-only
 `partner_module_grants` table. It records which account may use Worship or
@@ -104,8 +107,8 @@ access. This exact procedure was executed on August 8, 2026.
     LIMIT 1;
    ```
 
-   Production is now expected to read `1032`. The August 8 application record
-   started at `1030`, applied `031` and then `032` in order, and is complete. If
+   The August 8 application record started at `1030`, applied `031` and then
+   `032` in order, and recorded schema `1032`. If
    a future check returns anything other than the current documented version,
    stop and reconcile the ledger before applying any new file; do not reapply
    `031` or `032`.
@@ -173,8 +176,8 @@ access. This exact procedure was executed on August 8, 2026.
    SELECT count(*) FROM public.partner_module_grants;
    ```
 
-   The latest version should be `1032`, the table should exist, RLS should be
-   `true`, and both browser-role privilege checks should be `false`. The
+   The August 8 postflight record read version `1032`, the table existed, RLS was
+   `true`, and both browser-role privilege checks were `false`. The
    ordered ledger should contain 33 Partner migration rows. The final count
    query must return `0`; D1 grants no one access. Keep the verified backup and
    the migration files unchanged for the D2 rollout.
@@ -189,8 +192,8 @@ at `026`. Schema versions `1027`–`1030` and the representative objects from
 migration bodies were not replayed. The exact `031` and `032` bodies were
 applied in order under the `partner_ordered_migrations` advisory lock.
 
-Postflight verified schema `1032`, 33 schema-ledger rows, 33 ordered Partner
-rows ending at `032_module_grants.sql`, the `partner_module_grants` table with
+The August 8 postflight record verified schema `1032`, 33 schema-ledger rows, 33
+ordered Partner rows ending at `032_module_grants.sql`, the `partner_module_grants` table with
 RLS enabled, `false` SELECT privileges for both `anon` and `authenticated`,
 and zero grant rows. The Preaching backup export contained 488 tables and
 6,007 rows. The broader multi-source backup job also recorded unrelated
@@ -265,7 +268,10 @@ a username plus password.
   bookings). At Anthony's direction, https://lvrooms.web.app remains a second,
   live Firebase scheduler. The two calendars do not synchronize.
 
-Production is current through Partner migration `032`/schema `1032`. The
+The last locally documented and verified production database state is Partner
+migration `042`/schema `1042`, recorded in the [August 28 production activation
+record](HANDOFF.md#verified-production-activation). Live schema was not queried
+in this documentation pass. The earlier
 module-grants rollout verified a fresh encrypted Preaching export of 488 tables
 and 6,007 rows, with the new table under RLS, no browser-role SELECT privilege,
 and zero grant rows. The earlier Rooms import produced 18 active
@@ -274,8 +280,48 @@ password was rotated and the protected Vercel and Keychain connections verified
 afterward.
 
 The older `f77ef88` release and its `1021`/`1025` schema statements are preserved
-as history. The current published baseline is `8a3334a` at schema `1032`; do not
-point a branch preview at production Supabase.
+as history. The published baseline `8a3334a` and schema `1032` belong to the
+earlier module-grants record. The last locally documented production schema is
+`1042` after migration `042`, as recorded in the [August 28 production activation
+record](HANDOFF.md#verified-production-activation). Live schema was not queried
+in this documentation pass. Do not point a branch preview at production
+Supabase.
+
+## Firebase Worship authority and transition boundary
+
+Use the [Operations Runbook](OPERATIONS-RUNBOOK.md) for the complete operator
+sequence and the [Firebase data inventory](FIREBASE-DATA-INVENTORY.md) for the
+13-resource ledger. The inventory SHA-256 is
+`4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`.
+
+The Firebase Worship Duty app remains the current materialized schedule
+authority during transition. Current production uses [Members & access](https://lvzion.vercel.app/partner/manage)
+and [account](https://lvzion.vercel.app/partner/me); branch-only `/manage` and
+repurposed `/me` are not live until a later release. The Google Sheet supplies recognized fields and
+explicitly represented duties. Firebase-only corrections remain possible for
+fields the Sheet does not represent. The future bridge is one way from the
+Firebase schedule to a planned Vercel projection. It does not write the Sheet,
+write Firebase from Vercel, or carry rosters, settings, requests, tokens, song
+collections, reminder markers, credentials, or secrets.
+
+For an existing service, non-empty Sheet `time`, `worship`, and `choirSong`
+values update their matching Firebase fields. Blank optional values preserve
+those Firebase fields. For a new service, blank optional values are stored
+blank. A represented duty with a blank member cell explicitly clears that duty,
+while an omitted duty remains unchanged. Date and service identity are not
+patched. A zero-service parse leaves Firebase unchanged. This is field-level
+Sheet precedence, not a blanket replacement rule.
+
+The static sender source is `BRANCH ONLY` and `DEFAULT OFF`. The receiver,
+production migration, sender deployment, authoring enablement, and authority
+cutover are `PLANNED`. Counts are `not measured` and live metadata is `not
+queried`. Do not run a Firebase deploy, migration, writer freeze, bridge
+enablement, redirect, or cutover from this guide. Use the active plan only after
+its written review, backup, parity, reconciliation, and rollback gates pass.
+
+If a duty or roster identity cannot be resolved, keep it as a manual-review
+item. Do not create an account, grant, or department mapping to make the issue
+disappear. Preserve historical actors and audit evidence.
 
 ### Feature switches
 

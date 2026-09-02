@@ -19,8 +19,17 @@ Read these complete paths before any work:
 2. `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`: the active plan
    and its full `## Build log`. Sections 1A, 1B, 2, and 3 are complete. The
    August 30, 2026 research and review planning gate is complete. Section 4A,
-   Administrator account services, APIs, roles, and audit, is the next code
-   unit, ready and not started.
+   Administrator account services, APIs, roles, and audit, is in progress.
+   Account services, including authentication, Administrator, password, and
+   outbox work, are committed at `6f4a9b3`. Section 4A UI and integration
+   remain incomplete. Luna xhigh is active on the remaining implementation and
+   verification under one `executor_luna`; the shared foundation earned Root
+   Sol PASS and a fresh Terra PASS after correction 12. Section 4A is not
+   complete.
+   Canonical user-facing routes are `/manage` and `/me`, accessible from `/`,
+   but remain `BRANCH ONLY` until a later release. Current production uses
+   legacy `/partner/manage` and `/partner/me`; their redirect behavior is
+   branch-only, and APIs are unchanged.
 3. `/Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md`: confirmed
    current production behavior only.
 4. `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`:
@@ -33,26 +42,25 @@ Fast mode is enabled for this LV Zion plan as of August 30, 2026. Interpret
 Anthony's word 'Soul' as Sol. Root Sol remains controller-only and never
 implements or mutates project or production state. Up to 10 Sol agents, 20
 Terra agents, and 100 Luna agents may run, subject to the platform hard limit
-of 100 active agents total, including root and all models. Additional Sol and
-Terra agents may receive bounded ownership for research, planning,
-implementation, testing, documentation, Git, release, flags, monitoring, or
-cutover. At 40 percent or more weekly availability for the relevant model
-family, extra Sol and Terra agents may take any bounded role. Below 40 percent
-for a model family, Sol subagents return to planning, architecture,
-coordination, and review only, while Terra agents return to read-only review
-and challenge only. Do not start new Sol or Terra mutation capsules for a model
-family below that threshold; any running mutation capsule for that family stops
-at its next safe boundary and hands off to Luna Max. Luna Max is then the only
-implementation lane for that model family. A Sol or Terra implementation agent
-uses its explicitly assigned model and effort. Luna agents may perform
-research, testing, documentation, and implementation, and every Luna
-implementation agent runs at Luna Max. A Terra agent assigned the reviewer role
-is read-only for that assignment, but Terra is not globally review-only.
+of 100 active agents total, including root and all models. All Sol agents are
+limited to planning, research, architecture, coordination, inspection, and
+review only. All Terra agents are limited to read-only review and challenge
+only. Luna xhigh is the sole lane for implementation, verification,
+documentation mutation, Git, migrations, deployments, feature flags, release,
+and cutover. Current and future work uses immediate deterministic verification
+and rollback evidence. No monitoring, observation, soak, or elapsed wait window
+is a required gate or implementation lane. Current reset availability is 99
+percent, and no Sol or Terra mutation or operations work is assigned even at
+that level.
+If either family falls below 40 percent weekly availability, Sol and Terra
+return to these same original non-mutation roles. No new Sol or Terra mutation
+capsule may start, and any running one stops at its next safe boundary for
+Luna xhigh handoff.
 
 Fast-mode parallel work requires independent read-only work or disjoint
 absolute-path ownership. Shared migrations, schemas, authorization interfaces,
-Git integration, release, production deployment, feature flags, monitoring, and
-cutover retain one explicit owner at a time. Root Sol remains controller-only
+Git integration, release, production deployment, feature flags, and cutover
+retain one explicit owner at a time. Root Sol remains controller-only
 and never implements. Claude remains usage-gated to at most three calls total,
 only after Sections 4B, 5A, and 9A.
 

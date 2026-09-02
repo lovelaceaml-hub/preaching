@@ -14,6 +14,7 @@ import {
   requestRoomAccess,
   reviewRoomAccessRequest,
 } from "./access";
+import { requireRoomsApprovedMember } from "./internals";
 
 type QueryClient = Pick<PGlite, "query"> | Transaction;
 type Row = Record<string, unknown>;
@@ -282,6 +283,130 @@ describe.sequential("Study Rooms access requests", () => {
            archived_at = NULL,
            pre_archive_status = NULL`,
       );
+    }
+  });
+
+  it("uses the database clock for past, exact-boundary, and future grants", async () => {
+    const cases = [
+      {
+        label: "T minus 1 hour",
+        userId: "usr_rooms_grant_clock_before",
+        grantId: "mgt_rooms_grant_clock_before",
+        startedAt: "CURRENT_TIMESTAMP - INTERVAL '1 hour'",
+        expectsEffectiveAccess: true,
+      },
+      {
+        label: "T",
+        userId: "usr_rooms_grant_clock_at",
+        grantId: "mgt_rooms_grant_clock_at",
+        startedAt: "CURRENT_TIMESTAMP",
+        expectsEffectiveAccess: true,
+      },
+      {
+        label: "T plus 1 hour",
+        userId: "usr_rooms_grant_clock_after",
+        grantId: "mgt_rooms_grant_clock_after",
+        startedAt: "CURRENT_TIMESTAMP + INTERVAL '1 hour'",
+        expectsEffectiveAccess: false,
+      },
+    ] as const;
+
+    for (const testCase of cases) {
+      const testActor = actor(testCase.userId, `Grant Clock ${testCase.label}`);
+      await sql.run(
+        `INSERT INTO partner_profiles
+          (id, display_name, email_verified_at, active, deleted_at, created_at, updated_at)
+         VALUES (?, ?, CURRENT_TIMESTAMP, 1, NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+        [testActor.user.id, testActor.user.displayName],
+      );
+
+      if (testCase.label === "T") {
+        const boundary = await sql.all<{ exact_start: boolean; effective_at_boundary: boolean }>(
+          `WITH clock AS (SELECT CURRENT_TIMESTAMP AS instant),
+           inserted AS (
+             INSERT INTO partner_module_grants
+               (id, user_id, module, started_at, granted_by_user_id, grant_reason, created_at)
+             SELECT ?, ?, 'rooms', clock.instant, ?, ?, clock.instant
+               FROM clock
+             RETURNING started_at
+           )
+           SELECT started_at = CURRENT_TIMESTAMP AS exact_start,
+                  started_at <= CURRENT_TIMESTAMP AS effective_at_boundary
+             FROM inserted`,
+          [testCase.grantId, testActor.user.id, admin.user.id, `${testCase.label} grant`],
+        );
+        expect(boundary).toEqual([{ exact_start: true, effective_at_boundary: true }]);
+      } else {
+        await sql.run(
+          `INSERT INTO partner_module_grants
+            (id, user_id, module, started_at, granted_by_user_id, grant_reason, created_at)
+           VALUES (?, ?, 'rooms', ${testCase.startedAt}, ?, ?, CURRENT_TIMESTAMP)`,
+          [testCase.grantId, testActor.user.id, admin.user.id, `${testCase.label} grant`],
+        );
+      }
+
+      sql.clearQueryLog();
+      if (testCase.expectsEffectiveAccess) {
+        await expect(requireRoomsApprovedMember(sql, testActor.user.id))
+          .resolves.toBe(testActor.user.displayName);
+      } else {
+        await expect(requireRoomsApprovedMember(sql, testActor.user.id))
+          .rejects.toMatchObject({ code: "member_not_approved", status: 404 });
+      }
+      const approvalLookup = sql.recordedQueries.find((query) =>
+        query.includes("SELECT profile.display_name") && query.includes("FROM partner_module_grants"));
+      expect(approvalLookup).toContain("grant_row.started_at <= CURRENT_TIMESTAMP");
+
+      sql.clearQueryLog();
+      if (testCase.expectsEffectiveAccess) {
+        await expect(requestRoomAccess(testActor, { reason: `${testCase.label} request` }, sql))
+          .rejects.toMatchObject({ code: "already_granted", status: 409 });
+        const requestLookup = sql.recordedQueries.find((query) =>
+          query.includes("SELECT id FROM partner_module_grants"));
+        expect(requestLookup).toContain("started_at <= CURRENT_TIMESTAMP");
+        continue;
+      }
+
+      const pending = await requestRoomAccess(testActor, { reason: "Future grant request" }, sql);
+      expect(pending.changed).toBe(true);
+      sql.clearQueryLog();
+      await expect(reviewRoomAccessRequest(
+        admin,
+        pending.request.id,
+        { decision: "approve", reason: "Do not approve before the grant starts." },
+        sql,
+      )).rejects.toMatchObject({ code: "grant_not_active", status: 409 });
+      expect(await sql.get<Row>(
+        "SELECT status FROM rooms_access_requests WHERE id = ?",
+        [pending.request.id],
+      )).toMatchObject({ status: "pending" });
+      expect(await sql.all<Row>(
+        "SELECT action FROM rooms_audit_events WHERE resource_id = ? ORDER BY created_at, id",
+        [pending.request.id],
+      )).toEqual([{ action: "access_request_created" }]);
+      const grantLookups = sql.recordedQueries.filter((query) =>
+        query.includes("SELECT id FROM partner_module_grants"));
+      expect(grantLookups).toHaveLength(2);
+      expect(grantLookups[0]).toContain("started_at <= CURRENT_TIMESTAMP");
+      expect(grantLookups[1]).toContain("started_at > CURRENT_TIMESTAMP");
+
+      await sql.run(
+        "UPDATE partner_module_grants SET started_at = CURRENT_TIMESTAMP WHERE id = ?",
+        [testCase.grantId],
+      );
+      await expect(requireRoomsApprovedMember(sql, testActor.user.id))
+        .resolves.toBe(testActor.user.displayName);
+      const approved = await reviewRoomAccessRequest(
+        admin,
+        pending.request.id,
+        { decision: "approve", reason: "Grant is effective at the database clock." },
+        sql,
+      );
+      expect(approved).toMatchObject({
+        changed: true,
+        grantId: null,
+        request: { status: "approved", requesterUserId: testActor.user.id },
+      });
     }
   });
 });

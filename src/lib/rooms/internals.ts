@@ -97,6 +97,7 @@ export async function requireRoomsApprovedMember(
           SELECT 1 FROM partner_module_grants grant_row
            WHERE grant_row.user_id = profile.id
              AND grant_row.module = 'rooms'
+             AND grant_row.started_at <= CURRENT_TIMESTAMP
              AND grant_row.ended_at IS NULL
         )`,
     [userId],

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { LvZionModuleNav } from "@/components/LvZionModuleNav";
 import { PublicAccessNotice } from "@/components/PublicAccessNotice";
 import { BottomNav, TopBar } from "@/components/Nav";
-import { isPartnerPublicPath } from "@/lib/partner/navigation";
+import { isPartnerPublicPath, isPathOrChild } from "@/lib/partner/navigation";
 
 export function AppFrame({
   children,
@@ -39,6 +39,9 @@ export function AppFrame({
     pathname.startsWith("/rooms-directions") ||
     pathname.startsWith("/rooms-preview") ||
     pathname.startsWith("/rooms-unification-preview") ||
+    pathname.startsWith("/lv-zion-admin-preview") ||
+    isPathOrChild(pathname, "/manage") ||
+    isPathOrChild(pathname, "/me") ||
     pathname.startsWith("/worship") ||
     pathname.startsWith("/worship-directions");
 

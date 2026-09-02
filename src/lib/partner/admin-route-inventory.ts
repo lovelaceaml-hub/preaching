@@ -229,7 +229,7 @@ export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
   route: string;
   method: PartnerRouteMethod;
   classification: "app_admin_account" | "audit" | "admin_modules";
-  featureGate: "module_catalog" | null;
+  featureGate: "module_catalog" | "account_transfer" | null;
   mutationDisposition?: "canonical_admin_read" | "canonical_admin_write";
 }[] = [
   {
@@ -292,6 +292,34 @@ export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
     method: "GET",
     classification: "audit",
     featureGate: null,
+  },
+  {
+    route: "/api/partner/admin/accounts/transfer/preview",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: "account_transfer",
+    mutationDisposition: "canonical_admin_write",
+  },
+  {
+    route: "/api/partner/admin/accounts/transfer/apply",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: "account_transfer",
+    mutationDisposition: "canonical_admin_write",
+  },
+  {
+    route: "/api/partner/admin/accounts/transfer/reversal/preview",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: "account_transfer",
+    mutationDisposition: "canonical_admin_write",
+  },
+  {
+    route: "/api/partner/admin/accounts/transfer/reversal/apply",
+    method: "POST",
+    classification: "app_admin_account",
+    featureGate: "account_transfer",
+    mutationDisposition: "canonical_admin_write",
   },
   {
     route: "/api/partner/admin/modules",
@@ -437,6 +465,9 @@ function dispositionForKnownRoute(
   method: PartnerRouteMethod,
 ): PartnerRouteDisposition | null {
   const key = `${method}:${route}`;
+  const reviewedEntry = REVIEWED_PARTNER_ADMIN_ROUTES.find(
+    (entry) => entry.route === route && entry.method === method,
+  );
   const retired = RETIRED_ROUTE_KEYS.get(key);
   if (retired) {
     return {
@@ -471,9 +502,6 @@ function dispositionForKnownRoute(
   if (routeMatchesPrefix(route, "/api/partner/global-roles")) return null;
 
   const isAdminRoute = routeMatchesPrefix(route, "/api/partner/admin");
-  const reviewedEntry = REVIEWED_PARTNER_ADMIN_ROUTES.find(
-    (entry) => entry.route === route && entry.method === method,
-  );
   if (isAdminRoute) {
     if (!reviewedEntry) return null;
     return {

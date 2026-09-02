@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalAccountPath,
+  canonicalManagementPath,
+  canonicalSessionReturnPath,
   isPartnerPublicPath,
+  isPathOrChild,
   safePartnerReturnTo,
   signInPathFor,
 } from "./navigation";
@@ -27,6 +31,43 @@ describe("safe Partner return paths", () => {
       .toBe("/partner/contacts?view=follow_up");
   });
 
+  it("returns canonical account and Administrator paths with allowlisted state", () => {
+    expect(canonicalAccountPath({ setupUsername: "1", ignored: "drop" })).toBe("/me?setupUsername=1");
+    expect(canonicalAccountPath({ setupUsername: "true" })).toBe("/me");
+    expect(canonicalManagementPath({ tab: "access", ignored: "drop" })).toBe("/manage?tab=access");
+    expect(canonicalManagementPath({ tab: "people" })).toBe("/manage?tab=accounts");
+    expect(canonicalManagementPath({ tab: "structure" })).toBe("/manage?tab=organization");
+    expect(canonicalManagementPath({ tab: "https://example.org" })).toBe("/manage");
+  });
+
+  it("preserves only a validated opaque account on Accounts or Access", () => {
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(canonicalManagementPath({ tab: "accounts", account: accountId, ignored: "drop" }))
+      .toBe(`/manage?tab=accounts&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "access", account: accountId }))
+      .toBe(`/manage?tab=access&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "people", account: accountId }))
+      .toBe(`/manage?tab=accounts&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "overview", account: accountId }))
+      .toBe("/manage?tab=overview");
+    expect(canonicalManagementPath({ tab: "accounts", account: "casey@example.test" }))
+      .toBe("/manage?tab=accounts");
+  });
+
+  it("canonicalizes legacy account aliases before sign-in", () => {
+    expect(safePartnerReturnTo("/partner/me?setupUsername=1")).toBe("/me?setupUsername=1");
+    expect(safePartnerReturnTo("/partner/manage?tab=access")).toBe("/manage?tab=access");
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(safePartnerReturnTo(`/manage?tab=accounts&account=${accountId}`))
+      .toBe(`/manage?tab=accounts&account=${accountId}`);
+    expect(safePartnerReturnTo(`/partner/manage?tab=accounts&account=${accountId}`))
+      .toBe(`/manage?tab=accounts&account=${accountId}`);
+    expect(canonicalSessionReturnPath("/partner/manage", `?tab=access&account=${accountId}`))
+      .toBe(`/manage?tab=access&account=${accountId}`);
+    expect(signInPathFor(canonicalSessionReturnPath("/partner/manage", `?tab=accounts&account=${accountId}`)))
+      .toBe(`/signin?returnTo=%2Fmanage%3Ftab%3Daccounts%26account%3D${accountId}`);
+  });
+
   it("returns members to the shared LV Zion hub, Worship Duty, or Study Rooms", () => {
     expect(safePartnerReturnTo("/")).toBe("/");
     expect(safePartnerReturnTo("/worship")).toBe("/worship");
@@ -42,7 +83,22 @@ describe("safe Partner return paths", () => {
     // Preaching Companion is closed (PREACHING_COMPANION_ENABLED unset), so
     // /partner is a dead end. Deeper account pages under it stay allowed.
     expect(safePartnerReturnTo("/partner")).toBe("/");
-    expect(safePartnerReturnTo("/partner/me")).toBe("/partner/me");
+    expect(safePartnerReturnTo("/me")).toBe("/me");
+    expect(safePartnerReturnTo("/manage")).toBe("/manage");
+  });
+
+  it("strips unknown query and fragment state from direct canonical destinations", () => {
+    expect(safePartnerReturnTo("/manage?tab=access&ignored=drop#fragment")).toBe("/manage?tab=access");
+    expect(safePartnerReturnTo("/me?setupUsername=1&ignored=drop#fragment")).toBe("/me?setupUsername=1");
+    expect(safePartnerReturnTo("/manage?ignored=drop#fragment")).toBe("/manage");
+    expect(safePartnerReturnTo("/me?ignored=drop#fragment")).toBe("/me");
+  });
+
+  it("keeps a session challenge on one canonical sign-in return target", () => {
+    expect(canonicalSessionReturnPath("/me")).toBe("/me");
+    expect(canonicalSessionReturnPath("/partner/me")).toBe("/me");
+    expect(canonicalSessionReturnPath("/me", "?returnTo=%2Fsignin%3FreturnTo%3D%252Fme")).toBe("/me");
+    expect(signInPathFor(canonicalSessionReturnPath("/partner/me"))).toBe("/signin?returnTo=%2Fme");
   });
 
   it("rejects sign-in, recovery, join, external, and lookalike destinations", () => {
@@ -83,12 +139,24 @@ describe("public partner paths", () => {
     ]) {
       expect(isPartnerPublicPath(path), path).toBe(true);
     }
-    for (const path of ["/partner", "/partner/me", "/partner/manage", "/partner/schedule"]) {
+    for (const path of ["/partner", "/partner/me", "/partner/manage", "/partner/schedule", "/me", "/manage"]) {
       expect(isPartnerPublicPath(path), path).toBe(false);
     }
   });
 
   it("never sends a member back to one of them after signing in", () => {
     expect(safePartnerReturnTo("/partner/email")).toBe("/");
+  });
+});
+
+describe("independent Administrator route boundaries", () => {
+  it("does not treat lookalike paths as Administrator apps", () => {
+    expect(isPathOrChild("/manage", "/manage")).toBe(true);
+    expect(isPathOrChild("/manage/", "/manage")).toBe(true);
+    expect(isPathOrChild("/manage?tab=access", "/manage")).toBe(false);
+    expect(isPathOrChild("/management", "/manage")).toBe(false);
+    expect(isPathOrChild("/members", "/me")).toBe(false);
+    expect(isPathOrChild("/me", "/me")).toBe(true);
+    expect(isPathOrChild("/me/settings", "/me")).toBe(true);
   });
 });

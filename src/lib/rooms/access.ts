@@ -108,7 +108,8 @@ export async function requestRoomAccess(
     await lockUser(tx, actor.user.id);
     const currentGrant = await tx.get<Row>(
       `SELECT id FROM partner_module_grants
-        WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL`,
+        WHERE user_id = ? AND module = 'rooms'
+          AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL`,
       [actor.user.id],
     );
     if (currentGrant) {
@@ -248,10 +249,24 @@ export async function reviewRoomAccessRequest(
       }
       const grant = await tx.get<Row>(
         `SELECT id FROM partner_module_grants
-          WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL`,
+          WHERE user_id = ? AND module = 'rooms'
+            AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL`,
         [requesterUserId],
       );
       if (!grant) {
+        const scheduledGrant = await tx.get<Row>(
+          `SELECT id FROM partner_module_grants
+            WHERE user_id = ? AND module = 'rooms'
+              AND started_at > CURRENT_TIMESTAMP AND ended_at IS NULL`,
+          [requesterUserId],
+        );
+        if (scheduledGrant) {
+          throw new RoomsDataError(
+            "grant_not_active",
+            "Study Rooms access is scheduled but not active yet.",
+            409,
+          );
+        }
         grantId = newId("mgt");
         await tx.run(
           `INSERT INTO partner_module_grants

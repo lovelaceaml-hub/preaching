@@ -144,7 +144,7 @@ export function LvZionMemberHome({
           </Link>
           {model.signedIn ? (
             <Link
-              href="/partner/me"
+              href="/me"
               className="min-h-11 rounded-xl border border-[#bdb4a8] bg-white px-3.5 py-2.5 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929] sm:px-4"
             >
               {memberHomeAccountLabel(model.displayName)}
@@ -203,7 +203,7 @@ export function LvZionMemberHome({
             ))}
             {model.isAppAdmin ? (
               <Link
-                href="/partner/manage"
+                href="/manage"
                 className="inline-flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-[#d7d0c5] bg-[#faf8f4] px-4 py-3 text-sm font-bold text-[#27343d] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#7f3929]"
                 data-admin-entry
               >
@@ -228,7 +228,7 @@ export function LvZionMemberHome({
                 <>
                   Private to signed-in LV Zion members. New here?{" "}
                   <Link
-                    href="/partner/request-access"
+                    href="/signup"
                     className="font-semibold text-[#7f3929] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7f3929]"
                   >
                     Ask for an account

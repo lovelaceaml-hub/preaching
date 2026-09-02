@@ -359,7 +359,7 @@ export function SignInForm() {
                 name="password"
                 required
                 type="password"
-                minLength={10}
+                minLength={15}
                 autoComplete="new-password"
                 value={setupPassword}
                 onChange={(event) => setSetupPassword(event.target.value)}
@@ -373,7 +373,7 @@ export function SignInForm() {
                 name="confirmPassword"
                 required
                 type="password"
-                minLength={10}
+                minLength={15}
                 autoComplete="new-password"
                 value={setupConfirm}
                 onChange={(event) => setSetupConfirm(event.target.value)}

@@ -73,6 +73,7 @@ export interface ManagementSnapshot {
     name: string;
     role: "app_admin" | "group_leader" | "unit_leader";
     scopeLabel: string;
+    ageGroupId?: string;
     companionEnabled: boolean;
     companionAgeGroupId?: string;
     groupId?: string;
@@ -81,6 +82,120 @@ export interface ManagementSnapshot {
   ageGroups: AgeGroupRecord[];
   members: MemberRecord[];
   invitations: InviteRecord[];
+  legacyDataUnavailable?: boolean;
+}
+
+export type ManagementCoreSnapshot = Pick<ManagementSnapshot, "viewer" | "ageGroups">;
+export type ManagementLegacySnapshot = Pick<ManagementSnapshot, "members" | "invitations"> & {
+  ageGroups?: AgeGroupRecord[];
+  legacyDataUnavailable?: boolean;
+};
+
+export type AdminAccountModuleSource =
+  | "administrator"
+  | "direct_grant"
+  | "worship_department_membership"
+  | "explicit_denial"
+  | "module_unavailable"
+  | "none";
+
+export type AdminAccountModuleStatus = "active" | "coming_soon" | "archived" | "unavailable";
+
+export type AdminAccountLifecycleAction =
+  | "suspend"
+  | "begin_deletion_review"
+  | "approve_deletion_review"
+  | "cancel_deletion_review"
+  | "reactivate";
+
+export interface AdminAccountPendingReviewSummary {
+  id: string;
+  state: "pending" | "approved" | "cancelled";
+  createdAt: string;
+  expectedAccountRevision: number;
+}
+
+export interface AdminAccountAllowedActions {
+  suspend: boolean;
+  beginDeletionReview: boolean;
+  approveDeletionReview: boolean;
+  cancelDeletionReview: boolean;
+  reactivate: boolean;
+  editProfile: boolean;
+  manageModules: boolean;
+  issueRecovery: boolean;
+}
+
+export interface AdminAccountModuleDecision {
+  key: string;
+  moduleKey?: string;
+  granted: boolean;
+  effectiveAccess: boolean;
+  effective: boolean;
+  canActivate: boolean;
+  status: AdminAccountModuleStatus;
+  catalogState?: AdminAccountModuleStatus;
+  route: string | null;
+  source: AdminAccountModuleSource;
+  sources: readonly AdminAccountModuleSource[];
+  suppressedSources: readonly AdminAccountModuleSource[];
+  denial?: string | null;
+  denialExplanation?: string | null;
+  catalog: string;
+}
+
+export interface AdminAccountRecord {
+  id: string;
+  displayName: string;
+  memberTitle: string | null;
+  verificationState: "verified" | "pending" | "not_configured";
+  effectiveState: "pending_verification" | "operational" | "suspended" | "deletion_review" | "deactivated";
+  lifecycleState: "operational" | "suspended" | "deletion_review" | "deactivated";
+  emailMasked: string | null;
+  accountRevision: number;
+  lifecycleVersion: number;
+  authGeneration: number;
+  placement: {
+    id: string;
+    ageGroupId: string;
+    groupId: string;
+    unitId: string | null;
+    ageGroupName?: string;
+    groupName?: string;
+    unitName?: string | null;
+    startedAt: string;
+  } | null;
+  roles: ReadonlyArray<{
+    id: string;
+    role: string;
+    scope: { ageGroupId: string | null; groupId: string | null; unitId: string | null };
+    startedAt: string;
+  }>;
+  worship: ReadonlyArray<{
+    id: string;
+    departmentId: string;
+    departmentName?: string;
+    role: "coordinator" | "member";
+    startedAt: string;
+  }>;
+  activeSessionCount: number;
+  pendingReview: AdminAccountPendingReviewSummary | null;
+  allowedActions: AdminAccountAllowedActions;
+  modules: Readonly<Record<string, AdminAccountModuleDecision>>;
+}
+
+export interface AdminAccountDirectoryResponse {
+  accounts: readonly AdminAccountRecord[];
+  nextCursor: string | null;
+  limit: number;
+}
+
+export interface AdminRecoveryQueueResult {
+  queued: true;
+  requestId: string;
+  accountId: string;
+  expiresAt: string;
+  provider: "pending_auth_integration";
 }
 
 export interface NewInvitation {
@@ -102,14 +217,14 @@ export interface NewInvitation {
 
 export interface PartnerManagementClient {
   load(): Promise<ManagementSnapshot>;
+  loadCore?: () => Promise<ManagementCoreSnapshot>;
+  loadLegacy?: (core: ManagementCoreSnapshot) => Promise<ManagementLegacySnapshot>;
   createInvitation(input: NewInvitation): Promise<InviteRecord>;
   resendInvitation(id: string, title?: MemberTitle): Promise<InviteRecord>;
   revokeInvitation(id: string): Promise<InviteRecord>;
   previewArchive(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<ArchivePreview>;
   archiveNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
   restoreNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
-  previewDelete(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<DeletePreview>;
-  deleteNode(input: { kind: "age-group" | "group" | "unit"; id: string; confirmName?: string }): Promise<void>;
   createNode(input: {
     kind: "age-group" | "group" | "unit";
     name: string;
@@ -139,16 +254,6 @@ export interface PartnerManagementClient {
     groupId: string;
     unitId?: string;
   }): Promise<void>;
-  deactivateMember(input: { membershipId?: string; reason: string }): Promise<void>;
-  restoreMember(input: {
-    membershipId?: string;
-    reason: string;
-    ageGroupId: string;
-    groupId: string;
-    unitId?: string;
-  }): Promise<void>;
-  previewDeleteMember(membershipId: string): Promise<DeletePreview>;
-  deleteMember(membershipId: string, confirmName?: string): Promise<void>;
   appointLeader(input: {
     role: "group_leader" | "unit_leader";
     groupId?: string;
@@ -168,23 +273,4 @@ export interface ArchivePreview {
     message: string;
     action: "review_people" | "edit_leader" | "review_invitations";
   }>;
-}
-
-export interface DeletePreview {
-  id: string;
-  type?: "age_group" | "group" | "unit";
-  name: string;
-  impact: {
-    people?: number;
-    leaders?: number;
-    invitations?: number;
-    assignments: number;
-    audits: number;
-    descendants?: number;
-    globalRoles?: number;
-    scopedRoles?: number;
-  };
-  requiresTypedName: boolean;
-  canDelete: boolean;
-  warning: string;
 }

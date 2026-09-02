@@ -1,4 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  lvZionBaseUrl,
+  playwrightWebServerEnvironment,
+  lvZionStaticConfigGuardCommand,
+  validateLvZionPlaywrightConfigEnvironment,
+} from "./scripts/lv-zion-playwright-config-helper";
+
+validateLvZionPlaywrightConfigEnvironment(process.env);
+const baseURL = lvZionBaseUrl(process.env);
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -9,7 +18,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:3218",
+    baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -24,17 +33,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "node scripts/start-lv-zion-member-e2e.mjs",
-    url: "http://127.0.0.1:3218/",
+    command: lvZionStaticConfigGuardCommand("member"),
+    url: `${baseURL}/`,
     reuseExistingServer: false,
     timeout: 300_000,
-    env: {
-      ...process.env,
-      LV_ZION_TEST_MODE: "true",
-      LV_ZION_TEST_PORT: "3218",
-      LV_ZION_PUBLIC_DEMO: "false",
-      PREACHING_COMPANION_ENABLED: "false",
-      STUDY_ROOMS_ENABLED: "true",
-    },
+    env: playwrightWebServerEnvironment(process.env),
   },
 });

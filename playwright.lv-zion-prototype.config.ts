@@ -1,4 +1,13 @@
 import { defineConfig } from "@playwright/test";
+import {
+  lvZionBaseUrl,
+  lvZionStaticConfigGuardCommand,
+  playwrightWebServerEnvironment,
+  validateLvZionPlaywrightConfigEnvironment,
+} from "./scripts/lv-zion-playwright-config-helper";
+
+validateLvZionPlaywrightConfigEnvironment(process.env);
+const baseURL = lvZionBaseUrl(process.env);
 
 export default defineConfig({
   testDir: "./docs/design/lv-zion-app/prototype",
@@ -8,9 +17,8 @@ export default defineConfig({
   timeout: 60_000,
   retries: 0,
   reporter: "list",
-  outputDir: "/private/tmp/lv-zion-app-prototype-playwright",
   use: {
-    baseURL: "http://127.0.0.1:3022",
+    baseURL,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
@@ -25,9 +33,10 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "python3 -m http.server 3022 --bind 127.0.0.1",
-    url: "http://127.0.0.1:3022/docs/design/lv-zion-app/prototype/index.html",
+    command: lvZionStaticConfigGuardCommand("prototype"),
+    url: `${baseURL}/docs/design/lv-zion-app/prototype/index.html`,
     reuseExistingServer: false,
     timeout: 120_000,
+    env: playwrightWebServerEnvironment(process.env),
   },
 });

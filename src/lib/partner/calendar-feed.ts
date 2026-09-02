@@ -4,9 +4,36 @@ import {
   requireCompanionPilotActor,
   requireCompanionPilotAgeGroup,
 } from "./companion-access";
+import {
+  acquireUserAuthorityLock,
+  withPassedTransactionContext,
+  type PassedTransactionContext,
+} from "./account-authority";
 import { PartnerError, type PartnerActor } from "./types";
 
 type Row = Record<string, unknown>;
+
+function transferInProgress(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+async function assertCalendarFeedMutationAllowed(
+  tx: PassedTransactionContext,
+  userId: string,
+): Promise<void> {
+  if (tx.dialect !== "postgres") return;
+  const profile = await tx.get<Row>(
+    "SELECT transfer_in_progress FROM partner_profiles WHERE id = ? FOR UPDATE",
+    [userId],
+  );
+  if (transferInProgress(profile?.transfer_in_progress)) {
+    throw new PartnerError(
+      "transfer_in_progress",
+      "Calendar feed changes are unavailable while an account transfer is in progress.",
+      409,
+    );
+  }
+}
 
 function icsText(value: unknown): string {
   return String(value ?? "")
@@ -92,10 +119,12 @@ async function renderCalendar(db: PartnerSql, userId: string, includeCancelled: 
 
 export async function createCalendarFeed(actor: PartnerActor) {
   requireCompanionPilotActor(actor);
-  const token = newOpaqueToken();
-  const createdAt = new Date().toISOString();
   const db = getPartnerDb();
-  await db.transaction(async (tx) => {
+  const token = await withPassedTransactionContext(db, async (tx) => {
+    await acquireUserAuthorityLock(tx, actor.user.id);
+    await assertCalendarFeedMutationAllowed(tx, actor.user.id);
+    const nextToken = newOpaqueToken();
+    const createdAt = new Date().toISOString();
     await tx.run(
       "UPDATE partner_calendar_feeds SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
       [createdAt, actor.user.id],
@@ -104,18 +133,23 @@ export async function createCalendarFeed(actor: PartnerActor) {
       `INSERT INTO partner_calendar_feeds
         (id, user_id, token_hash, created_at, revoked_at)
        VALUES (?, ?, ?, ?, NULL)`,
-      [newId("cal"), actor.user.id, hashSecret(token), createdAt],
+      [newId("cal"), actor.user.id, hashSecret(nextToken), createdAt],
     );
+    return nextToken;
   });
   return { path: `/api/partner/calendar-feed/${token}` };
 }
 
 export async function revokeCalendarFeed(actor: PartnerActor) {
   requireCompanionPilotActor(actor);
-  const result = await getPartnerDb().run(
-    "UPDATE partner_calendar_feeds SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-    [new Date().toISOString(), actor.user.id],
-  );
+  const result = await withPassedTransactionContext(getPartnerDb(), async (tx) => {
+    await acquireUserAuthorityLock(tx, actor.user.id);
+    await assertCalendarFeedMutationAllowed(tx, actor.user.id);
+    return tx.run(
+      "UPDATE partner_calendar_feeds SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+      [new Date().toISOString(), actor.user.id],
+    );
+  });
   return { revoked: result.changes };
 }
 

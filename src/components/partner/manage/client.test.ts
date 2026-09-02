@@ -1,0 +1,725 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { accessExplanation, accessTabHref, adminAccountDirectoryPath, adminAccountSearchPayload, isRecoveryEligible, issueAdminRecoveryAndRefresh, mergeAdminAccountPages, previewAdminModuleMutation, recoveryTargetForAccount, saveAdminModuleAccessAndRefresh } from "./MembersAccessPanel";
+import { accountDetailHref, accountRecoveryHref, adminAccountDetailPath, adminAccountLifecyclePayload, adminAccountSearchPayload as directorySearchPayload, mergeAdminAccountPages as mergeDirectoryPages, mutateAdminAccountLifecycleAndRefresh } from "./AccountDirectoryPanel";
+import { beginManagementLoad, managementViewerFromSession, saveMemberChanges } from "./client";
+import { ManagementApp } from "./ManagementApp";
+import type { AccessRequest } from "./MembersAccessPanel";
+import type { AccountRequest } from "./AccountDirectoryPanel";
+import type { AdminAccountModuleDecision, AdminAccountRecord, AgeGroupRecord, ManagementCoreSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
+
+const navigationState = vi.hoisted(() => ({ tab: "accounts" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(`tab=${navigationState.tab}`),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
+vi.mock("next/link", () => ({ default: ({ children }: { children?: unknown }) => children }));
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ageGroups: AgeGroupRecord[] = [{
+  id: "age-1",
+  name: "Young Adults",
+  memberCount: 1,
+  groups: [{ id: "group-a", name: "North Circle", memberCount: 1, units: [{ id: "unit-b", name: "Unit B", memberCount: 1 }] }],
+}];
+
+const sourceText = (relativePath: string) => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
+
+const editableMember: MemberRecord = {
+  id: "member-1",
+  membershipId: "membership-1",
+  name: "Casey Vale",
+  title: "sister",
+  initials: "CV",
+  ageGroupId: "age-1",
+  ageGroupName: "Young Adults",
+  groupId: "group-a",
+  groupName: "North Circle",
+  unitId: "unit-a",
+  unitName: "Unit A",
+  role: "member",
+  status: "active",
+};
+
+const moduleDecision = (overrides: Partial<AdminAccountModuleDecision> = {}): AdminAccountModuleDecision => ({
+  key: "rooms",
+  moduleKey: "rooms",
+  granted: false,
+  effectiveAccess: false,
+  effective: false,
+  canActivate: true,
+  status: "active",
+  route: "/rooms",
+  source: "none",
+  sources: ["none"],
+  suppressedSources: [],
+  denial: null,
+  denialExplanation: null,
+  catalog: "active",
+  ...overrides,
+});
+
+const account = (modules: Partial<Record<"worship" | "rooms", AdminAccountModuleDecision>> = {}): AdminAccountRecord => ({
+  id: "account-1",
+  displayName: "Casey Vale",
+  memberTitle: null,
+  verificationState: "verified",
+  effectiveState: "operational",
+  lifecycleState: "operational",
+  emailMasked: "c••••y@example.test",
+  accountRevision: 4,
+  lifecycleVersion: 2,
+  authGeneration: 2,
+  placement: null,
+  roles: [],
+  worship: [],
+  activeSessionCount: 1,
+  pendingReview: null,
+  allowedActions: { suspend: true, beginDeletionReview: true, approveDeletionReview: false, cancelDeletionReview: false, reactivate: false, editProfile: true, manageModules: true, issueRecovery: true },
+  modules: {
+    worship: moduleDecision({ key: "worship", moduleKey: "worship", route: "/worship" }),
+    rooms: moduleDecision(),
+    ...modules,
+  },
+});
+
+describe("Administrator viewer scope mapping", () => {
+  it("uses the specific authorized group scope instead of membership order", () => {
+    const viewer = managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [
+        { id: "unit-membership", role: "unit_leader", ageGroupId: "age-1", groupId: "group-b", unitId: "unit-other" },
+        { id: "group-membership", role: "group_leader", ageGroupId: "age-1", groupId: "group-a", unitId: null },
+      ],
+      scopes: {
+        isAppAdmin: false,
+        ageGroupIds: ["age-1"],
+        managedGroupIds: ["group-a"],
+        managedUnitIds: ["unit-b"],
+      },
+    }, ageGroups);
+    expect(viewer).toMatchObject({ role: "group_leader", groupId: "group-a", unitId: undefined });
+  });
+
+  it("fails closed when no membership matches an authoritative managed scope", () => {
+    expect(() => managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [{ id: "member", role: "member", ageGroupId: "age-1", groupId: "group-a", unitId: "unit-a" }],
+      scopes: { isAppAdmin: false, ageGroupIds: ["age-1"], managedGroupIds: [], managedUnitIds: [] },
+    }, ageGroups)).toThrow("Administrator scope could not be verified.");
+  });
+
+  it("fails closed when more than one group membership matches", () => {
+    expect(() => managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [
+        { id: "group-a", role: "group_leader", ageGroupId: "age-1", groupId: "group-a", unitId: null },
+        { id: "group-b", role: "group_leader", ageGroupId: "age-1", groupId: "group-b", unitId: null },
+      ],
+      scopes: { isAppAdmin: false, ageGroupIds: ["age-1"], managedGroupIds: ["group-a", "group-b"], managedUnitIds: [] },
+    }, ageGroups)).toThrow("Administrator scope could not be verified.");
+  });
+
+  it("fails closed when more than one unit membership matches", () => {
+    expect(() => managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [
+        { id: "unit-a", role: "unit_leader", ageGroupId: "age-1", groupId: "group-a", unitId: "unit-a" },
+        { id: "unit-b", role: "unit_leader", ageGroupId: "age-1", groupId: "group-a", unitId: "unit-b" },
+      ],
+      scopes: { isAppAdmin: false, ageGroupIds: ["age-1"], managedGroupIds: [], managedUnitIds: ["unit-a", "unit-b"] },
+    }, ageGroups)).toThrow("Administrator scope could not be verified.");
+  });
+
+  it("fails closed when group and unit assignments both match", () => {
+    expect(() => managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [
+        { id: "group-a", role: "group_leader", ageGroupId: "age-1", groupId: "group-a", unitId: null },
+        { id: "unit-b", role: "unit_leader", ageGroupId: "age-1", groupId: "group-a", unitId: "unit-b" },
+      ],
+      scopes: { isAppAdmin: false, ageGroupIds: ["age-1"], managedGroupIds: ["group-a"], managedUnitIds: ["unit-b"] },
+    }, ageGroups)).toThrow("Administrator scope could not be verified.");
+  });
+
+  it("fails closed when a matching membership has no returned age group", () => {
+    expect(() => managementViewerFromSession({
+      user: { displayName: "Morgan Reed" },
+      memberships: [{ id: "group-a", role: "group_leader", ageGroupId: "age-missing", groupId: "group-a", unitId: null }],
+      scopes: { isAppAdmin: false, ageGroupIds: ["age-missing"], managedGroupIds: ["group-a"], managedUnitIds: [] },
+    }, ageGroups)).toThrow("Administrator scope could not be verified.");
+  });
+
+  it.each([true, false])("saves an enabled=%s module decision, then adopts the exact refreshed account detail", async (enabled) => {
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const request: AccessRequest = async <T>(path: string, init?: RequestInit) => {
+      requests.push({ path, init });
+      return account() as T;
+    };
+    const refreshed = { ...account(), accountRevision: 5 };
+    const outcome = await saveAdminModuleAccessAndRefresh({
+      accountId: "account-1",
+      module: "rooms",
+      enabled,
+      reason: "Current service",
+      expectedAccessRevision: 4,
+      idempotencyKey: "admin-module:account-1:rooms:change-1",
+      request,
+      refresh: async () => refreshed,
+    });
+
+    expect(outcome).toMatchObject({ kind: "refreshed", data: refreshed });
+    expect(outcome.data).not.toHaveProperty("accounts");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/api/partner/admin/accounts/account-1/modules/rooms",
+      init: {
+        method: "PATCH",
+        body: JSON.stringify({ enabled, reason: "Current service", expectedAccessRevision: 4 }),
+        headers: { "Idempotency-Key": "admin-module:account-1:rooms:change-1" },
+      },
+    });
+  });
+
+  it("reports a saved decision when the authoritative refresh fails without inventing a decision", async () => {
+    const request: AccessRequest = async <T>() => account() as T;
+    const outcome = await saveAdminModuleAccessAndRefresh({
+      accountId: "account-1",
+      module: "rooms",
+      enabled: true,
+      reason: "Current service",
+      expectedAccessRevision: 4,
+      idempotencyKey: "admin-module:account-1:rooms:change-2",
+      request,
+      refresh: async () => { throw new Error("Refresh unavailable"); },
+    });
+
+    expect(outcome).toMatchObject({ kind: "saved_refresh_failed", message: "Refresh unavailable" });
+    expect(outcome).not.toHaveProperty("data");
+  });
+
+  it("issues a recovery link to the verified address with a revision and stable idempotency key", async () => {
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const request: AccessRequest = async <T>(path: string, init?: RequestInit) => {
+      requests.push({ path, init });
+      return {
+        queued: true,
+        requestId: "rcv_0123456789abcdef0123456789abcdef",
+        accountId: "account-1",
+        expiresAt: "2026-08-31T10:00:00.000Z",
+        provider: "pending_auth_integration",
+      } as T;
+    };
+    const refreshed = { ...account(), accountRevision: 5 };
+    const outcome = await issueAdminRecoveryAndRefresh({
+      accountId: "account-1",
+      expectedAccountRevision: 4,
+      reason: "Administrator requested a fresh sign-in link",
+      idempotencyKey: "admin-recovery:account-1:issue-1",
+      request,
+      refresh: async () => refreshed,
+    });
+
+    expect(outcome).toMatchObject({ kind: "refreshed", data: refreshed, result: { queued: true } });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      path: "/api/partner/admin/accounts/account-1/recovery",
+      init: {
+        method: "POST",
+        headers: { "Idempotency-Key": "admin-recovery:account-1:issue-1" },
+        body: JSON.stringify({ expectedAccountRevision: 4, reason: "Administrator requested a fresh sign-in link" }),
+      },
+    });
+    expect(String(requests[0]?.init?.body)).not.toContain("@");
+    expect(outcome.data).not.toHaveProperty("accounts");
+  });
+
+  it("keeps the issuance result when refresh fails and preserves the retry truth", async () => {
+    const request: AccessRequest = async <T>() => ({
+      queued: true,
+      requestId: "rcv_0123456789abcdef0123456789abcdef",
+      accountId: "account-1",
+      expiresAt: "2026-08-31T10:00:00.000Z",
+      provider: "pending_auth_integration",
+    } as T);
+    const outcome = await issueAdminRecoveryAndRefresh({
+      accountId: "account-1",
+      expectedAccountRevision: 4,
+      reason: "Fresh sign-in link requested",
+      idempotencyKey: "admin-recovery:account-1:issue-2",
+      request,
+      refresh: async () => { throw new Error("Refresh unavailable"); },
+    });
+
+    expect(outcome).toMatchObject({ kind: "saved_refresh_failed", message: "Refresh unavailable", result: { queued: true } });
+    expect(outcome).not.toHaveProperty("data");
+  });
+
+  it("targets any authoritative eligible account, not only app administrators", () => {
+    const nonAdmin: AdminAccountRecord = {
+      ...account(),
+      id: "usr_44444444444444444444444444444444",
+      roles: [{ id: "member-role", role: "member", scope: { ageGroupId: null, groupId: null, unitId: null }, startedAt: "2026-08-01T09:00:00.000Z" }],
+    };
+    expect(isRecoveryEligible(nonAdmin)).toBe(true);
+    expect(recoveryTargetForAccount([nonAdmin], nonAdmin.id)).toBe(nonAdmin);
+
+    const pending: AdminAccountRecord = {
+      ...nonAdmin,
+      id: "usr_55555555555555555555555555555555",
+      verificationState: "pending",
+      effectiveState: "pending_verification",
+      emailMasked: null,
+      allowedActions: { suspend: false, beginDeletionReview: false, approveDeletionReview: false, cancelDeletionReview: false, reactivate: false, editProfile: true, manageModules: false, issueRecovery: false },
+    };
+    const suspended: AdminAccountRecord = {
+      ...nonAdmin,
+      id: "usr_66666666666666666666666666666666",
+      effectiveState: "suspended",
+      lifecycleState: "suspended",
+      allowedActions: { suspend: false, beginDeletionReview: false, approveDeletionReview: false, cancelDeletionReview: false, reactivate: false, editProfile: true, manageModules: false, issueRecovery: false },
+    };
+    expect(isRecoveryEligible(pending)).toBe(false);
+    expect(isRecoveryEligible(suspended)).toBe(false);
+    expect(recoveryTargetForAccount([pending, suspended], pending.id)).toBeNull();
+    expect(recoveryTargetForAccount([nonAdmin], "missing-account")).toBeNull();
+
+    const accessSource = sourceText("./MembersAccessPanel.tsx");
+    expect(accessSource).toContain("member.allowedActions.issueRecovery === true");
+    expect(accessSource).not.toContain("roles.some((role) => role.role === \"app_admin\")");
+    expect(accessSource).toContain("const activeSelectedAccountId = requestedAccountId");
+    expect(accessSource).toContain("router.replace(accessTabHref(basePath))");
+    expect(accessTabHref("/manage")).toBe("/manage?tab=access");
+  });
+
+  it("clears deep-link recovery state when search or reset replaces the collection, not pagination", () => {
+    const accessSource = sourceText("./MembersAccessPanel.tsx");
+    const searchStart = accessSource.indexOf("async function searchAccounts");
+    const loadMoreStart = accessSource.indexOf("async function loadMoreAccounts");
+    const resetStart = accessSource.indexOf("function resetSearch");
+    expect(searchStart).toBeGreaterThanOrEqual(0);
+    expect(loadMoreStart).toBeGreaterThan(searchStart);
+    expect(resetStart).toBeGreaterThan(loadMoreStart);
+    expect(accessSource).toContain("const suppressedRequestedAccountId = useRef<string | null>(null)");
+    expect(accessSource).toContain("suppressedRequestedAccountId.current === requestedAccountId");
+    expect(accessSource.slice(searchStart, loadMoreStart)).toContain("clearRequestedAccount();");
+    expect(accessSource.slice(loadMoreStart, resetStart)).not.toContain("clearRequestedAccount();");
+    expect(accessSource.slice(resetStart, accessSource.indexOf("useEffect(() =>", resetStart))).toContain("clearRequestedAccount();");
+  });
+
+  it("keeps the recovery workflow on the canonical endpoint and preview-only copy", () => {
+    const panelSource = sourceText("./MembersAccessPanel.tsx");
+    expect(panelSource).toContain("/api/partner/admin/accounts/${encodeURIComponent(accountId)}/recovery");
+    expect(panelSource).toContain("Send recovery link");
+    expect(panelSource).toContain("Preview only: no recovery link was issued");
+    expect(panelSource).not.toContain("/api/partner/members/");
+    expect(panelSource).not.toContain("/recovery-email");
+    expect(panelSource).not.toContain("New recovery email");
+  });
+
+  it("refreshes the exact mutation target and keeps preview lifecycle controls inert", () => {
+    const accessSource = sourceText("./MembersAccessPanel.tsx");
+    const directorySource = sourceText("./AccountDirectoryPanel.tsx");
+    expect(accessSource).toContain("refresh: () => fetchAccountDetail(target.member.id)");
+    expect(accessSource).toContain("refresh: () => fetchAccountDetail(target.id)");
+    expect(accessSource).toContain("preserveRefreshedAccount(outcome.data)");
+    expect(accessSource).not.toContain("refresh: fetchAccess");
+    expect(directorySource).toContain("account.allowedActions[LIFECYCLE_PERMISSION[action]]");
+    expect(directorySource).toContain('suspend: "suspend"');
+    expect(directorySource).toContain('begin_deletion_review: "beginDeletionReview"');
+    expect(directorySource).toContain('cancel_deletion_review: "cancelDeletionReview"');
+    expect(directorySource).toContain('reactivate: "reactivate"');
+    expect(directorySource).toContain("disabled={preview}");
+    expect(directorySource).toContain("Preview only: lifecycle controls are disabled.");
+    expect(directorySource).toContain("Returned sources:");
+    expect(directorySource).toContain("Suppressed sources:");
+    expect(directorySource).toContain("Availability:");
+    expect(directorySource).toContain('decision.source === "explicit_denial" ? "Denied"');
+  });
+
+  it("keeps Accounts and Access available when legacy snapshot data is unavailable", () => {
+    const clientSource = sourceText("./client.ts");
+    const managementSource = sourceText("./ManagementApp.tsx");
+    expect(clientSource).toContain("legacyDataUnavailable = true");
+    expect(clientSource).toContain("return { members: [] }");
+    expect(clientSource).toContain("return { invitations: [] }");
+    expect(clientSource).toContain("legacyDataUnavailable,");
+    expect(managementSource).toContain("snapshot.legacyDataUnavailable");
+    expect(managementSource).toContain('tab !== "accounts" && tab !== "access"');
+  });
+
+  it("returns core authority while a never-resolving legacy load continues in the background", async () => {
+    let legacyStarted = false;
+    const core = {
+      viewer: { name: "Morgan Reed", role: "app_admin" as const, scopeLabel: "All age groups", companionEnabled: false },
+      ageGroups,
+    };
+    const client = {
+      load: async () => ({ ...core, members: [], invitations: [] }),
+      loadCore: async () => core,
+      loadLegacy: async () => {
+        legacyStarted = true;
+        return new Promise<never>(() => undefined);
+      },
+    } satisfies Pick<PartnerManagementClient, "load" | "loadCore" | "loadLegacy">;
+
+    const pending = await beginManagementLoad(client);
+    expect(pending.core).toBe(core);
+    expect(legacyStarted).toBe(true);
+    expect(await Promise.race([Promise.resolve(pending.core.viewer.role), Promise.resolve("legacy blocked")])).toBe("app_admin");
+
+    const managementSource = sourceText("./ManagementApp.tsx");
+    expect(managementSource).toContain("const pending = await beginManagementLoad(client)");
+    expect(managementSource).toContain("void pending.legacy.then");
+    expect(managementSource).toContain('tab !== "accounts" && tab !== "access"');
+    expect(managementSource).toContain('subject="Invitations"');
+    expect(managementSource).toContain("data is still loading");
+  });
+
+  it("mounts Accounts before a never-resolving legacy load", async () => {
+    navigationState.tab = "accounts";
+    let legacyStarted = false;
+    const core: ManagementCoreSnapshot = {
+      viewer: { name: "Morgan Reed", role: "app_admin", scopeLabel: "All age groups", companionEnabled: false },
+      ageGroups,
+    };
+    const client = {
+      load: async () => ({ ...core, members: [], invitations: [] }),
+      loadCore: async () => core,
+      loadLegacy: async () => {
+        legacyStarted = true;
+        return new Promise<never>(() => undefined);
+      },
+    } as unknown as PartnerManagementClient;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ accounts: [], nextCursor: null, limit: 50 }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => { root.render(createElement(ManagementApp, { client })); });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await act(async () => undefined);
+      expect(legacyStarted).toBe(true);
+      expect(host.textContent).toContain("Accounts");
+      expect(host.textContent).toContain("Find an account");
+      navigationState.tab = "overview";
+      await act(async () => { root.render(createElement(ManagementApp, { client })); });
+      expect(host.textContent).toContain("Overview data is still loading");
+      expect(host.textContent).not.toContain("0 members");
+      navigationState.tab = "organization";
+      await act(async () => { root.render(createElement(ManagementApp, { client })); });
+      expect(host.textContent).toContain("Organization data is still loading");
+      navigationState.tab = "accounts";
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves core after legacy error, fails closed on overlapping core retry, then restores on retry", async () => {
+    navigationState.tab = "accounts";
+    let coreAttempts = 0;
+    const core: ManagementCoreSnapshot = {
+      viewer: { name: "Morgan Reed", role: "app_admin", scopeLabel: "All age groups", companionEnabled: false },
+      ageGroups,
+    };
+    const client = {
+      load: async () => ({ ...core, members: [], invitations: [] }),
+      loadCore: async () => {
+        coreAttempts += 1;
+        if (coreAttempts === 2) throw new Error("Core refresh unavailable");
+        return core;
+      },
+      loadLegacy: async () => { throw new Error("Legacy roster unavailable"); },
+    } as unknown as PartnerManagementClient;
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ accounts: [], nextCursor: null, limit: 50 }), { status: 200, headers: { "Content-Type": "application/json" } })));
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+    try {
+      await act(async () => { root.render(createElement(ManagementApp, { client })); });
+      await settle();
+      await act(async () => undefined);
+      expect(host.textContent).toContain("Find an account");
+
+      const overlappingClient = { ...client };
+      await act(async () => { root.render(createElement(ManagementApp, { client: overlappingClient })); });
+      await settle();
+      await act(async () => undefined);
+      expect(host.textContent).toContain("Organization could not be loaded");
+      expect(host.textContent).not.toContain("Find an account");
+
+      const retry = host.querySelector("button");
+      expect(retry).not.toBeNull();
+      await act(async () => { retry?.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+      await settle();
+      await act(async () => undefined);
+      expect(host.textContent).toContain("Find an account");
+
+      navigationState.tab = "overview";
+      await act(async () => { root.render(createElement(ManagementApp, { client: overlappingClient })); });
+      await settle();
+      await act(async () => undefined);
+      expect(host.textContent).toContain("Overview data is unavailable");
+      expect(host.textContent).not.toContain("0 members");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+      navigationState.tab = "accounts";
+    }
+  });
+
+  it("fails closed after a core refresh error while retaining legacy-only error truth", () => {
+    const managementSource = sourceText("./ManagementApp.tsx");
+    const coreCatch = managementSource.indexOf("setSnapshot(null)");
+    expect(coreCatch).toBeGreaterThanOrEqual(0);
+    expect(managementSource.slice(coreCatch - 100, coreCatch + 160)).toContain("setLegacyLoading(false)");
+    expect(managementSource).toContain("setSnapshot((current) => current ? { ...current, legacyDataUnavailable: true }");
+    expect(managementSource).toContain("void load().catch(() => undefined)");
+    expect(managementSource).toContain("Organization could not be loaded");
+  });
+
+  it("keeps legacy-dependent panels and member actions truthful until the legacy load succeeds", () => {
+    const managementSource = sourceText("./ManagementApp.tsx");
+    expect(managementSource).toContain("const legacyReady = !legacyLoading && !snapshot.legacyDataUnavailable");
+    expect(managementSource).toContain('subject="Overview"');
+    expect(managementSource).toContain('subject="Organization"');
+    expect(managementSource).toContain('subject="Invitations"');
+    expect(managementSource).toContain("legacyReady && leaderTarget");
+    expect(managementSource).toContain("legacyReady && <EditMemberDialog");
+    expect(managementSource).toContain("setArchiveTarget(null)");
+    expect(managementSource).toContain("setLeaderTarget(null)");
+    expect(managementSource).toContain("if (sequence !== loadSequence.current) {");
+    expect(managementSource).toContain("if (sequence !== loadSequence.current) return;");
+    expect(managementSource).toContain("void pending.legacy?.catch(() => undefined)");
+  });
+
+  it("uses authoritative effective status for derived access and denial precedence", () => {
+    const member = account({
+      worship: moduleDecision({ key: "worship", moduleKey: "worship", route: "/worship", granted: true, effectiveAccess: true, effective: true, source: "administrator", sources: ["administrator"] }),
+      rooms: moduleDecision({ source: "explicit_denial", granted: true, effectiveAccess: true, effective: true, sources: ["explicit_denial"], suppressedSources: ["direct_grant", "worship_department_membership"], denial: "Module is not available to this account", denialExplanation: "Explicit module denial suppresses every other access source." }),
+    });
+    expect(accessExplanation(member, "worship")).toMatchObject({ status: "granted", source: "administrator" });
+    expect(accessExplanation(member, "rooms")).toMatchObject({ status: "denied", source: "explicit_denial", suppressedSources: ["direct_grant", "worship_department_membership"] });
+    const accessSource = sourceText("./MembersAccessPanel.tsx");
+    expect(accessSource).toContain("access.status === \"granted\"");
+    expect(accessSource).toContain("Direct grant:");
+  });
+
+  it("uses the POST search contract without placing the query in a URL", () => {
+    expect(adminAccountDirectoryPath("next-page")).toBe("/api/partner/admin/accounts?limit=50&cursor=next-page");
+    expect(adminAccountSearchPayload(" Casey Vale ", "next-page")).toEqual({ displayName: "Casey Vale", cursor: "next-page", limit: 50 });
+    expect(adminAccountSearchPayload("casey@example.test")).toEqual({ email: "casey@example.test", limit: 50 });
+    expect(adminAccountSearchPayload("   ")).toBeNull();
+  });
+
+  it("deduplicates accounts while loading a cursor page", () => {
+    const nextAccount = { ...account(), id: "account-2", displayName: "Taylor Park" };
+    const merged = mergeAdminAccountPages(
+      { accounts: [account()], nextCursor: "next-page", limit: 50 },
+      { accounts: [account(), nextAccount], nextCursor: null, limit: 50 },
+    );
+    expect(merged.accounts.map((member) => member.id)).toEqual(["account-1", "account-2"]);
+    expect(merged.nextCursor).toBeNull();
+  });
+
+  it("keeps the account detail URL opaque and safely scoped to the Accounts tab", () => {
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(accountDetailHref("/manage", accountId)).toBe(`/manage?tab=accounts&account=${accountId}`);
+    expect(accountDetailHref("/manage")).toBe("/manage?tab=accounts");
+    expect(accountRecoveryHref("/manage", accountId)).toBe(`/manage?tab=access&account=${accountId}`);
+    expect(adminAccountDetailPath(accountId)).toBe(`/api/partner/admin/accounts/${accountId}`);
+    const directorySource = sourceText("./AccountDirectoryPanel.tsx");
+    const managementSource = sourceText("./ManagementApp.tsx");
+    expect(directorySource).toContain("router.replace(accountDetailHref(basePath))");
+    expect(directorySource).toContain("account.effectiveState");
+    expect(directorySource).toContain("account.verificationState === \"pending\"");
+    expect(directorySource).toContain("account.activeSessionCount");
+    expect(directorySource).toContain("account.pendingReview");
+    expect(directorySource).toContain("account.allowedActions[LIFECYCLE_PERMISSION[action]]");
+    expect(directorySource).toContain("begin_deletion_review: \"beginDeletionReview\"");
+    expect(directorySource).not.toContain("/api/partner/members");
+    expect(managementSource).not.toContain("AccountDirectoryPanel members=");
+    expect(managementSource).not.toContain("manageableMembers");
+    expect(managementSource).toContain("item.id !== \"accounts\"");
+    expect(directorySource).toContain("Returned sources:");
+    expect(directorySource).toContain("Suppressed sources:");
+    expect(directorySource).toContain("Availability:");
+    expect(directorySource).toContain("Preview only: lifecycle controls are disabled.");
+  });
+
+  it("uses authoritative POST search and keyset pagination without PII in URLs", () => {
+    expect(directorySearchPayload("Casey Vale", "next-page")).toEqual({ displayName: "Casey Vale", cursor: "next-page", limit: 50 });
+    expect(directorySearchPayload("casey@example.test")).toEqual({ email: "casey@example.test", limit: 50 });
+    expect(directorySearchPayload("  ")).toBeNull();
+    const second = { ...account(), id: "account-2", displayName: "Taylor Park" };
+    const merged = mergeDirectoryPages(
+      { accounts: [account()], nextCursor: "next-page", limit: 50 },
+      { accounts: [account(), second], nextCursor: null, limit: 50 },
+    );
+    expect(merged.accounts.map((item) => item.id)).toEqual(["account-1", "account-2"]);
+    expect(adminAccountDirectoryPath("next-page")).toBe("/api/partner/admin/accounts?limit=50&cursor=next-page");
+  });
+
+  it.each(["suspend", "begin_deletion_review", "reactivate"] as const)("sends the %s lifecycle action with revision and bounded reason", async (action) => {
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const request: AccountRequest = async <T>(path: string, init?: RequestInit) => {
+      requests.push({ path, init });
+      return account() as T;
+    };
+    const refreshed = { ...account(), lifecycleVersion: 3, authGeneration: 3 };
+    const outcome = await mutateAdminAccountLifecycleAndRefresh({
+      accountId: "account-1",
+      action,
+      expectedAccountRevision: 4,
+      reason: " Current lifecycle review ",
+      reviewId: "review-ignored",
+      request,
+      refresh: async () => refreshed,
+    });
+    expect(outcome).toMatchObject({ kind: "refreshed", data: refreshed });
+    expect(requests[0]).toMatchObject({
+      path: "/api/partner/admin/accounts/account-1/lifecycle",
+      init: { method: "PATCH", body: JSON.stringify({ action, expectedAccountRevision: 4, reason: "Current lifecycle review" }) },
+    });
+    expect(requests[0]?.init?.headers).toBeUndefined();
+    expect(String(requests[0]?.init?.body)).not.toContain("@");
+  });
+
+  it("sends the cancellation review ID only for cancel_deletion_review", async () => {
+    expect(adminAccountLifecyclePayload("cancel_deletion_review", 4, "Cancel review", "review-1")).toEqual({ action: "cancel_deletion_review", expectedAccountRevision: 4, reason: "Cancel review", reviewId: "review-1" });
+    expect(() => adminAccountLifecyclePayload("cancel_deletion_review", 4, "Cancel review")).toThrow("pending deletion review");
+  });
+
+  it("keeps approval unavailable and rejects an unsupported lifecycle request", () => {
+    expect(() => adminAccountLifecyclePayload("approve_deletion_review", 4, "Approve review", "review-1")).toThrow("not available");
+    const directorySource = sourceText("./AccountDirectoryPanel.tsx");
+    expect(directorySource).toContain("Approval remains unavailable because the backend approval boundary is still pending.");
+    expect(directorySource).toContain("Approve deletion review unavailable");
+  });
+
+  it("preserves stale errors and saved-but-refresh-failed truth for lifecycle changes", async () => {
+    const staleRequest: AccountRequest = async () => { throw new Error("The account changed. Refresh before trying again."); };
+    await expect(mutateAdminAccountLifecycleAndRefresh({
+      accountId: "account-1",
+      action: "suspend",
+      expectedAccountRevision: 4,
+      reason: "Suspend for review",
+      request: staleRequest,
+      refresh: async () => account(),
+    })).rejects.toThrow("account changed");
+
+    const outcome = await mutateAdminAccountLifecycleAndRefresh({
+      accountId: "account-1",
+      action: "suspend",
+      expectedAccountRevision: 4,
+      reason: "Suspend for review",
+      request: async <T>() => account() as T,
+      refresh: async () => { throw new Error("Directory refresh unavailable"); },
+    });
+    expect(outcome).toMatchObject({ kind: "saved_refresh_failed", result: account(), message: "Directory refresh unavailable" });
+    expect(outcome).not.toHaveProperty("data");
+  });
+
+  it("keeps the clipboard fallback focusable, labeled, read-only, and selectable", () => {
+    const managementSource = sourceText("./ManagementApp.tsx");
+    expect(managementSource).toContain("setCopyFailed(true)");
+    expect(managementSource).toContain('aria-label="Invitation link, select to copy manually"');
+    expect(managementSource).toContain("readOnly");
+    expect(managementSource).toContain("onFocus={(event) => event.currentTarget.select()}");
+  });
+
+  it("mirrors deny and grant transitions for administrator, worship, and direct sources in preview", () => {
+    const derived = account({ rooms: moduleDecision({ source: "administrator", sources: ["administrator"], granted: true, effectiveAccess: true, effective: true }) });
+    const denied = previewAdminModuleMutation(derived, "rooms", false);
+    expect(denied.modules.rooms).toMatchObject({ source: "explicit_denial", effective: false, suppressedSources: ["administrator"] });
+    const restored = previewAdminModuleMutation(denied, "rooms", true);
+    expect(restored.modules.rooms).toMatchObject({ source: "administrator", effective: true, sources: ["administrator", "direct_grant"], suppressedSources: [] });
+
+    const worship = account({ rooms: moduleDecision({ source: "worship_department_membership", sources: ["worship_department_membership"], granted: true, effectiveAccess: true, effective: true }) });
+    expect(previewAdminModuleMutation(worship, "rooms", false).modules.rooms.suppressedSources).toEqual(["worship_department_membership"]);
+    const direct = account({ rooms: moduleDecision({ source: "direct_grant", sources: ["direct_grant"], granted: true, effectiveAccess: true, effective: true }) });
+    expect(previewAdminModuleMutation(direct, "rooms", false).modules.rooms.suppressedSources).toEqual(["direct_grant"]);
+  });
+
+  it("keeps session redirects single-owned and list markup valid", () => {
+    const appShellSource = sourceText("../AppShell.tsx");
+    const accountSource = sourceText("../../../app/me/page.tsx");
+    expect(appShellSource).toContain("canonicalSessionReturnPath(pathname, window.location.search)");
+    expect(accountSource).toContain('router.replace(signInPathFor("/me"))');
+    expect(accountSource).not.toContain("window.location");
+
+    const structureSource = sourceText("./StructurePanel.tsx");
+    expect(structureSource).toContain("<ul className=\"flex gap-2 overflow-x-auto pb-1\"");
+    expect(structureSource).toContain("<li key={ageGroup.id}");
+    const statusSource = sourceText("./SystemStatusPanel.tsx");
+    expect(statusSource).not.toContain("<dt");
+    expect(statusSource).not.toContain("<dd");
+    expect(statusSource).toContain("role=\"listitem\"");
+  });
+
+  it("keeps canonical account and invitation surfaces free of legacy Preaching controls", () => {
+    const accountSource = sourceText("../../../app/me/page.tsx");
+    expect(accountSource).toContain("AccountEmailSettings");
+    expect(accountSource).toContain("Try again");
+    expect(accountSource).not.toMatch(/TextingSettings|preaching|reminder|phone\/preferences/i);
+
+    const invitationsSource = sourceText("./InvitationsPanel.tsx");
+    expect(invitationsSource).not.toMatch(/join-applications|group-join-links|ReusableJoinSection|companionEnabled/);
+
+    const accessSource = sourceText("./MembersAccessPanel.tsx");
+    expect(accessSource).toContain("Retry refresh");
+    expect(accessSource).toMatch(/!data.*Retry/);
+  });
+
+  it("refreshes after a profile save when placement fails, then reports the partial result", async () => {
+    const calls: string[] = [];
+    const result = await saveMemberChanges({
+      client: {
+        updateMember: async () => { calls.push("profile"); },
+        moveMember: async () => { calls.push("placement"); throw new Error("Placement unavailable"); },
+      },
+      member: editableMember,
+      displayName: "Casey Vale",
+      title: editableMember.title as MemberTitle,
+      ageGroupId: "age-2",
+      groupId: "group-b",
+      unitId: "unit-b",
+      placementChanged: true,
+      refresh: async () => { calls.push("refresh"); },
+    });
+
+    expect(result).toMatchObject({ kind: "partial", placementError: new Error("Placement unavailable") });
+    expect(calls).toEqual(["profile", "placement", "refresh"]);
+  });
+
+  it("keeps a profile save explicit when placement and the follow-up refresh both fail", async () => {
+    const result = await saveMemberChanges({
+      client: {
+        updateMember: async () => undefined,
+        moveMember: async () => { throw new Error("Placement unavailable"); },
+      },
+      member: editableMember,
+      displayName: "Casey Vale",
+      title: editableMember.title as MemberTitle,
+      ageGroupId: "age-2",
+      groupId: "group-b",
+      unitId: "unit-b",
+      placementChanged: true,
+      refresh: async () => { throw new Error("Refresh unavailable"); },
+    });
+
+    expect(result).toMatchObject({
+      kind: "partial_refresh_failed",
+      placementError: new Error("Placement unavailable"),
+      refreshError: new Error("Refresh unavailable"),
+    });
+  });
+});

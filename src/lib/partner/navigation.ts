@@ -19,14 +19,73 @@ export const PARTNER_PUBLIC_PATHS = [
   "/partner/email",
 ] as const;
 
+export const ADMINISTRATOR_TABS = [
+  "overview",
+  "accounts",
+  "apps",
+  "system-status",
+  "support-mode",
+  "activity",
+  "invitations",
+  "access",
+  "organization",
+  "worship",
+  "support",
+] as const;
+
+type RouteSearchParams = URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
+const OPAQUE_ACCOUNT_ID = /^[a-z]+_[a-f0-9]{32}$/;
+
+function firstSearchParam(searchParams: RouteSearchParams, key: string): string | null {
+  if (searchParams instanceof URLSearchParams) return searchParams.get(key);
+  const value = searchParams[key];
+  return Array.isArray(value) ? value[0] ?? null : value ?? null;
+}
+
+/**
+ * Legacy Administrator links may carry only the URL-addressable tab state.
+ * Unknown tabs and every other query key are intentionally dropped so a link
+ * cannot smuggle arbitrary state into the protected workspace.
+ */
+export function canonicalManagementPath(searchParams: RouteSearchParams = new URLSearchParams()): string {
+  const requestedTab = firstSearchParam(searchParams, "tab");
+  const normalizedTab = requestedTab === "people"
+    ? "accounts"
+    : requestedTab === "structure"
+      ? "organization"
+      : requestedTab;
+  if (!normalizedTab || !ADMINISTRATOR_TABS.includes(normalizedTab as (typeof ADMINISTRATOR_TABS)[number])) return "/manage";
+  const account = firstSearchParam(searchParams, "account");
+  const accountState = (normalizedTab === "accounts" || normalizedTab === "access") && account && OPAQUE_ACCOUNT_ID.test(account)
+    ? `&account=${encodeURIComponent(account)}`
+    : "";
+  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}`;
+}
+
+/** Account setup is the only query state allowed on the canonical account page. */
+export function canonicalAccountPath(searchParams: RouteSearchParams = new URLSearchParams()): string {
+  return firstSearchParam(searchParams, "setupUsername") === "1"
+    ? "/me?setupUsername=1"
+    : "/me";
+}
+
 export function isPartnerPublicPath(pathname: string): boolean {
   return PARTNER_PUBLIC_PATHS.some((path) =>
     path.endsWith("/") ? pathname.startsWith(path) : pathname === path,
   );
 }
 
+export function isPathOrChild(pathname: string, route: string): boolean {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
 export function signInPathFor(returnTo: string): string {
   return `/signin?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+/** Canonical return target for a session challenge from a client route. */
+export function canonicalSessionReturnPath(pathname: string, search = ""): string {
+  return safePartnerReturnTo(`${pathname}${search}`);
 }
 
 /**
@@ -44,10 +103,17 @@ export function safePartnerReturnTo(value: string | null | undefined): string {
   if (!value) return "/";
   try {
     const parsed = new URL(value, "http://partner.local");
+    const canonicalPath = parsed.pathname === "/partner/manage" || parsed.pathname === "/manage"
+      ? canonicalManagementPath(parsed.searchParams)
+      : parsed.pathname === "/partner/me" || parsed.pathname === "/me"
+        ? canonicalAccountPath(parsed.searchParams)
+        : `${parsed.pathname}${parsed.search}${parsed.hash}`;
     const isPrivateAppPath =
       parsed.origin === "http://partner.local" &&
       (
         parsed.pathname === "/" ||
+        parsed.pathname === "/manage" ||
+        parsed.pathname === "/me" ||
         parsed.pathname.startsWith("/partner/") ||
         parsed.pathname === "/worship" ||
         parsed.pathname.startsWith("/worship/") ||
@@ -56,7 +122,7 @@ export function safePartnerReturnTo(value: string | null | undefined): string {
       );
     const isPublicEntry = isPartnerPublicPath(parsed.pathname);
     return isPrivateAppPath && !isPublicEntry
-      ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+      ? canonicalPath
       : "/";
   } catch {
     return "/";

@@ -349,7 +349,7 @@ function TimelineHeader({
           <strong>Live schedule</strong>
         </span>
       ) : (
-        <Link href="/partner/me" className={styles.roleSwitchProfile}>
+        <Link href="/me" className={styles.roleSwitchProfile}>
           <span aria-hidden="true">{initials(displayName)}</span>
           <strong>{displayName}</strong>
         </Link>

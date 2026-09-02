@@ -38,6 +38,16 @@ describe("partnerFetch authentication idempotency boundary", () => {
     expect(window.localStorage.length).toBe(0);
   });
 
+  it("does not touch storage while the module is imported", async () => {
+    const getItem = vi.spyOn(Storage.prototype, "getItem");
+    const removeItem = vi.spyOn(Storage.prototype, "removeItem");
+
+    await import("./client-http");
+
+    expect(getItem).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+  });
+
   it("clears the legacy fixed logout record during the one-time load sweep", async () => {
     window.localStorage.setItem(
       LEGACY_LOGOUT_KEY,
@@ -67,5 +77,39 @@ describe("partnerFetch authentication idempotency boundary", () => {
     const requestInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(new Headers(requestInit.headers).has("Idempotency-Key")).toBe(true);
     expect(setItem).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [
+      "/api/partner/admin/accounts/account-1/recovery",
+      "POST",
+      JSON.stringify({ expectedAccountRevision: 4, reason: "Fresh sign-in link requested" }),
+    ],
+    [
+      "/api/partner/admin/accounts/account-1/modules/rooms",
+      "PATCH",
+      JSON.stringify({ enabled: true, expectedAccessRevision: 4, reason: "Current service" }),
+    ],
+    [
+      "/api/partner/admin/accounts/account-1/lifecycle",
+      "PATCH",
+      JSON.stringify({ action: "suspend", expectedAccountRevision: 4, reason: "Current service" }),
+    ],
+  ])("reuses one pending mutation key when a %s request outcome is uncertain", async (path, method, body) => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Network unavailable"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { partnerFetch } = await import("./client-http");
+
+    await expect(partnerFetch(path, { method, body })).rejects.toThrow("Network unavailable");
+    await partnerFetch(path, { method, body });
+
+    const firstInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const secondInit = fetchMock.mock.calls[1]?.[1] as RequestInit;
+    expect(new Headers(firstInit.headers).get("Idempotency-Key")).toBeTruthy();
+    expect(new Headers(secondInit.headers).get("Idempotency-Key")).toBe(
+      new Headers(firstInit.headers).get("Idempotency-Key"),
+    );
   });
 });

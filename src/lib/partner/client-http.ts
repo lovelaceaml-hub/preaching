@@ -93,8 +93,6 @@ function ensureAuthIdempotencySweep(): Promise<void> {
   return authIdempotencySweepPromise;
 }
 
-if (typeof window !== "undefined") void ensureAuthIdempotencySweep();
-
 async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
   key: string | null;
   signature: string | null;

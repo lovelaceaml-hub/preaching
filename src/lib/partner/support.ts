@@ -127,7 +127,7 @@ async function notifyAdmins(): Promise<void> {
         sender: { email: senderEmail, name: "Preaching Companion" },
         to: recipients.map((email) => ({ email })),
         subject: "New Preaching Companion support request",
-        textContent: `A new support request is waiting. Open the secure admin inbox: ${origin}/partner/manage?tab=support`,
+        textContent: `A new support request is waiting. Open the secure admin inbox: ${origin}/manage?tab=support`,
       }),
       signal: AbortSignal.timeout(8_000),
     });

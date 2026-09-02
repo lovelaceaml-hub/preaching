@@ -180,12 +180,12 @@ export default function WorshipJoinClient({ token }: { token: string }) {
                   </label>
                   <label className="block text-sm font-semibold">
                     Choose password
-                    <input required type="password" minLength={10} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
-                    <span className="mt-1 block text-xs font-normal text-[#716b63]">At least 10 characters.</span>
+                    <input required type="password" minLength={15} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} />
+                    <span className="mt-1 block text-xs font-normal text-[#716b63]">At least 15 characters.</span>
                   </label>
                   <label className="block text-sm font-semibold">
                     Confirm password
-                    <input required type="password" minLength={10} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={inputClass} />
+                    <input required type="password" minLength={15} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className={inputClass} />
                   </label>
                 </>
               ) : null}
@@ -194,7 +194,7 @@ export default function WorshipJoinClient({ token }: { token: string }) {
                   {error}
                 </p>
               ) : null}
-              <button disabled={busy || (!alreadyAuthenticated && (username.length < 3 || password.length < 10 || confirmPassword.length < 10))} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60">
+              <button disabled={busy || (!alreadyAuthenticated && (username.length < 3 || password.length < 15 || confirmPassword.length < 15))} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#9b472f] px-4 font-semibold text-white disabled:opacity-60">
                 {busy ? "Accepting invitation…" : alreadyAuthenticated ? "Add this department" : "Accept invitation and save password"}
                 {!busy ? <Check className="size-4" aria-hidden="true" /> : null}
               </button>

@@ -3,6 +3,10 @@ import {
   LEGACY_PREACHING_SESSION_COOKIE,
   LV_ZION_SESSION_COOKIE_POLICY,
 } from "@/lib/partner/auth-policy";
+import {
+  canonicalAccountPath,
+  canonicalManagementPath,
+} from "@/lib/partner/navigation";
 import { isPublicDemoMode } from "@/lib/public-demo";
 import { isPreviewRouteAllowed } from "@/lib/preview-route-policy";
 
@@ -22,6 +26,7 @@ export const config = {
     "/partner-preview/:path*",
     "/rooms-directions/:path*",
     "/worship-preview/:path*",
+    "/lv-zion-admin-preview/:path*",
     "/partner/:path*",
     "/worship/:path*",
     "/rooms/:path*",
@@ -29,6 +34,7 @@ export const config = {
     "/prime-time",
     "/board",
     "/locations",
+    "/manage",
     "/me",
     "/admin",
     "/dispatch",
@@ -146,7 +152,6 @@ function isLegacyMemberSurface(pathname: string): boolean {
     "/prime-time",
     "/board",
     "/locations",
-    "/me",
     "/admin",
     "/dispatch",
   ].includes(pathname);
@@ -194,6 +199,7 @@ const PREVIEW_ROUTE_PREFIXES = [
   "/partner-preview",
   "/rooms-directions",
   "/worship-preview",
+  "/lv-zion-admin-preview",
 ] as const;
 
 function isPreviewRoute(pathname: string): boolean {
@@ -210,8 +216,31 @@ function previewNotFoundResponse(): NextResponse {
 }
 
 export function proxy(request: NextRequest): NextResponse {
+  const pathname = request.nextUrl.pathname;
+
+  // Canonical management links can arrive directly from bookmarks, not only
+  // through the legacy redirect or sign-in return path. Normalize them at the
+  // request boundary so arbitrary query state never survives into the app and
+  // opaque account detail remains addressable only on Accounts or Access.
+  if (pathname === "/manage") {
+    const canonicalPath = canonicalManagementPath(request.nextUrl.searchParams);
+    const currentPath = `${pathname}${request.nextUrl.search}`;
+    if (canonicalPath !== currentPath) {
+      return NextResponse.redirect(new URL(canonicalPath, request.url));
+    }
+  }
+
+  // Legacy account URLs remain valid bookmarks, but are never rendered or
+  // exposed as destinations. Keep only their safe, URL-addressable state.
+  if (pathname === "/partner/manage") {
+    return NextResponse.redirect(new URL(canonicalManagementPath(request.nextUrl.searchParams), request.url));
+  }
+  if (pathname === "/partner/me") {
+    return NextResponse.redirect(new URL(canonicalAccountPath(request.nextUrl.searchParams), request.url));
+  }
+
   if (
-    isPreviewRoute(request.nextUrl.pathname) &&
+    isPreviewRoute(pathname) &&
     !isPreviewRouteAllowed(request.headers.get("host"), process.env)
   ) {
     return previewNotFoundResponse();
@@ -223,7 +252,7 @@ export function proxy(request: NextRequest): NextResponse {
       hasSessionCookie(request),
     );
     if (route) return NextResponse.redirect(new URL(route, request.url));
-    if (request.nextUrl.pathname === "/api/rooms/tv") {
+    if (pathname === "/api/rooms/tv") {
       return new NextResponse(null, {
         status: 404,
         headers: { "Cache-Control": "private, no-store, max-age=0" },
@@ -251,7 +280,6 @@ export function proxy(request: NextRequest): NextResponse {
     }
   }
 
-  const pathname = request.nextUrl.pathname;
   const isCompanionRoute =
     pathname === "/partner" ||
     pathname === "/partner/assignments" ||

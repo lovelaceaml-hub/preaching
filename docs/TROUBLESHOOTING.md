@@ -1,10 +1,62 @@
 # LV Zion — Troubleshooting
 
-Last updated: August 9, 2026
+Last updated: September 1, 2026
 
 > Use [CURRENT-CONTRACT.md](CURRENT-CONTRACT.md) for the live route and
 > permission map. This guide keeps a few historical Companion and migration
 > diagnostics, which are labeled when they do not describe the current release.
+
+## Worship data and bridge status
+
+The Firebase Worship Duty app remains the current materialized schedule
+authority during transition. Current production uses [Members & access](https://lvzion.vercel.app/partner/manage)
+and [account](https://lvzion.vercel.app/partner/me); branch-only `/manage` and
+repurposed `/me` are not live until a later release. The static [Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
+covers exactly 13 resources and has SHA-256
+`4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`.
+Counts are `not measured` and live metadata is `not queried`.
+
+The future Firebase-to-Vercel bridge is `PLANNED`. Its sender source is
+`BRANCH ONLY` and `DEFAULT OFF`. A difference between Firebase and the shared
+app is not proof that a sender or receiver is running. Do not edit unrelated
+records to force parity, run a broad deploy, apply a migration, freeze a
+writer, or change a feature flag while diagnosing this state. Use the
+[Operations Runbook](OPERATIONS-RUNBOOK.md) and the [frozen sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
+for the future boundary.
+
+## A Sheet change did not update the schedule
+
+The Sheet has field-level precedence only for fields and duties it explicitly
+represents. For an existing service, non-empty `time`, `worship`, and
+`choirSong` values update Firebase. Blank optional values preserve the existing
+Firebase field. For a new service, blank optional values are stored blank. A
+represented duty with a blank member cell clears that duty. An omitted duty
+remains unchanged. Date and service identity are not patched. A zero-service
+parse leaves Firebase unchanged.
+
+If the intended correction is a field the Sheet does not represent, use the
+documented Firebase Manage procedure. Do not delete a Sheet row to clear a
+duty, because a deleted row is an omitted duty and is preserved by design.
+
+## A roster identity or duty cannot be mapped
+
+Treat the item as a manual-review issue. Do not create an account, grant,
+department link, or cross-department mapping to make the warning disappear.
+Name-map corrections and future reconciliation must be explicit, scoped, and
+audited. Historical actors and audit evidence remain unchanged.
+
+## A rollback or bridge stop was requested
+
+This documentation task did not deploy, enable, or stop the bridge. Keep the
+Firebase schedule as rollback evidence and route the request through the
+written Section 9B and Section 10 gates in the [active plan](PLAN-LV-ZION-APP.md).
+Failed, stale, partial, malformed, oversized, unauthorized, or conflicting
+future input must leave the last-good projection unchanged. Do not restore an
+older build or remove the existing Firebase schedule, reminder, ICS, or Sheet
+sync functions as a diagnostic step.
+
+Preaching remains `CLOSED` and is shown as `Coming soon`; do not enable it to
+test a Worship issue.
 
 ## I can sign in, but I see no apps or duty information
 
@@ -252,7 +304,11 @@ An operator should inspect the delivery event and retry queue without exposing t
 ## Historical Companion database diagnosis
 
 This describes the parked Companion rollout, not the current production state.
-The live database is at Partner schema `1032`. For a new isolated database,
+The module-grants-era record below documented Partner schema `1032`. A later
+[August 28 production activation record](HANDOFF.md#verified-production-activation)
+documents migration `042` / schema `1042` as the last locally documented and
+verified state. Live schema was not queried in this troubleshooting pass. For a
+new isolated database,
 verify the restorable backup, run the migration rehearsal, apply the checked
 legacy base with `npm run migrate:legacy`, then apply Partner migrations with
 `npm run migrate:partner`; never add tables manually or weaken the checks.

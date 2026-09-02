@@ -20,7 +20,7 @@ test("temporary public release home opens live schedules while Preaching stays u
   await expect(page.getByText(/Firebase/i)).toHaveCount(0);
 
   for (const [path, destination] of [
-    ["/partner/me", "/demo/preaching"],
+    ["/partner/me", "/me"],
     ["/worship", "/demo/worship"],
     ["/rooms", "/demo/rooms"],
     // The lobby display gets the lobby display, not the phone page.

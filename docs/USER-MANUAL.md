@@ -1,6 +1,6 @@
 # LV Zion — User Manual
 
-Last updated: August 10, 2026
+Last updated: September 1, 2026
 
 Worship Duty and Study Rooms are the live member modules in the shared LV Zion
 app. Preaching Companion is parked for a later release. Study Rooms is at
@@ -17,6 +17,30 @@ permission map.
 > management controls. Use the established [Firebase Study Rooms scheduler](https://lvrooms.web.app)
 > for actual booking while the two calendars remain dual-live. Do not treat the
 > booking steps below as proof that the public LV Zion board can book a room.
+
+## Worship schedule source during transition
+
+The Firebase Worship Duty app remains the current schedule source while the
+shared LV Zion transition is unfinished. Members should use the shared app's
+current [Worship Duty route](https://lvzion.vercel.app/worship) for their
+published duties and ask an authorized coordinator about a schedule correction.
+The static [Firebase data inventory](FIREBASE-DATA-INVENTORY.md) lists all 13
+resources. Its SHA-256 is
+`4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`.
+
+The approved Google Sheet updates only the fields and duties it represents. For
+an existing service, a blank optional Sheet value preserves the current Firebase
+value. For a new service, a blank optional value is stored blank. A blank member
+cell on a represented duty row clears that duty. A duty omitted from the Sheet
+is left alone. Firebase-only corrections are used for fields the Sheet does not
+represent. These rules are field-level, so a missing change is not proof that a
+whole schedule was replaced.
+
+The future signed bridge from Firebase to Vercel is `PLANNED`; its sender source
+is `BRANCH ONLY` and `DEFAULT OFF`. It is not a current member action, and the
+two systems must not be edited to force parity. The [Operations Runbook](OPERATIONS-RUNBOOK.md)
+has the operator details. Preaching remains `CLOSED` and is shown as `Coming
+soon` where a module card appears.
 
 ## Open LV Zion
 

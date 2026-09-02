@@ -131,6 +131,27 @@ describe("Partner privileged route inventory", () => {
     }
   });
 
+  it("classifies every account-transfer route under the Section 4B.1 gate", () => {
+    const expected = [
+      ["POST", "/api/partner/admin/accounts/transfer/preview"],
+      ["POST", "/api/partner/admin/accounts/transfer/apply"],
+      ["POST", "/api/partner/admin/accounts/transfer/reversal/preview"],
+      ["POST", "/api/partner/admin/accounts/transfer/reversal/apply"],
+    ] as const;
+    for (const [method, route] of expected) {
+      expect(inventory).toContainEqual(expect.objectContaining({
+        method,
+        route,
+        classification: "app_admin_account",
+        featureGate: "account_transfer",
+        actorRequirement: "current_app_admin",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition: "canonical_admin_write",
+      }));
+    }
+  });
+
   it("requires an explicit disposition for every app-admin route", () => {
     const globalRoleRoutes = scannedRoutes.filter((entry) => routeMatchesPrefix(entry.route, "/api/partner/global-roles"));
     const reviewedKeys = new Set(REVIEWED_PARTNER_APP_ADMIN_ROUTES.map((entry) => `${entry.method}:${entry.route}`));

@@ -109,15 +109,15 @@ test.describe("LV Zion member home", () => {
     await page.goto(fixturePath("admin"), { waitUntil: "commit" });
     await expect(page.locator("[data-design-ready]")).toBeVisible();
     await expect(page.locator("[data-admin-entry]")).toBeVisible();
-    await expect(page.locator("[data-admin-entry]")).toHaveAttribute("href", "/partner/manage");
+    await expect(page.locator("[data-admin-entry]")).toHaveAttribute("href", "/manage");
   });
 
   for (const state of ["loading", "empty", "error", "success", "offline"] as const) {
     test(`keeps the approved shell in ${state} state`, async ({ page }) => {
-      await page.goto(fixturePath("member", state));
+      await page.goto(fixturePath("member", state), { waitUntil: "commit" });
       await expect(page.locator(`[data-home-status="${state}"]`)).toBeVisible();
       await expect(page.getByRole("heading", { name: "Worship Duty" })).toBeVisible();
-      await page.waitForLoadState("networkidle");
+      await expect(page.locator("[data-design-ready]")).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await expect(page.getByText("No apps yet. Ask your coordinator.")).toHaveCount(0);
       const status = page.locator(`[data-home-status="${state}"]`);
@@ -218,9 +218,8 @@ test.describe("LV Zion member home", () => {
   });
 
   test("keeps keyboard order, visible focus, and 44px actions", async ({ page }) => {
-    await page.goto(fixturePath("member"));
+    await page.goto(fixturePath("member"), { waitUntil: "commit" });
     await expect(page.locator("[data-design-ready]")).toBeVisible();
-    await page.waitForLoadState("networkidle");
     await page.keyboard.press("Tab");
     await expect(page.locator(":focus")).toHaveText("Skip to apps");
     await page.keyboard.press("Tab");
@@ -239,10 +238,8 @@ test.describe("LV Zion member home", () => {
 
   test("respects reduced motion and has no axe violations", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(fixturePath("member"));
+    await page.goto(fixturePath("member"), { waitUntil: "commit" });
     await expect(page.locator("[data-design-ready]")).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(50);
     const durations = await page.locator("*").evaluateAll((elements) =>
       elements.map((element) => getComputedStyle(element).transitionDuration)
         .filter((value) => value !== "0s")
