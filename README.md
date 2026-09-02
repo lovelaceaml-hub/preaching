@@ -81,7 +81,7 @@ Preaching Companion release is parked for later.
   PostgreSQL contention test, and added forward migration 046. All gates pass;
   the independent review is pending Sol and Terra after September 7, 2026, so
   Sections 4A and 4B.1 stay open. Section 4C1 added the Administrator
-  audit view and the canonical invitation routes, plus `tests/e2e/lv-zion-admin-accounts.spec.ts` with 14 journeys that pass on both phone and desktop under a full browser matrix. A production build fix now resolves the password blocklist asset from project root in this branch, while production on `main` was never affected. See the
+  audit view and the canonical invitation routes, plus `tests/e2e/lv-zion-admin-accounts.spec.ts` with 14 journeys that pass on both phone and desktop under a full browser matrix. A production build fix now resolves the password blocklist asset from project root in this branch, while production on `main` was never affected. Section 4C is implemented and gate-verified, including the Administrator interface with the audit view, canonical invitation routes, and transfer screens, with independent review still pending. Helper routing uses Gemini 3.8 Flash for most UI and test units and Codex Spark for mechanical units, with Claude reviewing helper diffs, while nothing is deployed and production stays on `main`. See the
   [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
   Production still follows `main` and remains unchanged; no deployment occurred.
   Commit `9ee85f1` lands Rooms fail-closed repairs, and commit `18f72cd` lands the cumulative browser guard across all LV Zion Playwright configs and specs. Section 5A is implemented and under review, and nothing is deployed.
