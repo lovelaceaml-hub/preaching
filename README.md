@@ -80,7 +80,8 @@ Preaching Companion release is parked for later.
   verified Section 4B.1 with a full transfer matrix suite and a real
   PostgreSQL contention test, and added forward migration 046. All gates pass;
   the independent review is pending Sol and Terra after September 7, 2026, so
-  Sections 4A and 4B.1 stay open. See the
+  Sections 4A and 4B.1 stay open. Section 4C1 added the Administrator
+  audit view and the canonical invitation routes, plus `tests/e2e/lv-zion-admin-accounts.spec.ts` with 14 journeys that pass on both phone and desktop under a full browser matrix. A production build fix now resolves the password blocklist asset from project root in this branch, while production on `main` was never affected. See the
   [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
   Production still follows `main` and remains unchanged; no deployment occurred.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
