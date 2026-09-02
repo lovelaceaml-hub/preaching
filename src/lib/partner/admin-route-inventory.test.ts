@@ -57,7 +57,6 @@ describe("Partner privileged route inventory", () => {
     expect(inventory.some((entry) => entry.classification === "app_admin_account")).toBe(true);
     expect(inventory.some((entry) => entry.classification === "organization")).toBe(true);
     expect(inventory.some((entry) => entry.classification === "invitation")).toBe(true);
-    expect(inventory.some((entry) => entry.classification === "module_access")).toBe(true);
     expect(inventory.some((entry) => entry.classification === "session")).toBe(true);
     expect(inventory.some((entry) => entry.classification === "audit")).toBe(true);
   });
@@ -169,6 +168,21 @@ describe("Partner privileged route inventory", () => {
     expect(appAdminEntries.every((entry) => entry.legacyCookieDisposition === "rejected")).toBe(true);
   });
 
+  it("requires an explicit disposition for every module-grants route so it never falls back to the ordinary boundary", () => {
+    const moduleGrantRoutes = scannedRoutes.filter((entry) => routeMatchesPrefix(entry.route, "/api/partner/module-grants"));
+    const retiredKeys = new Set(RETIRED_PARTNER_ROUTES.map((entry) => `${entry.method}:${entry.route}`));
+    expect(moduleGrantRoutes.length).toBeGreaterThan(0);
+    for (const route of moduleGrantRoutes) {
+      for (const method of route.methods) {
+        expect(retiredKeys.has(`${method}:${route.route}`), `${method}:${route.route}`).toBe(true);
+        expect(dispositionForPartnerRoute(route.route, method), `${method}:${route.route}`).toMatchObject({
+          classification: "retired",
+          mutationDisposition: "retired_zero_mutation",
+        });
+      }
+    }
+  });
+
   it("leaves a synthetic strict-wrapper admin route unclassified until reviewed", () => {
     const syntheticInventory = buildPartnerRouteInventory([
       ...scannedRoutes,
@@ -230,6 +244,8 @@ describe("Partner privileged route inventory", () => {
       "setMembershipActive",
       "appointGlobalRole",
       "endGlobalRole",
+      "listModuleGrants",
+      "setModuleGrant",
       "bodyObject",
     ];
     for (const retired of RETIRED_PARTNER_ROUTES) {
@@ -301,6 +317,8 @@ describe("retired route runtime boundary", () => {
       appointGlobalRole: domainMutation,
       endGlobalRole: domainMutation,
       listGlobalRoles,
+      listModuleGrants: domainMutation,
+      setModuleGrant: domainMutation,
     }));
     vi.doMock("./private-pilot", () => ({
       privatePilotActorForRequest,
@@ -313,7 +331,7 @@ describe("retired route runtime boundary", () => {
     }));
   });
 
-  async function invokeRetiredRoute(route: string, request: NextRequest): Promise<Response> {
+  async function invokeRetiredRoute(route: string, request: NextRequest, method?: string): Promise<Response> {
     const params = {
       then: () => {
         throw new Error("retired route must not await dynamic params");
@@ -350,6 +368,10 @@ describe("retired route runtime boundary", () => {
       const routeModule = await import("../../app/api/partner/memberships/[id]/deactivate/route");
       return routeModule.POST(request, { params: Promise.resolve({ id: "membership" }) });
     }
+    if (route === "/api/partner/module-grants") {
+      const routeModule = await import("../../app/api/partner/module-grants/route");
+      return method === "GET" ? routeModule.GET(request) : routeModule.PATCH(request);
+    }
     const routeModule = await import("../../app/api/partner/memberships/[id]/restore/route");
     return routeModule.POST(request, { params: Promise.resolve({ id: "membership" }) });
   }
@@ -365,10 +387,10 @@ describe("retired route runtime boundary", () => {
           "content-type": "application/json",
           "idempotency-key": "retired-route-key",
         },
-        body: "not-json",
+        ...(method === "GET" ? {} : { body: "not-json" }),
       });
       const requestJson = vi.spyOn(request, "json");
-      const response = await invokeRetiredRoute(route, request);
+      const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(410);
       await expect(response.json()).resolves.toMatchObject({ error: { code: RETIRED_PARTNER_ROUTES[index].code } });
       expect(response.headers.get("Cache-Control")).toContain("no-store");
@@ -392,10 +414,10 @@ describe("retired route runtime boundary", () => {
           "content-type": "application/json",
           "idempotency-key": "missing-current-session",
         },
-        body: "not-json",
+        ...(method === "GET" ? {} : { body: "not-json" }),
       });
       const requestJson = vi.spyOn(request, "json");
-      const response = await invokeRetiredRoute(route, request);
+      const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(401);
       await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
       expect(response.headers.get("Cache-Control")).toContain("no-store");
@@ -421,10 +443,10 @@ describe("retired route runtime boundary", () => {
           "content-type": "application/json",
           "idempotency-key": "legacy-only-session",
         },
-        body: "not-json",
+        ...(method === "GET" ? {} : { body: "not-json" }),
       });
       const requestJson = vi.spyOn(request, "json");
-      const response = await invokeRetiredRoute(route, request);
+      const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(401);
       await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
       expect(response.headers.get("Cache-Control")).toContain("no-store");

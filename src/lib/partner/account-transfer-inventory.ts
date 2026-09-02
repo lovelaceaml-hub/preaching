@@ -109,6 +109,7 @@ export const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES = Object.freeze([
   "043_module_catalog.sql",
   "044_admin_account_lifecycle.sql",
   "045_account_transfers.sql",
+  "046_app_admin_quorum_transfer.sql",
 ] as const);
 const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAME_SET: ReadonlySet<string> = new Set(
   ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES,
@@ -1135,7 +1136,7 @@ export const ACCOUNT_TRANSFER_EXPECTED_POLICY_FIXTURE = Object.freeze([
   { key: "027:terminal-email-auth-tokens", policyClass: "secret_terminal", action: "preserve_history" },
 ]);
 
-export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "ae9352b743ae76a7b7b18eefb9002ecea629e915e4e36b4a2ffdbb0fc3fb004a";
+export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7";
 
 // Updated only when the reviewed carrier-policy fixture changes. Serialization
 // includes every parsed carrier and every policy field, so a new carrier cannot

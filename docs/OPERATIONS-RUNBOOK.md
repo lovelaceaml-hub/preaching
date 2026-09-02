@@ -297,6 +297,26 @@ or review artifacts. If a support or review request includes a raw value, stop
 and replace it with a privacy-safe identifier, count, hash, status, or timing
 summary.
 
+## Freeze coverage
+
+This section is not part of the Firebase bridge above. It records a Postgres
+migration rule for the LV Zion App account services, placed here at the
+current work order's direction because this is the shared operations runbook.
+
+Migration `045_account_transfers.sql` attaches an enabled trigger named
+`trg_partner_transfer_source_freeze` to every base table in schema `public`,
+except the three dedicated account transfer tables, which carry their own
+guards. That attachment runs once, at 045 apply time, against whatever tables
+exist then. Any later migration that creates a new table in schema `public`
+must attach `trg_partner_transfer_source_freeze` to it directly, or re-run the
+045 sweep, or writes to that table would silently bypass the source freeze
+that `partner_profiles.transfer_in_progress` is meant to enforce. The coverage
+test at
+[account-transfer-freeze-coverage.integration.test.ts](</Users/anthony/Projects/preaching/src/lib/partner/account-transfer-freeze-coverage.integration.test.ts>)
+enforces this rule: it fails if any covered table loses the trigger, and it
+proves the gap is real by creating a throwaway table after the full migration
+set and confirming the trigger is absent on it.
+
 ## Evidence paths
 
 The static evidence for this runbook is kept in these local files:

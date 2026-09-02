@@ -75,9 +75,12 @@ Preaching Companion release is parked for later.
   is claimed. Commit `9d037c7` was pushed successfully to
   `origin/codex/lv-zion-app`. Section 4A account services, including
   authentication, Administrator, password, and outbox work, are committed at
-  `6f4a9b3`. Section 4A UI and integration remain incomplete. Luna xhigh is
-  active on the remaining implementation and verification under one executor.
-  See the
+  `6f4a9b3`. On September 2, 2026 the Claude lane (Codex pool exhausted)
+  retired the legacy module-grants route to close the Section 4A first gate,
+  verified Section 4B.1 with a full transfer matrix suite and a real
+  PostgreSQL contention test, and added forward migration 046. All gates pass;
+  the independent review is pending Sol and Terra after September 7, 2026, so
+  Sections 4A and 4B.1 stay open. See the
   [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
   Production still follows `main` and remains unchanged; no deployment occurred.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records

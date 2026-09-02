@@ -1,13 +1,14 @@
-import type { NextRequest } from "next/server";
-import { bodyObject, json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { listModuleGrants, setModuleGrant } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
-export const GET = partnerRoute(async (_request, actor) => {
-  return json(await listModuleGrants(requireRouteActor(actor)));
-}, { auth: true });
+const retiredResponse = async () => json({
+  error: {
+    code: "module_grant_route_retired",
+    message: "Module grant changes are retired. Use the Administrator account workflow. No change was made.",
+  },
+}, 410);
 
-export const PATCH = partnerRoute(async (request: NextRequest, actor) => {
-  return json(await setModuleGrant(requireRouteActor(actor), await bodyObject(request)));
-}, { auth: true, write: true });
+export const GET = partnerCurrentSessionRoute(retiredResponse);
+
+export const PATCH = partnerCurrentSessionRoute(retiredResponse, { write: true });

@@ -109,21 +109,21 @@ async function temporaryDirectory() {
 }
 
 describe("Partner migration loader and manifest", () => {
-  it("loads the current contiguous 000 through 045 set with historical exceptions", async () => {
+  it("loads the current contiguous 000 through 046 set with historical exceptions", async () => {
     const migrations = await loadPartnerMigrations();
     const manifest = buildPartnerMigrationManifest(migrations);
 
-    expect(migrations).toHaveLength(46);
+    expect(migrations).toHaveLength(47);
     expect(migrations.map((migration) => migration.ordinal)).toEqual(
-      Array.from({ length: 46 }, (_, ordinal) => ordinal),
+      Array.from({ length: 47 }, (_, ordinal) => ordinal),
     );
     expect(migrations[0]?.declaredSchemaVersion).toBeNull();
     expect(migrations[36]?.declaredSchemaVersion).toBeNull();
     expect(migrations.slice(1, 36).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
     expect(migrations.slice(37).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
-    expect(manifest.digest).toBe("ae9352b743ae76a7b7b18eefb9002ecea629e915e4e36b4a2ffdbb0fc3fb004a");
+    expect(manifest.digest).toBe("81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7");
     expect(migrations[0]?.checksum).toBe("a6e6f4e55314cc09fc639e7ff6419a90c2413872ad572443fcea9480a28efca1");
-    expect(migrations.at(-1)?.checksum).toBe("936b906ff2572997c87e98a1db07f5bfa53f20bb0038e0995cad503a7d1bf77f");
+    expect(migrations.at(-1)?.checksum).toBe("31855c6a8830e11609dbf43209ee4d025bf109fd66ac4dc30f2cc0111c0de9e0");
   });
 
   it("keeps lifecycle authority inside the private database-owned boundary", async () => {

@@ -1035,7 +1035,7 @@ describe("account transfer inventory", () => {
   it("fails closed when a future migration adds an unreviewed carrier", async () => {
     const currentMigration = await readFile(migrationPath, "utf8");
     const futureMigration = {
-      filename: "046_future_identity.sql",
+      filename: "047_future_identity.sql",
       sql: "CREATE TABLE future_identity (user_id TEXT NOT NULL REFERENCES partner_profiles(id), identity_payload JSONB NOT NULL);",
     };
     expect(() => buildAccountTransferInventory([
@@ -1045,7 +1045,7 @@ describe("account transfer inventory", () => {
     expect(() => buildAccountTransferInventory([
       { filename: "045_account_transfers.sql", sql: currentMigration },
       futureMigration,
-    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "046_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
+    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "047_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
     expect(() => buildAccountTransferInventory([
       {
         filename: "045_account_transfers.sql",
@@ -1067,7 +1067,7 @@ CREATE TABLE future_identity (
   user_id TEXT NOT NULL REFERENCES partner_profiles(id),
   identity_payload JSONB NOT NULL
 );
-INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1046, CURRENT_TIMESTAMP);
+INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1047, CURRENT_TIMESTAMP);
 COMMIT;
 `);
       await expect(loadAccountTransferInventory(directory)).rejects.toThrow(/manifest is not explicitly reviewed|unreviewed migration filenames/i);
@@ -1263,6 +1263,6 @@ COMMIT;
   });
 
   it("pins the current ordered manifest as the reviewed inventory boundary", () => {
-    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("ae9352b743ae76a7b7b18eefb9002ecea629e915e4e36b4a2ffdbb0fc3fb004a");
+    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("81f28b20650af214a6bfbf20c7d6b9c515e9a398b841823f2c47af21ad9776b7");
   });
 });

@@ -21,11 +21,13 @@ Read these complete paths before any work:
    August 30, 2026 research and review planning gate is complete. Section 4A,
    Administrator account services, APIs, roles, and audit, is in progress.
    Account services, including authentication, Administrator, password, and
-   outbox work, are committed at `6f4a9b3`. Section 4A UI and integration
-   remain incomplete. Luna xhigh is active on the remaining implementation and
-   verification under one `executor_luna`; the shared foundation earned Root
-   Sol PASS and a fresh Terra PASS after correction 12. Section 4A is not
-   complete.
+   outbox work, are committed at `6f4a9b3`. On September 2, 2026 the Claude
+   lane closed the Section 4A first gate (legacy module-grants route retired)
+   and verified Section 4B.1 (transfer semantics suite, real PostgreSQL
+   contention test, forward migration 046). Every gate passes, but the
+   independent review is PENDING: Sol and Terra review that commit after the
+   Codex pool refills on September 7, 2026. Sections 4A and 4B.1 are not
+   complete until that pass is recorded. Section 4B.2 remains.
    Canonical user-facing routes are `/manage` and `/me`, accessible from `/`,
    but remain `BRANCH ONLY` until a later release. Current production uses
    legacy `/partner/manage` and `/partner/me`; their redirect behavior is
@@ -63,6 +65,20 @@ Git integration, release, production deployment, feature flags, and cutover
 retain one explicit owner at a time. Root Sol remains controller-only
 and never implements. Claude remains usage-gated to at most three calls total,
 only after Sections 4B, 5A, and 9A.
+
+**Lane change, September 1, 2026.** The Codex weekly pool reached 100 percent
+used, so Anthony moved implementation to the Claude lane at the Section 4A and
+4B boundary. While this lane is active: Fable coordinates only; Claude Sonnet 5
+and Opus 5 subagents implement bounded work orders with absolute-path
+allowlists; Codex Spark handles bounded mechanical units and verification runs
+through `codex-dispatch`; Antigravity Gemini Flash handles read-only
+exploration, documentation sweeps, and verifier lanes. Claude grades every
+helper's output, and a fresh Claude Opus 5 reviewer stands in for the Sol and
+Terra gates until the Codex pool refills. The three-call Claude usage gate
+above is superseded. Every other gate, boundary, protected file, and privacy
+rule in this file is unchanged. The full record is the Build log entry "Lane
+change to Claude at the Section 4A and 4B boundary, 2026-09-01" in
+`/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`.
 
 This full plan continues sequentially in the current chat. Do not require a
 fresh chat between sections. Preserve the current section gates, Build log,

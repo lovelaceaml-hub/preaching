@@ -100,6 +100,7 @@ function recordingPostgresDb(calls: string[], options: { activeModuleDenial?: bo
     },
     async get<T extends Record<string, unknown>>(query: string, params: unknown[] = []): Promise<T | undefined> {
       calls.push(`get:${query}`);
+      if (query.includes("FROM partner_schema_migrations")) return { present: 1 } as unknown as T;
       if (query.includes("s.id AS session_id")) return { session_id: actor.sessionId, user_id: actor.user.id, expires_at: "2099-01-01T00:00:00Z", session_auth_generation: 1, profile_lifecycle_version: 1, auth_generation: 1, lifecycle_version: 1, is_app_admin: true } as unknown as T;
       if (query.includes("SELECT id, active, lifecycle_state")) return profile(String(params[0])) as unknown as T;
       if (query.includes("SELECT EXISTS (SELECT 1 FROM partner_password_credentials")) return { usable: true } as unknown as T;

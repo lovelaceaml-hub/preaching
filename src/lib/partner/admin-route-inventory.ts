@@ -69,7 +69,11 @@ export interface FrozenPartnerRouteGroup {
 export interface RetiredPartnerRoute {
   route: string;
   method: PartnerRouteMethod;
-  code: "permanent_deletion_retired" | "membership_lifecycle_retired" | "global_role_write_retired";
+  code:
+    | "permanent_deletion_retired"
+    | "membership_lifecycle_retired"
+    | "global_role_write_retired"
+    | "module_grant_route_retired";
   owner: string;
 }
 
@@ -135,11 +139,6 @@ export const FROZEN_PARTNER_ROUTE_GROUPS: readonly FrozenPartnerRouteGroup[] = [
   {
     name: "invitation",
     pathPrefix: "/api/partner/join-applications",
-    owner: "Section 4A Gate 1",
-  },
-  {
-    name: "module_access",
-    pathPrefix: "/api/partner/module-grants",
     owner: "Section 4A Gate 1",
   },
   {
@@ -221,6 +220,18 @@ export const RETIRED_PARTNER_ROUTES: readonly RetiredPartnerRoute[] = [
     route: "/api/partner/memberships/[id]/restore",
     method: "POST",
     code: "membership_lifecycle_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/module-grants",
+    method: "GET",
+    code: "module_grant_route_retired",
+    owner: "Section 4A Gate 1",
+  },
+  {
+    route: "/api/partner/module-grants",
+    method: "PATCH",
+    code: "module_grant_route_retired",
     owner: "Section 4A Gate 1",
   },
 ] as const;
@@ -500,6 +511,10 @@ function dispositionForKnownRoute(
   }
 
   if (routeMatchesPrefix(route, "/api/partner/global-roles")) return null;
+  // Future-proofing only: GET and PATCH are already caught by RETIRED_ROUTE_KEYS
+  // above. This line makes any method added to the retired route later fall to
+  // "unclassified" instead of the live module_access boundary.
+  if (routeMatchesPrefix(route, "/api/partner/module-grants")) return null;
 
   const isAdminRoute = routeMatchesPrefix(route, "/api/partner/admin");
   if (isAdminRoute) {

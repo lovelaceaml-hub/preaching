@@ -2,7 +2,7 @@ import type { ManagementSnapshot } from "./types";
 
 export const MOCK_MANAGEMENT_SNAPSHOT: ManagementSnapshot = {
   viewer: {
-    name: "Anthony Lovelace",
+    name: "Sample Administrator",
     role: "app_admin",
     scopeLabel: "All age groups",
     companionEnabled: true,

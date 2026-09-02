@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: September 1, 2026 (Section 6B documentation package prepared, Section 4A in progress)
+Last updated: September 2, 2026 (Claude lane increment: Section 4A first gate closed and Section 4B.1 verified, independent review pending)
 
 ## Current planning gate: August 30, 2026
 
@@ -106,6 +106,16 @@ the latest Build log entry below.
 - Section 4B.0 has Sol and Terra PASS at migration SHA-256 `926e5ca1d10059552efb3a8a44270f7d1c2f42f62ac03c6a285f57a2ab386d21` and inventory digest `6e1fb561592a7a3625ce76583c94e1590eb72c1e8e37e632cf566d005b254c47`. Section 4B.1 has seven owned paths saved, focused 15/15 and TypeScript passed before final hardening, but latest role, collision, and reversal edits are unverified. Administrator route inventory files are protected and four routes remain unclassified.
 - No UI or backend deployment, migration application, merge, production flag change, or production change occurred. Worship Duty Section 8 sender commit `cf256009` was pushed but not deployed.
 - Resume order: (1) verify and finish the remaining Section 4A UI gates; (2) continue Section 4B, the shared non-production browser guard, and Section 6B documentation gates; (3) complete the required reviews and handoffs; (4) continue Sections 4B.2, 4C2, and 5 through 10 by the approved sequential plan.
+
+## Claude lane increment: September 2, 2026
+
+Fable coordinated Sonnet 5 and Opus 5 implementers on `codex/lv-zion-app` from the `4b21b80` checkpoint. What changed: the legacy `/api/partner/module-grants` route is retired (constant 410, zero mutation, inventory fail-closed), which closes the Section 4A first gate; the Section 4B.1 transfer service gained a full matrix test suite plus a real two-connection PostgreSQL contention test, and the defects those tests exposed were fixed; forward migration `046_app_admin_quorum_transfer.sql` corrects the last-administrator quorum for the frozen-source case (not applied anywhere non-disposable; production stays at schema 1042). Every gate passes: full suite, lint, TypeScript, 47 migrations checked and rehearsed, build, password bundle isolation, diff check.
+
+Review status: Haiku hygiene PASS, Sonnet 5 controller PASS with corrections applied, and seven fresh Opus 5 independent rounds that each returned `CHANGES_REQUIRED` with narrower findings, all corrected. After the shared five-failure rule Anthony chose two more rounds and then chose to fix the last findings and commit with the **independent review marked pending**. No independent PASS is claimed. Sol and Terra review this commit when the Codex pool refills on September 7, 2026, or Anthony authorizes another fresh Opus round. Sections 4A and 4B.1 stay open until that pass is recorded. Section 4B.2 (source-freeze integration across writers, queues, workers, exports, and ingestion) remains. Full detail, follow-ups, and limitations are in the Build log entry "Section 4A first gate closure and Section 4B.1 verification in the Claude lane, 2026-09-02" in the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>). No deployment, migration application, merge, or production change occurred.
+
+## Lane change: September 1, 2026
+
+Anthony moved implementation to the Claude lane on September 1, 2026 because the Codex weekly pool was fully used until September 7. The baseline is `codex/lv-zion-app` at the WIP checkpoint `4b21b80`. Fable coordinates, Sonnet 5 and Opus 5 subagents implement bounded work orders, and a fresh Claude Opus 5 reviewer stands in for the Sol and Terra gates until the Codex pool refills. Every other gate and boundary is unchanged. The full record is the Build log entry "Lane change to Claude at the Section 4A and 4B boundary, 2026-09-01" in the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>).
 
 ## Active LV Zion App plan
 
