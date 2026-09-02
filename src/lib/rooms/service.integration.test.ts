@@ -265,6 +265,27 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
     });
   });
 
+  it("reports date_closed for an off-grid weekday", async () => {
+    await expect(getRoomsSnapshot(member, "2026-08-03", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+    await expect(getPublicRoomsProjection("2026-08-03", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+  });
+
+  it("reports date_closed for a service-day date outside the upcoming window", async () => {
+    await expect(getRoomsSnapshot(member, "2026-09-08", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+    await expect(getPublicRoomsProjection("2026-09-08", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+  });
+
+  it("invalid_date for a malformed date", async () => {
+    await expect(getRoomsSnapshot(member, "not-a-date", sql))
+      .rejects.toMatchObject({ code: "invalid_date", status: 400 });
+    await expect(getPublicRoomsProjection("not-a-date", sql))
+      .rejects.toMatchObject({ code: "invalid_date", status: 400 });
+  });
+
   it("keeps member and coordinator new writes behind the exact release flags", async () => {
     const reservationCount = await sql.get<{ count: number }>(
       "SELECT COUNT(*)::INTEGER AS count FROM rooms_reservations",

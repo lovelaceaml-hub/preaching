@@ -9,6 +9,7 @@ import {
   publicRoomName,
   roomBookingError,
   roomEarlyEndError,
+  roomIsoWeekday,
   roomPurpose,
   roomResourceType,
   roomServiceBlocks,
@@ -46,6 +47,20 @@ import {
 } from "./types";
 
 export { resetRoomsSchemaCacheForTests } from "./internals";
+
+/**
+ * A date outside the upcoming window is either a real calendar date the
+ * schedule is closed on (a valid weekday, or a valid service day too far
+ * out) or a malformed value. The client needs to tell those apart: the
+ * first is `date_closed`, the second stays `invalid_date`.
+ */
+function requireOpenRoomsDate(date: string): void {
+  if (upcomingRoomDates().includes(date)) return;
+  if (!Number.isNaN(roomIsoWeekday(date))) {
+    throw new RoomsDataError("date_closed", "Study Rooms are not open on that date.");
+  }
+  throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
+}
 
 function requireRoomsMemberBookingFeature(): void {
   if (!isRoomsMemberBookingEnabled()) {
@@ -323,9 +338,7 @@ export async function getRoomsSnapshot(
   requireRoomsModule(actor);
   await ensureRoomsSchema(db);
   const date = validDate(dateValue);
-  if (!upcomingRoomDates().includes(date)) {
-    throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
-  }
+  requireOpenRoomsDate(date);
   const capabilities = await getRoomCapabilities(actor.user.id, db);
   const units = await activeRoomUnits(db);
   const rows = await reservationRows(db, date, ["confirmed", "pending_legacy", "cancelled"]);
@@ -1000,9 +1013,7 @@ export async function getPublicRoomTvSnapshot(
 ) {
   await ensureRoomsSchema(db);
   const date = validDate(dateValue);
-  if (!upcomingRoomDates().includes(date)) {
-    throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
-  }
+  requireOpenRoomsDate(date);
   const rows = await db.all<Row>(
     `SELECT allocation.resource_unit_id,
             to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
@@ -1044,9 +1055,7 @@ export async function getPublicRoomsProjection(
 ) {
   await ensureRoomsSchema(db);
   const date = validDate(dateValue);
-  if (!upcomingRoomDates().includes(date)) {
-    throw new RoomsDataError("invalid_date", "Choose the upcoming Tuesday or Saturday.");
-  }
+  requireOpenRoomsDate(date);
   const units = await activeRoomUnits(db);
   const rows = await reservationRows(db, date, ["confirmed"]);
   const blocks = await db.all<Row>(

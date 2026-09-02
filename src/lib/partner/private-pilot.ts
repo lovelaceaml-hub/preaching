@@ -39,6 +39,7 @@ interface PrivatePilotEnvironment {
   trustedTailscaleHost?: string;
   trustedTailscaleLogin?: string;
   vercel?: string;
+  vercelEnv?: string;
 }
 
 function normalizedHostname(hostname: string): string {
@@ -80,6 +81,7 @@ export function privatePilotAutoAdminAllowed(input: PrivatePilotEnvironment): bo
     input.autoAdmin === "true" &&
     !input.databaseUrl &&
     input.vercel !== "1" &&
+    input.vercelEnv !== "production" &&
     (
       (
         loopbackHostname(input.hostname) &&
@@ -357,6 +359,7 @@ export async function privatePilotActorForRequest(
     trustedTailscaleHost: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_HOST,
     trustedTailscaleLogin: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN,
     vercel: process.env.VERCEL,
+    vercelEnv: process.env.VERCEL_ENV,
   })) {
     return null;
   }

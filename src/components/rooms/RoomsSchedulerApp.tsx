@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
+import { parseRoomMinutes, slotAvailableFor, START_MINUTES, END_MINUTES } from "@/lib/rooms/policy";
 import type {
   RoomActivityUpdate,
   RoomDayOfReservationState,
@@ -58,7 +59,8 @@ export type RoomsSchedulerScreen =
   | "success"
   | "mine"
   | "empty"
-  | "error";
+  | "error"
+  | "closed";
 
 type PublicProjection = {
   date: string;
@@ -127,9 +129,6 @@ const PURPOSES: Array<{ id: Exclude<RoomPurpose, "blocked">; label: string }> = 
   { id: "other", label: "Other" },
 ];
 
-const START_MINUTES = Array.from({ length: 26 }, (_, index) => 10 * 60 + index * 30);
-const END_MINUTES = Array.from({ length: 27 }, (_, index) => 10 * 60 + index * 30);
-
 function minutes(value: string): number {
   const [hour, minute] = value.split(":").map(Number);
   return hour * 60 + minute;
@@ -173,10 +172,6 @@ function previewServiceBands(date: string): Array<{ start: string; end: string; 
   return [];
 }
 
-function overlaps(start: number, end: number, otherStart: number, otherEnd: number): boolean {
-  return start < otherEnd && otherStart < end;
-}
-
 function allocationFor(reservation: RoomReservationView, unitId: string) {
   return reservation.allocations.find((allocation) => allocation.unitId === unitId);
 }
@@ -186,21 +181,8 @@ function reservationAt(snapshot: RoomsSnapshotView, unitId: string, slot: string
   return snapshot.schedule.find((reservation) => (
     reservation.date === snapshot.date
     && allocationFor(reservation, unitId)
-    && overlaps(slotStart, slotStart + 30, minutes(reservation.start), minutes(reservation.end))
-  ));
-}
-
-function availableFor(snapshot: RoomsSnapshotView, unitId: string, start: string, end: string): boolean {
-  const closure = snapshot.closures?.some((block) => overlaps(
-    minutes(start), minutes(end), minutes(block.start), minutes(block.end),
-  ));
-  const service = snapshot.services?.some((block) => overlaps(
-    minutes(start), minutes(end), minutes(block.start), minutes(block.end),
-  ));
-  return !closure && !service && !snapshot.schedule.some((reservation) => (
-    reservation.date === snapshot.date
-    && allocationFor(reservation, unitId)
-    && overlaps(minutes(start), minutes(end), minutes(reservation.start), minutes(reservation.end))
+    && slotStart < parseRoomMinutes(reservation.end)
+    && parseRoomMinutes(reservation.start) < slotStart + 30
   ));
 }
 
@@ -232,6 +214,20 @@ function purposeLabel(purpose: RoomPurpose): string {
 
 function unitFeatureSummary(unit: RoomUnit): string {
   return unit.features?.map((feature) => feature.label).join(" · ") ?? "";
+}
+
+function snapshotReservations(snapshot: RoomsSnapshotView): Array<{
+  date: string;
+  start: string;
+  end: string;
+  allocations: Array<{ unitId: string }>;
+}> {
+  return snapshot.schedule.map((reservation) => ({
+    date: reservation.date,
+    start: reservation.start,
+    end: reservation.end,
+    allocations: reservation.allocations.map((allocation) => ({ unitId: allocation.unitId })),
+  }));
 }
 
 export function RoomsSchedulerApp({
@@ -276,6 +272,7 @@ export function RoomsSchedulerApp({
   // per-card tools, an offer id for a transfer response — so one saving control
   // never freezes an unrelated one.
   const dayOfInFlight = useRef<Set<string>>(new Set());
+  const latestRequestedDateRef = useRef<string | null>(null);
   const [pendingDayOfKeys, setPendingDayOfKeys] = useState<string[]>([]);
 
   const units = useMemo(
@@ -285,20 +282,41 @@ export function RoomsSchedulerApp({
   const validEnds = useMemo(() => END_MINUTES
     .filter((candidate) => candidate > minutes(start))
     .map(timeValue)
-    .filter((candidate) => units.some((unit) => availableFor(snapshot, unit.id, start, candidate))),
+    .filter((candidate) => units.some((unit) => slotAvailableFor({
+      roomId: unit.id,
+      date: snapshot.date,
+      startMinutes: minutes(start),
+      endMinutes: minutes(candidate),
+      services: snapshot.services ?? [],
+      closures: snapshot.closures ?? [],
+      bookings: snapshotReservations(snapshot),
+      requireUpcoming: false,
+    }))),
   [snapshot, start, units]);
   const availableUnits = useMemo(
-    () => units.filter((unit) => availableFor(snapshot, unit.id, start, end)),
+    () => units.filter((unit) => slotAvailableFor({
+      roomId: unit.id,
+      date: snapshot.date,
+      startMinutes: minutes(start),
+      endMinutes: minutes(end),
+      services: snapshot.services ?? [],
+      closures: snapshot.closures ?? [],
+      bookings: snapshotReservations(snapshot),
+      requireUpcoming: false,
+    })),
     [end, snapshot, start, units],
   );
 
   async function refresh(date = snapshot.date) {
+    latestRequestedDateRef.current = date;
     if (previewMode || mode !== "member") return;
     const next = await partnerFetch<RoomsSnapshotView>(`/api/rooms/snapshot?date=${encodeURIComponent(date)}`);
+    if (latestRequestedDateRef.current !== date) return;
     setSnapshot(next);
   }
 
   async function changeDate(date: string) {
+    latestRequestedDateRef.current = date;
     if (date === snapshot.date) return;
     setError("");
     if (mode === "public" || mode === "access-request") {
@@ -316,8 +334,23 @@ export function RoomsSchedulerApp({
         const response = await fetch(`/api/rooms/public-snapshot?date=${encodeURIComponent(date)}`, {
           cache: "no-store",
         });
-        if (!response.ok) throw new Error("The public schedule could not be refreshed.");
-        setSnapshot(publicRoomsSnapshot(await response.json() as PublicProjection));
+        if (!response.ok) {
+          // A closed date is its own outcome, not a generic failure: it must
+          // never render the stale grid underneath an error banner, so it gets
+          // its own screen instead of a thrown Error here.
+          const payload = await response.json().catch(() => null) as
+            { error?: { code?: string; message?: string } } | null;
+          if (payload?.error?.code === "date_closed") {
+            if (latestRequestedDateRef.current !== date) return;
+            setScreen("closed");
+            return;
+          }
+          throw new Error(payload?.error?.message || "The public schedule could not be refreshed.");
+        }
+        const next = publicRoomsSnapshot(await response.json() as PublicProjection);
+        if (latestRequestedDateRef.current !== date) return;
+        setSnapshot(next);
+        setScreen("availability");
       } catch (nextError) {
         setError(nextError instanceof Error ? nextError.message : "The schedule could not be refreshed.");
       } finally {
@@ -328,8 +361,14 @@ export function RoomsSchedulerApp({
     setBusy(true);
     try {
       await refresh(date);
+      setScreen("availability");
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "The schedule could not be refreshed.");
+      if (nextError instanceof PartnerHttpError && nextError.code === "date_closed") {
+        if (latestRequestedDateRef.current !== date) return;
+        setScreen("closed");
+      } else {
+        setError(nextError instanceof Error ? nextError.message : "The schedule could not be refreshed.");
+      }
     } finally {
       setBusy(false);
     }
@@ -340,7 +379,16 @@ export function RoomsSchedulerApp({
     const nextEnd = END_MINUTES
       .map(timeValue)
       .find((candidate) => minutes(candidate) > minutes(value)
-        && units.some((unit) => availableFor(snapshot, unit.id, value, candidate)));
+        && units.some((unit) => slotAvailableFor({
+          roomId: unit.id,
+          date: snapshot.date,
+          startMinutes: minutes(value),
+          endMinutes: minutes(candidate),
+          services: snapshot.services ?? [],
+          closures: snapshot.closures ?? [],
+          bookings: snapshotReservations(snapshot),
+          requireUpcoming: false,
+        })));
     setStart(value);
     setEnd(nextEnd ?? timeValue(minutes(value) + 30));
     setError("");
@@ -603,6 +651,39 @@ export function RoomsSchedulerApp({
     setError("");
   }
 
+  async function retryAvailability() {
+    const requestDate = snapshot.date;
+    latestRequestedDateRef.current = requestDate;
+    setBusy(true);
+    if (previewMode) {
+      setBusy(false);
+      go("availability");
+      return;
+    }
+    try {
+      if (mode === "public" || mode === "access-request") {
+        const response = await fetch(
+          `/api/rooms/public-snapshot?date=${encodeURIComponent(requestDate)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) throw new Error("The public schedule could not be refreshed.");
+        const next = publicRoomsSnapshot(await response.json() as PublicProjection);
+        if (latestRequestedDateRef.current !== requestDate) return;
+        setSnapshot(next);
+      } else {
+        const next = await partnerFetch<RoomsSnapshotView>(`/api/rooms/snapshot?date=${encodeURIComponent(requestDate)}`);
+        if (latestRequestedDateRef.current !== requestDate) return;
+        setSnapshot(next);
+      }
+      go("availability");
+    } catch {
+      // Keep the existing error screen visible and avoid replacing its notice on
+      // a failed retry attempt.
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const publicMode = mode === "public";
   const accessMode = mode === "access-request";
 
@@ -709,10 +790,46 @@ export function RoomsSchedulerApp({
             dayOfHandlers={dayOfHandlers}
             dayOfPendingKeys={pendingDayOfKeys}
           /> : null}
-          {screen === "error" ? <Success eyebrow="SCHEDULE UNAVAILABLE" title="The latest schedule could not be verified." body="No reservation was changed. Retry when your connection returns." actionLabel="Try again" onAction={() => go("availability")} /> : null}
+          {screen === "error" ? <Success eyebrow="SCHEDULE UNAVAILABLE" title="The latest schedule could not be verified." body="No reservation was changed. Retry when your connection returns." actionLabel="Try again" onAction={() => void retryAvailability()} /> : null}
+          {screen === "closed" ? <ClosedDate snapshot={snapshot} changeDate={changeDate} /> : null}
         </main>
       </div>
     </div>
+  );
+}
+
+/** The picker of eligible dates, shared by the availability grid and the closed-date screen below it. */
+function EligibleDatePicker({ snapshot, changeDate }: { snapshot: RoomsSnapshotView; changeDate: (date: string) => void }) {
+  return (
+    <div className={styles.dayPicker} aria-label="Eligible Study Rooms dates">
+      {snapshot.eligibleDates.map((date, index) => {
+        const parts = dateParts(date);
+        return <button type="button" key={date} className={date === snapshot.date ? styles.dayActive : ""} onClick={() => changeDate(date)} aria-pressed={date === snapshot.date}><small>{parts.month}</small><strong>{parts.day}</strong><span>{parts.weekday} · {index === 0 ? "Next" : "Also eligible"}</span></button>;
+      })}
+    </div>
+  );
+}
+
+/**
+ * A date can leave the upcoming window between when the eligible-dates list
+ * was fetched and when the member acts on it (crossing the Las Vegas day
+ * boundary, say). The server tells the client this is `date_closed`, and
+ * this renders instead of the grid: the notice and the same date picker,
+ * with no room cards, no availability grid, and no booking control, so a
+ * closed date never looks Open or bookable.
+ */
+function ClosedDate({ snapshot, changeDate }: { snapshot: RoomsSnapshotView; changeDate: (date: string) => void }) {
+  return (
+    <section className={styles.content} aria-labelledby="rooms-closed-title">
+      <div className={styles.heroRow}>
+        <div>
+          <p className={styles.kicker}>STUDY ROOMS CLOSED</p>
+          <h1 id="rooms-closed-title">Study Rooms are closed on this date.</h1>
+          <p className={styles.lede}>Choose one of the dates below.</p>
+        </div>
+      </div>
+      <EligibleDatePicker snapshot={snapshot} changeDate={changeDate} />
+    </section>
   );
 }
 
@@ -736,7 +853,6 @@ function Availability({
   onRequestAccess: () => void;
 }) {
   const currentResource = RESOURCES.find((item) => item.id === resource) ?? RESOURCES[0];
-  const dates = snapshot.eligibleDates;
   const publicMode = mode === "public";
   const accessMode = mode === "access-request";
   const resourceUnits = snapshot.units.filter((unit) => unit.resourceType === resource);
@@ -751,12 +867,7 @@ function Availability({
         </div>
         <div className={styles.heroNote}><ShieldCheck aria-hidden="true" /><span>{publicMode ? "Public board" : accessMode ? "Access pending" : "Shared view"}<br /><strong>{publicMode || accessMode ? "Open / Reserved only" : "Abbreviated names only"}</strong></span></div>
       </div>
-      <div className={styles.dayPicker} aria-label="Eligible Study Rooms dates">
-        {dates.map((date, index) => {
-          const parts = dateParts(date);
-          return <button type="button" key={date} className={date === snapshot.date ? styles.dayActive : ""} onClick={() => changeDate(date)} aria-pressed={date === snapshot.date}><small>{parts.month}</small><strong>{parts.day}</strong><span>{parts.weekday} · {index === 0 ? "Next" : "Also eligible"}</span></button>;
-        })}
-      </div>
+      <EligibleDatePicker snapshot={snapshot} changeDate={changeDate} />
       <div className={styles.resourceTabs} aria-label="Resource type">
         {RESOURCES.map((item) => {
           const Icon = item.icon;
@@ -778,8 +889,12 @@ function Availability({
               <time dateTime={`${snapshot.date}T${slot}:00`}>{timeLabel(slot)}</time>
               {resourceUnits.map((unit) => {
                 const reservation = reservationAt(snapshot, unit.id, slot);
-                const blocked = Boolean(service && overlaps(slotMinutes, slotMinutes + 30, minutes(service.start), minutes(service.end)))
-                  || Boolean(closure && overlaps(slotMinutes, slotMinutes + 30, minutes(closure.start), minutes(closure.end)));
+                const blocked = Boolean(service
+                  && parseRoomMinutes(service.start) < slotMinutes + 30
+                  && slotMinutes < parseRoomMinutes(service.end))
+                  || Boolean(closure
+                    && parseRoomMinutes(closure.start) < slotMinutes + 30
+                    && slotMinutes < parseRoomMinutes(closure.end));
                 if (blocked) return <span className={styles.blockedCell} key={unit.id}><span>Unavailable</span></span>;
                 if (reservation) return <span className={`${styles.reservedCell} ${minutes(reservation.start) === slotMinutes ? styles.reservedStart : minutes(reservation.end) === slotMinutes + 30 ? styles.reservedEnd : styles.reservedMiddle}`} key={unit.id}><span>{publicMode || accessMode ? "Reserved" : reservation.displayName}</span><small>{publicMode || accessMode ? "Shared schedule" : (reservation.purposeLabel ?? purposeLabel(reservation.purpose))}</small></span>;
                 if (publicMode) return <Link className={styles.openCell} key={unit.id} href="/signin?returnTo=/rooms" aria-label={`${unit.label} open at ${timeLabel(slot)}. Sign in to book.`}><span>Open</span><small>Sign in to book</small></Link>;
