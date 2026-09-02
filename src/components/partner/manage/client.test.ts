@@ -7,12 +7,41 @@ import { fileURLToPath } from "node:url";
 import { accessExplanation, accessTabHref, adminAccountDirectoryPath, adminAccountSearchPayload, isRecoveryEligible, issueAdminRecoveryAndRefresh, mergeAdminAccountPages, previewAdminModuleMutation, recoveryTargetForAccount, saveAdminModuleAccessAndRefresh } from "./MembersAccessPanel";
 import { accountDetailHref, accountRecoveryHref, adminAccountDetailPath, adminAccountLifecyclePayload, adminAccountSearchPayload as directorySearchPayload, mergeAdminAccountPages as mergeDirectoryPages, mutateAdminAccountLifecycleAndRefresh } from "./AccountDirectoryPanel";
 import { adminAuditPath, auditActionLabel, auditDetailFields, auditTabHref, mergeAuditPages, validatedAuditAccountId, validatedAuditAction } from "./AuditPanel";
+import {
+  adminInvitationCancelPath,
+  adminInvitationCancelPayload,
+  adminInvitationCreatePayload,
+  adminInvitationDetailPath,
+  adminInvitationReplacePath,
+  adminInvitationReplacePayload,
+  adminInvitationsPath,
+  invitationPresetToCreateInput,
+  invitationsTabHref,
+  isStaleInvitationResponse,
+  mapAdminInvitationDto,
+  mergeAdminInvitationPages,
+  mutateAdminInvitationAndRefresh,
+  type AdminInvitationCreateInput,
+  type InvitationPreset,
+} from "./InvitationsPanel";
+import { validatedInvitationStatus } from "@/lib/partner/navigation";
 import { beginManagementLoad, managementViewerFromSession, saveMemberChanges } from "./client";
 import { ManagementApp } from "./ManagementApp";
 import { Modal } from "./ui";
 import type { AccessRequest } from "./MembersAccessPanel";
 import type { AccountRequest } from "./AccountDirectoryPanel";
-import type { AdminAccountModuleDecision, AdminAccountRecord, AdminAuditEntry, AgeGroupRecord, ManagementCoreSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
+import type {
+  AdminAccountModuleDecision,
+  AdminAccountRecord,
+  AdminAuditEntry,
+  AdminInvitationDirectoryResponse,
+  AdminInvitationDto,
+  AgeGroupRecord,
+  ManagementCoreSnapshot,
+  MemberRecord,
+  MemberTitle,
+  PartnerManagementClient,
+} from "./types";
 
 const navigationState = vi.hoisted(() => ({ tab: "accounts" }));
 vi.mock("next/navigation", () => ({
@@ -343,15 +372,15 @@ describe("Administrator viewer scope mapping", () => {
     expect(directorySource).toContain('decision.source === "explicit_denial" ? "Denied"');
   });
 
-  it("keeps Accounts and Access available when legacy snapshot data is unavailable", () => {
+  it("keeps Accounts, Access, and Invitations available when legacy snapshot data is unavailable", () => {
     const clientSource = sourceText("./client.ts");
     const managementSource = sourceText("./ManagementApp.tsx");
     expect(clientSource).toContain("legacyDataUnavailable = true");
     expect(clientSource).toContain("return { members: [] }");
-    expect(clientSource).toContain("return { invitations: [] }");
+    expect(clientSource).toContain("const invitations: InviteRecord[] = [];");
     expect(clientSource).toContain("legacyDataUnavailable,");
     expect(managementSource).toContain("snapshot.legacyDataUnavailable");
-    expect(managementSource).toContain('tab !== "accounts" && tab !== "access"');
+    expect(managementSource).toContain('tab !== "accounts" && tab !== "access" && tab !== "invitations"');
   });
 
   it("returns core authority while a never-resolving legacy load continues in the background", async () => {
@@ -377,8 +406,7 @@ describe("Administrator viewer scope mapping", () => {
     const managementSource = sourceText("./ManagementApp.tsx");
     expect(managementSource).toContain("const pending = await beginManagementLoad(client)");
     expect(managementSource).toContain("void pending.legacy.then");
-    expect(managementSource).toContain('tab !== "accounts" && tab !== "access"');
-    expect(managementSource).toContain('subject="Invitations"');
+    expect(managementSource).toContain('tab !== "accounts" && tab !== "access" && tab !== "invitations"');
     expect(managementSource).toContain("data is still loading");
   });
 
@@ -493,7 +521,6 @@ describe("Administrator viewer scope mapping", () => {
     expect(managementSource).toContain("const legacyReady = !legacyLoading && !snapshot.legacyDataUnavailable");
     expect(managementSource).toContain('subject="Overview"');
     expect(managementSource).toContain('subject="Organization"');
-    expect(managementSource).toContain('subject="Invitations"');
     expect(managementSource).toContain("legacyReady && leaderTarget");
     expect(managementSource).toContain("legacyReady && <EditMemberDialog");
     expect(managementSource).toContain("setArchiveTarget(null)");
@@ -630,12 +657,10 @@ describe("Administrator viewer scope mapping", () => {
     expect(outcome).not.toHaveProperty("data");
   });
 
-  it("keeps the clipboard fallback focusable, labeled, read-only, and selectable", () => {
-    const managementSource = sourceText("./ManagementApp.tsx");
-    expect(managementSource).toContain("setCopyFailed(true)");
-    expect(managementSource).toContain('aria-label="Invitation link, select to copy manually"');
-    expect(managementSource).toContain("readOnly");
-    expect(managementSource).toContain("onFocus={(event) => event.currentTarget.select()}");
+  it("keeps canonical invitations free of raw tokens, credentials, or link displays", () => {
+    const panelSource = sourceText("./InvitationsPanel.tsx");
+    expect(panelSource).not.toMatch(/token|tokenHash|rawToken/i);
+    expect(panelSource).toContain("Private links reveal no roster details");
   });
 
   it("mirrors deny and grant transitions for administrator, worship, and direct sources in preview", () => {
@@ -829,6 +854,275 @@ describe("Modal focus lifecycle", () => {
     } finally {
       await act(async () => root.unmount());
       host.remove();
+    }
+  });
+});
+
+describe("Administrator invitations panel pure helpers", () => {
+  const sampleDto: AdminInvitationDto = {
+    id: "inv_11111111111111111111111111111111",
+    status: "pending",
+    role: "member",
+    placement: {
+      ageGroup: { id: "age_1", name: "Young Adults" },
+      group: { id: "group_1", name: "North Circle" },
+      unit: { id: "unit_1", name: "Unit A" },
+    },
+    grants: { appAdmin: false, groupLeader: false, unitLeader: false },
+    recipientLabel: "Casey Vale",
+    recipientTitle: "sister",
+    recipientVerificationRequired: true,
+    maskedEmail: "c••••y@example.test",
+    maskedPhone: null,
+    delivery: {
+      status: "sent",
+      errorCode: null,
+      attemptedAt: "2026-08-30T10:00:00.000Z",
+      deliveredAt: "2026-08-30T10:01:00.000Z",
+    },
+    inviterAccountId: "usr_11111111111111111111111111111111",
+    claimedByAccountId: null,
+    createdAt: "2026-08-30T10:00:00.000Z",
+    expiresAt: "2026-09-02T10:00:00.000Z",
+    acceptedAt: null,
+    revokedAt: null,
+    allowedActions: { replace: true, cancel: true },
+  };
+
+  it("builds the canonical invitations directory endpoint path", () => {
+    expect(adminInvitationsPath()).toBe("/api/partner/admin/invitations?limit=25");
+    expect(adminInvitationsPath({ status: "pending" })).toBe("/api/partner/admin/invitations?limit=25&status=pending");
+    expect(adminInvitationsPath({ status: "all" })).toBe("/api/partner/admin/invitations?limit=25");
+    expect(adminInvitationsPath({ cursor: "cursor_abc123" })).toBe("/api/partner/admin/invitations?limit=25&cursor=cursor_abc123");
+    expect(adminInvitationsPath({ limit: 50, status: "expired" })).toBe("/api/partner/admin/invitations?limit=50&status=expired");
+  });
+
+  it("builds canonical detail, replace, and cancel paths", () => {
+    const id = "inv_12345";
+    expect(adminInvitationDetailPath(id)).toBe("/api/partner/admin/invitations/inv_12345");
+    expect(adminInvitationReplacePath(id)).toBe("/api/partner/admin/invitations/inv_12345/replace");
+    expect(adminInvitationCancelPath(id)).toBe("/api/partner/admin/invitations/inv_12345/cancel");
+  });
+
+  it("builds navigation hrefs for invitations with validated status", () => {
+    expect(invitationsTabHref("/manage")).toBe("/manage?tab=invitations");
+    expect(invitationsTabHref("/manage", { status: "pending" })).toBe("/manage?tab=invitations&status=pending");
+    expect(invitationsTabHref("/manage", { status: "all" })).toBe("/manage?tab=invitations");
+    expect(invitationsTabHref("/manage", { status: "invalid_status" })).toBe("/manage?tab=invitations");
+    expect(invitationsTabHref("/manage", { status: "user@example.test" })).toBe("/manage?tab=invitations");
+  });
+
+  it("validates invitation status filter values and rejects invalid values", () => {
+    expect(validatedInvitationStatus("pending")).toBe("pending");
+    expect(validatedInvitationStatus("setting_up")).toBe("setting_up");
+    expect(validatedInvitationStatus("accepted")).toBe("accepted");
+    expect(validatedInvitationStatus("expired")).toBe("expired");
+    expect(validatedInvitationStatus("revoked")).toBe("revoked");
+    expect(validatedInvitationStatus("all")).toBeNull();
+    expect(validatedInvitationStatus("")).toBeNull();
+    expect(validatedInvitationStatus(null)).toBeNull();
+    expect(validatedInvitationStatus("random_filter")).toBeNull();
+  });
+
+  it("determines whether an invitation response is stale against the latest request ID", () => {
+    expect(isStaleInvitationResponse(1, 2)).toBe(true);
+    expect(isStaleInvitationResponse(2, 3)).toBe(true);
+    expect(isStaleInvitationResponse(3, 3)).toBe(false);
+    expect(isStaleInvitationResponse(4, 3)).toBe(false);
+  });
+
+  it("merges paginated directory responses and dedupes items by id", () => {
+    const page1: AdminInvitationDirectoryResponse = {
+      invitations: [sampleDto],
+      nextCursor: "cur_page_1",
+      limit: 1,
+    };
+    const dto2: AdminInvitationDto = {
+      ...sampleDto,
+      id: "inv_22222222222222222222222222222222",
+      recipientLabel: "Morgan Reed",
+    };
+    const page2: AdminInvitationDirectoryResponse = {
+      invitations: [sampleDto, dto2],
+      nextCursor: null,
+      limit: 2,
+    };
+    const merged = mergeAdminInvitationPages(page1, page2);
+    expect(merged.invitations).toHaveLength(2);
+    expect(merged.invitations[0].id).toBe(sampleDto.id);
+    expect(merged.invitations[1].id).toBe(dto2.id);
+    expect(merged.nextCursor).toBeNull();
+  });
+
+  it("constructs and validates create invitation payload", () => {
+    const input: AdminInvitationCreateInput = {
+      role: "member",
+      ageGroupId: "age_1",
+      groupId: "group_1",
+      unitId: "unit_1",
+      recipientLabel: "Casey Vale",
+      recipientTitle: "sister",
+      email: "casey@example.test",
+      reason: "Adding new choir member to North Circle",
+      expiresInHours: 48,
+    };
+    const payload = adminInvitationCreatePayload(input);
+    expect(payload.role).toBe("member");
+    expect(payload.ageGroupId).toBe("age_1");
+    expect(payload.groupId).toBe("group_1");
+    expect(payload.unitId).toBe("unit_1");
+    expect(payload.recipientLabel).toBe("Casey Vale");
+    expect(payload.recipientTitle).toBe("sister");
+    expect(payload.email).toBe("casey@example.test");
+    expect(payload.reason).toBe("Adding new choir member to North Circle");
+    expect(payload.expiresInHours).toBe(48);
+
+    expect(() => adminInvitationCreatePayload({ ...input, reason: " " })).toThrow(
+      "A reason between 2 and 500 characters is required.",
+    );
+    expect(() => adminInvitationCreatePayload({ ...input, reason: "a".repeat(501) })).toThrow(
+      "A reason between 2 and 500 characters is required.",
+    );
+    expect(() => adminInvitationCreatePayload({ ...input, role: "unit_leader", unitId: null })).toThrow(
+      "A unit leader invitation requires a unit.",
+    );
+  });
+
+  it("produces a create invitation payload containing replacement appointment id from preset", () => {
+    const preset: InvitationPreset = {
+      role: "group_leader",
+      ageGroupId: "age_1",
+      groupId: "group_1",
+      replacementForAppointmentId: "apt_22222222222222222222222222222222",
+      currentLeaderName: "Jordan Bell",
+    };
+    const input = invitationPresetToCreateInput(preset, "Replacing current group leader", {
+      recipientLabel: "Casey Vale",
+      recipientTitle: "brother",
+    });
+    const payload = adminInvitationCreatePayload(input);
+    expect(payload.role).toBe("group_leader");
+    expect(payload.ageGroupId).toBe("age_1");
+    expect(payload.groupId).toBe("group_1");
+    expect(payload.replacementForAppointmentId).toBe("apt_22222222222222222222222222222222");
+    expect(payload.recipientLabel).toBe("Casey Vale");
+    expect(payload.recipientTitle).toBe("brother");
+    expect(payload.reason).toBe("Replacing current group leader");
+    expect(payload.grantGroupLeader).toBe(true);
+  });
+
+  it("constructs and validates replace invitation payload", () => {
+    const payload = adminInvitationReplacePayload("pending", "Link was lost by member", {
+      recipientTitle: "sister",
+    });
+    expect(payload.expectedStatus).toBe("pending");
+    expect(payload.reason).toBe("Link was lost by member");
+    expect(payload.recipientTitle).toBe("sister");
+
+    expect(() => adminInvitationReplacePayload("pending", "x")).toThrow(
+      "A reason between 2 and 500 characters is required.",
+    );
+  });
+
+  it("constructs and validates cancel invitation payload", () => {
+    const payload = adminInvitationCancelPayload("setting_up", "Member requested cancellation");
+    expect(payload.expectedStatus).toBe("setting_up");
+    expect(payload.reason).toBe("Member requested cancellation");
+
+    expect(() => adminInvitationCancelPayload("setting_up", " ")).toThrow(
+      "A reason between 2 and 500 characters is required.",
+    );
+  });
+
+  it("maps DTO to view model and formats fields truthfully without leaking secrets", () => {
+    const vm = mapAdminInvitationDto(sampleDto);
+    expect(vm.id).toBe(sampleDto.id);
+    expect(vm.status).toBe("pending");
+    expect(vm.roleLabel).toBe("Member");
+    expect(vm.displayRecipient).toBe("S. Casey Vale");
+    expect(vm.placementLabel).toBe("Young Adults · North Circle · Unit A");
+    expect(vm.recipientVerificationRequired).toBe(true);
+    expect(vm.grants).toEqual(sampleDto.grants);
+    expect(vm.grantedModules).toEqual([]);
+    expect(vm.grantsSummary).toBe("No elevated grants");
+    expect(vm.deliveryStatus).toBe("sent");
+    expect(vm.deliverySummary).toBe("Delivered");
+    expect(vm.allowedActions.replace).toBe(true);
+    expect(vm.allowedActions.cancel).toBe(true);
+    expect(vm).not.toHaveProperty("token");
+    expect(vm).not.toHaveProperty("tokenHash");
+  });
+
+  it("maps elevated access grants and verification required on invitation view model", () => {
+    const grantedDto: AdminInvitationDto = {
+      ...sampleDto,
+      grants: { appAdmin: true, groupLeader: true, unitLeader: false },
+      recipientVerificationRequired: true,
+    };
+    const vm = mapAdminInvitationDto(grantedDto);
+    expect(vm.recipientVerificationRequired).toBe(true);
+    expect(vm.grants.appAdmin).toBe(true);
+    expect(vm.grants.groupLeader).toBe(true);
+    expect(vm.grantedModules).toEqual(["App administrator", "Group leader"]);
+    expect(vm.grantsSummary).toBe("App administrator, Group leader");
+  });
+
+  it("formats delivery summary with error code when delivery fails", () => {
+    const failedDto: AdminInvitationDto = {
+      ...sampleDto,
+      delivery: {
+        status: "failed",
+        errorCode: "INVALID_PHONE_NUMBER",
+        attemptedAt: "2026-08-30T10:00:00.000Z",
+        deliveredAt: null,
+      },
+    };
+    const vm = mapAdminInvitationDto(failedDto);
+    expect(vm.deliverySummary).toBe("Delivery failed (INVALID_PHONE_NUMBER)");
+  });
+
+  it("formats fallback display recipient when title and label are absent", () => {
+    const anonymizedDto: AdminInvitationDto = {
+      ...sampleDto,
+      recipientLabel: null,
+      recipientTitle: null,
+      maskedEmail: "j••••e@example.test",
+    };
+    const vm = mapAdminInvitationDto(anonymizedDto);
+    expect(vm.displayRecipient).toBe("j••••e@example.test");
+
+    const noContactDto: AdminInvitationDto = {
+      ...anonymizedDto,
+      maskedEmail: null,
+      maskedPhone: null,
+    };
+    const vm2 = mapAdminInvitationDto(noContactDto);
+    expect(vm2.displayRecipient).toBe("Shareable invite link");
+  });
+
+  it("tracks saved-but-refresh-failed state truthfully during mutations", async () => {
+    const fakeRequest = vi.fn().mockResolvedValue({ ok: true });
+    const fakeRefreshSuccess = vi.fn().mockResolvedValue({ invitations: [] });
+    const successResult = await mutateAdminInvitationAndRefresh({
+      path: "/api/partner/admin/invitations",
+      body: { reason: "test" },
+      request: fakeRequest,
+      refresh: fakeRefreshSuccess,
+      fallbackMessage: "Failed",
+    });
+    expect(successResult.kind).toBe("refreshed");
+
+    const fakeRefreshFail = vi.fn().mockRejectedValue(new Error("Network timeout"));
+    const failResult = await mutateAdminInvitationAndRefresh({
+      path: "/api/partner/admin/invitations",
+      body: { reason: "test" },
+      request: fakeRequest,
+      refresh: fakeRefreshFail,
+      fallbackMessage: "Failed",
+    });
+    expect(failResult.kind).toBe("saved_refresh_failed");
+    if (failResult.kind === "saved_refresh_failed") {
+      expect(failResult.message).toBe("Network timeout");
     }
   });
 });

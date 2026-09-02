@@ -235,9 +235,6 @@ export interface PartnerManagementClient {
   load(): Promise<ManagementSnapshot>;
   loadCore?: () => Promise<ManagementCoreSnapshot>;
   loadLegacy?: (core: ManagementCoreSnapshot) => Promise<ManagementLegacySnapshot>;
-  createInvitation(input: NewInvitation): Promise<InviteRecord>;
-  resendInvitation(id: string, title?: MemberTitle): Promise<InviteRecord>;
-  revokeInvitation(id: string): Promise<InviteRecord>;
   previewArchive(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<ArchivePreview>;
   archiveNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
   restoreNode(input: { kind: "age-group" | "group" | "unit"; id: string }): Promise<void>;
@@ -290,3 +287,64 @@ export interface ArchivePreview {
     action: "review_people" | "edit_leader" | "review_invitations";
   }>;
 }
+
+export type AdminInvitationStatus = "pending" | "setting_up" | "accepted" | "revoked" | "expired";
+export type AdminInvitationRole = "group_leader" | "unit_leader" | "member";
+export type AdminInvitationDeliveryState =
+  | "not_requested"
+  | "pending"
+  | "sent"
+  | "partially_sent"
+  | "unavailable"
+  | "failed"
+  | "purged";
+
+export type AdminInvitationScopeSummary = Readonly<{
+  id: string;
+  name: string | null;
+}>;
+
+export type AdminInvitationPlacementSummary = Readonly<{
+  ageGroup: AdminInvitationScopeSummary;
+  group: AdminInvitationScopeSummary;
+  unit: AdminInvitationScopeSummary | null;
+}>;
+
+export type AdminInvitationDeliverySummary = Readonly<{
+  status: AdminInvitationDeliveryState;
+  errorCode: string | null;
+  attemptedAt: string | null;
+  deliveredAt: string | null;
+}>;
+
+export type AdminInvitationAllowedActions = Readonly<{
+  replace: boolean;
+  cancel: boolean;
+}>;
+
+export type AdminInvitationDto = Readonly<{
+  id: string;
+  status: AdminInvitationStatus;
+  role: AdminInvitationRole;
+  placement: AdminInvitationPlacementSummary;
+  grants: Readonly<{ appAdmin: boolean; groupLeader: boolean; unitLeader: boolean }>;
+  recipientLabel: string | null;
+  recipientTitle: string | null;
+  recipientVerificationRequired: boolean;
+  maskedEmail: string | null;
+  maskedPhone: string | null;
+  delivery: AdminInvitationDeliverySummary;
+  inviterAccountId: string;
+  claimedByAccountId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  allowedActions: AdminInvitationAllowedActions;
+}>;
+
+export type AdminInvitationDirectoryResponse = Readonly<{
+  invitations: readonly AdminInvitationDto[];
+  nextCursor: string | null;
+  limit: number;
+}>;

@@ -5,7 +5,6 @@ import type {
   InviteRecord,
   ManagementSnapshot,
   MemberRecord,
-  NewInvitation,
   PartnerManagementClient,
   UnitRecord,
 } from "@/components/partner/manage/types";
@@ -412,50 +411,6 @@ export function createPreviewClient(): PartnerManagementClient {
   const client: PartnerManagementClient = {
     async load() {
       return clone(snapshot);
-    },
-
-    async createInvitation(input: NewInvitation) {
-      const ageGroup = snapshot.ageGroups.find((item) => item.id === input.ageGroupId);
-      const group = ageGroup?.groups.find((item) => item.id === input.groupId);
-      const unit = group?.units.find((item) => item.id === input.unitId);
-      if (!ageGroup || !group || (input.unitId && !unit)) throw new Error("Choose an active preview placement before creating an invitation.");
-      const invite: InviteRecord = {
-        id: nextId("invite"),
-        recipient: input.recipient,
-        title: input.title,
-        role: input.role,
-        ageGroupId: ageGroup.id,
-        ageGroupName: ageGroup.name,
-        groupId: group.id,
-        groupName: group.name,
-        unitId: unit?.id,
-        unitName: unit?.name,
-        status: "pending",
-        sentAt: "Preview now",
-        expiresAt: "Preview in 72 hours",
-        acceptPath: `/lv-zion-admin-preview?previewInvite=${nextId("link")}`,
-      };
-      snapshot.invitations = [invite, ...snapshot.invitations];
-      return clone(invite);
-    },
-
-    async resendInvitation(id, title) {
-      const current = snapshot.invitations.find((invite) => invite.id === id);
-      if (!current) throw new Error("The preview invitation could not be found.");
-      if (title) current.title = title;
-      current.status = "pending";
-      current.sentAt = "Preview now";
-      current.expiresAt = "Preview in 72 hours";
-      current.acceptPath = `/lv-zion-admin-preview?previewInvite=${nextId("link")}`;
-      return clone(current);
-    },
-
-    async revokeInvitation(id) {
-      const current = snapshot.invitations.find((invite) => invite.id === id);
-      if (!current) throw new Error("The preview invitation could not be found.");
-      current.status = "revoked";
-      current.acceptPath = undefined;
-      return clone(current);
     },
 
     async previewArchive(input) {

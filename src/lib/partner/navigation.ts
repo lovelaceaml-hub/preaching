@@ -39,6 +39,8 @@ type RouteSearchParams = URLSearchParams | Readonly<Record<string, string | stri
 export const OPAQUE_ACCOUNT_ID = /^[a-z]+_[a-f0-9]{32}$/;
 /** Matches the server's `listAdminAudit` action-filter pattern exactly. */
 export const AUDIT_ACTION_FILTER = /^[a-z0-9_.:-]{1,120}$/;
+/** Matches the server's `parseAdminInvitationStatusFilter` options exactly. */
+export const INVITATION_STATUS_FILTER = /^(?:pending|setting_up|accepted|revoked|expired)$/;
 
 function firstSearchParam(searchParams: RouteSearchParams, key: string): string | null {
   if (searchParams instanceof URLSearchParams) return searchParams.get(key);
@@ -67,7 +69,15 @@ export function canonicalManagementPath(searchParams: RouteSearchParams = new UR
   const actionState = normalizedTab === "audit" && action && AUDIT_ACTION_FILTER.test(action)
     ? `&action=${encodeURIComponent(action)}`
     : "";
-  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}${actionState}`;
+  const status = firstSearchParam(searchParams, "status");
+  const statusState = normalizedTab === "invitations" && status && INVITATION_STATUS_FILTER.test(status)
+    ? `&status=${encodeURIComponent(status)}`
+    : "";
+  return `/manage?tab=${encodeURIComponent(normalizedTab)}${accountState}${actionState}${statusState}`;
+}
+
+export function validatedInvitationStatus(value: string | null): string | null {
+  return value && INVITATION_STATUS_FILTER.test(value) ? value : null;
 }
 
 /** Account setup is the only query state allowed on the canonical account page. */
@@ -101,7 +111,7 @@ export function canonicalSessionReturnPath(pathname: string, search = ""): strin
  * fallback for anything unrecognised.
  *
  * Bare `/partner` is deliberately NOT allowed: the Preaching Companion module
- * is closed (`PREACHING_COMPANION_ENABLED` unset), so `/partner` answers 404 —
+ * is closed (`PREACHING_COMPANION_ENABLED` unset), so `/partner` answers 404,
  * landing a fresh sign-in there is a dead end. Deeper `/partner/…` pages stay
  * allowed because account pages such as `/partner/me` live there. `/rooms` is
  * allowed so "Sign in to book" can hand back to the schedule the person was

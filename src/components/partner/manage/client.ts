@@ -1,5 +1,5 @@
 import { partnerFetch } from "@/lib/partner/client-http";
-import type { AgeGroupRecord, ArchivePreview, InviteRecord, ManagementCoreSnapshot, ManagementLegacySnapshot, ManagementSnapshot, MemberRecord, MemberTitle, NewInvitation, PartnerManagementClient } from "./types";
+import type { AgeGroupRecord, ArchivePreview, InviteRecord, ManagementCoreSnapshot, ManagementLegacySnapshot, ManagementSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
 
 type Row = Record<string, unknown>;
 type ManagementSession = {
@@ -20,7 +20,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-const dateLabel = (value: string) => new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(value));
 
 function stringIds(value: unknown, label: string): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
@@ -212,21 +211,7 @@ async function loadLegacySnapshot(core: ManagementCoreSnapshot): Promise<Managem
         for (const unit of group.units) unit.memberCount = inGroup.filter((member) => member.unitId === unit.id).length;
       }
     }
-    const inviteResponses = await Promise.all(ageGroups.map(async (age) => {
-      try {
-        return await api<{ invitations: Row[] }>(`/api/partner/invitations?ageGroupId=${encodeURIComponent(age.id)}`);
-      } catch {
-        legacyDataUnavailable = true;
-        return { invitations: [] };
-      }
-    }));
-    const invitations: InviteRecord[] = inviteResponses.flatMap((response) => response.invitations.map((invite) => {
-      const placement = invite.placement as Row;
-      const age = placement.ageGroup as Row;
-      const group = placement.group as Row;
-      const unit = placement.unit as Row | null;
-      return { id: String(invite.id), recipient: typeof invite.recipientLabel === "string" ? invite.recipientLabel : "Shareable invite link", title: invite.recipientTitle as InviteRecord["title"], role: invite.role as InviteRecord["role"], ageGroupId: String(age.id), ageGroupName: String(age.name), groupId: String(group.id), groupName: String(group.name), unitId: unit ? String(unit.id) : undefined, unitName: unit ? String(unit.name) : undefined, status: invite.status as InviteRecord["status"], sentAt: dateLabel(String(invite.createdAt)), expiresAt: dateLabel(String(invite.expiresAt)) };
-    }));
+    const invitations: InviteRecord[] = [];
     return {
       ageGroups: countedAgeGroups,
       members,
@@ -245,18 +230,6 @@ export const partnerManagementClient: PartnerManagementClient = {
   async load() {
     const core = await loadCoreSnapshot();
     return { ...core, ...(await loadLegacySnapshot(core)) };
-  },
-  async createInvitation(input: NewInvitation) {
-    const result = await api<{ invitation: Row; acceptPath: string }>("/api/partner/invitations", { method: "POST", body: JSON.stringify({ recipientLabel: input.recipient, recipientTitle: input.title, role: input.role, ageGroupId: input.ageGroupId, groupId: input.groupId, unitId: input.unitId, replacementForAppointmentId: input.replacementForAppointmentId, groupReplacementForAppointmentId: input.groupReplacementForAppointmentId, unitReplacementForAppointmentId: input.unitReplacementForAppointmentId, grantAppAdmin: input.grantAppAdmin, grantGroupLeader: input.grantGroupLeader, grantUnitLeader: input.grantUnitLeader, email: input.email, phone: input.phone, expiresInHours: 72 }) });
-    return { id: String(result.invitation.id), recipient: input.recipient, title: input.title, role: input.role, ageGroupId: input.ageGroupId, ageGroupName: "", groupId: input.groupId, groupName: "", unitId: input.unitId, status: "pending", sentAt: "Today", expiresAt: "In 72 hours", acceptPath: result.acceptPath };
-  },
-  async resendInvitation(id, title) {
-    const result = await api<{ invitation: Row; acceptPath: string }>(`/api/partner/invitations/${encodeURIComponent(id)}/resend`, { method: "POST", body: JSON.stringify({ recipientTitle: title }) });
-    return { id: String(result.invitation.id), recipient: typeof result.invitation.recipientLabel === "string" ? result.invitation.recipientLabel : "Shareable invite link", title: result.invitation.recipientTitle as InviteRecord["title"], role: result.invitation.role as InviteRecord["role"], ageGroupId: String(result.invitation.ageGroupId), ageGroupName: "", groupId: String(result.invitation.groupId), groupName: "", unitId: result.invitation.unitId ? String(result.invitation.unitId) : undefined, status: "pending", sentAt: "Today", expiresAt: dateLabel(String(result.invitation.expiresAt)), acceptPath: result.acceptPath };
-  },
-  async revokeInvitation(id) {
-    await api(`/api/partner/invitations/${encodeURIComponent(id)}/revoke`, { method: "POST" });
-    return { id, recipient: "Verified recipient", role: "member", ageGroupId: "", ageGroupName: "", groupId: "", groupName: "", status: "revoked", sentAt: "", expiresAt: "" };
   },
   async previewArchive({ kind, id }) { return api<ArchivePreview>("/api/partner/organization/archive/preview", { method: "POST", body: JSON.stringify({ type: kind.replace("-", "_"), id }) }); },
   async archiveNode({ kind, id }) { await api("/api/partner/organization/archive", { method: "POST", body: JSON.stringify({ type: kind.replace("-", "_"), id }) }); },

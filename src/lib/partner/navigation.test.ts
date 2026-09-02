@@ -7,6 +7,7 @@ import {
   isPathOrChild,
   safePartnerReturnTo,
   signInPathFor,
+  validatedInvitationStatus,
 } from "./navigation";
 
 describe("safe Partner return paths", () => {
@@ -73,6 +74,43 @@ describe("safe Partner return paths", () => {
       .toBe("/manage?tab=audit");
     expect(canonicalManagementPath({ tab: "audit", action: "a".repeat(121) }))
       .toBe("/manage?tab=audit");
+  });
+
+  it("preserves a validated status filter on Invitations, but nowhere else", () => {
+    expect(canonicalManagementPath({ tab: "invitations" })).toBe("/manage?tab=invitations");
+    expect(canonicalManagementPath({ tab: "invitations", status: "pending" }))
+      .toBe("/manage?tab=invitations&status=pending");
+    expect(canonicalManagementPath({ tab: "invitations", status: "setting_up" }))
+      .toBe("/manage?tab=invitations&status=setting_up");
+    expect(canonicalManagementPath({ tab: "invitations", status: "accepted" }))
+      .toBe("/manage?tab=invitations&status=accepted");
+    expect(canonicalManagementPath({ tab: "invitations", status: "expired" }))
+      .toBe("/manage?tab=invitations&status=expired");
+    expect(canonicalManagementPath({ tab: "invitations", status: "revoked" }))
+      .toBe("/manage?tab=invitations&status=revoked");
+    // Status filter is Invitations-only: it never leaks onto another tab.
+    expect(canonicalManagementPath({ tab: "accounts", status: "pending" }))
+      .toBe("/manage?tab=accounts");
+    expect(canonicalManagementPath({ tab: "overview", status: "pending" }))
+      .toBe("/manage?tab=overview");
+    // Malformed status filters and PII are dropped, not passed through.
+    expect(canonicalManagementPath({ tab: "invitations", status: "casey@example.test" }))
+      .toBe("/manage?tab=invitations");
+    expect(canonicalManagementPath({ tab: "invitations", status: "all" }))
+      .toBe("/manage?tab=invitations");
+    expect(canonicalManagementPath({ tab: "invitations", status: "INVALID_STATUS" }))
+      .toBe("/manage?tab=invitations");
+  });
+
+  it("validates invitation status independently without leaking PII", () => {
+    expect(validatedInvitationStatus("pending")).toBe("pending");
+    expect(validatedInvitationStatus("setting_up")).toBe("setting_up");
+    expect(validatedInvitationStatus("accepted")).toBe("accepted");
+    expect(validatedInvitationStatus("expired")).toBe("expired");
+    expect(validatedInvitationStatus("revoked")).toBe("revoked");
+    expect(validatedInvitationStatus("all")).toBeNull();
+    expect(validatedInvitationStatus("casey@example.test")).toBeNull();
+    expect(validatedInvitationStatus(null)).toBeNull();
   });
 
   it("canonicalizes legacy account aliases before sign-in", () => {

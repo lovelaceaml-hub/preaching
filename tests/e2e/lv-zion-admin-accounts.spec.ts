@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs";
 import path from "node:path";
+import type { AdminInvitationDto } from "@/components/partner/manage/types";
 
 /**
  * Administrator account interface and lifecycle journeys (LV Zion App
@@ -200,10 +201,148 @@ function readAdministratorStorageState(): { cookies: SavedCookie[] } {
   return JSON.parse(fs.readFileSync(adminStateFilePath(), "utf8"));
 }
 
-/** Installs the fictional in-memory Administrator account and audit service for one test. */
+function seedInvitations(): Record<string, AdminInvitationDto> {
+  return {
+    inv_1: {
+      id: "inv_11111111111111111111111111111111",
+      status: "pending",
+      role: "member",
+      placement: {
+        ageGroup: { id: "age_1", name: "Young Adults" },
+        group: { id: "group_1", name: "North Circle" },
+        unit: { id: "unit_1", name: "Unit A" },
+      },
+      grants: { appAdmin: false, groupLeader: false, unitLeader: false },
+      recipientLabel: "Casey Vale",
+      recipientTitle: "sister",
+      recipientVerificationRequired: true,
+      maskedEmail: "c••••y@example.test",
+      maskedPhone: null,
+      delivery: {
+        status: "sent",
+        errorCode: null,
+        attemptedAt: "2026-08-30T10:00:00.000Z",
+        deliveredAt: "2026-08-30T10:01:00.000Z",
+      },
+      inviterAccountId: ACCOUNT_ADMIN,
+      claimedByAccountId: null,
+      createdAt: "2026-08-30T10:00:00.000Z",
+      expiresAt: "2026-09-02T10:00:00.000Z",
+      acceptedAt: null,
+      revokedAt: null,
+      allowedActions: { replace: true, cancel: true },
+    },
+    inv_2: {
+      id: "inv_22222222222222222222222222222222",
+      status: "setting_up",
+      role: "unit_leader",
+      placement: {
+        ageGroup: { id: "age_1", name: "Young Adults" },
+        group: { id: "group_1", name: "North Circle" },
+        unit: { id: "unit_2", name: "Unit B" },
+      },
+      grants: { appAdmin: false, groupLeader: false, unitLeader: true },
+      recipientLabel: "Morgan Reed",
+      recipientTitle: "brother",
+      recipientVerificationRequired: true,
+      maskedEmail: "m••••n@example.test",
+      maskedPhone: null,
+      delivery: {
+        status: "sent",
+        errorCode: null,
+        attemptedAt: "2026-08-29T08:00:00.000Z",
+        deliveredAt: "2026-08-29T08:02:00.000Z",
+      },
+      inviterAccountId: ACCOUNT_ADMIN,
+      claimedByAccountId: ACCOUNT_PENDING,
+      createdAt: "2026-08-29T08:00:00.000Z",
+      expiresAt: "2026-09-01T08:00:00.000Z",
+      acceptedAt: null,
+      revokedAt: null,
+      allowedActions: { replace: false, cancel: true },
+    },
+    inv_3: {
+      id: "inv_33333333333333333333333333333333",
+      status: "expired",
+      role: "member",
+      placement: {
+        ageGroup: { id: "age_1", name: "Young Adults" },
+        group: { id: "group_2", name: "South Circle" },
+        unit: null,
+      },
+      grants: { appAdmin: false, groupLeader: false, unitLeader: false },
+      recipientLabel: "Taylor Park",
+      recipientTitle: null,
+      recipientVerificationRequired: false,
+      maskedEmail: null,
+      maskedPhone: null,
+      delivery: {
+        status: "not_requested",
+        errorCode: null,
+        attemptedAt: null,
+        deliveredAt: null,
+      },
+      inviterAccountId: ACCOUNT_ADMIN,
+      claimedByAccountId: null,
+      createdAt: "2026-08-20T12:00:00.000Z",
+      expiresAt: "2026-08-23T12:00:00.000Z",
+      acceptedAt: null,
+      revokedAt: null,
+      allowedActions: { replace: true, cancel: false },
+    },
+  };
+}
+
+/** Installs the fictional in-memory Administrator account, audit, and invitation service for one test. */
 async function installAdminApiMocks(page: Page): Promise<void> {
   const accounts = seedAccounts();
   const auditEvents = seedAuditEvents();
+  const invitations = seedInvitations();
+
+  await page.route("**/api/partner/organization**", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ageGroups: [
+            {
+              id: "age_1",
+              name: "Young Adults",
+              archived: false,
+              groups: [
+                {
+                  id: "group_1",
+                  name: "North Circle",
+                  archived: false,
+                  leader: {
+                    displayName: "Jordan Bell",
+                    title: "missionary",
+                    appointmentId: "apt_22222222222222222222222222222222",
+                  },
+                  units: [{ id: "unit_1", name: "Unit A", archived: false }],
+                },
+              ],
+            },
+          ],
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.route("**/api/partner/members**", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ members: [], total: 0 }),
+      });
+      return;
+    }
+    await route.continue();
+  });
 
   await page.route("**/api/partner/admin/**", async (route) => {
     const request = route.request();
@@ -212,7 +351,7 @@ async function installAdminApiMocks(page: Page): Promise<void> {
     const segments = url.pathname.replace(/^\/api\/partner\/admin\//, "").split("/").filter(Boolean);
 
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    const notFound = () => json({ error: { code: "not_found", message: "The account was not found." } }, 404);
+    const notFound = () => json({ error: { code: "not_found", message: "The resource was not found." } }, 404);
 
     // GET /api/partner/admin/audit
     if (segments[0] === "audit" && segments.length === 1 && method === "GET") {
@@ -299,6 +438,138 @@ async function installAdminApiMocks(page: Page): Promise<void> {
       const account = accounts[segments[1]];
       if (!account) { await notFound(); return; }
       await json(account);
+      return;
+    }
+
+    // GET /api/partner/admin/invitations
+    if (segments[0] === "invitations" && segments.length === 1 && method === "GET") {
+      const status = url.searchParams.get("status");
+      const cursor = url.searchParams.get("cursor");
+      const limit = Number.parseInt(url.searchParams.get("limit") ?? "25", 10);
+      const all = Object.values(invitations);
+      const filtered = all.filter((inv) => !status || status === "all" || inv.status === status);
+      const startIndex = cursor ? Number.parseInt(cursor, 10) : 0;
+      const pageItems = filtered.slice(startIndex, startIndex + limit);
+      const nextCursor = startIndex + limit < filtered.length ? String(startIndex + limit) : null;
+      await json({ invitations: pageItems, nextCursor, limit });
+      return;
+    }
+
+    // POST /api/partner/admin/invitations
+    if (segments[0] === "invitations" && segments.length === 1 && method === "POST") {
+      const body = request.postDataJSON() as {
+        role: "member" | "unit_leader" | "group_leader";
+        ageGroupId: string;
+        groupId: string;
+        unitId?: string;
+        recipientLabel?: string;
+        recipientTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister";
+        reason: string;
+        email?: string;
+        phone?: string;
+        replacementForAppointmentId?: string;
+      };
+      if (body.role === "group_leader") {
+        expect(body.replacementForAppointmentId).toBe("apt_22222222222222222222222222222222");
+      }
+      const newId = `inv_mock_${Date.now()}`;
+      const newInv: AdminInvitationDto = {
+        id: newId,
+        status: "pending",
+        role: body.role ?? "member",
+        placement: {
+          ageGroup: { id: body.ageGroupId, name: "Young Adults" },
+          group: { id: body.groupId, name: "North Circle" },
+          unit: body.unitId ? { id: body.unitId, name: "Unit A" } : null,
+        },
+        grants: {
+          appAdmin: false,
+          groupLeader: body.role === "group_leader",
+          unitLeader: body.role === "unit_leader",
+        },
+        recipientLabel: body.recipientLabel ?? null,
+        recipientTitle: body.recipientTitle ?? null,
+        recipientVerificationRequired: true,
+        maskedEmail: body.email ? "a••••a@example.test" : null,
+        maskedPhone: body.phone ? "•••-•••-0100" : null,
+        delivery: {
+          status: body.email || body.phone ? "sent" : "not_requested",
+          errorCode: null,
+          attemptedAt: "2026-09-02T12:00:00.000Z",
+          deliveredAt: "2026-09-02T12:01:00.000Z",
+        },
+        inviterAccountId: ACCOUNT_ADMIN,
+        claimedByAccountId: null,
+        createdAt: "2026-09-02T12:00:00.000Z",
+        expiresAt: "2026-09-05T12:00:00.000Z",
+        acceptedAt: null,
+        revokedAt: null,
+        allowedActions: { replace: true, cancel: true },
+      };
+      invitations[newId] = newInv;
+      await json(newInv, 201);
+      return;
+    }
+
+    // POST /api/partner/admin/invitations/:id/replace
+    if (segments[0] === "invitations" && segments[2] === "replace" && method === "POST") {
+      const invId = segments[1];
+      const inv = invitations[invId];
+      if (!inv) { await notFound(); return; }
+      const body = request.postDataJSON() as { expectedStatus: string; reason: string };
+      if (inv.status !== body.expectedStatus) {
+        await json({ error: { code: "stale_invitation", message: "The invitation changed. Refresh before trying again." } }, 409);
+        return;
+      }
+      invitations[invId] = {
+        ...inv,
+        status: "revoked",
+        revokedAt: "2026-09-02T12:00:00.000Z",
+        allowedActions: { replace: false, cancel: false },
+      };
+      const repId = `inv_rep_${Date.now()}`;
+      const replacement: AdminInvitationDto = {
+        ...inv,
+        id: repId,
+        status: "pending",
+        createdAt: "2026-09-02T12:00:00.000Z",
+        expiresAt: "2026-09-05T12:00:00.000Z",
+        acceptedAt: null,
+        revokedAt: null,
+        allowedActions: { replace: true, cancel: true },
+      };
+      invitations[repId] = replacement;
+      await json({ supersededInvitationId: invId, invitation: replacement }, 201);
+      return;
+    }
+
+    // POST /api/partner/admin/invitations/:id/cancel
+    if (segments[0] === "invitations" && segments[2] === "cancel" && method === "POST") {
+      const invId = segments[1];
+      const inv = invitations[invId];
+      if (!inv) { await notFound(); return; }
+      const body = request.postDataJSON() as { expectedStatus: string; reason: string };
+      if (inv.status !== body.expectedStatus) {
+        await json({ error: { code: "stale_invitation", message: "The invitation changed. Refresh before trying again." } }, 409);
+        return;
+      }
+      const updated: AdminInvitationDto = {
+        ...inv,
+        status: "revoked",
+        revokedAt: "2026-09-02T12:00:00.000Z",
+        allowedActions: { replace: false, cancel: false },
+        delivery: { ...inv.delivery, status: "purged" },
+      };
+      invitations[invId] = updated;
+      await json(updated);
+      return;
+    }
+
+    // GET /api/partner/admin/invitations/:id
+    if (segments[0] === "invitations" && segments.length === 2 && method === "GET") {
+      const inv = invitations[segments[1]];
+      if (!inv) { await notFound(); return; }
+      await json(inv);
       return;
     }
 
@@ -434,7 +705,11 @@ test.describe("LV Zion Administrator accounts and lifecycle journeys", () => {
 
     // Account-scoped deep link from the account detail view.
     await page.goto(`/manage?tab=accounts&account=${ACCOUNT_MEMBER}`);
-    await page.getByRole("link", { name: "View audit history" }).click();
+    await expect(page.getByRole("heading", { name: "Jordan Lee", level: 2 })).toBeVisible();
+    const auditLink = page.getByRole("link", { name: "View audit history" });
+    await expect(auditLink).toBeVisible();
+    await auditLink.scrollIntoViewIfNeeded();
+    await auditLink.click();
     await expect(page).toHaveURL(new RegExp(`tab=audit&account=${ACCOUNT_MEMBER}`));
     await expect(page.getByText(new RegExp(`account ${ACCOUNT_MEMBER.slice(0, 16)}`))).toBeVisible();
     await expectNoSeriousAxeViolations(page, "audit view");
@@ -534,5 +809,110 @@ test.describe("LV Zion Administrator accounts and lifecycle journeys", () => {
     await page.goto("/manage?tab=audit");
     await expectNoHorizontalOverflow(page);
     await expect(page.getByRole("heading", { name: "Audit", exact: true, level: 2 })).toBeVisible();
+  });
+
+  test("Administrator invitations journey: lists canonical invitations, filters with URL sync, creates, replaces, cancels, handles 409 conflict, and preserves filter on back and refresh", async ({ page }) => {
+    // 1. Initial list with canonical response
+    await page.goto("/manage?tab=invitations");
+    await expect(page.getByRole("heading", { name: "Invitations", level: 2 })).toBeVisible();
+    await expect(page.getByText("Casey Vale")).toBeVisible();
+    await expect(page.getByText("Morgan Reed")).toBeVisible();
+    await expect(page.getByText("Taylor Park")).toBeVisible();
+
+    // 2. Filter by status with URL sync
+    await page.getByLabel("Filter invitations by status").selectOption("pending");
+    await expect(page).toHaveURL(/tab=invitations&status=pending/);
+    await expect(page.getByText("Casey Vale")).toBeVisible();
+    await expect(page.getByText("Morgan Reed")).toHaveCount(0);
+    await expect(page.getByText("Taylor Park")).toHaveCount(0);
+
+    // 3. Create invitation with reason and plain-language impact line
+    await page.getByRole("button", { name: "Create invitation" }).click();
+    const createDialog = page.getByRole("dialog", { name: "Create invitation" });
+    await expect(createDialog).toBeVisible();
+    await expect(createDialog.getByText("Impact before issuing link")).toBeVisible();
+    await createDialog.getByLabel("Recipient name (optional)").fill("Alex Rivera");
+    await createDialog.getByLabel("Reason").fill("Welcoming new member to North Circle");
+    await createDialog.getByRole("button", { name: "Create invitation" }).click();
+    await expect(page.getByRole("status")).toContainText("Invitation created for Alex Rivera");
+
+    // 3b. Replace leader flow carries replacement appointment id and shows plain-language notice
+    await page.goto("/manage?tab=organization");
+    await expect(page.getByRole("heading", { name: "Organization", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Edit leader" }).first().click();
+    const leaderDialog = page.getByRole("dialog", { name: "Edit group leader" });
+    await expect(leaderDialog).toBeVisible();
+    await expect(leaderDialog.getByText("Jordan Bell")).toBeVisible();
+    await leaderDialog.getByRole("button", { name: "Invite new leader" }).click();
+
+    const leaderInviteDialog = page.getByRole("dialog", { name: "Create invitation" });
+    await expect(leaderInviteDialog).toBeVisible();
+    await expect(
+      leaderInviteDialog.getByText("Jordan Bell stays active until the replacement is accepted."),
+    ).toBeVisible();
+    await leaderInviteDialog.getByLabel("Recipient name (optional)").fill("Sam Taylor");
+    await leaderInviteDialog.getByLabel("Reason").fill("Replacing current group leader");
+
+    const replaceLeaderPostPromise = page.waitForRequest((req) =>
+      req.url().includes("/api/partner/admin/invitations") &&
+      req.method() === "POST" &&
+      req.postDataJSON()?.role === "group_leader",
+    );
+    await leaderInviteDialog.getByRole("button", { name: "Create invitation" }).click();
+    const replaceLeaderPostRequest = await replaceLeaderPostPromise;
+    const replaceLeaderPostBody = replaceLeaderPostRequest.postDataJSON();
+    expect(replaceLeaderPostBody.replacementForAppointmentId).toBe("apt_22222222222222222222222222222222");
+    expect(replaceLeaderPostBody.role).toBe("group_leader");
+    await expect(page.getByRole("status")).toContainText("Invitation created for Sam Taylor");
+
+    // 4. Replace invitation link with reason
+    await expect(page.getByRole("heading", { name: "Alex Rivera", level: 3 })).toBeVisible();
+    await page.locator("article").filter({ has: page.getByRole("heading", { name: "Alex Rivera", level: 3 }) }).getByRole("button", { name: "Replace link" }).click();
+    const replaceDialog = page.getByRole("dialog", { name: "Replace invitation link" });
+    await expect(replaceDialog).toBeVisible();
+    await expect(replaceDialog.getByText("Plain-language impact")).toBeVisible();
+    await replaceDialog.getByLabel("Reason").fill("Recipient lost the original link");
+    await replaceDialog.getByRole("button", { name: "Replace invitation" }).click();
+    await expect(page.getByRole("status")).toContainText("A replacement invitation link was created");
+
+    // 5. 409 Conflict handling on status change
+    await page.locator("article").filter({ has: page.getByRole("heading", { name: "Casey Vale", level: 3 }) }).getByRole("button", { name: "Cancel" }).click();
+    const cancelCaseyDialog = page.getByRole("dialog", { name: "Cancel invitation" });
+    await expect(cancelCaseyDialog).toBeVisible();
+    await page.route("**/api/partner/admin/invitations/*/cancel", async (route) => {
+      await route.fulfill({
+        status: 409,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "stale_invitation", message: "The invitation changed. Refresh before trying again." },
+        }),
+      });
+    }, { times: 1 });
+    await cancelCaseyDialog.getByLabel("Reason").fill("Member moved out of area");
+    await cancelCaseyDialog.getByRole("button", { name: "Cancel invitation" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "The invitation changed on the server" })).toBeVisible();
+
+    // 6. Cancel invitation with reason
+    await page.locator("article").filter({ has: page.getByRole("heading", { name: "Alex Rivera", level: 3 }) }).getByRole("button", { name: "Cancel" }).click();
+    const cancelAlexDialog = page.getByRole("dialog", { name: "Cancel invitation" });
+    await expect(cancelAlexDialog).toBeVisible();
+    await cancelAlexDialog.getByLabel("Reason").fill("Member moved away");
+    await cancelAlexDialog.getByRole("button", { name: "Cancel invitation" }).click();
+    await expect(page.getByRole("status")).toContainText("Invitation to Alex Rivera was cancelled");
+
+    // 7. Back and refresh preserving the filter
+    await page.getByLabel("Filter invitations by status").selectOption("revoked");
+    await expect(page).toHaveURL(/tab=invitations&status=revoked/);
+    await page.goto("/manage?tab=accounts");
+    await expect(page).toHaveURL(/tab=accounts/);
+    await page.goBack();
+    await expect(page).toHaveURL(/tab=invitations&status=revoked/);
+    await expect(page.getByLabel("Filter invitations by status")).toHaveValue("revoked");
+    await page.reload();
+    await expect(page).toHaveURL(/tab=invitations&status=revoked/);
+    await expect(page.getByLabel("Filter invitations by status")).toHaveValue("revoked");
+
+    // 8. Axe accessibility verification
+    await expectNoSeriousAxeViolations(page, "Administrator invitations journey");
   });
 });
