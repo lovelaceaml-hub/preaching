@@ -88,6 +88,48 @@ signals `--target=production`, `--authority=section-9b`, and
 `--expected-manifest-sha256=<reviewed digest>`. No environment variable can
 override those signals. Connection strings and passwords are never printed.
 
+### Section 9A.2 migration executor (prepare only)
+
+`scripts/execute-supabase-management-migrations.mjs` is the Section 9A.2
+tooling in front of the reviewed Section 9B Supabase Management API
+production procedure. In this section it has one real, network-free mode:
+
+```bash
+npm run migrate:partner:check
+npm run migrate:partner:prepare -- --expected-manifest-sha256=<digest printed above>
+```
+
+`--prepare` validates the checked-in migration directory through the same
+shared validator `npm run migrate:partner:check` uses, then requires the
+resulting manifest digest to match the `--expected-manifest-sha256` you pass
+in; it prints the ordered plan (filenames, checksums, target schema version)
+and exits `0`, or exits `2` with a precise diagnostic on any mismatch. It
+opens no database connection and needs no credentials.
+
+`--apply` is refused unless `--target=production`, `--authority=section-9b`,
+and a matching `--expected-manifest-sha256` are all present, exactly like the
+Section 9B signals above. Even when every flag is correct, this section's
+`--apply` stops before any network call: Section 9B has not authorized
+execution yet. `--self-test` proves the directory validation rejects a
+corrupted checksum and a duplicated ordinal.
+
+**Section 9B Keychain items (reserved for the future 9B run; nothing reads
+them for real until a later, reviewed change adds the Management API call
+itself):**
+
+- Keychain service `lv-zion-app`, account `SUPABASE_MANAGEMENT_PROJECT_REF`
+ : the Supabase project reference (`cvuwdlmlukepwfffpgdu`).
+- Keychain service `lv-zion-app`, account `SUPABASE_MANAGEMENT_ACCESS_TOKEN`
+ : a Supabase Management API access token scoped to that project, replacing
+  the ad hoc `~/.supabase/access-token` file the historical August 8 record
+  used (see `docs/HANDOFF.md`, "Applying production migrations without a
+  database password").
+
+Both items must live only in the macOS Keychain, matching the existing
+`lv-zion-app` service already used for `DATABASE_URL_SESSION`. The executor
+never reads a repository file, a `.env` file, or a plain environment variable
+for either value.
+
 ### Historical August 8 production migration record
 
 The numbered steps in this historical record document the August 8 change and
