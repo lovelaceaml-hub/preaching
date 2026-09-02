@@ -84,6 +84,7 @@ Preaching Companion release is parked for later.
   audit view and the canonical invitation routes, plus `tests/e2e/lv-zion-admin-accounts.spec.ts` with 14 journeys that pass on both phone and desktop under a full browser matrix. A production build fix now resolves the password blocklist asset from project root in this branch, while production on `main` was never affected. See the
   [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
   Production still follows `main` and remains unchanged; no deployment occurred.
+  Commit `9ee85f1` lands Rooms fail-closed repairs, and commit `18f72cd` lands the cumulative browser guard across all LV Zion Playwright configs and specs. Section 5A is implemented and under review, and nothing is deployed.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
     the reviewed server gate, production migration, live deployment, verified
     Mac receipt consumed by the approved repair, authenticated admin status

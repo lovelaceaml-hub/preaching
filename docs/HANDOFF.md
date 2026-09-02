@@ -1,6 +1,6 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: September 2, 2026 (Claude lane: Section 4C1 interface, canonical invitation routes, and the password asset build fix; independent review pending)
+Last updated: September 2, 2026 (Claude lane: Rooms fail-closed repairs, performance budgets, cumulative browser guard committed; Section 5A implemented and under review; independent review pending)
 
 ## Current planning gate: August 30, 2026
 
@@ -43,8 +43,10 @@ This package is repository and configuration evidence only. Counts remain `not
 measured` and live metadata remains `not queried`. The Section 8 sender source
 is `BRANCH ONLY` and `DEFAULT OFF`; the Section 7 receiver, production
 migration, sender deployment, feature enablement, and final cutover remain
-`PLANNED`. Section 6B is not marked complete until the required Root Sol and
-fresh Terra review is recorded. No Firebase query, write, deployment,
+`PLANNED`. Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
+2026 in the Claude lane; it is not marked complete until the pending
+independent review (Sol and Terra after September 7, 2026, or a fresh Opus
+round) is recorded. No Firebase query, write, deployment,
 migration, cutover, or production change occurred for this package.
 
 The durable evidence is the [August 30 research and review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>).
@@ -114,6 +116,8 @@ Fable coordinated Sonnet 5 and Opus 5 implementers on `codex/lv-zion-app` from t
 Review status: Haiku hygiene PASS, Sonnet 5 controller PASS with corrections applied, and seven fresh Opus 5 independent rounds that each returned `CHANGES_REQUIRED` with narrower findings, all corrected. After the shared five-failure rule Anthony chose two more rounds and then chose to fix the last findings and commit with the **independent review marked pending**. No independent PASS is claimed. Sol and Terra review this commit when the Codex pool refills on September 7, 2026, or Anthony authorizes another fresh Opus round. Sections 4A and 4B.1 stay open until that pass is recorded. Section 4B.2 (source-freeze integration across writers, queues, workers, exports, and ingestion) remains. Full detail, follow-ups, and limitations are in the Build log entry "Section 4A first gate closure and Section 4B.1 verification in the Claude lane, 2026-09-02" in the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>). No deployment, migration application, merge, or production change occurred.
 
 **Later the same day:** On `codex/lv-zion-app`, the next commit after `5029793` adds the Section 4C1a and 4C1b interface work and the canonical Administrator invitation routes, while Section 4C remains open to repoint the invitations panel, retire legacy invitation write routes, and finish 4C2 transfer screens. The new routes are `GET /api/partner/admin/invitations`, `POST /api/partner/admin/invitations`, `GET /api/partner/admin/invitations/[invitationId]`, `POST /api/partner/admin/invitations/[invitationId]/replace`, and `POST /api/partner/admin/invitations/[invitationId]/cancel`. All are current-session-only with a live app-admin check, idempotency key, fingerprint, required reason, and canonical authority locks. Delivery now uses the existing encrypted invitation ledger and is covered by 34 integration tests on real PostgreSQL. The new Administrator audit history view is at `/manage?tab=audit` with optional opaque account and action filtering, keyset paging, and explicit loading, empty, error, and retry states; account detail shows active session count and that lifecycle transitions revoke sessions. A browser spec, `tests/e2e/lv-zion-admin-accounts.spec.ts`, added 14 phone and desktop journeys for 28 passing assertions, including URL back, forward, refresh, bookmark, keyboard focus restore, reduced motion, 200 percent text, 320 CSS pixels, and axe checks with zero serious or critical violations. Launcher tests added in this increment assert no `networkidle` and no `process.env` spreading. The build fix on this branch now resolves the password blocklist asset from project root so production builds no longer return 503 on password-setting routes, while production on `main` was not affected.
+
+**Late afternoon:** Commit `9ee85f1` implements Section 6A Rooms fail-closed repairs on `codex/lv-zion-app`, including a retry that refetches before showing availability, a TV board that expires stale cached state to Unknown and shows Closed on a closed date, and discarding out-of-order snapshot responses. It also replaces duplicated client slot logic with one shared availability helper. The private pilot now refuses automatic administrator grants in a production environment, and an off-grid or out-of-window date fails closed as a distinct closed-date outcome. Five of those repairs were written by Codex Spark from an exact-spec order, the closed-date rule by Claude Sonnet, with two controller review rounds. Commit `855a571` adds two performance budgets and enforces zero duplicate initial private requests and private request waterfall depth at most one. Commit `18f72cd` applies cumulative browser guard coverage across all LV Zion Playwright configs, specs, and launchers with one worker and no network-idle or fixed waits, and restores backup rehearsal self-tests with two fictional rows per representative table while removing inherited production database behavior. Section 5A support-session security is implemented with migration `047`, eight exact allowlist routes, append-only audit tables, and 261 focused tests, and it remains under independent review. The 4C2 transfer screens are in final review correction, and both sections remain not deployed until independent review with Sol and Terra completes.
 
 ## Lane change: September 1, 2026
 
