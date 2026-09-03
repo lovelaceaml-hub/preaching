@@ -11,7 +11,7 @@ const baseURL = lvZionBaseUrl(process.env);
 
 export default defineConfig({
   testDir: "/Users/anthony/Projects/preaching/tests/e2e",
-  testMatch: "lv-zion-admin-accounts.spec.ts",
+  testMatch: ["lv-zion-admin-accounts.spec.ts", "lv-zion-admin-operations.spec.ts"],
   fullyParallel: false,
   workers: 1,
   timeout: 60_000,

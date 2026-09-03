@@ -2,6 +2,7 @@ import { partnerFetch, PartnerHttpError } from "@/lib/partner/client-http";
 import type {
   AdminAccountRecord,
   AgeGroupRecord,
+  AppStatusRecord,
   ArchivePreview,
   InviteRecord,
   ManagementCoreSnapshot,
@@ -10,9 +11,12 @@ import type {
   MemberRecord,
   MemberTitle,
   PartnerManagementClient,
+  RoomsCoordinatorAppointment,
+  RoomsManagementSnapshot,
   SupportReasonCategory,
   SupportSessionDto,
   SupportSubjectSummary,
+  SystemStatusData,
 } from "./types";
 import {
   calculateSupportTimeRemaining,
@@ -412,5 +416,55 @@ export async function fetchAdminAccountDetail(
     `/api/partner/admin/accounts/${encodeURIComponent(accountId)}`,
     { method: "GET" },
     { fallbackMessage: "Account details could not be loaded." },
+  );
+}
+
+export const isStaleOperationsResponse = isStaleTransferResponse;
+
+export async function fetchAdminSystemStatus(
+  request: typeof partnerFetch = partnerFetch,
+): Promise<SystemStatusData> {
+  return request<SystemStatusData>(
+    "/api/partner/admin/system-status",
+    { method: "GET" },
+    { fallbackMessage: "System status could not be loaded." },
+  );
+}
+
+export async function fetchAdminApps(
+  request: typeof partnerFetch = partnerFetch,
+): Promise<readonly AppStatusRecord[]> {
+  return request<readonly AppStatusRecord[]>(
+    "/api/partner/admin/apps",
+    { method: "GET" },
+    { fallbackMessage: "Member apps could not be loaded." },
+  );
+}
+
+export async function fetchRoomsCoordinators(
+  request: typeof partnerFetch = partnerFetch,
+): Promise<{
+  coordinators: readonly RoomsCoordinatorAppointment[];
+  candidates?: readonly unknown[];
+}> {
+  return request<{
+    coordinators: readonly RoomsCoordinatorAppointment[];
+    candidates?: readonly unknown[];
+  }>(
+    "/api/rooms/coordinators",
+    { method: "GET" },
+    { fallbackMessage: "Room Coordinator details could not be loaded." },
+  );
+}
+
+export async function fetchRoomsManagementSnapshot(
+  date?: string,
+  request: typeof partnerFetch = partnerFetch,
+): Promise<RoomsManagementSnapshot> {
+  const path = date ? `/api/rooms/manage?date=${encodeURIComponent(date)}` : "/api/rooms/manage";
+  return request<RoomsManagementSnapshot>(
+    path,
+    { method: "GET" },
+    { fallbackMessage: "Study Rooms day summary could not be loaded." },
   );
 }

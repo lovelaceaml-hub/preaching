@@ -484,6 +484,11 @@ export type SystemStatusPhase = "pre-sync" | "runtime";
 export type SafeCount = number | "not measured";
 export type FlagStatus = "on" | "off" | "not configured";
 
+export interface ActionableSystemError {
+  message: string;
+  nextStep?: string;
+}
+
 export interface SystemStatusData {
   source?: string | null;
   lastUpdated?: string | null;
@@ -499,4 +504,39 @@ export interface SystemStatusData {
   migrationCount?: number | null;
   featureFlags?: Record<string, FlagStatus>;
   error?: string | null;
+  actionableErrors?: readonly ActionableSystemError[] | null;
+}
+
+export interface RoomsCoordinatorAppointment {
+  id: string;
+  userId: string;
+  displayName: string;
+  unit?: string | null;
+  startedAt: string;
+  endedAt?: string | null;
+  appointmentReason?: string | null;
+  endingReason?: string | null;
+}
+
+export interface RoomsManagementReservation {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  status: string;
+  purpose: string;
+  unitId?: string;
+  unitName?: string;
+  resourceLabel?: string;
+  displayName?: string;
+  memberTitle?: string | null;
+  privateNote?: string;
+  allocations?: Array<{ id: string; label: string; resourceType?: string }>;
+}
+
+export interface RoomsManagementSnapshot {
+  date: string;
+  units: Array<{ id: string; name: string; resourceType: string; location?: string }>;
+  reservations: RoomsManagementReservation[];
+  members?: Array<{ id: string; displayName: string }>;
 }

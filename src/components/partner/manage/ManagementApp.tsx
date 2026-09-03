@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ComponentType } from "react";
-import { Activity, AppWindow, ArrowRightLeft, History, LoaderCircle, MessageCircle, ScrollText, ShieldQuestion } from "lucide-react";
+import { Activity, AppWindow, ArrowRightLeft, DoorOpen, History, LoaderCircle, MessageCircle, ScrollText, ShieldQuestion } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AccountDirectoryPanel } from "./AccountDirectoryPanel";
@@ -14,6 +14,7 @@ import { InvitationsPanel, type InvitationPreset } from "./InvitationsPanel";
 import { MemberActivityPanel, type MemberActivityEntry } from "@/components/MemberActivityPanel";
 import { MembersAccessPanel } from "./MembersAccessPanel";
 import { OverviewPanel } from "./OverviewPanel";
+import { StudyRoomsPanel } from "./StudyRoomsPanel";
 import { SupportModeActiveBanner, SupportModePanel, type DirectoryAccountOption, type SupportMemberSummary, type SupportModeStartInput } from "./SupportModePanel";
 import { StructurePanel, type ArchiveTarget, type EditStructureTarget, type LeaderTarget } from "./StructurePanel";
 import { SupportPanel } from "./SupportPanel";
@@ -22,8 +23,11 @@ import {
   beginManagementLoad,
   exitSupportModeSession,
   fetchAdminAccountDetail,
+  fetchAdminApps,
+  fetchAdminSystemStatus,
   fetchSupportMemberActivity,
   fetchSupportSessionContext,
+  isStaleOperationsResponse,
   partnerManagementClient,
   saveMemberChanges,
   searchDirectoryAccounts,
@@ -33,7 +37,7 @@ import { buttonPrimary, buttonSecondary, Feedback, fieldClass, LoadingWorkspace,
 import type { ManagementSnapshot, MemberRecord, MemberTitle, PartnerManagementClient, SupportSessionContextDto } from "./types";
 import { generatedGroupNames, generatedUnitNames } from "@/lib/partner/organization-names";
 
-type Tab = "overview" | "accounts" | "apps" | "system-status" | "support-mode" | "activity" | "invitations" | "access" | "audit" | "organization" | "worship" | "support" | "transfer";
+type Tab = "overview" | "accounts" | "apps" | "system-status" | "study-rooms" | "support-mode" | "activity" | "invitations" | "access" | "audit" | "organization" | "worship" | "support" | "transfer";
 type AddTarget = { kind: "age-group" | "group" | "unit"; ageGroupId?: string; groupId?: string; contextLabel?: string; startAt?: number };
 type AddNodePayload =
   | { kind: "age-group"; name: string }
@@ -66,6 +70,7 @@ const TABS: { id: Tab; label: string; icon: ComponentType<{ className?: string }
   { id: "accounts", label: "Accounts", icon: UsersIcon },
   { id: "apps", label: "Apps", icon: AppWindow },
   { id: "system-status", label: "System status", icon: Activity },
+  { id: "study-rooms", label: "Study Rooms", icon: DoorOpen },
   { id: "support-mode", label: "Support mode", icon: ShieldQuestion },
   { id: "activity", label: "Member activity", icon: History },
   { id: "invitations", label: "Invitations", icon: LinkIcon },
@@ -88,7 +93,7 @@ const FALLBACK_PAGE_TITLES: Partial<Record<Tab, string>> = {
   transfer: "Account transfer",
 };
 
-const TABS_WITH_OWN_PAGE_TITLE = new Set<Tab>(["overview", "apps", "system-status", "support-mode", "activity"]);
+const TABS_WITH_OWN_PAGE_TITLE = new Set<Tab>(["overview", "apps", "system-status", "study-rooms", "support-mode", "activity"]);
 
 const PREVIEW_SUPPORT_MEMBER: SupportMemberSummary = {
   displayName: "Harper Quinn",
@@ -137,7 +142,7 @@ const PREVIEW_ACTIVITY: readonly MemberActivityEntry[] = [
 function tabFromQuery(value: string | null): Tab {
   if (value === "structure" || value === "organization") return "organization";
   if (value === "people" || value === "accounts") return "accounts";
-  if (value === "invitations" || value === "access" || value === "audit" || value === "support" || value === "worship" || value === "overview" || value === "apps" || value === "system-status" || value === "support-mode" || value === "activity" || value === "transfer") return value;
+  if (value === "invitations" || value === "access" || value === "audit" || value === "support" || value === "worship" || value === "overview" || value === "apps" || value === "system-status" || value === "study-rooms" || value === "support-mode" || value === "activity" || value === "transfer") return value;
   return "overview";
 }
 
@@ -216,6 +221,100 @@ export function ManagementApp({
         })
         .finally(() => {
           if (active) setActivityLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+  }, [preview, requestedTab]);
+
+  const appsRequestIdRef = useRef(0);
+  const [appsData, setAppsData] = useState<readonly AppStatusRecord[] | null>(null);
+  const [appsLoading, setAppsLoading] = useState(false);
+  const [appsError, setAppsError] = useState<string | null>(null);
+
+  const systemStatusRequestIdRef = useRef(0);
+  const [systemStatusData, setSystemStatusData] = useState<SystemStatusData | null>(null);
+  const [systemStatusLoading, setSystemStatusLoading] = useState(false);
+  const [systemStatusError, setSystemStatusError] = useState<string | null>(null);
+
+  const loadApps = useCallback(async () => {
+    if (preview) return;
+    const requestId = ++appsRequestIdRef.current;
+    setAppsLoading(true);
+    setAppsError(null);
+    try {
+      const result = await fetchAdminApps();
+      if (isStaleOperationsResponse(requestId, appsRequestIdRef.current)) return;
+      setAppsData(result);
+    } catch (err) {
+      if (isStaleOperationsResponse(requestId, appsRequestIdRef.current)) return;
+      setAppsError(err instanceof Error ? err.message : "Member apps could not be loaded.");
+    } finally {
+      if (!isStaleOperationsResponse(requestId, appsRequestIdRef.current)) {
+        setAppsLoading(false);
+      }
+    }
+  }, [preview]);
+
+  const loadSystemStatus = useCallback(async () => {
+    if (preview) return;
+    const requestId = ++systemStatusRequestIdRef.current;
+    setSystemStatusLoading(true);
+    setSystemStatusError(null);
+    try {
+      const result = await fetchAdminSystemStatus();
+      if (isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) return;
+      setSystemStatusData(result);
+    } catch (err) {
+      if (isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) return;
+      setSystemStatusError(err instanceof Error ? err.message : "System status could not be loaded.");
+    } finally {
+      if (!isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) {
+        setSystemStatusLoading(false);
+      }
+    }
+  }, [preview]);
+
+  useEffect(() => {
+    if (!preview && requestedTab === "apps") {
+      const requestId = ++appsRequestIdRef.current;
+      let active = true;
+      fetchAdminApps()
+        .then((result) => {
+          if (!active || isStaleOperationsResponse(requestId, appsRequestIdRef.current)) return;
+          setAppsData(result);
+        })
+        .catch((err) => {
+          if (!active || isStaleOperationsResponse(requestId, appsRequestIdRef.current)) return;
+          setAppsError(err instanceof Error ? err.message : "Member apps could not be loaded.");
+        })
+        .finally(() => {
+          if (!active || isStaleOperationsResponse(requestId, appsRequestIdRef.current)) return;
+          setAppsLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+  }, [preview, requestedTab]);
+
+  useEffect(() => {
+    if (!preview && requestedTab === "system-status") {
+      const requestId = ++systemStatusRequestIdRef.current;
+      let active = true;
+      fetchAdminSystemStatus()
+        .then((result) => {
+          if (!active || isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) return;
+          setSystemStatusData(result);
+        })
+        .catch((err) => {
+          if (!active || isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) return;
+          setSystemStatusError(err instanceof Error ? err.message : "System status could not be loaded.");
+        })
+        .finally(() => {
+          if (!active || isStaleOperationsResponse(requestId, systemStatusRequestIdRef.current)) return;
+          setSystemStatusLoading(false);
         });
       return () => {
         active = false;
@@ -448,8 +547,27 @@ export function ManagementApp({
 
       {tab === "overview" && (legacyReady ? <OverviewPanel snapshot={snapshot} basePath={basePath} preview={preview} /> : <LegacyDataStatePanel subject="Overview" unavailable={snapshot.legacyDataUnavailable} onRetry={() => { void load().catch(() => undefined); }} />)}
       {tab === "accounts" && <AccountDirectoryPanel basePath={basePath} viewerRole={snapshot.viewer.role} preview={preview} />}
-      {tab === "apps" && <AppsPanel apps={preview ? PREVIEW_APPS : []} titleLevel="h1" />}
-      {tab === "system-status" && <SystemStatusPanel status={preview ? PREVIEW_SYSTEM_STATUS : null} titleLevel="h1" />}
+      {tab === "apps" && (
+        <AppsPanel
+          apps={preview ? PREVIEW_APPS : (appsData ?? undefined)}
+          loading={!preview && appsLoading}
+          error={!preview ? appsError : null}
+          onRetry={() => { void loadApps(); }}
+          titleLevel="h1"
+        />
+      )}
+      {tab === "system-status" && (
+        <SystemStatusPanel
+          status={preview ? PREVIEW_SYSTEM_STATUS : systemStatusData}
+          loading={!preview && systemStatusLoading}
+          error={!preview ? systemStatusError : null}
+          onRetry={() => { void loadSystemStatus(); }}
+          titleLevel="h1"
+        />
+      )}
+      {tab === "study-rooms" && (
+        <StudyRoomsPanel preview={preview} titleLevel="h1" />
+      )}
       {tab === "support-mode" && (
         <SupportModePanel
           member={preview ? PREVIEW_SUPPORT_MEMBER : (selectedDirectoryMember ?? null)}

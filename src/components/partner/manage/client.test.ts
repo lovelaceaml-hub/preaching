@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { partnerFetch } from "@/lib/partner/client-http";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
@@ -49,9 +50,14 @@ import {
   mapSupportMemberActivityItem,
   startSupportModeSession,
   exitSupportModeSession,
+  fetchAdminApps,
+  fetchAdminSystemStatus,
+  fetchRoomsCoordinators,
+  fetchRoomsManagementSnapshot,
   fetchSupportSessionContext,
   fetchSupportMemberActivity,
   fetchSupportModuleAccess,
+  isStaleOperationsResponse,
 } from "./client";
 import { ManagementApp } from "./ManagementApp";
 import { Modal } from "./ui";
@@ -1541,6 +1547,95 @@ describe("Account Transfer Client Helpers", () => {
 
       const modules = await fetchSupportModuleAccess(fakeRequest as never);
       expect(modules).toEqual([]);
+    });
+  });
+
+  describe("operations and rooms client helpers", () => {
+    it("guards against stale operations responses using request IDs", () => {
+      expect(isStaleOperationsResponse(1, 2)).toBe(true);
+      expect(isStaleOperationsResponse(2, 2)).toBe(false);
+      expect(isStaleOperationsResponse(3, 2)).toBe(false);
+    });
+
+    it("fetches system status DTO through fetchAdminSystemStatus", async () => {
+      const mockStatus = {
+        source: "LV Zion App server",
+        lastUpdated: "Not configured",
+        freshness: "unknown" as const,
+        syncFreshness: "unknown" as const,
+        mappingFreshness: "not-configured" as const,
+        correctionFreshness: "not-configured" as const,
+        unresolvedMappings: "not measured" as const,
+        fieldCorrections: "not measured" as const,
+      };
+      const mockRequest = vi.fn().mockResolvedValue(mockStatus);
+
+      const result = await fetchAdminSystemStatus(mockRequest as unknown as typeof partnerFetch);
+      expect(mockRequest).toHaveBeenCalledWith(
+        "/api/partner/admin/system-status",
+        { method: "GET" },
+        expect.objectContaining({ fallbackMessage: "System status could not be loaded." }),
+      );
+      expect(result).toEqual(mockStatus);
+    });
+
+    it("fetches apps DTO through fetchAdminApps", async () => {
+      const mockApps = [
+        {
+          id: "account-access" as const,
+          name: "Account access",
+          status: "current" as const,
+        },
+      ];
+      const mockRequest = vi.fn().mockResolvedValue(mockApps);
+
+      const result = await fetchAdminApps(mockRequest as unknown as typeof partnerFetch);
+      expect(mockRequest).toHaveBeenCalledWith(
+        "/api/partner/admin/apps",
+        { method: "GET" },
+        expect.objectContaining({ fallbackMessage: "Member apps could not be loaded." }),
+      );
+      expect(result).toEqual(mockApps);
+    });
+
+    it("fetches coordinators through fetchRoomsCoordinators", async () => {
+      const mockData = {
+        coordinators: [
+          {
+            id: "coord_1",
+            userId: "usr_1",
+            displayName: "Harper Quinn",
+            startedAt: "2026-08-01T00:00:00Z",
+            endedAt: null,
+          },
+        ],
+      };
+      const mockRequest = vi.fn().mockResolvedValue(mockData);
+
+      const result = await fetchRoomsCoordinators(mockRequest as unknown as typeof partnerFetch);
+      expect(mockRequest).toHaveBeenCalledWith(
+        "/api/rooms/coordinators",
+        { method: "GET" },
+        expect.objectContaining({ fallbackMessage: "Room Coordinator details could not be loaded." }),
+      );
+      expect(result.coordinators).toHaveLength(1);
+    });
+
+    it("fetches day summary through fetchRoomsManagementSnapshot", async () => {
+      const mockSnapshot = {
+        date: "2026-08-31",
+        units: [],
+        reservations: [],
+      };
+      const mockRequest = vi.fn().mockResolvedValue(mockSnapshot);
+
+      const result = await fetchRoomsManagementSnapshot("2026-08-31", mockRequest as unknown as typeof partnerFetch);
+      expect(mockRequest).toHaveBeenCalledWith(
+        "/api/rooms/manage?date=2026-08-31",
+        { method: "GET" },
+        expect.objectContaining({ fallbackMessage: "Study Rooms day summary could not be loaded." }),
+      );
+      expect(result.date).toBe("2026-08-31");
     });
   });
 });

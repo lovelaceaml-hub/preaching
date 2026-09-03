@@ -24,6 +24,7 @@ export const ADMINISTRATOR_TABS = [
   "accounts",
   "apps",
   "system-status",
+  "study-rooms",
   "support-mode",
   "activity",
   "invitations",
@@ -34,6 +35,7 @@ export const ADMINISTRATOR_TABS = [
   "support",
   "transfer",
 ] as const;
+
 
 type RouteSearchParams = URLSearchParams | Readonly<Record<string, string | string[] | undefined>>;
 /** Shared with the Audit view so URL and API validation never drift apart. */

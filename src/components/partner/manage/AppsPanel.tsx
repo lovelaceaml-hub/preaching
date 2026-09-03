@@ -189,21 +189,17 @@ function AppsEmptyState({ onRetry, titleLevel }: { onRetry?: () => void; titleLe
 
 function ActivationPlaceholder({ app }: { app: AppStatusRecord }) {
   if (app.id === "preaching") return null;
-  const hasRegistryCode = Boolean(app.registryCode?.trim());
-  if (hasRegistryCode && app.onActivate) {
-    return (
-      <button type="button" onClick={app.onActivate} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#c9856b] bg-white px-3.5 py-2.5 text-sm font-bold text-[#7f3929] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7f3929] focus-visible:ring-offset-2">
-        Activate app
-        <ArrowUpRight className="size-4" aria-hidden="true" />
-      </button>
-    );
-  }
   return (
     <div>
-      <button type="button" disabled className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#dedfdc] bg-[#f4f1eb] px-3.5 py-2.5 text-sm font-bold text-[#5d6671] disabled:cursor-not-allowed disabled:opacity-100">
-        Activation unavailable
+      <button
+        type="button"
+        disabled
+        aria-disabled="true"
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-[#dedfdc] bg-[#f4f1eb] px-3.5 py-2.5 text-sm font-bold text-[#5d6671] disabled:cursor-not-allowed disabled:opacity-100"
+      >
+        Activate app
       </button>
-      <p className="mt-2 text-xs leading-5 text-[#5d6671]">Activation is disabled until a matching code registry entry exists.</p>
+      <p className="mt-2 text-xs leading-5 text-[#5d6671]">Activation is disabled until a matching code registry entry ships.</p>
     </div>
   );
 }
@@ -265,7 +261,7 @@ export function AppsPanel({ apps, loading = false, error, onRetry, titleLevel = 
                 </div>
               </dl>
               <div className="mt-auto flex flex-col gap-3 pt-5">
-                {openHandler ? <button type="button" onClick={openHandler} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[#7f3929] px-4 py-2.5 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7f3929] focus-visible:ring-offset-2">Open {app.name ?? "app"}<ArrowUpRight className="size-4" aria-hidden="true" /></button> : app.id !== "preaching" ? <ActivationPlaceholder app={app} /> : <p className="rounded-2xl border border-[#d7d0c5] bg-[#f4f1eb] px-3.5 py-3 text-sm font-semibold text-[#606861]">No member entry is available while this app is coming soon.</p>}
+                {openHandler ? <button type="button" onClick={openHandler} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-[#7f3929] px-4 py-2.5 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7f3929] focus-visible:ring-offset-2">Open {app.name ?? "app"}<ArrowUpRight className="size-4" aria-hidden="true" /></button> : app.id !== "preaching" ? <ActivationPlaceholder app={app} /> : <p className="rounded-2xl border border-[#d7d0c5] bg-[#f4f1eb] px-3.5 py-3 text-sm font-semibold text-[#606861]">Coming soon</p>}
                 {app.id === "preaching" && <p className="text-xs leading-5 text-[#5d6671]">Preaching has no open route or activation control.</p>}
               </div>
             </article>

@@ -9,11 +9,17 @@ import {
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export const ADMIN_PLAYWRIGHT_CONFIG = path.join(PROJECT_ROOT, "playwright.lv-zion-admin.config.ts");
-export const ADMIN_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-admin-accounts.spec.ts");
+export const ADMIN_ACCOUNTS_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-admin-accounts.spec.ts");
+export const ADMIN_OPERATIONS_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-admin-operations.spec.ts");
+export const ADMIN_PLAYWRIGHT_SPEC = ADMIN_ACCOUNTS_PLAYWRIGHT_SPEC;
+export const ADMIN_PLAYWRIGHT_SPECS = Object.freeze([
+  ADMIN_ACCOUNTS_PLAYWRIGHT_SPEC,
+  ADMIN_OPERATIONS_PLAYWRIGHT_SPEC,
+]);
 export const ADMIN_PLAYWRIGHT_ARGUMENTS = [
   "test",
   `--config=${ADMIN_PLAYWRIGHT_CONFIG}`,
-  ADMIN_PLAYWRIGHT_SPEC,
+  ...ADMIN_PLAYWRIGHT_SPECS,
   "--workers=1",
 ];
 export const ADMIN_LAUNCHER_PATH = path.join(PROJECT_ROOT, "scripts", "start-lv-zion-admin-e2e.mjs");
@@ -34,7 +40,7 @@ export function runAdminE2ELauncher(options = {}) {
     temporaryPrefix: "lv-zion-admin-e2e",
     databaseFile: "administrator.sqlite",
     configPath: ADMIN_PLAYWRIGHT_CONFIG,
-    specPath: ADMIN_PLAYWRIGHT_SPEC,
+    specPath: ADMIN_PLAYWRIGHT_SPECS,
     playwrightArguments: ADMIN_PLAYWRIGHT_ARGUMENTS,
     serverLauncherPath: ADMIN_LAUNCHER_PATH,
   });

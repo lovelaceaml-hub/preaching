@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ADMINISTRATOR_TABS,
   canonicalAccountPath,
   canonicalHomePath,
   canonicalManagementPath,
@@ -41,10 +42,13 @@ describe("safe Partner return paths", () => {
     expect(canonicalAccountPath({ setupUsername: "1", ignored: "drop" })).toBe("/me?setupUsername=1");
     expect(canonicalAccountPath({ setupUsername: "true" })).toBe("/me");
     expect(canonicalManagementPath({ tab: "access", ignored: "drop" })).toBe("/manage?tab=access");
+    expect(canonicalManagementPath({ tab: "study-rooms" })).toBe("/manage?tab=study-rooms");
+    expect(ADMINISTRATOR_TABS).toContain("study-rooms");
     expect(canonicalManagementPath({ tab: "people" })).toBe("/manage?tab=accounts");
     expect(canonicalManagementPath({ tab: "structure" })).toBe("/manage?tab=organization");
     expect(canonicalManagementPath({ tab: "https://example.org" })).toBe("/manage");
   });
+
 
   it("preserves only a validated opaque account on Accounts or Access", () => {
     const accountId = "usr_11111111111111111111111111111111";

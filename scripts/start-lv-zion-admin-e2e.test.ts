@@ -6,6 +6,7 @@ import {
   ADMIN_PLAYWRIGHT_ARGUMENTS,
   ADMIN_PLAYWRIGHT_CONFIG,
   ADMIN_PLAYWRIGHT_SPEC,
+  ADMIN_PLAYWRIGHT_SPECS,
   createAdminE2EChildEnvironment,
   validateAdminE2EEnvironment,
 } from "./start-lv-zion-admin-e2e.mjs";
@@ -92,15 +93,18 @@ describe("LV Zion Administrator E2E launcher guard", () => {
     }
   });
 
-  it("publishes the exact one-worker config and account journey", () => {
+  it("publishes the exact one-worker config and admin journeys", () => {
     expect(ADMIN_PLAYWRIGHT_ARGUMENTS).toEqual([
       "test",
       `--config=${ADMIN_PLAYWRIGHT_CONFIG}`,
-      ADMIN_PLAYWRIGHT_SPEC,
+      ...ADMIN_PLAYWRIGHT_SPECS,
       "--workers=1",
     ]);
     expect(ADMIN_PLAYWRIGHT_CONFIG).toContain("playwright.lv-zion-admin.config.ts");
-    expect(ADMIN_PLAYWRIGHT_SPEC).toContain("tests/e2e/lv-zion-admin-accounts.spec.ts");
+    expect(ADMIN_PLAYWRIGHT_SPEC).toBe(ADMIN_PLAYWRIGHT_SPECS[0]);
+    expect(ADMIN_PLAYWRIGHT_SPECS).toHaveLength(2);
+    expect(ADMIN_PLAYWRIGHT_SPECS[0]).toContain("tests/e2e/lv-zion-admin-accounts.spec.ts");
+    expect(ADMIN_PLAYWRIGHT_SPECS[1]).toContain("tests/e2e/lv-zion-admin-operations.spec.ts");
   });
 
   it("keeps every LV Zion browser spec and config free of networkidle", () => {
