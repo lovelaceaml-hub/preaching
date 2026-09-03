@@ -41,9 +41,10 @@ is the detailed evidence ledger.
 
 This package is repository and configuration evidence only. Counts remain `not
 measured` and live metadata remains `not queried`. The Section 8 sender source
-is `BRANCH ONLY` and `DEFAULT OFF`; the Section 7 receiver, production
-migration, sender deployment, feature enablement, and final cutover remain
-`PLANNED`. Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
+is `BRANCH ONLY` and `DEFAULT OFF`; the Section 7 receiver is `BRANCH ONLY`
+(committed September 2, 2026 with migration 048, controller review `PASS`,
+independent review pending); production migration, sender deployment,
+feature enablement, and final cutover remain `PLANNED`. Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
 2026 in the Claude lane; it is not marked complete until the pending
 independent review (Sol and Terra after September 7, 2026, or a fresh Opus
 round) is recorded. No Firebase query, write, deployment,
