@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-import { worshipPreviewWorkspace } from "../../src/lib/worship/preview-fixture";
+import { worshipPreviewSnapshot, worshipPreviewWorkspace } from "../../src/lib/worship/preview-fixture";
+import { buildWorshipStorageKey } from "../../src/lib/worship/preview-storage";
 
 async function expectNoCriticalAccessibilityIssues(page: Page) {
   const result = await new AxeBuilder({ page }).analyze();
@@ -91,8 +92,14 @@ test("keeps the authenticated Test-mode member, coordinator, and administrator p
   await page.goto("/worship-test?persona=administrator&view=manage");
   await expect(page.getByText(/administrator view/)).toBeVisible();
   await openWorkspaceTool(page, "Administration");
-  await page.getByRole("button", { name: "Create sample receipt" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "SHA-256 preview-only" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mac backup receipt status" })).toBeVisible();
+  await expect(page.getByText("it cannot create or receive a production receipt.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create sample receipt" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create verified backup now" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Refresh sample status" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "verified and available for Entry repair" }),
+  ).toBeVisible();
   expect(apiMutations).toEqual([]);
 });
 
@@ -275,8 +282,19 @@ test("uses one recoverable, mutation-isolated Songs preview workspace", async ({
   await page.getByLabel("Service").selectOption("2030-08-10_afternoon");
   await page.getByRole("button", { name: "Add Sample Closing Song to the plan" }).click();
   await page.getByLabel("Note for the worship team").fill("Media begins the track after the welcome.");
-  const browserDraft = await page.evaluate(() => JSON.parse(window.localStorage.getItem("lvzion:worship-preview:songs-draft:v1:2030-08-10_afternoon") ?? "null"));
-  expect(browserDraft).toMatchObject({ baseVersion: 1 });
+  const songsDraftKey = buildWorshipStorageKey({
+    actorId: worshipPreviewSnapshot.capabilities.userId,
+    kind: "songs-draft",
+    id: "2030-08-10_afternoon",
+  });
+  const browserDraft = await page.evaluate(
+    (key) => JSON.parse(window.localStorage.getItem(key) ?? "null"),
+    songsDraftKey,
+  );
+  expect(browserDraft).toMatchObject({
+    savedAt: expect.any(Number),
+    value: expect.objectContaining({ baseVersion: 1 }),
+  });
   await page.reload();
   await openWorkspaceTool(page, "Songs");
   await page.getByLabel("Service").selectOption("2030-08-10_afternoon");
@@ -383,10 +401,21 @@ test("recovers the automatic service checklist after reload", async ({ page }) =
   await page.getByRole("button", { name: "Auto Assign" }).click();
   const choices = page.getByRole("checkbox");
   await choices.last().uncheck();
-  await expect.poll(() => page.evaluate(() =>
-    [...Array(window.localStorage.length)].map((_, index) => window.localStorage.key(index))
-      .some((key) => key?.startsWith("lv-zion-worship-assignment-draft:")),
-  )).toBe(true);
+  const assignmentDraftKey = buildWorshipStorageKey({
+    actorId: worshipPreviewSnapshot.capabilities.userId,
+    departmentId: worshipPreviewWorkspace.department.id,
+    kind: "assignment-draft",
+  });
+  await expect.poll(() => page.evaluate((key) => {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return false;
+    try {
+      const envelope = JSON.parse(raw) as { savedAt?: unknown; value?: { assignmentMode?: unknown } };
+      return typeof envelope.savedAt === "number" && envelope.value?.assignmentMode === "auto";
+    } catch {
+      return false;
+    }
+  }, assignmentDraftKey)).toBe(true);
 
   await page.reload();
   await page.getByRole("button", { name: "Assign", exact: true }).click();
@@ -880,11 +909,18 @@ test("reviews the guarded roster merge, verified backup, and anonymous usage", a
     }
     if (path.endsWith("/administration/backup")) {
       return fulfillJson(route, {
-        completedAt: "2026-08-10T20:00:00.000Z",
-        integrityHash: "a".repeat(64),
-        destinationStatus: "google_drive_verified",
-        tableCount: 24,
-        rowCount: 120,
+        latest: {
+          completedAt: "2026-08-10T20:00:00.000Z",
+          verifiedAt: "2026-08-10T20:05:00.000Z",
+          receivedAt: "2026-08-10T20:06:00.000Z",
+          consumedAt: null,
+          state: "fresh",
+          ageMinutes: 5,
+          availableForEntryRepair: true,
+          counts: { tables: 24, rows: 120, skipped: 0 },
+          encrypted: { bytes: 4096, sha256: "a".repeat(64) },
+          offsite: { verified: true, encryptedFileCount: 2 },
+        },
       });
     }
     if (path.endsWith("/administration/usage")) {
@@ -908,8 +944,11 @@ test("reviews the guarded roster merge, verified backup, and anonymous usage", a
     reason: "Confirmed duplicate roster entry",
   });
 
-  await page.getByRole("button", { name: "Create verified backup now" }).click();
-  await expect(page.getByText("Google Drive verified")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create verified backup now" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Refresh receipt status" }).click();
+  await expect(page.getByText("Fresh and available for Entry repair")).toBeVisible();
+  await expect(page.getByText("24 tables · 120 rows · 0 skipped")).toBeVisible();
+  await expect(page.getByText("4,096 encrypted bytes · 2 offsite files verified")).toBeVisible();
   await page.getByRole("button", { name: "Load aggregate usage" }).click();
   await expect(page.getByText(/12 opens · 5 unique signed-in users/)).toBeVisible();
   await expectNoCriticalAccessibilityIssues(page);
