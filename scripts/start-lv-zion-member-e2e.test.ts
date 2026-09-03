@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import {
   childExitCode,
   allocateLoopbackPort,
@@ -18,6 +18,72 @@ import {
 } from "./start-lv-zion-member-e2e.mjs";
 
 const launcher = path.join(process.cwd(), "scripts", "start-lv-zion-member-e2e.mjs");
+
+// Fixture pids spawned by the current test, whether directly or written to
+// PID marker files by harness processes. afterEach drains this set via
+// SIGKILL so a failing or timing-out test cannot leave orphans running.
+const fixturePids = new Set<number>();
+
+// Every fixture pid ever tracked across the whole file. Unlike fixturePids
+// this is never cleared, so the leak-guard test at the end of the file can
+// confirm nothing survived, not just whatever the most recent test spawned.
+const everTrackedPids = new Set<number>();
+
+function trackFixturePid(pid: number | undefined): void {
+  if (typeof pid !== "number" || pid <= 0) return;
+  fixturePids.add(pid);
+  everTrackedPids.add(pid);
+}
+
+// Best-effort: read a pid (or a JSON object of pids) written by a fixture
+// process into a marker file, and track whatever is found. Used as a safety
+// sweep in `finally` blocks so a pid never gets missed because an assertion
+// threw before the normal tracking point ran.
+function trackPidsFromMarkerFile(filePath: string): void {
+  if (!existsSync(filePath)) return;
+  try {
+    const raw = readFileSync(filePath, "utf8").trim();
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed === "number") {
+        trackFixturePid(parsed);
+        return;
+      }
+      if (parsed && typeof parsed === "object") {
+        for (const value of Object.values(parsed as Record<string, unknown>)) {
+          if (typeof value === "number") trackFixturePid(value);
+        }
+        return;
+      }
+    } catch {
+      // Not JSON: fall through to plain-number parsing below.
+    }
+    const pid = Number(raw);
+    if (Number.isFinite(pid)) trackFixturePid(pid);
+  } catch {
+    // Marker file may have been removed concurrently; nothing to track.
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+async function killFixturePid(pid: number): Promise<void> {
+  if (!isProcessAlive(pid)) return;
+  try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+  const deadline = Date.now() + 10_000;
+  while (isProcessAlive(pid) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+async function drainFixturePids(): Promise<void> {
+  const pids = [...fixturePids];
+  fixturePids.clear();
+  await Promise.all(pids.map(killFixturePid));
+}
 
 function validate(environment: NodeJS.ProcessEnv): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve, reject) => {
@@ -150,22 +216,32 @@ async function runExternalShutdownRebindScenario(
   const foreignRequestMarker = path.join(temporaryRoot, "foreign-rebind-request.marker");
   const triggerMarker = path.join(temporaryRoot, "trigger-shutdown.marker");
   const launcherScript = path.join(temporaryRoot, "shutdown-rebind-harness.mjs");
+  const boundaryPidMarker = path.join(temporaryRoot, "boundary-pid.marker");
+  const innerPidsMarker = path.join(temporaryRoot, "inner-pids.marker");
   let foreignChild: import("node:child_process").ChildProcess | null = null;
+  let harnessChild: import("node:child_process").ChildProcess | null = null;
   try {
     const launcherModule = pathToFileURL(path.join(process.cwd(), "scripts", "start-lv-zion-member-e2e.mjs")).href;
+    // Self-exit timer keeps the process alive for the event loop (not unref'd) but
+    // guarantees it exits within 120 seconds even if never signalled.
+    const selfExitLine = "setTimeout(() => { process.exitCode = 1; process.exit(1); }, 120000);";
     const boundarySource = [
       "const fs = require('node:fs');",
       "const http = require('node:http');",
+      selfExitLine,
       `const innerErrorEnabled = ${JSON.stringify(scenario === "inner-error")};`,
       `const triggerMarkerPath = ${JSON.stringify(triggerMarker)};`,
       `const server = http.createServer((_request, response) => { response.end('owned'); if (innerErrorEnabled && fs.existsSync(triggerMarkerPath)) fs.writeFileSync(__INNER_EXIT_FILE__, process.env.LV_ZION_E2E_NONCE + '\\n'); });`,
       "const shutdown = () => server.close(() => process.exit(0));",
       "process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown);",
-      `server.listen(Number(process.env.LV_ZION_TEST_PORT), '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(ownedReadyMarker)}, 'ready'); fs.writeFileSync(__READY_FILE__, __NONCE__); process.stdout.write('LV_ZION_E2E_BOUNDARY_ATTESTED pid=' + process.pid + ' nonce=' + process.env.LV_ZION_E2E_NONCE + '\\n'); });`,
+      `server.listen(Number(process.env.LV_ZION_TEST_PORT), '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(boundaryPidMarker)}, String(process.pid)); fs.writeFileSync(${JSON.stringify(ownedReadyMarker)}, 'ready'); fs.writeFileSync(__READY_FILE__, __NONCE__); process.stdout.write('LV_ZION_E2E_BOUNDARY_ATTESTED pid=' + process.pid + ' nonce=' + process.env.LV_ZION_E2E_NONCE + '\\n'); });`,
     ].join("\n");
+    // The requester ignores SIGTERM by design (simulates a stubborn playwright process).
+    // The self-exit timer is the only way to guarantee it exits if the harness is killed.
     const requesterSource = [
       "const fs = require('node:fs');",
       "const http = require('node:http');",
+      selfExitLine,
       "process.on('SIGTERM', () => {});",
       "let count = 0;",
       `const request = () => { const call = http.get({ hostname: '127.0.0.1', port: Number(process.env.LV_ZION_TEST_PORT), path: '/' }, (response) => { response.resume(); response.once('end', () => { count += 1; fs.writeFileSync(${JSON.stringify(ownedRequestMarker)}, String(count)); setImmediate(request); }); }); call.on('error', () => setImmediate(request)); };`,
@@ -180,18 +256,19 @@ async function runExternalShutdownRebindScenario(
       `const ownedReadyMarker = ${JSON.stringify(ownedReadyMarker)};`,
       `const requesterStartedMarker = ${JSON.stringify(requesterStartedMarker)};`,
       `const ownedRequestMarker = ${JSON.stringify(ownedRequestMarker)};`,
+      `const innerPidsMarker = ${JSON.stringify(innerPidsMarker)};`,
       `const publicPort = ${JSON.stringify(publicPort)};`,
       `const triggerMarker = ${JSON.stringify(triggerMarker)};`,
       `const environment = { NODE_ENV: "test", LV_ZION_TEST_MODE: "true", LV_ZION_TEST_PORT: publicPort, LV_ZION_TEST_TARGET_HOST: "http://127.0.0.1:" + publicPort };`,
       `const waitForMarker = (filePath) => new Promise((resolve, reject) => { const deadline = Date.now() + 10000; const check = () => { if (fs.existsSync(filePath)) { resolve(); return; } if (Date.now() >= deadline) { reject(new Error("fixture marker timeout")); return; } setImmediate(check); }; check(); });`,
       `const boundaryScript = ${JSON.stringify(boundarySource)};`,
       `const requesterScript = ${JSON.stringify(requesterSource)};`,
-      `const launcherPromise = runLVZionE2ELauncher({ environment, mode: "prototype-run", portAvailabilityChecker: async () => {}, innerPortAllocator: async () => "3219", boundaryAttestationChecker: async () => {}, playwrightTerminationOptions: { termTimeoutMs: 100, killTimeoutMs: 100 }, serverBoundaryRunner: ({ environment: childEnvironment, root, readyFile, nonce, onStart }) => { const serverScript = boundaryScript.replace("__READY_FILE__", JSON.stringify(readyFile)).replace("__NONCE__", JSON.stringify(nonce + "\\n")).replace("__INNER_EXIT_FILE__", JSON.stringify(root + "/inner-server-exit.nonce")); const child = spawnOwnedProcess(process.execPath, ["-e", serverScript], childEnvironment, { detached: true, stdio: ["ignore", "pipe", "pipe"] }); onStart(child); return child; }, playwrightRunner: async (_arguments, childEnvironment, onStart) => { const child = spawnOwnedProcess(process.execPath, ["-e", requesterScript], childEnvironment, { detached: true, stdio: "ignore" }); onStart(child); if (scenario === "runner-error") { await waitForMarker(${JSON.stringify(ownedRequestMarker)}); await waitForMarker(triggerMarker); throw new Error("deterministic runner failure"); } return new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal }))); } });`,
+      `const launcherPromise = runLVZionE2ELauncher({ environment, mode: "prototype-run", portAvailabilityChecker: async () => {}, innerPortAllocator: async () => "3219", boundaryAttestationChecker: async () => {}, playwrightTerminationOptions: { termTimeoutMs: 100, killTimeoutMs: 100 }, serverBoundaryRunner: ({ environment: childEnvironment, root, readyFile, nonce, onStart }) => { const serverScript = boundaryScript.replace("__READY_FILE__", JSON.stringify(readyFile)).replace("__NONCE__", JSON.stringify(nonce + "\\n")).replace("__INNER_EXIT_FILE__", JSON.stringify(root + "/inner-server-exit.nonce")); const child = spawnOwnedProcess(process.execPath, ["-e", serverScript], childEnvironment, { detached: true, stdio: ["ignore", "pipe", "pipe"] }); onStart(child); return child; }, playwrightRunner: async (_arguments, childEnvironment, onStart) => { const child = spawnOwnedProcess(process.execPath, ["-e", requesterScript], childEnvironment, { detached: true, stdio: "ignore" }); fs.writeFileSync(innerPidsMarker, JSON.stringify({ requester: child.pid })); onStart(child); if (scenario === "runner-error") { await waitForMarker(${JSON.stringify(ownedRequestMarker)}); await waitForMarker(triggerMarker); throw new Error("deterministic runner failure"); } return new Promise((resolve) => child.once("exit", (code, signal) => resolve({ code, signal }))); } });`,
       `try { const code = await launcherPromise; process.exitCode = code; } catch (error) { console.error(error instanceof Error ? error.message : "harness failed"); process.exitCode = 1; }`,
       "",
     ].join("\n");
     writeFileSync(launcherScript, harness, { encoding: "utf8", mode: 0o600 });
-    const harnessChild = spawn(process.execPath, [launcherScript], {
+    harnessChild = spawn(process.execPath, [launcherScript], {
       cwd: process.cwd(),
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -200,6 +277,7 @@ async function runExternalShutdownRebindScenario(
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    trackFixturePid(harnessChild.pid);
     let harnessOutput = "";
     harnessChild.stdout?.on("data", (chunk: Buffer) => { harnessOutput += chunk.toString(); });
     harnessChild.stderr?.on("data", (chunk: Buffer) => { harnessOutput += chunk.toString(); });
@@ -208,15 +286,21 @@ async function runExternalShutdownRebindScenario(
     } catch (error) {
       throw new Error(`${error instanceof Error ? error.message : "Fixture marker timeout"} ${harnessOutput}`);
     }
+    // The boundary script writes its own pid before the readiness marker, so
+    // it is already on disk by the time waitForFile above resolves.
+    trackPidsFromMarkerFile(boundaryPidMarker);
     try {
       await waitForFile(requesterStartedMarker);
       await waitForMarkerCount(ownedRequestMarker, 2);
     } catch (error) {
       throw new Error(`${error instanceof Error ? error.message : "Fixture marker timeout"} ${harnessOutput}`);
     }
+    // Track the requester pid once it has started.
+    trackPidsFromMarkerFile(innerPidsMarker);
     const foreignScript = [
       "const fs = require('node:fs');",
       "const http = require('node:http');",
+      selfExitLine,
       `const server = http.createServer((_request, response) => { fs.writeFileSync(${JSON.stringify(foreignRequestMarker)}, 'unexpected'); response.end('foreign'); });`,
       `const attempt = () => server.listen(${Number(publicPort)}, '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(foreignReadyMarker)}, 'ready'); });`,
       `server.on('error', (error) => { if (error.code === 'EADDRINUSE') { fs.writeFileSync(${JSON.stringify(foreignBusyMarker)}, String(Number(fs.existsSync(${JSON.stringify(foreignBusyMarker)}) ? fs.readFileSync(${JSON.stringify(foreignBusyMarker)}, 'utf8') : '0') + 1)); setImmediate(attempt); return; } process.exitCode = 1; });`,
@@ -232,6 +316,7 @@ async function runExternalShutdownRebindScenario(
       },
       stdio: "ignore",
     });
+    trackFixturePid(foreignChild.pid);
     await waitForFile(foreignWaitingMarker);
     await waitForMarkerCount(foreignBusyMarker, 2);
     if (scenario === "runner-error" || scenario === "inner-error") {
@@ -244,6 +329,15 @@ async function runExternalShutdownRebindScenario(
     await waitForFile(foreignReadyMarker);
     expect(existsSync(foreignRequestMarker)).toBe(false);
   } finally {
+    // Last-chance sweep: if an assertion above threw before the normal
+    // tracking points ran, the boundary or requester pid could still be
+    // sitting in its marker file. Track it now so afterEach can reap it.
+    trackPidsFromMarkerFile(boundaryPidMarker);
+    trackPidsFromMarkerFile(innerPidsMarker);
+    if (harnessChild && harnessChild.exitCode === null && harnessChild.signalCode === null) {
+      harnessChild.kill("SIGKILL");
+      await waitForChildExit(harnessChild).catch(() => undefined);
+    }
     if (foreignChild && foreignChild.exitCode === null && foreignChild.signalCode === null) {
       foreignChild.kill("SIGTERM");
       await waitForChildExit(foreignChild).catch(() => undefined);
@@ -266,11 +360,16 @@ async function runCleanupFailureScenario(): Promise<void> {
   const foreignRequestMarker = path.join(temporaryRoot, "foreign-rebind-request.marker");
   const launcherScript = path.join(temporaryRoot, "cleanup-failure-harness.mjs");
   let foreignChild: import("node:child_process").ChildProcess | null = null;
+  let harnessChild: import("node:child_process").ChildProcess | null = null;
   try {
     const launcherModule = pathToFileURL(path.join(process.cwd(), "scripts", "start-lv-zion-member-e2e.mjs")).href;
+    // Self-exit timer keeps the process alive for the event loop (not unref'd) but
+    // guarantees it exits within 120 seconds even if never signalled.
+    const selfExitLine = "setTimeout(() => { process.exitCode = 1; process.exit(1); }, 120000);";
     const boundarySource = [
       "const fs = require('node:fs');",
       "const http = require('node:http');",
+      selfExitLine,
       "const server = http.createServer((_request, response) => response.end('owned'));",
       "const shutdown = () => server.close(() => process.exit(0));",
       "process.once('SIGTERM', shutdown); process.once('SIGINT', shutdown);",
@@ -279,6 +378,7 @@ async function runCleanupFailureScenario(): Promise<void> {
     const foreignScript = [
       "const fs = require('node:fs');",
       "const http = require('node:http');",
+      selfExitLine,
       `const server = http.createServer((_request, response) => { fs.writeFileSync(${JSON.stringify(foreignRequestMarker)}, 'unexpected'); response.end('foreign'); });`,
       `const attempt = () => server.listen(${Number(publicPort)}, '127.0.0.1', () => { fs.writeFileSync(${JSON.stringify(foreignReadyMarker)}, 'ready'); });`,
       `server.on('error', (error) => { if (error.code === 'EADDRINUSE') { fs.writeFileSync(${JSON.stringify(foreignBusyMarker)}, String(Number(fs.existsSync(${JSON.stringify(foreignBusyMarker)}) ? fs.readFileSync(${JSON.stringify(foreignBusyMarker)}, 'utf8') : '0') + 1)); setImmediate(attempt); return; } process.exitCode = 1; });`,
@@ -302,7 +402,7 @@ async function runCleanupFailureScenario(): Promise<void> {
       `try { await launcherPromise; process.exitCode = 0; } catch (error) { fs.writeFileSync(cleanupFailureMarker, error instanceof Error ? (error.stack ?? error.message) : String(error)); await new Promise((resolve) => process.once("SIGUSR2", resolve)); if (boundaryChild && boundaryChild.exitCode === null && boundaryChild.signalCode === null) boundaryChild.kill("SIGTERM"); await waitForExit(boundaryChild); process.exitCode = 1; }`,
     ].join("\n");
     writeFileSync(launcherScript, harness, { encoding: "utf8", mode: 0o600 });
-    const harnessChild = spawn(process.execPath, [launcherScript], {
+    harnessChild = spawn(process.execPath, [launcherScript], {
       cwd: process.cwd(),
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -311,8 +411,13 @@ async function runCleanupFailureScenario(): Promise<void> {
       },
       stdio: "ignore",
     });
+    trackFixturePid(harnessChild.pid);
     await waitForFile(ownedReadyMarker);
+    // Track the boundary child pid written by the boundary script.
+    trackPidsFromMarkerFile(boundaryPidMarker);
     await waitForFile(fakeStartedMarker);
+    // Track it again in case it arrived after fakeStarted.
+    trackPidsFromMarkerFile(boundaryPidMarker);
     foreignChild = spawn(process.execPath, ["-e", foreignScript], {
       cwd: process.cwd(),
       env: {
@@ -322,10 +427,13 @@ async function runCleanupFailureScenario(): Promise<void> {
       },
       stdio: "ignore",
     });
+    trackFixturePid(foreignChild.pid);
     await waitForFile(foreignWaitingMarker);
     await waitForMarkerCount(foreignBusyMarker, 2);
     harnessChild.kill("SIGTERM");
     await waitForFile(cleanupFailureMarker);
+    // Re-read boundary pid in case it arrived after the harness was signalled.
+    trackPidsFromMarkerFile(boundaryPidMarker);
     const failure = readFileSync(cleanupFailureMarker, "utf8");
     expect(failure).toContain("could not confirm playwright child cleanup");
     expect(failure).toContain("public boundary and temporary root remain owned");
@@ -347,6 +455,14 @@ async function runCleanupFailureScenario(): Promise<void> {
     rmSync(retainedRoot, { recursive: true, force: true });
     expect(existsSync(retainedRoot)).toBe(false);
   } finally {
+    // Last-chance sweep: if an assertion above threw before the normal
+    // tracking points ran, the boundary pid could still be sitting in its
+    // marker file. Track it now so afterEach can reap it.
+    trackPidsFromMarkerFile(boundaryPidMarker);
+    if (harnessChild && harnessChild.exitCode === null && harnessChild.signalCode === null) {
+      harnessChild.kill("SIGKILL");
+      await waitForChildExit(harnessChild).catch(() => undefined);
+    }
     if (foreignChild && foreignChild.exitCode === null && foreignChild.signalCode === null) {
       foreignChild.kill("SIGTERM");
       await waitForChildExit(foreignChild).catch(() => undefined);
@@ -415,6 +531,10 @@ function loadNextEnvironment(
 }
 
 describe("LV Zion member-home E2E launcher guard", () => {
+  afterEach(async () => {
+    await drainFixturePids();
+  });
+
   it("passes the fast validation path for a local fixture environment", async () => {
     const result = await validate(safeEnvironment());
     expect(result.code).toBe(0);
@@ -1049,5 +1169,19 @@ describe("shared LV Zion browser and launcher guard", () => {
     const source = readFileSync(launcher, "utf8");
     expect(source).toContain("SAFE_CHILD_ENVIRONMENT_KEYS");
     expect(source).not.toMatch(/\.\.\.\s*(?:process\.env|environment)\b/u);
+  });
+});
+
+// Final guard: after every test in this file has run and afterEach has
+// drained fixturePids after each one, no fixture process spawned anywhere in
+// this file should remain alive. This checks everTrackedPids, not
+// fixturePids: fixturePids is cleared after every test by afterEach, so by
+// this point it is always empty and would make the assertion meaningless. A
+// non-zero count here means a self-exit timer or an afterEach SIGKILL failed
+// to clean up an orphan.
+describe("fixture process leak guard", () => {
+  it("leaves zero fixture pids alive after the full file run", () => {
+    const alive = [...everTrackedPids].filter(isProcessAlive);
+    expect(alive, `fixture pids still alive: ${alive.join(", ")}`).toHaveLength(0);
   });
 });

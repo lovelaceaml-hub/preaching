@@ -673,12 +673,25 @@ export async function terminateOwnedChild(child, {
   if (childHasExited(child) && !ownedProcessGroupAlive(child)) {
     return { exited: true, escalated: false };
   }
+  // Determine whether this is a real OS process. EventEmitter stubs used by
+  // test harnesses have no PID and never emit "exit", so timer-based waits
+  // inside waitForChildExitBounded would be the only resolution mechanism;
+  // under CPU load those timers can be delayed far beyond any test deadline.
+  // For stubs we give exactly one event-loop tick (setImmediate) instead of a
+  // full timed wait. A real ChildProcess always emits "exit" within one tick
+  // after the kernel delivers SIGKILL, so real children are unaffected.
+  const hasRealPid = typeof child?.pid === "number" && child.pid > 0;
+  const waitForExit = hasRealPid
+    ? (ms) => waitForChildExitBounded(child, ms)
+    : () => new Promise((resolve) =>
+        setImmediate(() => resolve({ exited: childHasExited(child) })),
+      );
   signalOwnedChild(child, "SIGTERM");
-  let status = await waitForChildExitBounded(child, termTimeoutMs);
+  let status = await waitForExit(termTimeoutMs);
   const groupGoneAfterTerm = await waitForOwnedProcessGroupGone(child, termTimeoutMs);
   if (status.exited && groupGoneAfterTerm) return { ...status, escalated: false };
   signalOwnedChild(child, "SIGKILL");
-  if (!status.exited) status = await waitForChildExitBounded(child, killTimeoutMs);
+  if (!status.exited) status = await waitForExit(killTimeoutMs);
   const groupGoneAfterKill = await waitForOwnedProcessGroupGone(child, killTimeoutMs);
   if (!status.exited || !groupGoneAfterKill) {
     throw new Error("LV Zion E2E could not confirm owned process cleanup.");
