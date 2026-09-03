@@ -7,7 +7,9 @@ import { partnerFetch, PartnerHttpError } from "@/lib/partner/client-http";
 import { PartnerAppShell } from "@/components/partner/AppShell";
 import {
   calculateSupportTimeRemaining,
+  clearSharedPartnerMe,
   exitSupportModeSession,
+  fetchSharedPartnerMe,
   fetchSupportMemberActivity,
   fetchSupportModuleAccess,
   fetchSupportSessionContext,
@@ -167,6 +169,7 @@ describe("PartnerAppShell support context gating", () => {
   let root: Root | null = null;
 
   beforeEach(() => {
+    clearSharedPartnerMe();
     container = document.createElement("div");
     document.body.appendChild(container);
     mockPartnerFetch.mockReset();
@@ -253,5 +256,112 @@ describe("PartnerAppShell support context gating", () => {
       (call) => call[0] === "/api/partner/admin/support-sessions/context",
     );
     expect(supportContextCalls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("retries a fresh /api/partner/me call after a 401 and then fetches support context on 200", async () => {
+    mockPartnerFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/partner/me") {
+        throw new PartnerHttpError("Unauthorized", "unauthorized", 401);
+      }
+      return {};
+    });
+
+    await act(async () => {
+      root = createRoot(container);
+      root.render(createElement(PartnerAppShell, null, createElement("div", null, "Protected Area")));
+    });
+    await act(async () => {
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+
+    const meCallsAfterFirstMount = mockPartnerFetch.mock.calls.filter(
+      (call) => call[0] === "/api/partner/me",
+    );
+    expect(meCallsAfterFirstMount).toHaveLength(1);
+    expect(
+      mockPartnerFetch.mock.calls.filter(
+        (call) => call[0] === "/api/partner/admin/support-sessions/context",
+      ),
+    ).toHaveLength(0);
+
+    root?.unmount();
+    root = null;
+    container.remove();
+    mockPartnerFetch.mockClear();
+
+    // A rejected /api/partner/me call must not be cached: the next mount
+    // (the signed-in-again case, after a 401) has to issue a fresh request
+    // rather than reusing or forever failing on the dropped in-flight promise.
+    mockPartnerFetch.mockImplementation(async (path: string) => {
+      if (path === "/api/partner/me") {
+        return {
+          user: { displayName: "Elder Admin", username: "elder_admin" },
+          scopes: {
+            isAppAdmin: true,
+            managedGroupIds: [],
+            managedUnitIds: [],
+          },
+        };
+      }
+      if (path === "/api/partner/admin/support-sessions/context") {
+        return sampleContext;
+      }
+      return {};
+    });
+
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    await act(async () => {
+      root = createRoot(container);
+      root.render(createElement(PartnerAppShell, null, createElement("div", null, "Protected Area")));
+    });
+    await act(async () => {
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+
+    const meCallsAfterSecondMount = mockPartnerFetch.mock.calls.filter(
+      (call) => call[0] === "/api/partner/me",
+    );
+    expect(meCallsAfterSecondMount).toHaveLength(1);
+    expect(
+      mockPartnerFetch.mock.calls.filter(
+        (call) => call[0] === "/api/partner/admin/support-sessions/context",
+      ).length,
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("deduplicates concurrent requests to /api/partner/me and caches the result", async () => {
+    clearSharedPartnerMe();
+    const mockMe = vi.fn().mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return {
+        user: { displayName: "Elder Admin", username: "elder_admin" },
+        scopes: {
+          isAppAdmin: true,
+          managedGroupIds: [],
+          managedUnitIds: [],
+        },
+      };
+    });
+
+    const [first, second] = await Promise.all([
+      fetchSharedPartnerMe(asFetch(mockMe)),
+      fetchSharedPartnerMe(asFetch(mockMe)),
+    ]);
+
+    expect(mockMe).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+
+    const third = await fetchSharedPartnerMe(asFetch(mockMe));
+    expect(mockMe).toHaveBeenCalledTimes(1);
+    expect(third).toEqual(first);
+
+    clearSharedPartnerMe();
+    await fetchSharedPartnerMe(asFetch(mockMe));
+    expect(mockMe).toHaveBeenCalledTimes(2);
   });
 });

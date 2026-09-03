@@ -1114,3 +1114,93 @@ test("reviews generated services and a canonical Sheet import", async ({ page })
   expect(importBody).toEqual({ expectedRevision: "sheet-revision-45" });
   await expectNoCriticalAccessibilityIssues(page);
 });
+
+test("dialog in worship coordinator makes background inert, restores focus to trigger, and unmounts on close", async ({
+  page,
+}) => {
+  await page.goto("/worship-preview?role=coordinator&screen=schedule");
+  const assignButton = page.getByRole("button", { name: "Assign", exact: true });
+  await expect(assignButton).toBeVisible();
+
+  await assignButton.click();
+  const dialog = page.getByRole("dialog", { name: /Confirm the .* roster/ });
+  await expect(dialog).toBeVisible();
+
+  await expect(page.locator("[data-worship-timeline-root]")).toHaveAttribute("inert", "");
+
+  await page.keyboard.press("Escape");
+
+  await expect(page.locator("[data-worship-timeline-root]")).not.toHaveAttribute("inert");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(assignButton).toBeFocused();
+});
+
+test("handles offline save failure with truthful draft recovery banner and online retry confirmation", async ({
+  context,
+  page,
+}) => {
+  let saveAttemptCount = 0;
+  await page.route("**/api/worship/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/worship/assignments/draft" && request.method() === "POST") {
+      saveAttemptCount += 1;
+      return fulfillJson(route, {
+        assignmentIds: ["wasg_offline_retry"],
+        mode: "manual",
+        sourceRunId: null,
+        state: "draft",
+        published: false,
+        rosterRevision: 1,
+        reviewRequired: false,
+      });
+    }
+    if (path.includes("/publish") && request.method() === "POST") {
+      return fulfillJson(route, {
+        batchId: "bat_offline_publish",
+        state: "verified",
+        publishedAssignmentCount: 1,
+        observedRevision: "rev-8b-verified-42",
+      });
+    }
+    if (path.endsWith("/workspace") && request.method() === "GET") {
+      return fulfillJson(route, worshipPreviewWorkspace);
+    }
+    return fulfillJson(route, {});
+  });
+
+  await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1");
+
+  await page
+    .getByRole("article")
+    .filter({ hasText: "Presider" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Choose the Presider" }),
+  ).toBeVisible();
+
+  await page.getByRole("radio", { name: /Jordan Ellis/ }).check();
+
+  await context.setOffline(true);
+
+  await page.getByRole("button", { name: /Save draft/ }).click();
+
+  const recoveryBanner = page.locator("[data-worship-recovery-banner]");
+  await expect(recoveryBanner).toBeVisible();
+  await expect(recoveryBanner).toContainText("Draft is kept locally and not saved to the server.");
+  await expect(recoveryBanner.getByRole("button", { name: "Retry save" })).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "Worship schedule published" })).toHaveCount(0);
+  await expect(page.locator("[data-worship-state='success']")).toHaveCount(0);
+
+  await context.setOffline(false);
+
+  await recoveryBanner.getByRole("button", { name: "Retry save" }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Read the service once more" }),
+  ).toBeVisible();
+  expect(saveAttemptCount).toBeGreaterThanOrEqual(1);
+  await expect(page.locator("[data-worship-recovery-banner]")).toHaveCount(0);
+});

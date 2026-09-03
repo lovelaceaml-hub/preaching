@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { CalendarDays, DoorOpen } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PARTNER_MODULES, type PartnerModule } from "@/lib/module-access";
+import { fetchSharedPartnerMe } from "@/lib/partner/support-mode-client";
 
 // The API response is the server's access decision. This helper only projects
 // the returned per-module decisions into tabs; it never derives access in the browser.
@@ -24,13 +25,12 @@ function moduleIdsFromDecisionDto(value: unknown): PartnerModule[] {
 }
 
 async function moduleIdsFromServer(): Promise<PartnerModule[]> {
-  const response = await fetch("/api/partner/me", {
-    cache: "no-store",
-    credentials: "same-origin",
-  });
-  if (response.status === 401) return [];
-  if (!response.ok) return [];
-  return moduleIdsFromDecisionDto(await response.json());
+  try {
+    const session = await fetchSharedPartnerMe();
+    return moduleIdsFromDecisionDto(session);
+  } catch {
+    return [];
+  }
 }
 
 /**

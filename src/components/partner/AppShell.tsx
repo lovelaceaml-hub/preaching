@@ -24,7 +24,12 @@ import {
 import { useSupportSession } from "@/components/AppFrame";
 import { SupportButton } from "./SupportButton";
 import { SupportModeActiveBanner } from "./manage/SupportModePanel";
-import { exitSupportModeSession, fetchSupportSessionContext, type SupportSessionContextDto } from "@/lib/partner/support-mode-client";
+import {
+  exitSupportModeSession,
+  fetchSharedPartnerMe,
+  fetchSupportSessionContext,
+  type SupportSessionContextDto,
+} from "@/lib/partner/support-mode-client";
 
 type SessionSummary = {
   user: { displayName: string; compactDisplayName?: string; username?: string | null; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
@@ -102,12 +107,10 @@ export function PartnerAppShell({
 
   useEffect(() => {
     if (privatePilotSessionReady) return;
-    const controller = new AbortController();
-    partnerFetch<SessionSummary>("/api/partner/me", { signal: controller.signal }, {
-      fallbackMessage: "Your private schedule could not be opened.",
-      redirectForStepUp: false,
-    })
+    let unmounted = false;
+    fetchSharedPartnerMe(partnerFetch, { force: sessionAttempt > 0 })
       .then((data) => {
+        if (unmounted) return;
         if (!isSessionSummary(data)) throw new Error("The sign-in response was incomplete.");
         setSession(data);
         if (!data.user.username && !publicRoute && pathname !== "/me") {
@@ -115,7 +118,7 @@ export function PartnerAppShell({
         }
       })
       .catch((reason: unknown) => {
-        if (controller.signal.aborted) return;
+        if (unmounted) return;
         if (reason instanceof PartnerHttpError && reason.status === 401) {
           setSession(null);
           if (!publicRoute) {
@@ -127,7 +130,9 @@ export function PartnerAppShell({
           reason instanceof Error ? reason.message : "Your private schedule could not be opened.",
         );
       });
-    return () => controller.abort();
+    return () => {
+      unmounted = true;
+    };
   }, [pathname, privatePilotSessionReady, publicRoute, router, sessionAttempt]);
 
   const [localSupportSession, setLocalSupportSession] = useState<SupportSessionContextDto | null>(null);
@@ -140,7 +145,7 @@ export function PartnerAppShell({
   useEffect(() => {
     if (!session) return;
     let unmounted = false;
-    void checkSupportSession().then((ctx) => {
+    void checkSupportSession(partnerFetch).then((ctx) => {
       if (!unmounted) {
         setLocalSupportSession(ctx);
         supportContextRef.current?.setSupportSession(ctx);

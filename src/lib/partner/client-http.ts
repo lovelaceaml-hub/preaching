@@ -1,6 +1,7 @@
 "use client";
 
 import { clearAllWorshipStorage } from "@/lib/worship/preview-storage";
+import { clearSharedPartnerMe } from "@/lib/partner/support-mode-client";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -267,6 +268,7 @@ export async function partnerFetch<T>(
     if (path === "/api/partner/auth/logout") {
       try {
         clearAllWorshipStorage();
+        clearSharedPartnerMe();
         window.sessionStorage.removeItem("lvzion:worship:selected-service");
       } catch {
         // Sign-out succeeds even when browser storage is unavailable.

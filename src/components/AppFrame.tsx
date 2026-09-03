@@ -7,8 +7,12 @@ import { PublicAccessNotice } from "@/components/PublicAccessNotice";
 import { BottomNav, TopBar } from "@/components/Nav";
 import { isPartnerPublicPath, isPathOrChild } from "@/lib/partner/navigation";
 import { SupportModeActiveBanner } from "@/components/partner/manage/SupportModePanel";
-import { exitSupportModeSession, fetchSupportSessionContext, type SupportSessionContextDto } from "@/lib/partner/support-mode-client";
-import { partnerFetch } from "@/lib/partner/client-http";
+import {
+  exitSupportModeSession,
+  fetchSharedPartnerMe,
+  fetchSupportSessionContext,
+  type SupportSessionContextDto,
+} from "@/lib/partner/support-mode-client";
 
 export interface SupportContextValue {
   supportSession: SupportSessionContextDto | null;
@@ -47,23 +51,21 @@ export function AppFrame({
   useEffect(() => {
     if (isPublicOrSignedOut || isAppShellRoute) return;
     let unmounted = false;
-    void fetchSupportSessionContext().then((ctx) => {
-      if (!unmounted) setSupportSession(ctx);
-    }).catch(() => undefined);
+    void fetchSharedPartnerMe()
+      .then((session) => {
+        if (unmounted || !session) return;
+        if (session.user?.displayName) {
+          setAdminDisplayName(session.user.displayName);
+        }
+        return fetchSupportSessionContext().then((ctx) => {
+          if (!unmounted) setSupportSession(ctx);
+        });
+      })
+      .catch(() => undefined);
     return () => {
       unmounted = true;
     };
   }, [isAppShellRoute, isPublicOrSignedOut, pathname]);
-
-  useEffect(() => {
-    if (supportSession) {
-      void partnerFetch<{ user?: { displayName: string } }>("/api/partner/me")
-        .then((res) => {
-          if (res?.user?.displayName) setAdminDisplayName(res.user.displayName);
-        })
-        .catch(() => undefined);
-    }
-  }, [supportSession]);
 
   async function handleExit() {
     await exitSupportModeSession();

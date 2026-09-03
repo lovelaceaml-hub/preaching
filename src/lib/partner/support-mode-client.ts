@@ -166,3 +166,77 @@ export async function fetchSupportModuleAccess(
   );
   return data.modules ?? [];
 }
+
+export interface SharedPartnerMeUser {
+  readonly id?: string;
+  readonly displayName: string;
+  readonly compactDisplayName?: string;
+  readonly username?: string | null;
+  readonly memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null;
+}
+
+export interface SharedPartnerMeScopes {
+  readonly isAppAdmin: boolean;
+  readonly managedGroupIds: string[];
+  readonly managedUnitIds: string[];
+  readonly companionEnabled?: boolean;
+  readonly privatePilotAutoAdmin?: boolean;
+  readonly moduleDecisions?: Record<string, unknown>;
+}
+
+export interface SharedPartnerMeSession {
+  readonly user: SharedPartnerMeUser;
+  readonly scopes: SharedPartnerMeScopes;
+}
+
+let sharedPartnerMePromise: Promise<SharedPartnerMeSession> | null = null;
+let cachedPartnerMeSession: SharedPartnerMeSession | null = null;
+
+export async function fetchSharedPartnerMe(
+  request: typeof partnerFetch = partnerFetch,
+  options: { force?: boolean } = {},
+): Promise<SharedPartnerMeSession> {
+  if (cachedPartnerMeSession && !options.force) {
+    return cachedPartnerMeSession;
+  }
+  if (sharedPartnerMePromise && !options.force) {
+    return sharedPartnerMePromise;
+  }
+
+  const promise = (async () => {
+    try {
+      const data = await request<SharedPartnerMeSession>(
+        "/api/partner/me",
+        { method: "GET" },
+        {
+          fallbackMessage: "Your private schedule could not be opened.",
+          redirectForStepUp: false,
+        },
+      );
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !data.user ||
+        typeof data.user.displayName !== "string" ||
+        !data.scopes ||
+        typeof data.scopes.isAppAdmin !== "boolean" ||
+        !Array.isArray(data.scopes.managedGroupIds) ||
+        !Array.isArray(data.scopes.managedUnitIds)
+      ) {
+        throw new Error("The sign-in response was incomplete.");
+      }
+      cachedPartnerMeSession = data;
+      return data;
+    } finally {
+      sharedPartnerMePromise = null;
+    }
+  })();
+
+  sharedPartnerMePromise = promise;
+  return promise;
+}
+
+export function clearSharedPartnerMe(): void {
+  cachedPartnerMeSession = null;
+  sharedPartnerMePromise = null;
+}

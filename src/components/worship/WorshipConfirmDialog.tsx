@@ -74,10 +74,12 @@ export function WorshipConfirmDialog({
   }, [onDismiss]);
 
   useEffect(() => {
-    const adminRoot = document.querySelector<HTMLElement>("[data-worship-admin-root]");
+    const backgroundRoot =
+      document.querySelector<HTMLElement>("[data-worship-admin-root]") ??
+      document.querySelector<HTMLElement>("[data-worship-timeline-root]");
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    adminRoot?.setAttribute("inert", "");
+    backgroundRoot?.setAttribute("inert", "");
     confirmRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -105,7 +107,7 @@ export function WorshipConfirmDialog({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      adminRoot?.removeAttribute("inert");
+      backgroundRoot?.removeAttribute("inert");
       previousFocus?.focus();
     };
   }, []);
