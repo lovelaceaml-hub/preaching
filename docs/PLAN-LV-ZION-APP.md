@@ -1022,14 +1022,14 @@ The 6B inventory and the authoritative wire contract must pass before implementa
 
 ## Section 7B: Administrator member-mapping reconciliation
 
-Setup: frontier xhigh (fallback: frontier high), Lane: Claude, Review: controller + independent
-  Claude: Opus 5 xhigh (fallback: Opus 5 high)
-  Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna xhigh implementation (unavailable until the primary pool resets Monday 3:18 PM)
-  Antigravity: inactive and unauthorized for this project. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
+Setup: Gemini 3.8 Flash (High) implementation, Lane: Antigravity, Review: controller + independent
+  Antigravity: Gemini 3.8 Flash (High) (fallback: Gemini 3.1 Pro (High)). Authorized for this project by Anthony on 2026-09-03, superseding Section 7's "inactive and unauthorized" line. Antigravity bakes effort into the model name and has no xhigh rung.
+  Claude: Opus 5 xhigh if Anthony returns the section to the Claude lane
+  Codex: gpt-5.6-luna xhigh under gpt-5.6-sol, unavailable until the primary pool resets 2026-09-07 at 15:18
 
 Agents: none. One writer owns the reconciliation route, its service module, and the panel, because the resolve path, the audit write, and the queue update share one transaction.
 
-Reviewers: controller=Claude Opus 5 high read-only; independent=Claude Sonnet 5 high read-only, fresh and verdict-neutral. Terra is the preferred independent reviewer for a Claude-written diff and returns as the independent reviewer if the Codex primary pool has reset before this section reaches review.
+Reviewers: controller=Claude Opus 5 high read-only; independent=Claude Sonnet 5 high read-only, fresh and verdict-neutral. Both stay on Claude: this diff is written by Gemini, so Claude grading it satisfies the rule that no writer grades its own work, and Terra is not needed for that.
 
 Hygiene: Haiku 4.5 low sweep before review.
 
@@ -1042,7 +1042,7 @@ Adoption does not follow automatically from clearing the queue. The receiver dis
 ### Execution envelope
 
 - Project / unit: LV Zion App, Section 7B, Administrator member-mapping reconciliation
-- Lane: Claude. Model Opus 5, effort xhigh, fallback Opus 5 high. Agents: none. Review: controller + independent.
+- Lane: Antigravity. Model Gemini 3.8 Flash (High), fallback Gemini 3.1 Pro (High). Agents: none. Review: controller + independent, both on Claude because Gemini writes this diff and no writer grades its own work.
 - Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md` including its Build log, `/Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md`, `/Users/anthony/Projects/preaching/migrations/partner/048_worship_firebase_sync.sql`
 - In scope: an Administrator-only API and interface that lists the open unresolved names for a source with their occurrence count and first and last seen times, offers only roster entries in the department the assignment belongs to, creates one explicit mapping per name, marks the queue row resolved with its `resolved_mapping_id` in the same transaction, and writes a `worship_audit_events` row naming the actor, the source, the member label, the department, the roster entry, and the action. A revoke path that sets `revoked_at`, reopens the queue row, and writes its own audit row. A read-only count surfaced to the Administrator so the Section 10 gate is visible before cutover. A documented and exercised operator procedure for forcing one full projection from the Firebase sender after the queue reaches zero, recorded in `/Users/anthony/Projects/preaching/docs/OPERATIONS-RUNBOOK.md` and in the sender repository's handoff.
 - Protected / out of scope: no migration and no schema change; the frozen wire contract and its verified SHA-256; `src/lib/worship/firebase-sync.ts` ingestion, staging, adoption, and ledger paths, which this section reads and does not modify; account creation, account merging, grants, invitations, and roster editing, none of which a mapping may cause; the Firebase sender code in `/Users/anthony/Projects/worship-duty-app`, which gains documentation only and no code change; Section 8B authoring and Section 10 cutover behavior; any change to `LV_ZION_WORSHIP_AUTHORING_ENABLED` or the authority transition.
@@ -1985,3 +1985,5 @@ The full absolute-path allowlist, acceptance criteria, and verification commands
 - Lane: declared Claude because the Codex primary pool is exhausted until September 7 at 15:18 and Antigravity is recorded as inactive and unauthorized for this project. If Anthony prefers the default Codex lane, the section waits for that reset and the lane change is recorded here before implementation starts.
 - Plan-review gate not run: the required read-only Sol critique was attempted at 23:11 UTC and refused with `You've hit your usage limit ... try again at Sep 7th, 2026 3:18 PM`. The gate is outstanding, not waived. The complete critique brief was handed to Anthony as a copy-paste block, and the section may be critiqued before implementation starts or after the Codex pool resets.
 - Anthony's decisions at the planning boundary, 2026-09-03: implement as Steps in a fresh chat; keep the declared Claude lane rather than waiting for the September 7 Codex reset; proceed without the Sol plan critique, which stays recorded as outstanding rather than waived. The section keeps its declared controller plus independent review.
+- Lane change recorded before implementation, 2026-09-03: Anthony moved Section 7B from the Claude lane to the Antigravity lane with Gemini 3.8 Flash (High) as the implementation model, and authorized Antigravity for this project, superseding the "inactive and unauthorized" line carried from Section 7. This follows his standing routing change the same day, which makes Gemini 3.8 Flash the default implementer across all three runtimes and leaves Claude with plan authoring, code-diff review, adjudication, and coordination. Recorded tension, left as his call: the section was authored at xhigh, Antigravity has no xhigh rung, and the runtime card's usual answer is to step up to Gemini 3.1 Pro rather than stay on Flash; Anthony chose 3.8 Flash on the ground that it was released after the routing table last named 3.7 Flash and is capable of implementation. Pro remains the recorded fallback if the section proves harder than Flash handles. Review stays entirely on Claude because Gemini writes this diff.
+- Verified before the change was written down: a live `agy` call returned from Gemini 3.8 Flash (High), and `~/.claude/scripts/audit-ai-system.sh` confirms both 3.8 Flash entries against the live model list. Codex Spark was checked in the same pass and is not an option: the dashboard reported it at 0 percent utilization resetting in five hours, while the provider refused the call outright with a limit that resets 2026-09-08 at 15:42.
