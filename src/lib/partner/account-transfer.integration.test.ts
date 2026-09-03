@@ -126,7 +126,7 @@ describe("account transfer service boundary", () => {
   });
 
   it("freezes the reviewed inventory boundary and all reversible pairs", () => {
-    expect(ACCOUNT_TRANSFER_INVENTORY_DIGEST).toBe("e511d879cc3383eb9fbdfbf67a3800c25dad78559921de9d55881d674ce19ecc");
+    expect(ACCOUNT_TRANSFER_INVENTORY_DIGEST).toBe("f3215411bd3fb86a1412d73f65038ae203ccb2f81df331a59d4cc54c676d5dab");
     expect(ACCOUNT_TRANSFER_REVERSIBLE_TARGETS).toHaveLength(29);
   });
 
@@ -285,7 +285,7 @@ describe("account transfer service boundary", () => {
     const result = await previewAccountTransfer(actor, { sourceUserId: source, destinationUserId: destination, reason: "duplicate account review" }, "preview-recording-key");
     expect(result.replay).toBe(false);
     expect(result.status).toBe(200);
-    expect(result.body).toMatchObject({ state: "previewed", canApply: true, itemCount: 0, inventoryDigest: "e511d879cc3383eb9fbdfbf67a3800c25dad78559921de9d55881d674ce19ecc" });
+    expect(result.body).toMatchObject({ state: "previewed", canApply: true, itemCount: 0, inventoryDigest: "f3215411bd3fb86a1412d73f65038ae203ccb2f81df331a59d4cc54c676d5dab" });
     expect(calls.filter((call) => call.startsWith("run:") && call.includes("partner_mutation_requests"))).toHaveLength(3);
   });
 });

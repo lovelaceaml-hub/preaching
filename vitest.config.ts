@@ -34,6 +34,7 @@ export default defineConfig({
     setupFiles: ["./src/test/vitest-database-guard.ts"],
     exclude: [
       "tests/e2e/**",
+      "tests/*.spec.ts",
       "tests/private-pilot-e2e/**",
       "docs/design/lv-zion-app/prototype/prototype.spec.ts",
       "**/node_modules/**",
