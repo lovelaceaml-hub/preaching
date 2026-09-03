@@ -452,3 +452,51 @@ export interface SupportMemberActivityItem {
   readonly endedAt: string | null;
   readonly endedReason: string | null;
 }
+
+export type AppId = "account-access" | "worship-duty" | "study-rooms" | "preaching";
+export type AppStatus = "current" | "stale" | "unknown" | "unavailable" | "not-configured" | "coming-soon";
+
+export interface FirebaseInventoryRow {
+  readonly resource: string;
+  readonly status: "CURRENT PRODUCTION" | "BRANCH ONLY" | "DEFAULT OFF" | "PLANNED" | "CLOSED";
+  readonly classification: string;
+  readonly count: "not measured";
+  readonly liveMetadata: "not queried";
+  readonly targetAppId: AppId;
+}
+
+export interface AppStatusRecord {
+  id: AppId;
+  name?: string;
+  description?: string;
+  status?: AppStatus;
+  source?: string | null;
+  lastUpdated?: string | null;
+  registryCode?: string | null;
+  inventoryRows?: readonly FirebaseInventoryRow[];
+  onOpen?: () => void;
+  onActivate?: () => void;
+}
+
+export type ScheduleAuthority = "firebase" | "vercel" | "unknown";
+export type SystemStatusFreshness = "current" | "stale" | "unknown" | "unavailable" | "not-configured";
+export type SystemStatusPhase = "pre-sync" | "runtime";
+export type SafeCount = number | "not measured";
+export type FlagStatus = "on" | "off" | "not configured";
+
+export interface SystemStatusData {
+  source?: string | null;
+  lastUpdated?: string | null;
+  freshness?: SystemStatusFreshness;
+  syncFreshness?: SystemStatusFreshness;
+  mappingFreshness?: SystemStatusFreshness;
+  correctionFreshness?: SystemStatusFreshness;
+  unresolvedMappings?: SafeCount | null;
+  fieldCorrections?: SafeCount | null;
+  scheduleAuthority?: ScheduleAuthority;
+  inventoryDigest?: string;
+  schemaVersion?: number | null;
+  migrationCount?: number | null;
+  featureFlags?: Record<string, FlagStatus>;
+  error?: string | null;
+}

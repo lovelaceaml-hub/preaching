@@ -11,26 +11,9 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
+import type { AppId, AppStatus, AppStatusRecord } from "./types";
 
-export type AppId = "account-access" | "worship-duty" | "study-rooms" | "preaching";
-export type AppStatus = "current" | "stale" | "unknown" | "unavailable" | "not-configured" | "coming-soon";
-
-/**
- * Safe, display-only data for one member-facing app. The panel never turns
- * `onOpen` or `onActivate` into authority. The parent owns those actions and
- * may omit them for a read-only view.
- */
-export interface AppStatusRecord {
-  id: AppId;
-  name?: string;
-  description?: string;
-  status?: AppStatus;
-  source?: string | null;
-  lastUpdated?: string | null;
-  registryCode?: string | null;
-  onOpen?: () => void;
-  onActivate?: () => void;
-}
+export type { AppId, AppStatus, AppStatusRecord };
 
 export interface AppsPanelProps {
   apps?: readonly AppStatusRecord[];

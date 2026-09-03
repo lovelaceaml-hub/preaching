@@ -159,6 +159,32 @@ describe("Partner privileged route inventory", () => {
     }
   });
 
+  it("classifies the Section 6A operations status and apps routes as canonical admin reads", () => {
+    const expected = [
+      ["GET", "/api/partner/admin/system-status", "admin_modules", null, "canonical_admin_read"],
+      ["GET", "/api/partner/admin/apps", "admin_modules", null, "canonical_admin_read"],
+    ] as const;
+    for (const [method, route, classification, featureGate, mutationDisposition] of expected) {
+      expect(REVIEWED_PARTNER_ADMIN_ROUTES.some((entry) =>
+        entry.method === method && entry.route === route
+        && entry.classification === classification
+        && entry.featureGate === featureGate
+        && (entry.mutationDisposition ?? "canonical_admin_read") === mutationDisposition,
+      ), `${method}:${route}`).toBe(true);
+      expect(inventory).toContainEqual(expect.objectContaining({
+        method,
+        route,
+        classification,
+        featureGate,
+        actorRequirement: "current_app_admin",
+        sessionRequirement: "current_session_only",
+        legacyCookieDisposition: "rejected",
+        mutationDisposition,
+      }));
+      expect(routeFor(route).usesPartnerAdminRoute, `${method}:${route}`).toBe(true);
+    }
+  });
+
   it("retires the legacy invitation write and list routes, leaving the public token routes untouched", () => {
     const retiredLegacy = [
       ["GET", "/api/partner/invitations"],
@@ -529,7 +555,7 @@ describe("retired route runtime boundary", () => {
       const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(410);
       await expect(response.json()).resolves.toMatchObject({ error: { code: RETIRED_PARTNER_ROUTES[index].code } });
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("Cache-Control")).toContain("private, no-store");
       expect(response.headers.get("X-Request-Id")).toBeTruthy();
       expect(beginIdempotentMutation).not.toHaveBeenCalled();
       expect(renewSessionIfNeeded).not.toHaveBeenCalled();
@@ -556,7 +582,7 @@ describe("retired route runtime boundary", () => {
       const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(401);
       await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("Cache-Control")).toContain("private, no-store");
       expect(response.headers.get("X-Request-Id")).toBeTruthy();
       expect(actorFromSessionToken).not.toHaveBeenCalled();
       expect(privatePilotActorForRequest).not.toHaveBeenCalled();
@@ -585,7 +611,7 @@ describe("retired route runtime boundary", () => {
       const response = await invokeRetiredRoute(route, request, method);
       expect(response.status, `${method} ${route}`).toBe(401);
       await expect(response.json()).resolves.toMatchObject({ error: { code: "unauthenticated" } });
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("Cache-Control")).toContain("private, no-store");
       expect(response.headers.get("X-Request-Id")).toBeTruthy();
       expect(actorFromSessionToken).not.toHaveBeenCalled();
       expect(privatePilotActorForRequest).not.toHaveBeenCalled();
@@ -614,7 +640,7 @@ describe("retired route runtime boundary", () => {
       expect(actorFromSessionToken).toHaveBeenCalledWith("current-admin-token");
       expect(listGlobalRoles).toHaveBeenCalledOnce();
       expect(privatePilotActorForRequest).not.toHaveBeenCalled();
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("Cache-Control")).toContain("private, no-store");
       expect(response.headers.get("X-Request-Id")).toBeTruthy();
     });
 
@@ -642,7 +668,7 @@ describe("retired route runtime boundary", () => {
       expect(actorFromSessionToken).not.toHaveBeenCalled();
       expect(privatePilotActorForRequest).not.toHaveBeenCalled();
       expect(listGlobalRoles).not.toHaveBeenCalled();
-      expect(response.headers.get("Cache-Control")).toContain("no-store");
+      expect(response.headers.get("Cache-Control")).toContain("private, no-store");
       expect(response.headers.get("X-Request-Id")).toBeTruthy();
     });
 

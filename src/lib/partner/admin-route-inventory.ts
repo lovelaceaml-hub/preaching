@@ -484,6 +484,20 @@ export const REVIEWED_PARTNER_ADMIN_ROUTES: readonly {
     featureGate: "support_mode",
     mutationDisposition: "canonical_admin_read",
   },
+  {
+    route: "/api/partner/admin/system-status",
+    method: "GET",
+    classification: "admin_modules",
+    featureGate: null,
+    mutationDisposition: "canonical_admin_read",
+  },
+  {
+    route: "/api/partner/admin/apps",
+    method: "GET",
+    classification: "admin_modules",
+    featureGate: null,
+    mutationDisposition: "canonical_admin_read",
+  },
 ] as const;
 
 export const REVIEWED_PARTNER_APP_ADMIN_ROUTES: readonly {

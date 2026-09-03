@@ -10,27 +10,21 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
+import type {
+  SafeCount,
+  ScheduleAuthority,
+  SystemStatusData,
+  SystemStatusFreshness,
+  SystemStatusPhase,
+} from "./types";
 
-export type SystemStatusFreshness = "current" | "stale" | "unknown" | "unavailable" | "not-configured";
-export type SystemStatusPhase = "pre-sync" | "runtime";
-export type SafeCount = number | "not measured";
-
-/**
- * Display-only operations data. Counts are aggregate values, and all actions
- * remain callbacks owned by the parent. This leaf never reads a route, calls a
- * service, or decides whether a caller has runtime authority.
- */
-export interface SystemStatusData {
-  source?: string | null;
-  lastUpdated?: string | null;
-  freshness?: SystemStatusFreshness;
-  syncFreshness?: SystemStatusFreshness;
-  mappingFreshness?: SystemStatusFreshness;
-  correctionFreshness?: SystemStatusFreshness;
-  unresolvedMappings?: SafeCount | null;
-  fieldCorrections?: SafeCount | null;
-  error?: string | null;
-}
+export type {
+  SafeCount,
+  ScheduleAuthority,
+  SystemStatusData,
+  SystemStatusFreshness,
+  SystemStatusPhase,
+};
 
 export interface SystemStatusPanelProps {
   status?: SystemStatusData | null;
