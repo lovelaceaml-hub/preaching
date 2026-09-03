@@ -1020,6 +1020,50 @@ The 6B inventory and the authoritative wire contract must pass before implementa
 /Users/anthony/Projects/preaching/vitest.config.ts
 ```
 
+## Section 7B: Administrator member-mapping reconciliation
+
+Setup: frontier xhigh (fallback: frontier high), Lane: Claude, Review: controller + independent
+  Claude: Opus 5 xhigh (fallback: Opus 5 high)
+  Codex: gpt-5.6-sol xhigh controller, gpt-5.6-luna xhigh implementation (unavailable until the primary pool resets Monday 3:18 PM)
+  Antigravity: inactive and unauthorized for this project. No Antigravity fallback runs unless Anthony records a section-boundary change in the Build log.
+
+Agents: none. One writer owns the reconciliation route, its service module, and the panel, because the resolve path, the audit write, and the queue update share one transaction.
+
+Reviewers: controller=Claude Opus 5 high read-only; independent=Claude Sonnet 5 high read-only, fresh and verdict-neutral. Terra is the preferred independent reviewer for a Claude-written diff and returns as the independent reviewer if the Codex primary pool has reset before this section reaches review.
+
+Hygiene: Haiku 4.5 low sweep before review.
+
+Why this section exists. Section 7 built the receiver, the member-mapping table, and the unresolved-name queue. Section 10 refuses the authority cutover until the queue reads zero. No section built the surface that moves a queued name into a confirmed mapping. Production proved the gap on September 3, 2026: the first full projection delivered 178 services, the receiver answered 202 `unresolved_mappings`, and the snapshot was recorded and not adopted, with no way for an Administrator to act on it. This section closes that gap and is a hard prerequisite for Section 10.
+
+The schema already supports the work and needs no migration. Migration `048_worship_firebase_sync.sql` gives `worship_firebase_sync_member_mappings` a composite foreign key to `worship_roster_entries(id, department_id)`, so a cross-department mapping is unrepresentable at the database level, and a `revoked_at` column for reversal. It gives `worship_firebase_sync_unresolved_names` a `resolved_at` and `resolved_mapping_id` pair guarded by a CHECK so a resolved row must name its mapping. The mapping row deliberately carries no actor id; migration 048 records that an actor id there would let a transferred-away administrator freeze a mapping permanently, so the actor, the reason, and the before and after state belong in `worship_audit_events`. Preserve those decisions rather than reopening them.
+
+Adoption does not follow automatically from clearing the queue. The receiver discards a 202 snapshot after recording the names; it does not stage it for later adoption, and the staging TTL of 1,500,000 milliseconds could not hold one for a queue a person works through over days. The sender indexes each snapshot by its full content hash and returns early when that hash already carries an `accepted_pending_mapping` summary, so an unchanged schedule is never re-sent. Clearing the queue therefore leaves the LV Zion projection empty until a new projection arrives. This section delivers the operator procedure that forces one, and proves adoption end to end rather than assuming it.
+
+### Execution envelope
+
+- Project / unit: LV Zion App, Section 7B, Administrator member-mapping reconciliation
+- Lane: Claude. Model Opus 5, effort xhigh, fallback Opus 5 high. Agents: none. Review: controller + independent.
+- Read first: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md` including its Build log, `/Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md`, `/Users/anthony/Projects/preaching/migrations/partner/048_worship_firebase_sync.sql`
+- In scope: an Administrator-only API and interface that lists the open unresolved names for a source with their occurrence count and first and last seen times, offers only roster entries in the department the assignment belongs to, creates one explicit mapping per name, marks the queue row resolved with its `resolved_mapping_id` in the same transaction, and writes a `worship_audit_events` row naming the actor, the source, the member label, the department, the roster entry, and the action. A revoke path that sets `revoked_at`, reopens the queue row, and writes its own audit row. A read-only count surfaced to the Administrator so the Section 10 gate is visible before cutover. A documented and exercised operator procedure for forcing one full projection from the Firebase sender after the queue reaches zero, recorded in `/Users/anthony/Projects/preaching/docs/OPERATIONS-RUNBOOK.md` and in the sender repository's handoff.
+- Protected / out of scope: no migration and no schema change; the frozen wire contract and its verified SHA-256; `src/lib/worship/firebase-sync.ts` ingestion, staging, adoption, and ledger paths, which this section reads and does not modify; account creation, account merging, grants, invitations, and roster editing, none of which a mapping may cause; the Firebase sender code in `/Users/anthony/Projects/worship-duty-app`, which gains documentation only and no code change; Section 8B authoring and Section 10 cutover behavior; any change to `LV_ZION_WORSHIP_AUTHORING_ENABLED` or the authority transition.
+- Acceptance: an Administrator signed in to production can see every open unresolved name for source `lv-zion-duties` and resolve each one to a roster entry in the correct department; the route returns 401 without a session and 403 for a signed-in member who is not an Administrator, with `Cache-Control: private, no-store` on every response; a resolve attempt naming a roster entry in another department is refused by the request validation and, independently, by the composite foreign key, and the test proves both; resolving is idempotent, so a repeated resolve of the same name to the same roster entry returns success without a second mapping or a second audit row; a revoke reopens the name and a later resolve works again; the unresolved count reaches zero for the source and `unresolved_names_open` no longer refuses the authority transition; no response body, log line, or audit row carries a Firebase token, push token, passcode hash, or signature, and member labels appear only where the queue and the projection already carry them; after the queue reaches zero, one forced full projection is delivered and the receiver answers 200 with the projection adopted and the service count matching the Firebase schedule.
+- Verify: `npm_config_cache=/tmp/npm-cache npx vitest run --maxWorkers=1 --no-file-parallelism src/lib/worship/firebase-sync.integration.test.ts src/lib/worship/reconciliation.integration.test.ts`; `npm run migrate:partner:check` and `npm run migrate:partner:rehearse` to prove no schema change was introduced; `npm run test`; `npm_config_cache=/tmp/npm-cache npx tsc --noEmit --incremental false`; `npm run lint`; `npm run build`; `git diff --check`. Then a signed-in Administrator journey on the deployed build that resolves at least one real name, an unauthenticated and an ordinary-member probe of the route, and a production read of the reconcile logs proving the forced projection adopted with status 200.
+- Completion output: Build log facts, changed files, the test and journey evidence, the production adoption evidence including the receiver status and service count, commit and push status, any limitation, and the Section 10 readiness statement.
+
+```allowlist
+/Users/anthony/Projects/preaching/src/app/api/worship/administration/firebase-mappings
+/Users/anthony/Projects/preaching/src/lib/worship/reconciliation.ts
+/Users/anthony/Projects/preaching/src/lib/worship/reconciliation.integration.test.ts
+/Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts
+/Users/anthony/Projects/preaching/src/lib/worship/db.ts
+/Users/anthony/Projects/preaching/src/lib/worship/types.ts
+/Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx
+/Users/anthony/Projects/preaching/src/components/worship/authoring-client.ts
+/Users/anthony/Projects/preaching/docs/OPERATIONS-RUNBOOK.md
+/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md
+/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md
+```
+
 ## Section 8: Firebase sender and transition safeguards
 
 Setup: frontier controller xhigh, Luna implementation xhigh, Lane: Codex, Review: controller + independent
@@ -1932,3 +1976,11 @@ The full absolute-path allowlist, acceptance criteria, and verification commands
 - Section 8 status: the sender is live and its transport is verified end to end. What remains is receiver-side reconciliation of the member mappings (Section 7 ownership), which is an Anthony or coordinator action in the LV Zion reconciliation queue, not a sender change. Rollback for the sender remains `LV_ZION_WORSHIP_SYNC_SOURCE_FROZEN` or setting the enable flag to false.
 - Steady state confirmed: the 15:40 scheduled run started, found no change, sent nothing, and logged no error, so the bridge is idle between changes rather than re-sending the snapshot every 15 minutes.
 - Gap found while verifying adoption: nothing can resolve the queue today. On the release branch `codex/lv-zion-app`, `worship_firebase_sync_member_mappings` is only ever read (`src/lib/worship/firebase-sync.ts`), no route or Administrator screen writes it, and the unresolved-name count is consumed only as a refusal gate in `src/lib/worship/authoring.ts` (`unresolved_names_open`). Section 7 built the queue and Section 10 requires it at zero before the authority cutover, but the Administrator reconciliation surface that moves a queued name to a confirmed mapping has not been built in any section. It is a prerequisite for Section 10 and needs its own unit.
+
+### Section 7B authored: Administrator member-mapping reconciliation, 2026-09-03
+
+- Why: the September 3 Section 8 verification proved the reconciliation queue has no resolution surface, so the 202 snapshot cannot be adopted and Section 10 cannot start. Section 7B is inserted between Sections 7 and 8 as the prerequisite that closes it.
+- Scope decisions made while authoring, so the implementer does not reopen them: no migration, because migration 048 already provides the composite department foreign key, the `revoked_at` reversal column, and the `resolved_at` and `resolved_mapping_id` pair; no actor id on the mapping row, because migration 048 records that it would let a transferred-away administrator freeze a mapping permanently, so the actor and reason go to `worship_audit_events`; the frozen wire contract and the receiver's ingestion, staging, adoption, and ledger paths are read-only for this section.
+- Adoption finding folded into the section: clearing the queue does not by itself adopt anything. The receiver discards a 202 snapshot after recording the names rather than staging it, and the 1,500,000 ms staging TTL could not hold one for a queue worked over days. The sender indexes snapshots by content hash and returns early when that hash already carries an `accepted_pending_mapping` summary, so an unchanged schedule is never re-sent. Section 7B therefore owns a documented and exercised procedure for forcing one full projection after the queue reaches zero, and its acceptance requires a real 200 adoption in production rather than an assumed one.
+- Lane: declared Claude because the Codex primary pool is exhausted until September 7 at 15:18 and Antigravity is recorded as inactive and unauthorized for this project. If Anthony prefers the default Codex lane, the section waits for that reset and the lane change is recorded here before implementation starts.
+- Plan-review gate not run: the required read-only Sol critique was attempted at 23:11 UTC and refused with `You've hit your usage limit ... try again at Sep 7th, 2026 3:18 PM`. The gate is outstanding, not waived. The complete critique brief was handed to Anthony as a copy-paste block, and the section may be critiqued before implementation starts or after the Codex pool resets.
