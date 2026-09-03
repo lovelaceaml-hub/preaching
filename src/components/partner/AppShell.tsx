@@ -345,7 +345,7 @@ export function PartnerAppShell({
               </Link>
             )}
             {canManage && !isAdminWorkspace && (
-              <Link href="/manage" aria-label="Administrator settings" className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]">
+              <Link href="/manage" aria-label="Organization settings" className="inline-flex min-h-12 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-[var(--pp-ink-soft)] hover:bg-[var(--pp-surface-muted)]">
                 <Settings2 className="size-5" aria-hidden="true" />
                 <span className="hidden lg:inline">Organization</span>
               </Link>
