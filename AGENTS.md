@@ -120,3 +120,9 @@ source, docs, logs, tests, screenshots, and review payloads. Authorization is
 server-owned. New signup begins with zero module grants, Preaching remains
 closed as Coming soon, public Rooms remains redacted and read-only, and
 private Worship and Rooms access must not be derived in the browser.
+
+## Owner direction, 2026-09-03: fewer reviews, no waiting, cheapest pools first
+
+- Review tier: one controller review per unit on a non-Claude pool (Gemini 3.1 Pro or the Antigravity Claude Sonnet 4.6 pool) or Claude Sonnet 5; never Opus by default; a missing or failed reviewer never stops the release train (record it and continue).
+- Implementation: Gemini 3.8 Flash or 3.1 Pro first, Codex when its pools have headroom, Claude Sonnet or Haiku only when a pool is capped or the work is authorization-critical. Claude Fable coordinates only.
+- Release: Section 9B runs under the August 30 authorization without owner pauses; owner-only evidence (VoiceOver, TalkBack) is recorded as not measured rather than blocking.
