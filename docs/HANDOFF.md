@@ -47,7 +47,12 @@ independent review pending), and the Section 8B backend and authoring UI are `BR
 (migration 049 authority ledger, authoring routes and Administrator
 authoring screens behind the default-off `LV_ZION_WORSHIP_AUTHORING_ENABLED`
 flag, controller reviews `PASS`, independent review pending); production migration, sender deployment,
-feature enablement, and final cutover remain `PLANNED`. Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
+feature enablement, and final cutover remain `PLANNED`. Section 5B
+(support-mode interface) is `BRANCH ONLY` as of September 3, 2026. On
+September 3 Anthony directed fewer reviews, waived the pending independent
+reviews for release purposes, and authorized the release train to run without
+owner pauses; see the Build log entry "Owner direction on review tier, release
+cadence, and model pools, 2026-09-03". Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
 2026 in the Claude lane; it is not marked complete until the pending
 independent review (Sol and Terra after September 7, 2026, or a fresh Opus
 round) is recorded. No Firebase query, write, deployment,
