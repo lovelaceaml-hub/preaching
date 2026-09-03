@@ -18,6 +18,7 @@ import {
 import { FormEvent, useMemo, useState } from "react";
 
 import { partnerFetch } from "@/lib/partner/client-http";
+import { WorshipAuthoringSection } from "@/components/worship/WorshipAuthoringSection";
 import { lasVegasDate } from "@/lib/worship/service-calendar";
 import type {
   WorshipDepartment,
@@ -750,7 +751,7 @@ export function WorshipAdminPanel({
   }
 
   return (
-    <div className={styles.toolWorkspace}>
+    <div className={styles.toolWorkspace} data-worship-admin-root="">
       <header className={styles.toolHeader}>
         <button type="button" onClick={onClose}>
           <ArrowLeft aria-hidden="true" />
@@ -1454,6 +1455,8 @@ export function WorshipAdminPanel({
           ) : null}
           </fieldset>
         </section>
+
+        <WorshipAuthoringSection authoringEnabled={authoringEnabled} />
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <p>Verified recovery status</p>

@@ -1,8 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./tests/e2e",
-  testMatch: "worship-timeline.spec.ts",
+  testDir: "./tests",
+  testMatch: ["e2e/worship-timeline.spec.ts", "lv-zion-worship-authoring.spec.ts"],
   fullyParallel: false,
   workers: 2,
   timeout: 60_000,

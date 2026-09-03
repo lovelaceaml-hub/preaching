@@ -950,6 +950,19 @@
   color: #78261f;
 }
 
+/*
+ * Section 8B: the base rule was missing outside `.rosterEditorList`, so a
+ * `.dangerButton` used anywhere else (the Worship authoring trigger buttons,
+ * and the confirmation dialog rendered through a portal to `document.body`)
+ * carried the class name with no color at all. Same values as the rule
+ * above, so every existing scoped usage renders identically.
+ */
+.dangerButton {
+  border-color: #9c372c;
+  background: #fff0ea;
+  color: #78261f;
+}
+
 .toolForm {
   display: grid;
   gap: 16px;
