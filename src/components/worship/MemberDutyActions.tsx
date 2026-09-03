@@ -5,6 +5,12 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { partnerFetch } from "@/lib/partner/client-http";
+import {
+  buildWorshipStorageKey,
+  readWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+  writeWorshipStorage,
+} from "@/lib/worship/preview-storage";
 
 export function MemberDutyActions({
   assignmentId,
@@ -14,6 +20,7 @@ export function MemberDutyActions({
   changeRequestedByMember = false,
   startWithRequest = false,
   localOnly = false,
+  actorId = "anonymous",
 }: {
   assignmentId: string;
   acknowledgedAt: string | null;
@@ -23,9 +30,15 @@ export function MemberDutyActions({
   startWithRequest?: boolean;
   /** Test/design previews never call production mutation endpoints. */
   localOnly?: boolean;
+  /** The signed-in actor's id, when the caller has one. Scopes the browser-local preview key. */
+  actorId?: string;
 }) {
   const router = useRouter();
-  const previewStorageKey = `lvzion:worship-preview:assignment:${assignmentId}`;
+  const previewStorageKey = buildWorshipStorageKey({
+    actorId,
+    kind: "assignment-preview",
+    id: assignmentId,
+  });
   const [localPreviewState, setLocalPreviewState] = useState<{
     confirmed: boolean;
     changeRequested: boolean;
@@ -33,15 +46,15 @@ export function MemberDutyActions({
     if (!localOnly || typeof window === "undefined") {
       return { confirmed: false, changeRequested: false };
     }
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(previewStorageKey) ?? "{}");
-      return {
-        confirmed: saved.confirmed === true,
-        changeRequested: saved.changeRequested === true,
-      };
-    } catch {
-      return { confirmed: false, changeRequested: false };
-    }
+    const saved = readWorshipStorage<{ confirmed?: boolean; changeRequested?: boolean }>(
+      previewStorageKey,
+      Date.now(),
+      WORSHIP_STORAGE_TTL_MS,
+    );
+    return {
+      confirmed: saved?.confirmed === true,
+      changeRequested: saved?.changeRequested === true,
+    };
   });
   const [requestOpen, setRequestOpen] = useState(startWithRequest);
   const [category, setCategory] = useState("unavailable");
@@ -56,7 +69,7 @@ export function MemberDutyActions({
     if (localOnly) {
       const next = { ...localPreviewState, confirmed: true };
       setLocalPreviewState(next);
-      window.localStorage.setItem(previewStorageKey, JSON.stringify(next));
+      writeWorshipStorage(previewStorageKey, next, Date.now());
       setMessage("Confirmed");
       setBusy(null);
       return;
@@ -87,7 +100,7 @@ export function MemberDutyActions({
     if (localOnly) {
       const next = { ...localPreviewState, changeRequested: true };
       setLocalPreviewState(next);
-      window.localStorage.setItem(previewStorageKey, JSON.stringify(next));
+      writeWorshipStorage(previewStorageKey, next, Date.now());
       setMessage("Change requested");
       setRequestOpen(false);
       setBusy(null);

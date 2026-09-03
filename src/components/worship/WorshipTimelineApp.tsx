@@ -18,10 +18,10 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
-import { WorshipAdminPanel } from "@/components/worship/WorshipAdminPanel";
 import { WorshipTestManagePanel } from "@/components/worship/WorshipTestManagePanel";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
@@ -32,7 +32,22 @@ import {
   WorshipCoordinatorTools,
 } from "@/components/worship/WorshipCoordinatorTools";
 import { partnerFetch } from "@/lib/partner/client-http";
-import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
+import {
+  buildWorshipStorageKey,
+  clearWorshipPreviewStorage,
+  readWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+  writeWorshipStorage,
+} from "@/lib/worship/preview-storage";
+
+// Section 8B: Administrator authoring is a large, coordinator-only surface.
+// Loading it only when the Admin panel is opened keeps it out of the member
+// bundle, and the gate below (`role === "coordinator" && activePanel ===
+// "admin"`) already keeps it from ever being requested by a member session.
+const WorshipAdminPanel = dynamic(
+  () => import("@/components/worship/WorshipAdminPanel").then((mod) => mod.WorshipAdminPanel),
+  { ssr: false, loading: () => null },
+);
 import {
   groupServicesByMonth,
   initialScheduleMonthKey,
@@ -747,6 +762,7 @@ function CoordinatorTimeline({
   preview,
   busy,
   error,
+  actorId,
   publishPreview,
   onSelectScreen,
   onRequireRoster,
@@ -762,6 +778,8 @@ function CoordinatorTimeline({
   preview: boolean;
   busy: boolean;
   error: string;
+  /** The signed-in actor's id. Scopes the browser-local assignment draft key. */
+  actorId: string;
   publishPreview: PublishPreview | null;
   onSelectScreen: (screen: WorshipTimelineScreen) => void;
   onRequireRoster: () => void;
@@ -814,24 +832,23 @@ function CoordinatorTimeline({
       : workspace.roster.find((entry) => entry.active)
     )?.id ?? "",
   );
-  const recoveryKey = `lv-zion-worship-assignment-draft:${workspace.department.id}`;
-  const recoveredDraft = useMemo(() => {
+  const recoveryKey = buildWorshipStorageKey({
+    actorId,
+    departmentId: workspace.department.id,
+    kind: "assignment-draft",
+  });
+  // A lazy useState initializer, not useMemo: every consumer below only reads
+  // this as an initial value (never reactively), and useMemo's calculation is
+  // expected to stay pure, which `readWorshipStorage`'s `Date.now()` is not.
+  const [recoveredDraft] = useState(() => {
     if (typeof window === "undefined" || preview) return null;
-    try {
-      const value = window.localStorage.getItem(recoveryKey);
-      if (!value) return null;
-      const parsed = JSON.parse(value) as {
-        manualSelections?: Record<string, string>;
-        assignmentMode?: "manual" | "auto";
-        selectedAutoServiceIds?: string[];
-        castLotsSeed?: string;
-      };
-      return parsed;
-    } catch {
-      window.localStorage.removeItem(recoveryKey);
-      return null;
-    }
-  }, [preview, recoveryKey]);
+    return readWorshipStorage<{
+      manualSelections?: Record<string, string>;
+      assignmentMode?: "manual" | "auto";
+      selectedAutoServiceIds?: string[];
+      castLotsSeed?: string;
+    }>(recoveryKey, Date.now(), WORSHIP_STORAGE_TTL_MS);
+  });
   const defaultAssignmentMode = preview
     ? "manual"
     : workspace.department.defaultAssignmentMode === "auto" ? "auto" : "manual";
@@ -850,7 +867,9 @@ function CoordinatorTimeline({
     return {};
   });
   const [recoveryNotice, setRecoveryNotice] = useState(() =>
-    typeof window !== "undefined" && !preview && Boolean(window.localStorage.getItem(recoveryKey)),
+    typeof window !== "undefined" &&
+    !preview &&
+    Boolean(readWorshipStorage(recoveryKey, Date.now(), WORSHIP_STORAGE_TTL_MS)),
   );
   const assignments = useMemo(() => {
     if (!selectedService) return [];
@@ -931,12 +950,11 @@ function CoordinatorTimeline({
       castLotsSeed.length > 0 ||
       JSON.stringify(selectedAutoServiceIds) !== JSON.stringify(defaultAutoServiceIds);
     if (hasRecoverableChanges) {
-      window.localStorage.setItem(recoveryKey, JSON.stringify({
-        manualSelections,
-        assignmentMode,
-        selectedAutoServiceIds,
-        castLotsSeed,
-      }));
+      writeWorshipStorage(
+        recoveryKey,
+        { manualSelections, assignmentMode, selectedAutoServiceIds, castLotsSeed },
+        Date.now(),
+      );
     } else {
       window.localStorage.removeItem(recoveryKey);
     }
@@ -1634,6 +1652,7 @@ function MemberTimeline({
                     assignment.changeRequestedByMember
                   }
                   localOnly={preview}
+                  actorId={snapshot.capabilities.userId}
                 />
               ))
             : null}
@@ -1649,6 +1668,7 @@ function MemberTimeline({
                   }
                   startWithRequest
                   localOnly={preview}
+                  actorId={snapshot.capabilities.userId}
                 />
               ))
             : null}
@@ -1748,7 +1768,7 @@ function MemberTimeline({
           );
         })}
       </section>
-      {!publicDemo ? <WorshipNotificationControl /> : null}
+      {!publicDemo ? <WorshipNotificationControl actorId={snapshot.capabilities.userId} /> : null}
     </div>
   );
 }
@@ -1843,6 +1863,7 @@ export function WorshipTimelineApp({
   testPersona,
   lockCoordinatorMode = false,
   initialReadinessOpen = true,
+  authoringEnabled = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1869,6 +1890,8 @@ export function WorshipTimelineApp({
   /** Manage is a destination, not a Coordinator/Member mode switch. */
   lockCoordinatorMode?: boolean;
   initialReadinessOpen?: boolean;
+  /** Section 8B: Administrator authoring stays off until this is set server-side. */
+  authoringEnabled?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -2480,6 +2503,7 @@ export function WorshipTimelineApp({
               localOnly={songLocalOnly || testMode || preview}
               localCanEdit={Boolean(songAccess?.canEdit)}
               localCanAdminister={Boolean(songAccess?.canAdminister)}
+              actorId={snapshot.capabilities.userId}
               onClose={() => {
                 setActivePanel(null);
                 setSongPlannerServiceId(null);
@@ -2495,6 +2519,7 @@ export function WorshipTimelineApp({
             <WorshipAdminPanel
               departments={snapshot.departments}
               dutyRoles={snapshot.dutyRoles}
+              authoringEnabled={authoringEnabled}
               onClose={() => setActivePanel(null)}
             />
           ) : role === "coordinator" &&
@@ -2537,6 +2562,7 @@ export function WorshipTimelineApp({
               preview={preview}
               busy={busy}
               error={error}
+              actorId={snapshot.capabilities.userId}
               publishPreview={publishPreview}
               onSelectScreen={selectScreen}
               onRequireRoster={requireRoster}

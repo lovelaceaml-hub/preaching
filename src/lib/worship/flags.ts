@@ -30,3 +30,17 @@ export function isWorshipDisabled(): boolean {
 export function isSongPlannerEnabled(): boolean {
   return process.env.WORSHIP_SONG_PLANNER_ENABLED === "true";
 }
+
+/**
+ * Administrator authoring in the Worship app itself (Section 8B).
+ *
+ * Fails CLOSED like `isSongPlannerEnabled` above: Firebase remains the
+ * schedule authority until this is explicitly turned on, so a missing,
+ * empty, or misspelled variable keeps every authoring control disabled
+ * rather than silently opening a second, unreconciled write path.
+ *
+ * Server-only: not a NEXT_PUBLIC variable.
+ */
+export function isWorshipAuthoringEnabled(): boolean {
+  return process.env.LV_ZION_WORSHIP_AUTHORING_ENABLED === "true";
+}

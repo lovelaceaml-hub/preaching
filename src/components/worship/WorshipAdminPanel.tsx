@@ -176,11 +176,20 @@ export function WorshipAdminPanel({
   departments,
   dutyRoles,
   onClose,
+  authoringEnabled = false,
 }: {
   departments: WorshipDepartment[];
   dutyRoles: WorshipDutyRole[];
   onClose: () => void;
+  /** Section 8B: off until the server turns it on. Firebase remains the schedule authority until then. */
+  authoringEnabled?: boolean;
 }) {
+  const authoringNotice = !authoringEnabled ? (
+    <p className={styles.securityNote} role="status">
+      Worship authoring is not enabled yet. Firebase remains the schedule authority.
+    </p>
+  ) : null;
+  const authoringFieldsetStyle = { border: 0, margin: 0, padding: 0 } as const;
   const today = useMemo(() => new Date(), []);
   const nextMonth = useMemo(
     () => new Date(today.getTime() + 35 * 24 * 60 * 60_000),
@@ -774,6 +783,12 @@ export function WorshipAdminPanel({
         <section className={styles.toolCard}>
           <p>Departments</p>
           <h3>Create, rename, or archive</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <form className={styles.toolForm} onSubmit={createDepartment}>
             <label>
               New department name
@@ -872,11 +887,18 @@ export function WorshipAdminPanel({
               </div>
             </form>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={styles.toolCard}>
           <p>Duty roles</p>
           <h3>Preview the next protected Sheet column</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <div className={styles.toolForm}>
             <label>
               Department
@@ -950,11 +972,18 @@ export function WorshipAdminPanel({
               </>
             )}
           </div>
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <p>Existing duty roles</p>
           <h3>Renames and archives require a fresh Sheet revision</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <div className={styles.toolActions}>
             <button type="button" disabled={busy} onClick={() => void previewMasterSheet()}>
               <RefreshCw aria-hidden="true" />
@@ -1041,11 +1070,18 @@ export function WorshipAdminPanel({
               </button>
             </form>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <p>Standard and special services</p>
           <h3>Generate drafts, then review every Sheet row</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <form className={styles.toolForm} onSubmit={generateServices}>
             <div className={styles.inlineFields}>
               <label>
@@ -1161,6 +1197,7 @@ export function WorshipAdminPanel({
               </button>
             </div>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
@@ -1172,6 +1209,12 @@ export function WorshipAdminPanel({
             same-department owner or a reason to leave the slot empty. Media must
             remain empty.
           </p>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <div className={styles.toolActions}>
             <button type="button" disabled={busy} onClick={() => void previewEntryRepair()}>
               {busy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
@@ -1296,11 +1339,18 @@ export function WorshipAdminPanel({
               </div>
             </>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <p>Canonical master Sheet import</p>
           <h3>Preview the whole revision before applying it</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <div className={styles.toolActions}>
             <button type="button" disabled={busy} onClick={() => void previewMasterSheet()}>
               {busy ? (
@@ -1334,11 +1384,18 @@ export function WorshipAdminPanel({
               ))}
             </ul>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <p>Guarded roster merge</p>
           <h3>Patch the canonical Sheet before combining two entries</h3>
+          {authoringNotice}
+          <fieldset
+            disabled={!authoringEnabled}
+            aria-disabled={!authoringEnabled ? "true" : undefined}
+            style={authoringFieldsetStyle}
+          >
           <div className={styles.inlineFields}>
             <label>
               Department
@@ -1395,6 +1452,7 @@ export function WorshipAdminPanel({
               </button>
             </div>
           ) : null}
+          </fieldset>
         </section>
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>

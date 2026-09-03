@@ -13,10 +13,19 @@ import {
 import { useEffect, useState } from "react";
 
 import { partnerFetch } from "@/lib/partner/client-http";
+import { buildWorshipStorageKey, WORSHIP_OFFLINE_DUTIES_OWNER_KEY } from "@/lib/worship/preview-storage";
 import { DEFAULT_WORSHIP_MEMBER_PREFERENCES } from "@/lib/worship/settings";
 import type { WorshipMemberPreferences } from "@/lib/worship/types";
 
-export const WORSHIP_OFFLINE_DUTIES_KEY = "lvzion:worship:offline-own-duties:v1";
+// WorshipOfflineDuties.tsx reads the same key this builds, as a plain key
+// string holding a plain JSON array (the stored value stays an un-enveloped
+// array; only the key format goes through the account-scoped helper). The
+// key is computed per actor rather than once at module scope so two members
+// signed in on the same shared device get separate storage: a caller with no
+// signed-in actor or viewer id falls back to "anonymous".
+export function buildWorshipOfflineDutiesKey(actorId: string): string {
+  return buildWorshipStorageKey({ actorId, kind: "offline-own-duties" });
+}
 const WORSHIP_PREVIEW_OFFLINE_DUTIES_KEY = "lvzion:worship-preview:offline-own-duties:v1";
 
 type OfflineDuty = {
@@ -26,6 +35,23 @@ type OfflineDuty = {
   serviceName: string;
   roleName: string;
 };
+
+/**
+ * Write one actor's offline duties and record them as the current owner of
+ * this device's offline-duties pointer, so WorshipOfflineDuties can resolve
+ * the right actor even when it renders with no signed-in actor id of its own
+ * (the service-worker offline fallback route).
+ */
+export function writeWorshipOfflineDuties(actorId: string, duties: OfflineDuty[]): void {
+  window.localStorage.setItem(buildWorshipOfflineDutiesKey(actorId), JSON.stringify(duties.slice(0, 12)));
+  window.localStorage.setItem(WORSHIP_OFFLINE_DUTIES_OWNER_KEY, actorId);
+}
+
+/** Remove one actor's offline duties together with the device owner pointer. */
+export function clearWorshipOfflineDuties(actorId: string): void {
+  window.localStorage.removeItem(buildWorshipOfflineDutiesKey(actorId));
+  window.localStorage.removeItem(WORSHIP_OFFLINE_DUTIES_OWNER_KEY);
+}
 
 function applicationServerKey(value: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (value.length % 4)) % 4);
@@ -41,10 +67,13 @@ const actionClass = "inline-flex min-h-11 items-center justify-center gap-2 roun
 export function WorshipNotificationControl({
   localOnly = false,
   offlineDuties = [],
+  actorId,
 }: {
   localOnly?: boolean;
   offlineDuties?: OfflineDuty[];
+  actorId?: string;
 }) {
+  const resolvedActorId = actorId ?? "anonymous";
   const [supported] = useState(() => typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator && "PushManager" in window);
   const [enabled, setEnabled] = useState(false);
   const [preferences, setPreferences] = useState<WorshipMemberPreferences>(DEFAULT_WORSHIP_MEMBER_PREFERENCES);
@@ -89,11 +118,16 @@ export function WorshipNotificationControl({
         });
     if (localOnly) window.localStorage.setItem("lvzion:worship-preview:preferences", JSON.stringify(saved));
     setPreferences(saved);
-    const offlineKey = localOnly ? WORSHIP_PREVIEW_OFFLINE_DUTIES_KEY : WORSHIP_OFFLINE_DUTIES_KEY;
-    if (saved.offlineOwnDutiesEnabled) {
-      window.localStorage.setItem(offlineKey, JSON.stringify(offlineDuties.slice(0, 12)));
+    if (localOnly) {
+      if (saved.offlineOwnDutiesEnabled) {
+        window.localStorage.setItem(WORSHIP_PREVIEW_OFFLINE_DUTIES_KEY, JSON.stringify(offlineDuties.slice(0, 12)));
+      } else {
+        window.localStorage.removeItem(WORSHIP_PREVIEW_OFFLINE_DUTIES_KEY);
+      }
+    } else if (saved.offlineOwnDutiesEnabled) {
+      writeWorshipOfflineDuties(resolvedActorId, offlineDuties);
     } else {
-      window.localStorage.removeItem(offlineKey);
+      clearWorshipOfflineDuties(resolvedActorId);
     }
     return saved;
   }

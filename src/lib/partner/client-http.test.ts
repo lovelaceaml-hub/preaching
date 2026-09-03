@@ -18,9 +18,16 @@ describe("partnerFetch authentication idempotency boundary", () => {
   });
 
   it("does not send or store an idempotency key for auth logout", async () => {
+    // The exact pre-v2 literal key a browser signed in before the account-
+    // scoped storage migration may still hold, plus a v2 key for a signed-in
+    // actor: logout must clear both.
     window.localStorage.setItem(
       "lvzion:worship:offline-own-duties:v1",
       JSON.stringify([{ assignmentId: "private-duty" }]),
+    );
+    window.localStorage.setItem(
+      "lvzion:worship:v2:member-1:-:offline-own-duties:-",
+      JSON.stringify({ savedAt: Date.now(), value: [{ assignmentId: "private-duty" }] }),
     );
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), { status: 200 }),
@@ -35,6 +42,7 @@ describe("partnerFetch authentication idempotency boundary", () => {
     expect(new Headers(requestInit.headers).has("Idempotency-Key")).toBe(false);
     expect(setItem).not.toHaveBeenCalled();
     expect(window.localStorage.getItem("lvzion:worship:offline-own-duties:v1")).toBeNull();
+    expect(window.localStorage.getItem("lvzion:worship:v2:member-1:-:offline-own-duties:-")).toBeNull();
     expect(window.localStorage.length).toBe(0);
   });
 

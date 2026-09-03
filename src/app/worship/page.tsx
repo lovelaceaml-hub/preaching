@@ -13,6 +13,7 @@ import { actorFromSessionToken } from "@/lib/partner/service";
 import { getWorshipSnapshot } from "@/lib/worship/db";
 import {
   isSongPlannerEnabled,
+  isWorshipAuthoringEnabled,
   isWorshipDisabled,
 } from "@/lib/worship/flags";
 import { getWorshipDepartmentWorkspace } from "@/lib/worship/service";
@@ -150,6 +151,7 @@ export default async function WorshipPage({
       connected={query.connected === "1"}
       manage={query.view === "manage"}
       initialReadinessOpen={!query.department}
+      authoringEnabled={isWorshipAuthoringEnabled()}
     />
   );
 }
