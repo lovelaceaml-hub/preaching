@@ -1,3 +1,4 @@
+// Fixture provenance: fictional, synthetic Worship preview roster and services; no real member identity.
 import type {
   WorshipDepartmentWorkspace,
 } from "@/components/worship/WorshipTimelineApp";

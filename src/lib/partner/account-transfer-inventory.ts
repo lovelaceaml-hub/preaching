@@ -1,3 +1,4 @@
+// Fixture provenance: the reviewed migration and carrier inventory below is derived from repository files only; no personal data.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 

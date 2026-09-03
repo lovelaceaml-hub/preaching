@@ -1,3 +1,4 @@
+// Fixture provenance: the fallback module catalog and demo scheme here are fictional and synthetic; no real member identity.
 import {
   DEFAULT_MODULE_CATALOG,
   MODULE_ROUTE_REGISTRY,

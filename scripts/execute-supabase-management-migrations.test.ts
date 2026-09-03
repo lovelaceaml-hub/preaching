@@ -1,3 +1,4 @@
+// test-only: every token, receipt, and query string in this file is a fictional fixture, never a credential.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
