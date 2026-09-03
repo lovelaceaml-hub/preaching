@@ -4,6 +4,15 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { worshipPreviewSnapshot, worshipPreviewWorkspace } from "../../src/lib/worship/preview-fixture";
 import { buildWorshipStorageKey } from "../../src/lib/worship/preview-storage";
 
+function worshipLongDateLabel(serviceDate: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "America/Los_Angeles",
+  }).format(new Date(`${serviceDate}T12:00:00-07:00`));
+}
+
 async function expectNoCriticalAccessibilityIssues(page: Page) {
   const result = await new AxeBuilder({ page }).analyze();
   expect(
@@ -546,8 +555,16 @@ test("switches between departments without crossing coordinator data", async ({
   if (!testInfo.project.name.includes("phone")) {
     await expect(department).toHaveValue("wdep_audio");
   }
+  const previewSaturdayService = worshipPreviewWorkspace.services.find(
+    (service) => service.slot === "saturday_afternoon",
+  );
+  if (!previewSaturdayService) {
+    throw new Error("Expected a saturday_afternoon service in the Worship preview fixture.");
+  }
   await expect(
-    page.getByText("Saturday, August 15 · Audio and Video"),
+    page.getByText(
+      `${worshipLongDateLabel(previewSaturdayService.serviceDate)} · Audio and Video`,
+    ),
   ).toBeVisible();
   await expect
     .poll(() => requestedWorkspaces)
