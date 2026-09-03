@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 
-// Section 9A.2 tooling: a tested, non-network migration executor in front of
-// the reviewed Section 9B Supabase Management API production procedure.
-//
-// This script never contacts a network and never opens a database
-// connection. It has two real modes:
+// Section 9B tooling: the guarded production migration executor in front of
+// the reviewed Supabase Management API production procedure.
 //
 //   node scripts/execute-supabase-management-migrations.mjs --prepare \
 //     --expected-manifest-sha256=<digest>
 //
 //   node scripts/execute-supabase-management-migrations.mjs --apply \
 //     --target=production --authority=section-9b \
-//     --expected-manifest-sha256=<digest>
+//     --expected-manifest-sha256=<digest> \
+//     --backup-receipt=<absolute path> --run-root=<absolute path under /private/tmp>
+//
+//   node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
+//     --target=production --authority=section-9b \
+//     --expected-manifest-sha256=<digest> --backup-receipt=<absolute path>
 //
 // --prepare reads the checked-in Partner migration directory through the
 // same shared validator scripts/migrate-partner.mjs and
@@ -24,41 +26,87 @@
 // and needs no credentials.
 //
 // --apply is refused unless --target=production, --authority=section-9b, and
-// a matching --expected-manifest-sha256 are ALL present. Even when every flag
-// is correct, this section stops before any network call: Section 9B has not
-// been implemented or authorized yet. No environment flag is ever accepted as
-// an override for these three signals; see assertLocalPartnerMigrationEnvironment
-// in scripts/partner-migration-manifest.mjs, reused by --prepare, and the
-// flag-only design below, used by --apply.
+// a matching --expected-manifest-sha256 are ALL present. No environment
+// variable is ever accepted as an override for these three signals; they are
+// exact command-line-only signals (see parseExecutorArgs below). Once every
+// flag is correct, --apply performs a real, guarded production run against
+// the Supabase Management API (`POST https://api.supabase.com/v1/projects/<ref>/database/query`):
+//
+//   1. Resolve credentials from the macOS Keychain (project ref, and the
+//      access token with a documented fallback to the Supabase CLI's own
+//      access-token file).
+//   2. Require and validate a fresh production backup receipt.
+//   3. Run two read-only pre-flight queries and compute the plan.
+//   4. `--dry-run` stops here, after printing the plan, having made exactly
+//      those two queries and no others. Otherwise, apply every planned
+//      migration in manifest order, stopping at the first failure.
+//   5. Append one ledger line per migration to `<run-root>/migration-ledger.jsonl`.
+//
+// SINGLE-OPERATOR RULE (no cross-request lock): the Supabase Management API
+// is stateless per request, so a Postgres session-scoped advisory lock taken
+// in one `fetch` call cannot span the next one; there is no way for this
+// script to hold a lock across its own separate HTTP requests, let alone
+// across two separate runs. This script therefore does NOT attempt one.
+// Instead:
+//   - Only one operator may run --apply against a given project at a time.
+//     This is a procedural rule, not a mechanical one; do not start a second
+//     --apply while one is in progress.
+//   - As a safety net (not a substitute for the rule above), immediately
+//     before sending each migration's body the script re-reads
+//     `select max(version) from partner_schema_migrations` and refuses to
+//     continue (ledger outcome "version_drift") unless it still equals the
+//     previous migration's declared version (or the pre-flight live version,
+//     for the first planned migration). This catches, but cannot prevent, a
+//     concurrent writer.
 //
 // node scripts/execute-supabase-management-migrations.mjs --self-test runs
 // --prepare against a temporary copy of the real migration directory with one
 // deliberately corrupted checksum and one deliberately duplicated ordinal,
 // and asserts both are rejected.
 //
-// Section 9B Keychain items (documented here and in docs/SETUP-GUIDE.md for
-// the future 9B run; this script only checks whether they are present, and
-// never for real unless a later, reviewed 9B change adds the actual Management
-// API call):
+// Exit codes (every mode):
+//   0 - success, including a completed --dry-run.
+//   1 - --self-test found a rejection that should have happened but did not.
+//   2 - a refusal or validation failure before or during pre-flight: bad
+//       arguments, a flag/digest/credential/receipt refusal, or a pre-flight
+//       version mismatch. Nothing was sent to the database.
+//   4 - an apply-loop failure (error code "apply_migration_failed"): at
+//       least one migration's body may already have been sent before the
+//       run stopped. Treat this as a more urgent, possibly partial,
+//       production state than a plain exit 2 refusal.
+//
+// Credentials (documented here and in docs/SETUP-GUIDE.md):
 //
 //   Keychain service "lv-zion-app", account "SUPABASE_MANAGEMENT_PROJECT_REF"
 //     -> the Supabase project reference (see docs/HANDOFF.md, project
-//        `cvuwdlmlukepwfffpgdu`).
+//        `cvuwdlmlukepwfffpgdu`). No fallback: Keychain only.
 //   Keychain service "lv-zion-app", account "SUPABASE_MANAGEMENT_ACCESS_TOKEN"
-//     -> a Supabase Management API access token scoped to that project,
-//        replacing the ad hoc `~/.supabase/access-token` file the historical
-//        August 8 record used (see docs/HANDOFF.md, "Applying production
-//        migrations without a database password").
+//     -> a Supabase Management API access token scoped to that project. If
+//        this Keychain item is absent, the ONE documented fallback is the
+//        Supabase CLI's own credential file at `$HOME/.supabase/access-token`
+//        (read, trimmed, never printed); using it prints the one-line notice
+//        "token source: supabase-cli-file". No environment variable and no
+//        repository file is ever a source for either value.
 //
-// Both items must live only in the macOS Keychain, matching the existing
-// "lv-zion-app" service already used for `DATABASE_URL_SESSION`. This script
-// never reads a repository file, a `.env` file, or a plain environment
-// variable for either value; readKeychainSecret below is the only reader, and
-// it only ever shells out to `security find-generic-password`.
+// This script never reads a repository file, a `.env` file, or a plain
+// environment variable for either credential; readKeychainSecret and
+// readSupabaseCliAccessToken below are the only readers, and secrets are
+// never logged. Any Management API error text is passed through
+// redactSecrets before it is printed or included in a thrown error message.
 
 import { execFileSync } from "node:child_process";
-import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import {
+  appendFile,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -74,6 +122,22 @@ const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 export const SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE = "lv-zion-app";
 export const SUPABASE_MANAGEMENT_PROJECT_REF_ACCOUNT = "SUPABASE_MANAGEMENT_PROJECT_REF";
 export const SUPABASE_MANAGEMENT_ACCESS_TOKEN_ACCOUNT = "SUPABASE_MANAGEMENT_ACCESS_TOKEN";
+export const SUPABASE_MANAGEMENT_API_BASE_URL = "https://api.supabase.com/v1/projects";
+
+const BACKUP_RECEIPT_FORMAT = "lv-zion-backup-receipt";
+const BACKUP_RECEIPT_VERSION = 1;
+const BACKUP_RECEIPT_SOURCE = "supabase-preaching";
+const BACKUP_RECEIPT_MAX_AGE_MS = 30 * 60 * 1000;
+const BACKUP_RECEIPT_RUN_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+const CANONICAL_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const CREDENTIAL_LOOKING_PATTERNS = [
+  /Bearer\s+[A-Za-z0-9._-]+/gi,
+  /sbp_[A-Za-z0-9]+/gi,
+  /sbs_[A-Za-z0-9]+/gi,
+  /postgres(?:ql)?:\/\/[^\s"']+/gi,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]+/g,
+];
 
 export class MigrationExecutorError extends Error {
   constructor(message, code = "migration_executor_error", options = {}) {
@@ -91,18 +155,36 @@ function isMainModule() {
   return process.argv[1] && resolve(process.argv[1]) === SCRIPT_PATH;
 }
 
+// The one shared plan-entry formatter: --prepare's full manifest listing and
+// --apply's printed plan both use it, so they can never drift apart again.
+function planEntryLine(entry) {
+  const version = entry.declaredSchemaVersion === null ? "none (historical)" : entry.declaredSchemaVersion;
+  return `${entry.filename}  ${entry.checksum}  version ${version}`;
+}
+
 function planLines(manifest) {
-  return manifest.migrations.map((entry) => `${entry.filename}  ${entry.checksum}`);
+  return manifest.migrations.map(planEntryLine);
 }
 
 function targetSchemaVersion(manifest) {
   return manifest.migrations.at(-1)?.declaredSchemaVersion ?? null;
 }
 
-// The only credential reader in this file. It shells out to the macOS
-// Keychain and nothing else: no `process.env` lookup, no repository file
-// read, no `.env` parsing. A missing item returns null rather than throwing,
-// so --apply can still print its refusal or stop message.
+// Strips anything that looks like a bearer token, a Supabase access token, a
+// Postgres connection string, or a JWT out of API error text before it is
+// printed or included in a thrown error message.
+export function redactSecrets(text) {
+  let output = String(text ?? "");
+  for (const pattern of CREDENTIAL_LOOKING_PATTERNS) {
+    output = output.replace(pattern, "[redacted]");
+  }
+  return output;
+}
+
+// The only two credential readers in this file. readKeychainSecret shells
+// out to the macOS Keychain and nothing else: no `process.env` lookup, no
+// repository file read, no `.env` parsing. A missing item returns null
+// rather than throwing, so callers can print their own refusal.
 export function readKeychainSecret(service, account) {
   try {
     const value = execFileSync(
@@ -117,15 +199,264 @@ export function readKeychainSecret(service, account) {
   }
 }
 
+// The one documented fallback for the access token only: the Supabase CLI's
+// own credential file. Never used for the project reference, never an
+// environment variable, never a repository file.
+export async function readSupabaseCliAccessToken({
+  homeDirectory = homedir(),
+  readFileImpl = readFile,
+} = {}) {
+  try {
+    const value = await readFileImpl(join(homeDirectory, ".supabase", "access-token"), "utf8");
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+// Resolves the project ref (Keychain only) and the access token (Keychain,
+// then the Supabase CLI file). Never reads process.env or a repository file.
+export async function resolveManagementCredentials({
+  readSecret = readKeychainSecret,
+  readCliToken = readSupabaseCliAccessToken,
+} = {}) {
+  const projectRef = readSecret(SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE, SUPABASE_MANAGEMENT_PROJECT_REF_ACCOUNT);
+  const keychainToken = readSecret(SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE, SUPABASE_MANAGEMENT_ACCESS_TOKEN_ACCOUNT);
+  if (keychainToken) {
+    return { projectRef, accessToken: keychainToken, tokenSource: "keychain" };
+  }
+  const cliToken = await readCliToken();
+  if (cliToken) {
+    return { projectRef, accessToken: cliToken, tokenSource: "supabase-cli-file" };
+  }
+  return { projectRef, accessToken: null, tokenSource: null };
+}
+
+function canonicalTimestampMs(value) {
+  if (typeof value !== "string" || !CANONICAL_TIMESTAMP_PATTERN.test(value)) return null;
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return null;
+  return new Date(parsed).toISOString() === value ? parsed : null;
+}
+
+// Validates the backup receipt shape (format, version, source, run id,
+// offsite verification) and its freshness against the local clock. Returns
+// only the run id and its age in minutes; the caller must never print any
+// other receipt field.
+export async function loadBackupReceipt({
+  path,
+  now = () => Date.now(),
+  maxAgeMs = BACKUP_RECEIPT_MAX_AGE_MS,
+  readFileImpl = readFile,
+} = {}) {
+  if (typeof path !== "string" || path.length === 0) {
+    fail("Apply requires --backup-receipt=<absolute path to a receipt JSON written by the church-data-backup job>.", "backup_receipt_required");
+  }
+  let raw;
+  try {
+    raw = await readFileImpl(path, "utf8");
+  } catch {
+    fail(`Backup receipt could not be read at ${path}.`, "backup_receipt_unreadable");
+  }
+  let receipt;
+  try {
+    receipt = JSON.parse(raw);
+  } catch {
+    fail(`Backup receipt at ${path} is not valid JSON.`, "backup_receipt_invalid");
+  }
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+    fail("Backup receipt must be a JSON object.", "backup_receipt_invalid");
+  }
+  if (receipt.format !== BACKUP_RECEIPT_FORMAT) {
+    fail(`Backup receipt must have format ${BACKUP_RECEIPT_FORMAT}.`, "backup_receipt_invalid");
+  }
+  if (receipt.version !== BACKUP_RECEIPT_VERSION) {
+    fail("Backup receipt has an unsupported version.", "backup_receipt_invalid");
+  }
+  if (receipt.source !== BACKUP_RECEIPT_SOURCE) {
+    fail(`Backup receipt must have source ${BACKUP_RECEIPT_SOURCE}.`, "backup_receipt_invalid");
+  }
+  if (typeof receipt.runId !== "string" || !BACKUP_RECEIPT_RUN_ID_PATTERN.test(receipt.runId)) {
+    fail("Backup receipt has an invalid run id.", "backup_receipt_invalid");
+  }
+  const offsite = receipt.offsite;
+  if (
+    !offsite ||
+    typeof offsite !== "object" ||
+    offsite.verified !== true ||
+    !Number.isSafeInteger(offsite.encryptedFileCount) ||
+    offsite.encryptedFileCount <= 0
+  ) {
+    fail("Backup receipt offsite verification is missing or invalid.", "backup_receipt_unverified");
+  }
+  const completedAtMs = canonicalTimestampMs(receipt.completedAt);
+  const verifiedAtMs = canonicalTimestampMs(receipt.verifiedAt);
+  if (completedAtMs === null || verifiedAtMs === null || verifiedAtMs < completedAtMs) {
+    fail("Backup receipt is missing a canonical UTC completedAt/verifiedAt timestamp.", "backup_receipt_invalid");
+  }
+  const nowMs = typeof now === "function" ? now() : now;
+  const ageMs = nowMs - verifiedAtMs;
+  const ageMinutes = Math.round(Math.abs(ageMs) / 60_000);
+  if (ageMs < 0) {
+    fail(`Backup receipt run ${receipt.runId} has a verifiedAt timestamp in the future; refusing.`, "backup_receipt_invalid");
+  }
+  if (ageMs > maxAgeMs) {
+    fail(
+      `Backup receipt run ${receipt.runId} is stale (age ${ageMinutes} minutes); apply requires a receipt no more than 30 minutes old.`,
+      "backup_receipt_stale",
+    );
+  }
+  return { runId: receipt.runId, ageMinutes };
+}
+
+// Every manifest migration whose declared schema version is greater than the
+// live version. Refuses unless the live version exactly matches the declared
+// version of the last migration that is not in the plan: this rejects both a
+// gapped ledger and a live version unknown to the manifest.
+export function computeMigrationPlan(manifest, liveVersion) {
+  if (!Number.isInteger(liveVersion) || liveVersion < 1) {
+    fail("Pre-flight could not determine a known live schema version.", "unknown_live_version");
+  }
+  const versioned = manifest.migrations.filter((entry) => entry.declaredSchemaVersion !== null);
+  const applied = versioned.filter((entry) => entry.declaredSchemaVersion <= liveVersion);
+  const plan = versioned.filter((entry) => entry.declaredSchemaVersion > liveVersion);
+  const lastAppliedVersion = applied.length > 0 ? applied.at(-1).declaredSchemaVersion : null;
+  if (lastAppliedVersion !== liveVersion) {
+    fail(
+      `Live schema version ${liveVersion} does not match the declared version of the last migration before the plan; refusing (gap or unknown live version).`,
+      "preflight_version_mismatch",
+    );
+  }
+  return plan;
+}
+
+function ensureWrappedInOneTransaction(transactionBody) {
+  const trimmed = transactionBody.trim();
+  const alreadyWrapped = /^BEGIN\s*;/i.test(trimmed) && /COMMIT\s*;\s*$/i.test(trimmed);
+  return alreadyWrapped ? trimmed : `BEGIN;\n${transactionBody}\nCOMMIT;`;
+}
+
+async function recomputeFileChecksum(directory, filename) {
+  let bytes;
+  try {
+    bytes = await readFile(join(directory, filename));
+  } catch {
+    fail(`${filename} could not be re-read from disk before apply.`, "migration_file_unreadable");
+  }
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+// A single-quote escape for the small set of already-regex-validated values
+// (filenames, hex checksums) this file ever interpolates into SQL text sent
+// to the Management API, which accepts one raw query string and offers no
+// parameter binding.
+function sqlLiteral(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+const LIVE_SCHEMA_VERSION_QUERY = "select max(version) as version from partner_schema_migrations";
+
+function schemaVersionReadbackSql(declaredSchemaVersion) {
+  return `select version from partner_schema_migrations where version = ${Number(declaredSchemaVersion)}`;
+}
+
+// The exact INSERT shape scripts/migrate-partner.mjs uses to record the
+// ordered checksum ledger (same table, same two columns; `applied_at`
+// defaults via the table's own DEFAULT CURRENT_TIMESTAMP, exactly as that
+// script relies on).
+function orderedLedgerInsertSql(filename, checksum) {
+  return `INSERT INTO partner_ordered_migrations (filename, checksum_sha256) VALUES (${sqlLiteral(filename)}, ${sqlLiteral(checksum)})`;
+}
+
+function orderedLedgerReadbackSql(filename, checksum) {
+  return `select filename from partner_ordered_migrations where filename = ${sqlLiteral(filename)} and checksum_sha256 = ${sqlLiteral(checksum)}`;
+}
+
+// The only network call in this file. Sends one query to the Supabase
+// Management API and returns its result rows. Any error text is redacted
+// before it is thrown.
+async function queryManagementApi({ projectRef, accessToken, sql }) {
+  let response;
+  try {
+    response = await fetch(`${SUPABASE_MANAGEMENT_API_BASE_URL}/${projectRef}/database/query`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query: sql }),
+    });
+  } catch (error) {
+    fail(`Supabase Management API request failed: ${redactSecrets(error?.message ?? "network error")}`, "management_api_network_error");
+  }
+  let bodyText = "";
+  try {
+    bodyText = await response.text();
+  } catch {
+    bodyText = "";
+  }
+  if (!response.ok) {
+    fail(
+      `Supabase Management API returned ${response.status}: ${redactSecrets(bodyText).slice(0, 500)}`,
+      "management_api_error",
+    );
+  }
+  if (!bodyText) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch {
+    fail("Supabase Management API returned a response that could not be parsed.", "management_api_invalid_response");
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (Array.isArray(parsed?.result)) return parsed.result;
+  if (Array.isArray(parsed?.rows)) return parsed.rows;
+  return [];
+}
+
+function assertRunRootUnderPrivateTmp(runRoot) {
+  if (typeof runRoot !== "string" || runRoot.length === 0) {
+    fail("Apply requires --run-root=<absolute path under /private/tmp>.", "run_root_required");
+  }
+  const resolved = resolve(runRoot);
+  if (resolved !== runRoot || (resolved !== "/private/tmp" && !resolved.startsWith("/private/tmp/"))) {
+    fail("Apply --run-root must be an absolute path under /private/tmp.", "run_root_invalid");
+  }
+  return resolved;
+}
+
+async function appendLedgerLine(ledgerPath, entry) {
+  await appendFile(ledgerPath, `${JSON.stringify(entry)}\n`, { encoding: "utf8", mode: 0o600 });
+}
+
 export function parseExecutorArgs(argv = []) {
   const modes = [];
   const seen = new Set();
-  const options = { mode: null, target: null, authority: null, expectedManifestSha256: null };
+  const options = {
+    mode: null,
+    target: null,
+    authority: null,
+    expectedManifestSha256: null,
+    backupReceiptPath: null,
+    runRoot: null,
+    dryRun: false,
+    dryRunSkipReceipt: false,
+  };
   for (const argument of argv) {
     if (argument === "--prepare") modes.push("prepare");
     else if (argument === "--apply") modes.push("apply");
     else if (argument === "--self-test") modes.push("self-test");
-    else if (argument.startsWith("--target=")) {
+    else if (argument === "--dry-run") {
+      if (seen.has("dryRun")) fail("Dry-run flag was supplied more than once.", "invalid_arguments");
+      seen.add("dryRun");
+      options.dryRun = true;
+    } else if (argument === "--dry-run-skip-receipt") {
+      if (seen.has("dryRunSkipReceipt")) fail("Dry-run-skip-receipt flag was supplied more than once.", "invalid_arguments");
+      seen.add("dryRunSkipReceipt");
+      options.dryRunSkipReceipt = true;
+    } else if (argument.startsWith("--target=")) {
       if (seen.has("target")) fail("Partner migration executor target was supplied more than once.", "invalid_arguments");
       seen.add("target");
       options.target = argument.slice("--target=".length);
@@ -137,6 +468,14 @@ export function parseExecutorArgs(argv = []) {
       if (seen.has("expectedManifestSha256")) fail("Expected manifest digest was supplied more than once.", "invalid_arguments");
       seen.add("expectedManifestSha256");
       options.expectedManifestSha256 = argument.slice("--expected-manifest-sha256=".length);
+    } else if (argument.startsWith("--backup-receipt=")) {
+      if (seen.has("backupReceiptPath")) fail("Backup receipt path was supplied more than once.", "invalid_arguments");
+      seen.add("backupReceiptPath");
+      options.backupReceiptPath = argument.slice("--backup-receipt=".length);
+    } else if (argument.startsWith("--run-root=")) {
+      if (seen.has("runRoot")) fail("Run root was supplied more than once.", "invalid_arguments");
+      seen.add("runRoot");
+      options.runRoot = argument.slice("--run-root=".length);
     } else {
       fail(`Unknown migration executor option ${argument}.`, "invalid_arguments");
     }
@@ -145,11 +484,24 @@ export function parseExecutorArgs(argv = []) {
     fail("Exactly one of --prepare, --apply, or --self-test is required.", "invalid_arguments");
   }
   options.mode = modes[0];
-  if (options.mode !== "apply" && (options.target !== null || options.authority !== null)) {
-    fail("Only --apply accepts --target or --authority.", "invalid_arguments");
+  const applyOnlySignalsSupplied =
+    options.target !== null ||
+    options.authority !== null ||
+    options.dryRun ||
+    options.dryRunSkipReceipt ||
+    options.backupReceiptPath !== null ||
+    options.runRoot !== null;
+  if (options.mode !== "apply" && applyOnlySignalsSupplied) {
+    fail(
+      "Only --apply accepts --target, --authority, --dry-run, --dry-run-skip-receipt, --backup-receipt, or --run-root.",
+      "invalid_arguments",
+    );
   }
   if (options.mode === "self-test" && options.expectedManifestSha256 !== null) {
     fail("--self-test does not accept --expected-manifest-sha256.", "invalid_arguments");
+  }
+  if (options.dryRunSkipReceipt && !options.dryRun) {
+    fail("--dry-run-skip-receipt requires --dry-run.", "invalid_arguments");
   }
   return options;
 }
@@ -183,18 +535,32 @@ export async function runPrepare({
 }
 
 // Refuses unless --target=production, --authority=section-9b, and a matching
-// --expected-manifest-sha256 are ALL present, then stops before any network
-// call: Section 9B has not authorized execution in this section. Reads the
-// Supabase project reference and access token only from the macOS Keychain
-// (never process.env, never a repository or .env file), and logs only
-// whether each was found, never the value.
+// --expected-manifest-sha256 are ALL present (command-line signals only; no
+// environment override exists anywhere in this file). Once every flag is
+// correct, resolves credentials, requires and validates a fresh backup
+// receipt (unless --dry-run --dry-run-skip-receipt), runs two read-only
+// pre-flight queries against the Supabase Management API, computes the plan,
+// and either stops there (--dry-run) or applies every planned migration in
+// order, stopping at the first failure. There is no cross-request lock (see
+// the single-operator rule documented at the top of this file); before each
+// migration's body, the live schema version is re-checked and must still
+// match the previous migration's declared version (or the pre-flight live
+// version, for the first one), refusing on drift. One ledger line per
+// migration is appended to <run-root>/migration-ledger.jsonl.
 export async function runApply({
   target,
   authority,
   expectedManifestSha256,
   directory = PARTNER_MIGRATION_DIRECTORY,
+  backupReceiptPath = null,
+  runRoot = null,
+  dryRun = false,
+  dryRunSkipReceipt = false,
   logger = console,
   readSecret = readKeychainSecret,
+  readCliToken = readSupabaseCliAccessToken,
+  loadReceipt = loadBackupReceipt,
+  now = () => Date.now(),
 } = {}) {
   const missingSignals = [];
   if (target !== "production") missingSignals.push("--target=production");
@@ -213,22 +579,170 @@ export async function runApply({
     );
   }
 
-  const projectRef = readSecret(SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE, SUPABASE_MANAGEMENT_PROJECT_REF_ACCOUNT);
-  const accessToken = readSecret(SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE, SUPABASE_MANAGEMENT_ACCESS_TOKEN_ACCOUNT);
+  // 1. Credentials: Keychain project ref (no fallback), Keychain token with
+  // one documented fallback to the Supabase CLI's own access-token file.
+  const credentials = await resolveManagementCredentials({ readSecret, readCliToken });
+  if (!credentials.projectRef) {
+    fail(
+      `Supabase project reference was not found in the Keychain (service ${SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE}, account ${SUPABASE_MANAGEMENT_PROJECT_REF_ACCOUNT}).`,
+      "project_ref_missing",
+    );
+  }
+  if (!credentials.accessToken) {
+    fail(
+      `Supabase Management API access token was not found in the Keychain (service ${SUPABASE_MANAGEMENT_KEYCHAIN_SERVICE}, account ${SUPABASE_MANAGEMENT_ACCESS_TOKEN_ACCOUNT}) or in the Supabase CLI's access-token file.`,
+      "access_token_missing",
+    );
+  }
+  if (credentials.tokenSource === "supabase-cli-file") {
+    logger.log("token source: supabase-cli-file");
+  }
 
-  logger.log(`Validated ${migrations.length} ordered Partner Scheduling migrations.`);
-  for (const line of planLines(manifest)) logger.log(line);
-  logger.log(`Target schema version: ${targetSchemaVersion(manifest)}.`);
-  logger.log(`Supabase project reference: ${projectRef ? "found in Keychain" : "not found in Keychain"}.`);
-  logger.log(`Supabase access token: ${accessToken ? "found in Keychain" : "not found in Keychain"}.`);
-  logger.log("Section 9B has not authorized execution. Stopping before any network call.");
+  // 2. Backup receipt precondition (skippable only for a dry run).
+  const skipReceipt = dryRun && dryRunSkipReceipt;
+  if (!skipReceipt) {
+    const receiptInfo = await loadReceipt({ path: backupReceiptPath, now });
+    logger.log(`Backup receipt run ${receiptInfo.runId}, age ${receiptInfo.ageMinutes} minutes.`);
+  }
 
-  return {
-    manifest,
-    stoppedBeforeNetwork: true,
-    projectRefFound: Boolean(projectRef),
-    accessTokenFound: Boolean(accessToken),
-  };
+  // 3. Pre-flight: two read-only queries, then compute the plan.
+  const serverVersionRows = await queryManagementApi({
+    projectRef: credentials.projectRef,
+    accessToken: credentials.accessToken,
+    sql: "select current_setting('server_version') as server_version",
+  });
+  const serverVersion = serverVersionRows?.[0]?.server_version ?? null;
+  const liveVersionRows = await queryManagementApi({
+    projectRef: credentials.projectRef,
+    accessToken: credentials.accessToken,
+    sql: LIVE_SCHEMA_VERSION_QUERY,
+  });
+  const liveVersionRaw = liveVersionRows?.[0]?.version ?? null;
+  const liveVersion = liveVersionRaw === null || liveVersionRaw === undefined ? null : Number(liveVersionRaw);
+  const plan = computeMigrationPlan(manifest, liveVersion);
+
+  logger.log(`Live schema version: ${liveVersion}.`);
+  if (serverVersion) logger.log(`Server version: ${serverVersion}.`);
+  logger.log(`Planned migrations: ${plan.length}.`);
+  for (const entry of plan) {
+    logger.log(planEntryLine(entry));
+  }
+
+  if (dryRun) {
+    logger.log("Dry run: no migrations were applied.");
+    return { manifest, plan, liveVersion, serverVersion, dryRun: true, applied: [] };
+  }
+
+  // 5. Ledger setup, before the apply loop, so a failure to create it fails
+  // before any write is attempted.
+  const resolvedRunRoot = assertRunRootUnderPrivateTmp(runRoot);
+  await mkdir(resolvedRunRoot, { recursive: true, mode: 0o700 });
+  const ledgerPath = join(resolvedRunRoot, "migration-ledger.jsonl");
+
+  // 4. Apply loop, in manifest order, stopping at the first failure. There
+  // is no cross-request lock (see the single-operator rule documented at
+  // the top of this file); the version-drift check below is the safety net.
+  const applied = [];
+  let expectedLiveVersion = liveVersion;
+  try {
+    for (const entry of plan) {
+      const startedAt = new Date().toISOString();
+      const migration = migrations.find((candidate) => candidate.filename === entry.filename);
+      if (!migration) fail(`Migration ${entry.filename} is no longer present on disk.`, "migration_file_unreadable");
+
+      try {
+        const freshChecksum = await recomputeFileChecksum(directory, entry.filename);
+        if (freshChecksum !== entry.checksum) {
+          fail(`${entry.filename} checksum on disk no longer matches the reviewed manifest.`, "checksum_drift");
+        }
+
+        // (2a) Re-check the live version immediately before sending this
+        // migration's body: it must still equal the previous migration's
+        // declared version (or the pre-flight live version, for the first
+        // planned migration). This is a best-effort safety net against a
+        // concurrent writer, not a substitute for the single-operator rule.
+        const driftRows = await queryManagementApi({
+          projectRef: credentials.projectRef,
+          accessToken: credentials.accessToken,
+          sql: LIVE_SCHEMA_VERSION_QUERY,
+        });
+        const driftRaw = driftRows?.[0]?.version ?? null;
+        const driftVersion = driftRaw === null || driftRaw === undefined ? null : Number(driftRaw);
+        if (driftVersion !== expectedLiveVersion) {
+          fail(
+            `Live schema version drifted to ${driftVersion} before applying ${entry.filename}; expected ${expectedLiveVersion}.`,
+            "version_drift",
+          );
+        }
+
+        const sql = ensureWrappedInOneTransaction(migration.transactionBody);
+        await queryManagementApi({
+          projectRef: credentials.projectRef,
+          accessToken: credentials.accessToken,
+          sql,
+        });
+
+        const schemaReadBack = await queryManagementApi({
+          projectRef: credentials.projectRef,
+          accessToken: credentials.accessToken,
+          sql: schemaVersionReadbackSql(entry.declaredSchemaVersion),
+        });
+        if (!Array.isArray(schemaReadBack) || schemaReadBack.length === 0) {
+          fail(`${entry.filename} applied but its schema version row was not found on readback.`, "readback_missing");
+        }
+
+        // Ordered-ledger parity with scripts/migrate-partner.mjs: record the
+        // same filename/checksum row in partner_ordered_migrations, as a
+        // separate query, and confirm it landed.
+        await queryManagementApi({
+          projectRef: credentials.projectRef,
+          accessToken: credentials.accessToken,
+          sql: orderedLedgerInsertSql(entry.filename, entry.checksum),
+        });
+        const orderedReadBack = await queryManagementApi({
+          projectRef: credentials.projectRef,
+          accessToken: credentials.accessToken,
+          sql: orderedLedgerReadbackSql(entry.filename, entry.checksum),
+        });
+        if (!Array.isArray(orderedReadBack) || orderedReadBack.length === 0) {
+          fail(`${entry.filename} applied but its partner_ordered_migrations row was not found on readback.`, "ordered_ledger_missing");
+        }
+
+        expectedLiveVersion = entry.declaredSchemaVersion;
+      } catch (error) {
+        const finishedAt = new Date().toISOString();
+        const message = redactSecrets(error instanceof Error ? error.message : String(error));
+        await appendLedgerLine(ledgerPath, {
+          filename: entry.filename,
+          checksum: entry.checksum,
+          declaredSchemaVersion: entry.declaredSchemaVersion,
+          startedAt,
+          finishedAt,
+          apiStatus: "error",
+          outcome: error instanceof MigrationExecutorError ? error.code : "failed",
+        });
+        logger.log(`Migration ${entry.filename} failed: ${message}`);
+        throw new MigrationExecutorError(`Apply stopped at ${entry.filename}: ${message}`, "apply_migration_failed", { cause: error });
+      }
+
+      const finishedAt = new Date().toISOString();
+      await appendLedgerLine(ledgerPath, {
+        filename: entry.filename,
+        checksum: entry.checksum,
+        declaredSchemaVersion: entry.declaredSchemaVersion,
+        startedAt,
+        finishedAt,
+        apiStatus: "ok",
+        outcome: "applied",
+      });
+      applied.push(entry.filename);
+      logger.log(`Applied ${entry.filename}.`);
+    }
+  } finally {
+    logger.log(`Ledger: ${ledgerPath}`);
+  }
+
+  return { manifest, plan, liveVersion, serverVersion, dryRun: false, applied, ledgerPath };
 }
 
 async function copyDirectory(source, destination) {
@@ -314,7 +828,7 @@ export async function runSelfTest({ baseDirectory = PARTNER_MIGRATION_DIRECTORY,
 }
 
 export function formatExecutorError(error) {
-  if (error instanceof MigrationExecutorError) return error.message;
+  if (error instanceof MigrationExecutorError) return redactSecrets(error.message);
   if (error instanceof PartnerMigrationError) return error.message;
   return "Supabase Management API migration executor failed before completion.";
 }
@@ -330,6 +844,10 @@ export async function main(argv = process.argv.slice(2)) {
       target: options.target,
       authority: options.authority,
       expectedManifestSha256: options.expectedManifestSha256,
+      backupReceiptPath: options.backupReceiptPath,
+      runRoot: options.runRoot,
+      dryRun: options.dryRun,
+      dryRunSkipReceipt: options.dryRunSkipReceipt,
     });
     return { mode: "apply", ...result };
   }
@@ -337,13 +855,15 @@ export async function main(argv = process.argv.slice(2)) {
   return { mode: "self-test", ...result };
 }
 
+function executorExitCode(error) {
+  if (error?.code === "self_test_failed") return 1;
+  if (error?.code === "apply_migration_failed") return 4;
+  return 2;
+}
+
 if (isMainModule()) {
-  main()
-    .then((result) => {
-      if (result.mode === "apply" && result.stoppedBeforeNetwork) process.exitCode = 3;
-    })
-    .catch((error) => {
-      console.error(formatExecutorError(error));
-      process.exitCode = error?.code === "self_test_failed" ? 1 : 2;
-    });
+  main().catch((error) => {
+    console.error(formatExecutorError(error));
+    process.exitCode = executorExitCode(error);
+  });
 }

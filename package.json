@@ -44,6 +44,7 @@
     "migrate:partner:rehearse": "node scripts/check-partner-migrations.mjs",
     "migrate:partner": "node scripts/migrate-partner.mjs",
     "migrate:partner:prepare": "node scripts/execute-supabase-management-migrations.mjs --prepare",
+    "migrate:partner:apply-production": "node scripts/execute-supabase-management-migrations.mjs --apply --target=production --authority=section-9b",
     "rooms:import:firebase": "node scripts/import-study-rooms-firebase.mjs",
     "songs:export": "node scripts/export-songs-firebase.mjs",
     "songs:import": "node scripts/import-songs-firebase.mjs",

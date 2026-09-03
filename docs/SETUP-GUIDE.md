@@ -88,15 +88,16 @@ signals `--target=production`, `--authority=section-9b`, and
 `--expected-manifest-sha256=<reviewed digest>`. No environment variable can
 override those signals. Connection strings and passwords are never printed.
 
-### Section 9A.2 migration executor (prepare only)
+### Section 9B migration executor (prepare and guarded apply)
 
-`scripts/execute-supabase-management-migrations.mjs` is the Section 9A.2
-tooling in front of the reviewed Section 9B Supabase Management API
-production procedure. In this section it has one real, network-free mode:
+`scripts/execute-supabase-management-migrations.mjs` is the Section 9B
+tooling that performs the reviewed Supabase Management API production
+procedure. It has three modes:
 
 ```bash
 npm run migrate:partner:check
 npm run migrate:partner:prepare -- --expected-manifest-sha256=<digest printed above>
+node scripts/execute-supabase-management-migrations.mjs --self-test
 ```
 
 `--prepare` validates the checked-in migration directory through the same
@@ -104,31 +105,115 @@ shared validator `npm run migrate:partner:check` uses, then requires the
 resulting manifest digest to match the `--expected-manifest-sha256` you pass
 in; it prints the ordered plan (filenames, checksums, target schema version)
 and exits `0`, or exits `2` with a precise diagnostic on any mismatch. It
-opens no database connection and needs no credentials.
+opens no database connection and needs no credentials. `--self-test` proves
+the directory validation rejects a corrupted checksum and a duplicated
+ordinal.
 
 `--apply` is refused unless `--target=production`, `--authority=section-9b`,
-and a matching `--expected-manifest-sha256` are all present, exactly like the
-Section 9B signals above. Even when every flag is correct, this section's
-`--apply` stops before any network call: Section 9B has not authorized
-execution yet. `--self-test` proves the directory validation rejects a
-corrupted checksum and a duplicated ordinal.
+and a matching `--expected-manifest-sha256` are all present. No environment
+variable can override those three signals; they are exact command-line-only
+flags. Once every flag is correct, `--apply` performs a real, guarded run
+against the Supabase Management API
+(`POST https://api.supabase.com/v1/projects/<ref>/database/query`):
 
-**Section 9B Keychain items (reserved for the future 9B run; nothing reads
-them for real until a later, reviewed change adds the Management API call
-itself):**
+```bash
+node scripts/execute-supabase-management-migrations.mjs --apply \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path to a church-data-backup receipt JSON> \
+  --run-root=<absolute path under /private/tmp>
 
-- Keychain service `lv-zion-app`, account `SUPABASE_MANAGEMENT_PROJECT_REF`
- : the Supabase project reference (`cvuwdlmlukepwfffpgdu`).
-- Keychain service `lv-zion-app`, account `SUPABASE_MANAGEMENT_ACCESS_TOKEN`
- : a Supabase Management API access token scoped to that project, replacing
-  the ad hoc `~/.supabase/access-token` file the historical August 8 record
-  used (see `docs/HANDOFF.md`, "Applying production migrations without a
-  database password").
+# or the package.json alias, with the same flags appended:
+npm run migrate:partner:apply-production -- \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path> --run-root=<absolute path under /private/tmp>
 
-Both items must live only in the macOS Keychain, matching the existing
-`lv-zion-app` service already used for `DATABASE_URL_SESSION`. The executor
-never reads a repository file, a `.env` file, or a plain environment variable
-for either value.
+# rehearse the exact same checks without applying anything:
+node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path>
+```
+
+**Preconditions, checked in this order, every one fail-closed:**
+
+1. **Credentials (Keychain, with one documented fallback for the token
+   only).** The project reference is read only from Keychain service
+   `lv-zion-app`, account `SUPABASE_MANAGEMENT_PROJECT_REF`
+   (`cvuwdlmlukepwfffpgdu`), with no fallback. The access token is read from
+   Keychain service `lv-zion-app`, account
+   `SUPABASE_MANAGEMENT_ACCESS_TOKEN` first; if that item is absent, the one
+   documented fallback is the Supabase CLI's own credential file at
+   `$HOME/.supabase/access-token` (read, trimmed, never printed), and using
+   it prints the one-line notice `token source: supabase-cli-file`. No
+   environment variable and no repository file is ever a source for either
+   value.
+2. **A fresh production backup receipt.** `--backup-receipt=<absolute path>`
+   must point to a receipt JSON written by the `church-data-backup` job
+   (format `lv-zion-backup-receipt`, version `1`, source
+   `supabase-preaching`, `offsite.verified: true`,
+   `offsite.encryptedFileCount > 0`), with a canonical UTC `verifiedAt`
+   timestamp no more than 30 minutes old by the local clock. Only the
+   receipt's run id and age are ever printed. A real apply never skips this
+   check; `--apply --dry-run --dry-run-skip-receipt` is the only way to skip
+   it, for a rehearsal that does not need a real backup on hand.
+3. **Pre-flight over the API.** Two read-only queries, namely
+   `select current_setting('server_version')` and
+   `select max(version) as version from partner_schema_migrations`, give the
+   live schema version. The plan is every manifest migration whose declared
+   version exceeds the live version; the run refuses unless the live version
+   exactly matches the declared version of the last migration outside the
+   plan (no gaps, no unknown live version). `--dry-run` stops here, having
+   made exactly those two queries, and prints the plan without applying
+   anything.
+4. **Apply loop, five queries per migration, no cross-request lock.** The
+   Supabase Management API is stateless per request, so a Postgres
+   session-scoped advisory lock taken in one call cannot span the next one;
+   this executor does not attempt one, and never did anything but pretend to
+   in an earlier draft. Concurrency safety is instead: (a) a single-operator
+   rule, documented in the script header, that only one person runs `--apply`
+   against a given project at a time, and (b) a version-drift check as a
+   best-effort safety net, not a substitute for that rule. For each planned
+   migration, in manifest order:
+   1. The file's checksum is re-verified fresh from disk (a defense against
+      the file changing on disk during a run that already passed the digest
+      gate at startup).
+   2. Immediately before sending the body, `select max(version) from
+      partner_schema_migrations` is re-run and must still equal the previous
+      migration's declared version (or the pre-flight live version, for the
+      first planned migration); a mismatch refuses with ledger outcome
+      `version_drift`.
+   3. The body is sent as one query, wrapped in `BEGIN;`/`COMMIT;` if it is
+      not already wrapped (checked-in bodies already carry their own outer
+      transaction, per `scripts/migrate-partner.mjs`'s convention).
+   4. `select version from partner_schema_migrations where version = <declared>`
+      confirms the schema-version row landed, or the run refuses to continue
+      (`readback_missing`).
+   5. `INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
+      VALUES (<filename>, <checksum>)`, the same table and columns
+      `scripts/migrate-partner.mjs` writes (its `applied_at` column fills in
+      by that table's own default), records the ordered-ledger row as a
+      separate query, then a readback query confirms it landed, or the run
+      refuses to continue (`ordered_ledger_missing`).
+
+   The run stops at the first failure and prints the failing filename and the
+   API error text with any credential-looking string redacted.
+5. **Ledger.** One JSON line per attempted migration (filename, checksum,
+   declared version, start/finish timestamps, API status, and outcome, but
+   never the SQL or a secret) is appended to `<run-root>/migration-ledger.jsonl`.
+   `--run-root` is required for a real apply and must be an absolute path
+   under `/private/tmp`, created with mode `0700`. The ledger path is printed
+   at the end of the run.
+6. **Single-operator rule.** Never start a second `--apply` against the same
+   project while one is already in progress. This is procedural, not
+   mechanical: nothing in this script or the Management API can enforce it,
+   so the version-drift check in step 4 exists only to fail closed if it is
+   ever violated, not to make violating it safe.
+
+Both Keychain items must live only in the macOS Keychain, matching the
+existing `lv-zion-app` service already used for `DATABASE_URL_SESSION`. The
+executor never reads a repository file, a `.env` file, or a plain environment
+variable for either credential.
 
 ### Historical August 8 production migration record
 
