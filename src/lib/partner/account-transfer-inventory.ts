@@ -111,6 +111,7 @@ export const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES = Object.freeze([
   "045_account_transfers.sql",
   "046_app_admin_quorum_transfer.sql",
   "047_admin_support_sessions.sql",
+  "048_worship_firebase_sync.sql",
 ] as const);
 const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAME_SET: ReadonlySet<string> = new Set(
   ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES,
@@ -978,6 +979,22 @@ export const ACCOUNT_TRANSFER_REVIEWED_POLICY_ANCHORS: Readonly<Record<string, s
   "044_admin_account_lifecycle.sql": "ad5be0a9f13b44f88e740a29b20629d5a0587c035321f0b285b1ad47f3a8d087",
   "045_account_transfers.sql": "d78e85cdb4751b209386eba5872cd7f34b84bf4229cc5a6317768ff264e035c6",
   "047_admin_support_sessions.sql": "1d31d92c43276df147bd94585f05860f6532691c1f5cc56b3f667147be6dcb72",
+  // 048 carries no account identity at all. Its projection is keyed by the
+  // source's own service id and stores assignment NAMES as bounded text, and
+  // its mapping table references a worship roster entry rather than a profile,
+  // so nothing here is a partner_profiles carrier for a transfer to move. The
+  // parsed carriers are the bounded label columns, the source ids, and the
+  // roster, department, and self references, all reviewed as immutable
+  // evidence.
+  //
+  // One quirk worth naming so a later reviewer is not puzzled by the fixture:
+  // `worship_firebase_sync_member_mappings` matches SECRET_COLUMN by accident,
+  // because "mappings" contains "pin". That pushes the mapping table's columns
+  // into the secret-bearing class and the `revoke` action. The name is kept as
+  // it is: `revoke` is the more conservative of the two candidate policies for
+  // a revocable mapping row, and renaming a table to dodge a fail-closed
+  // heuristic would trade an accurate name for a weaker classification.
+  "048_worship_firebase_sync.sql": "bd316ba370b9b2f8ac1341dca1e40987abcc80fae7af46eace8e69dc75b015f0",
 });
 
 export function buildAccountTransferInventory(
@@ -1049,7 +1066,12 @@ export function buildAccountTransferInventory(
       const expectedAnchor = ACCOUNT_TRANSFER_REVIEWED_POLICY_ANCHORS[source.filename];
       const actualAnchor = accountTransferCarrierPolicyDigest(result.slice(sourceItemStart));
       if (!expectedAnchor || actualAnchor !== expectedAnchor) {
-        throw new Error(`Account transfer carrier-policy fixture is not explicitly reviewed: ${source.filename}`);
+        // The actual anchor is named so a reviewer who has read the new
+        // migration can see exactly what they are being asked to sign off,
+        // matching how the manifest and inventory digest errors already read.
+        throw new Error(
+          `Account transfer carrier-policy fixture is not explicitly reviewed: ${source.filename} (${actualAnchor})`,
+        );
       }
     }
   }
@@ -1138,9 +1160,9 @@ export const ACCOUNT_TRANSFER_EXPECTED_POLICY_FIXTURE = Object.freeze([
   { key: "027:terminal-email-auth-tokens", policyClass: "secret_terminal", action: "preserve_history" },
 ]);
 
-export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "4c1fcafaec272c15dd3f6884b799ed2d71aff337c937c506042b6960eaf0133c";
+export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "1bfbb6c01b26109b8d675f0ef29a662385650156fb096aa2cf711b105368344a";
 
 // Updated only when the reviewed carrier-policy fixture changes. Serialization
 // includes every parsed carrier and every policy field, so a new carrier cannot
 // pass without an explicit migration filename and digest update.
-export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "4dae1480e8d30bbd16ffdaab4481abab56d6a8ddac97d0db6918567a895d988e";
+export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "07f4320bd171b30505ddf800157e34c22fdaf283e140ec51dc1e19ea92f1f85d";

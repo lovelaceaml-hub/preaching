@@ -109,22 +109,50 @@ async function temporaryDirectory() {
 }
 
 describe("Partner migration loader and manifest", () => {
-  it("loads the current contiguous 000 through 047 set with historical exceptions", async () => {
+  it("loads the current contiguous 000 through 048 set with historical exceptions", async () => {
     const migrations = await loadPartnerMigrations();
     const manifest = buildPartnerMigrationManifest(migrations);
 
-    expect(migrations).toHaveLength(48);
+    expect(migrations).toHaveLength(49);
     expect(migrations.map((migration) => migration.ordinal)).toEqual(
-      Array.from({ length: 48 }, (_, ordinal) => ordinal),
+      Array.from({ length: 49 }, (_, ordinal) => ordinal),
     );
     expect(migrations[0]?.declaredSchemaVersion).toBeNull();
     expect(migrations[36]?.declaredSchemaVersion).toBeNull();
     expect(migrations.slice(1, 36).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
     expect(migrations.slice(37).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
-    expect(migrations.at(-1)?.filename).toBe("047_admin_support_sessions.sql");
-    expect(manifest.digest).toBe("4c1fcafaec272c15dd3f6884b799ed2d71aff337c937c506042b6960eaf0133c");
+    expect(migrations.at(-1)?.filename).toBe("048_worship_firebase_sync.sql");
+    expect(manifest.digest).toBe("1bfbb6c01b26109b8d675f0ef29a662385650156fb096aa2cf711b105368344a");
     expect(migrations[0]?.checksum).toBe("a6e6f4e55314cc09fc639e7ff6419a90c2413872ad572443fcea9480a28efca1");
-    expect(migrations.at(-1)?.checksum).toBe("156c35e7f4b8ab527fd4e72d471f460f83963dfac303365f062df0e1b7a23b04");
+    expect(migrations.at(-1)?.checksum).toBe("f8b7d366879c2c559c473bca173d6cf6027636982889a6f03ae44d9dc26934d0");
+  });
+
+  it("keeps the Firebase sync boundary server-only, append-only, and freeze-covered", async () => {
+    const migration = await readFile(
+      join(process.cwd(), "migrations", "partner", "048_worship_firebase_sync.sql"),
+      "utf8",
+    );
+    // The staging TTL and its inclusive expiry boundary are database
+    // invariants, not application conventions.
+    expect(migration).toContain("CHECK (expires_at_ms = staged_at_ms + 1500000)");
+    // The stage keeps the exact canonical bytes the part hash covers.
+    expect(migration).toContain("services_canonical_json TEXT NOT NULL");
+    expect(migration).not.toContain("services JSONB");
+    // The ledger is evidence and cannot be edited or removed.
+    expect(migration).toContain("Worship Firebase sync runs are append-only");
+    expect(migration).toContain("BEFORE UPDATE OR DELETE ON worship_firebase_sync_runs");
+    // One accepted anchor per wire identity is what makes an exact repeat safe.
+    expect(migration).toContain("uniq_worship_firebase_sync_run_identity");
+    // Same-department mapping is unrepresentable otherwise.
+    expect(migration).toContain("FOREIGN KEY (roster_entry_id, department_id)");
+    expect(migration).toContain("REFERENCES worship_roster_entries(id, department_id)");
+    // Migration 045's sweep already ran, so every new table attaches the freeze
+    // trigger itself.
+    expect(
+      migration.match(/CREATE TRIGGER trg_partner_transfer_source_freeze/g) ?? [],
+    ).toHaveLength(7);
+    expect(migration).toContain("ENABLE ROW LEVEL SECURITY");
+    expect(migration).toContain("REVOKE ALL ON TABLE worship_firebase_sync_runs,");
   });
 
   it("keeps support-session authority inside the private database-owned boundary", async () => {
