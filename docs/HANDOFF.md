@@ -43,6 +43,9 @@ This package is repository and configuration evidence only. Counts remain `not
 measured` and live metadata remains `not queried`. The Section 8 sender source
 is `BRANCH ONLY` and `DEFAULT OFF`; the Section 7 receiver is `BRANCH ONLY`
 (committed September 2, 2026 with migration 048, controller review `PASS`,
+independent review pending), and the Section 8B backend is `BRANCH ONLY`
+(migration 049 authority ledger, authoring routes behind the default-off
+`LV_ZION_WORSHIP_AUTHORING_ENABLED` flag, controller review `PASS`,
 independent review pending); production migration, sender deployment,
 feature enablement, and final cutover remain `PLANNED`. Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
 2026 in the Claude lane; it is not marked complete until the pending
