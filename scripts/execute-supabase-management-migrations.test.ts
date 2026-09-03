@@ -8,6 +8,7 @@ import {
   computeMigrationPlan,
   formatExecutorError,
   loadBackupReceipt,
+  loadLiveBackupReceipt,
   MigrationExecutorError,
   parseExecutorArgs,
   readKeychainSecret,
@@ -38,6 +39,7 @@ type ApplyResult = {
   ledgerPath?: string;
 };
 type ReceiptInfo = { runId: string; ageMinutes: number };
+type LiveReceiptInfo = { runId: string; ageSeconds: number; source: "live" };
 
 const runPrepareForTest = runPrepare as unknown as (options: {
   directory?: string;
@@ -86,6 +88,11 @@ const loadBackupReceiptForTest = loadBackupReceipt as unknown as (options: {
   now?: () => number;
   maxAgeMs?: number;
 }) => Promise<ReceiptInfo>;
+const loadLiveBackupReceiptForTest = loadLiveBackupReceipt as unknown as (options: {
+  projectRef: string;
+  accessToken: string;
+  maxAgeMs?: number;
+}) => Promise<LiveReceiptInfo>;
 const computeMigrationPlanForTest = computeMigrationPlan as unknown as (
   manifest: Manifest,
   liveVersion: number | null,
@@ -409,6 +416,101 @@ describe("Supabase Management API migration executor: backup receipt", () => {
     await expect(loadBackupReceiptForTest({ path, now: () => Date.now() })).rejects.toMatchObject({
       code: "backup_receipt_invalid",
     });
+  });
+});
+
+function liveReceiptRow(overrides: Record<string, unknown> = {}) {
+  return {
+    run_id: "test-run-id-00000001",
+    format: "lv-zion-backup-receipt",
+    version: 1,
+    source: "supabase-preaching",
+    completed_at: "2026-09-03T10:00:00+00:00",
+    verified_at: "2026-09-03T10:05:00+00:00",
+    offsite_verified: true,
+    offsite_encrypted_file_count: 3,
+    consumed_at: null,
+    db_now: "2026-09-03T10:10:00+00:00",
+    ...overrides,
+  };
+}
+
+describe("Supabase Management API migration executor: live backup receipt (--backup-receipt=live)", () => {
+  it("returns only the run id, age in seconds, and source live for a valid, fresh row", async () => {
+    fetchSpy.mockImplementationOnce(async () => jsonResponse([liveReceiptRow()]));
+    const result = await loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" });
+    expect(result).toEqual({ runId: "test-run-id-00000001", ageSeconds: 300, source: "live" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const query = JSON.parse((fetchSpy.mock.calls[0][1] as { body: string }).body).query as string;
+    expect(query).toContain("worship_backup_receipts");
+    expect(query).toContain("now() as db_now");
+  });
+
+  it("refuses a stale row using the database clock, not the local clock", async () => {
+    fetchSpy.mockImplementationOnce(async () =>
+      jsonResponse([liveReceiptRow({ db_now: "2026-09-03T10:50:00+00:00" })]),
+    );
+    await expect(
+      loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" }),
+    ).rejects.toMatchObject({ code: "backup_receipt_stale" });
+  });
+
+  it("refuses an already-consumed row", async () => {
+    fetchSpy.mockImplementationOnce(async () =>
+      jsonResponse([liveReceiptRow({ consumed_at: "2026-09-03T10:06:00+00:00" })]),
+    );
+    await expect(
+      loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" }),
+    ).rejects.toMatchObject({ code: "backup_receipt_consumed" });
+  });
+
+  it("refuses when no receipt row exists", async () => {
+    fetchSpy.mockImplementationOnce(async () => jsonResponse([]));
+    await expect(
+      loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" }),
+    ).rejects.toMatchObject({ code: "backup_receipt_missing" });
+  });
+
+  it("refuses a malformed row (wrong format)", async () => {
+    fetchSpy.mockImplementationOnce(async () => jsonResponse([liveReceiptRow({ format: "some-other-format" })]));
+    await expect(
+      loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" }),
+    ).rejects.toMatchObject({ code: "backup_receipt_invalid" });
+  });
+
+  it("refuses a malformed row (offsite not verified)", async () => {
+    fetchSpy.mockImplementationOnce(async () =>
+      jsonResponse([liveReceiptRow({ offsite_verified: false })]),
+    );
+    await expect(
+      loadLiveBackupReceiptForTest({ projectRef: "ref-value", accessToken: "token-value" }),
+    ).rejects.toMatchObject({ code: "backup_receipt_unverified" });
+  });
+
+  it("dry run with --backup-receipt=live performs the receipt query plus the two pre-flight queries, in order", async () => {
+    const { directory, manifest } = await isolatedManifest(3);
+    fetchSpy
+      .mockImplementationOnce(async () => jsonResponse([liveReceiptRow()])) // live receipt row
+      .mockImplementationOnce(async () => jsonResponse([{ server_version: "15.1" }])) // server_version
+      .mockImplementationOnce(async () => jsonResponse([{ version: 1001 }])); // live schema version
+
+    const { logger, lines } = silentLogger();
+    const result = await runApplyForTest({
+      target: "production",
+      authority: "section-9b",
+      expectedManifestSha256: manifest.digest,
+      directory,
+      dryRun: true,
+      backupReceiptPath: "live",
+      readSecret: () => "fake-value",
+      logger,
+    });
+
+    expect(result.dryRun).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    const firstQuery = JSON.parse((fetchSpy.mock.calls[0][1] as { body: string }).body).query as string;
+    expect(firstQuery).toContain("worship_backup_receipts");
+    expect(lines).toContain("Backup receipt run test-run-id-00000001, age 300 seconds, source live.");
   });
 });
 

@@ -133,6 +133,12 @@ node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
   --target=production --authority=section-9b \
   --expected-manifest-sha256=<reviewed digest> \
   --backup-receipt=<absolute path>
+
+# or check the app's own live receipt instead of a file:
+node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=live
 ```
 
 **Preconditions, checked in this order, every one fail-closed:**
@@ -148,15 +154,26 @@ node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
    it prints the one-line notice `token source: supabase-cli-file`. No
    environment variable and no repository file is ever a source for either
    value.
-2. **A fresh production backup receipt.** `--backup-receipt=<absolute path>`
-   must point to a receipt JSON written by the `church-data-backup` job
-   (format `lv-zion-backup-receipt`, version `1`, source
-   `supabase-preaching`, `offsite.verified: true`,
-   `offsite.encryptedFileCount > 0`), with a canonical UTC `verifiedAt`
-   timestamp no more than 30 minutes old by the local clock. Only the
-   receipt's run id and age are ever printed. A real apply never skips this
-   check; `--apply --dry-run --dry-run-skip-receipt` is the only way to skip
-   it, for a rehearsal that does not need a real backup on hand.
+2. **A fresh production backup receipt, from a file or live from the
+   database.** `--backup-receipt=<absolute path>` points to a receipt JSON
+   written by the `church-data-backup` job (format
+   `lv-zion-backup-receipt`, version `1`, source `supabase-preaching`,
+   `offsite.verified: true`, `offsite.encryptedFileCount > 0`), with a
+   canonical UTC `verifiedAt` timestamp no more than 30 minutes old by the
+   local clock. `--backup-receipt=live` instead reads the newest row of the
+   app's own `worship_backup_receipts` table (the table
+   `src/lib/worship/backup-receipts.ts` reads and writes; the backup job
+   never writes a receipt file, only `POST`s it to the app's receipt route),
+   over the same Management API, in one read-only query that also asks the
+   database for its own clock (`now()`); the same fields are checked
+   (format, version, source, run id, offsite verified and file count), plus
+   that the row is not already `consumed_at`, and freshness is judged
+   against the database's clock rather than this machine's. It never
+   updates or consumes the row. Only the receipt's run id and age are ever
+   printed (minutes for a file, seconds for `live`, both labeled with their
+   source). A real apply never skips this check; `--apply --dry-run
+   --dry-run-skip-receipt` is the only way to skip it, for a rehearsal that
+   does not need a real backup on hand.
 3. **Pre-flight over the API.** Two read-only queries, namely
    `select current_setting('server_version')` and
    `select max(version) as version from partner_schema_migrations`, give the

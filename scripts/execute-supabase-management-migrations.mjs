@@ -35,7 +35,11 @@
 //   1. Resolve credentials from the macOS Keychain (project ref, and the
 //      access token with a documented fallback to the Supabase CLI's own
 //      access-token file).
-//   2. Require and validate a fresh production backup receipt.
+//   2. Require and validate a fresh production backup receipt: either a
+//      JSON file (--backup-receipt=<absolute path>) or, with
+//      --backup-receipt=live, the newest row the app's own receipt route
+//      already stored in worship_backup_receipts, read over this same
+//      Management API with the database's own clock deciding freshness.
 //   3. Run two read-only pre-flight queries and compute the plan.
 //   4. `--dry-run` stops here, after printing the plan, having made exactly
 //      those two queries and no others. Otherwise, apply every planned
@@ -310,6 +314,95 @@ export async function loadBackupReceipt({
   return { runId: receipt.runId, ageMinutes };
 }
 
+// The one query the live receipt check makes: the newest row from the
+// app's own worship_backup_receipts table (see
+// src/lib/worship/backup-receipts.ts), in the same newest-first order the
+// app itself uses, plus the database's own clock in the same round trip so
+// freshness is judged by the database, not this machine's clock. Read-only;
+// never updates consumed_at or any other column.
+const LIVE_BACKUP_RECEIPT_QUERY = `select run_id, format, version, source, completed_at, verified_at,
+       offsite_verified, offsite_encrypted_file_count, consumed_at, now() as db_now
+  from worship_backup_receipts
+ order by verified_at desc, received_at desc, run_id desc
+ limit 1`;
+
+// A lenient timestamp parser for a value the Management API returns after a
+// round trip through Postgres's own JSON serialization of a TIMESTAMPTZ
+// column. Unlike canonicalTimestampMs above (which polices the exact string
+// the backup job itself authors in the receipt file), this only requires a
+// value Date.parse can resolve: Postgres's own textual rendering of a valid
+// timestamp is not guaranteed to match the file receipt's exact
+// "yyyy-mm-ddThh:mm:ss.sssZ" shape even when it names the same instant, and
+// that shape was already enforced once, at ingestion, by
+// src/lib/worship/backup-receipts.ts before the row was ever stored.
+function lenientTimestampMs(value) {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+// The live counterpart to loadBackupReceipt: validates the newest
+// worship_backup_receipts row the same way (format, version, source, run id,
+// offsite verification, unconsumed, timestamp ordering) and its freshness
+// against the database's own clock rather than this machine's. Returns only
+// the run id, its age in seconds, and the fixed source label "live"; the
+// caller must never print any other row field. Read-only.
+export async function loadLiveBackupReceipt({
+  projectRef,
+  accessToken,
+  maxAgeMs = BACKUP_RECEIPT_MAX_AGE_MS,
+} = {}) {
+  const rows = await queryManagementApi({
+    projectRef,
+    accessToken,
+    sql: LIVE_BACKUP_RECEIPT_QUERY,
+  });
+  const row = rows?.[0];
+  if (!row) {
+    fail("No backup receipt row was found in worship_backup_receipts.", "backup_receipt_missing");
+  }
+  if (row.format !== BACKUP_RECEIPT_FORMAT) {
+    fail(`Live backup receipt must have format ${BACKUP_RECEIPT_FORMAT}.`, "backup_receipt_invalid");
+  }
+  if (Number(row.version) !== BACKUP_RECEIPT_VERSION) {
+    fail("Live backup receipt has an unsupported version.", "backup_receipt_invalid");
+  }
+  if (row.source !== BACKUP_RECEIPT_SOURCE) {
+    fail(`Live backup receipt must have source ${BACKUP_RECEIPT_SOURCE}.`, "backup_receipt_invalid");
+  }
+  if (typeof row.run_id !== "string" || !BACKUP_RECEIPT_RUN_ID_PATTERN.test(row.run_id)) {
+    fail("Live backup receipt has an invalid run id.", "backup_receipt_invalid");
+  }
+  if (
+    row.offsite_verified !== true ||
+    !Number.isSafeInteger(Number(row.offsite_encrypted_file_count)) ||
+    Number(row.offsite_encrypted_file_count) <= 0
+  ) {
+    fail("Live backup receipt offsite verification is missing or invalid.", "backup_receipt_unverified");
+  }
+  if (row.consumed_at !== null && row.consumed_at !== undefined) {
+    fail(`Live backup receipt run ${row.run_id} was already consumed.`, "backup_receipt_consumed");
+  }
+  const completedAtMs = lenientTimestampMs(row.completed_at);
+  const verifiedAtMs = lenientTimestampMs(row.verified_at);
+  const dbNowMs = lenientTimestampMs(row.db_now);
+  if (completedAtMs === null || verifiedAtMs === null || dbNowMs === null || verifiedAtMs < completedAtMs) {
+    fail("Live backup receipt has an invalid completed_at/verified_at timestamp.", "backup_receipt_invalid");
+  }
+  const ageMs = dbNowMs - verifiedAtMs;
+  const ageSeconds = Math.round(Math.abs(ageMs) / 1000);
+  if (ageMs < 0) {
+    fail(`Live backup receipt run ${row.run_id} has a verified_at timestamp in the future; refusing.`, "backup_receipt_invalid");
+  }
+  if (ageMs > maxAgeMs) {
+    fail(
+      `Live backup receipt run ${row.run_id} is stale (age ${ageSeconds} seconds); apply requires a receipt no more than 30 minutes old.`,
+      "backup_receipt_stale",
+    );
+  }
+  return { runId: row.run_id, ageSeconds, source: "live" };
+}
+
 // Every manifest migration whose declared schema version is greater than the
 // live version. Refuses unless the live version exactly matches the declared
 // version of the last migration that is not in the plan: this rejects both a
@@ -560,6 +653,7 @@ export async function runApply({
   readSecret = readKeychainSecret,
   readCliToken = readSupabaseCliAccessToken,
   loadReceipt = loadBackupReceipt,
+  loadLiveReceipt = loadLiveBackupReceipt,
   now = () => Date.now(),
 } = {}) {
   const missingSignals = [];
@@ -598,11 +692,23 @@ export async function runApply({
     logger.log("token source: supabase-cli-file");
   }
 
-  // 2. Backup receipt precondition (skippable only for a dry run).
+  // 2. Backup receipt precondition (skippable only for a dry run). A file
+  // path validates a receipt JSON written by the church-data-backup job;
+  // the literal value "live" instead reads the newest row the app's own
+  // receipt route already stored (src/lib/worship/backup-receipts.ts), over
+  // the same Management API, using the database's own clock for freshness.
   const skipReceipt = dryRun && dryRunSkipReceipt;
   if (!skipReceipt) {
-    const receiptInfo = await loadReceipt({ path: backupReceiptPath, now });
-    logger.log(`Backup receipt run ${receiptInfo.runId}, age ${receiptInfo.ageMinutes} minutes.`);
+    if (backupReceiptPath === "live") {
+      const receiptInfo = await loadLiveReceipt({
+        projectRef: credentials.projectRef,
+        accessToken: credentials.accessToken,
+      });
+      logger.log(`Backup receipt run ${receiptInfo.runId}, age ${receiptInfo.ageSeconds} seconds, source ${receiptInfo.source}.`);
+    } else {
+      const receiptInfo = await loadReceipt({ path: backupReceiptPath, now });
+      logger.log(`Backup receipt run ${receiptInfo.runId}, age ${receiptInfo.ageMinutes} minutes.`);
+    }
   }
 
   // 3. Pre-flight: two read-only queries, then compute the plan.
