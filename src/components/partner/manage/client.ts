@@ -419,7 +419,7 @@ export async function fetchAdminAccountDetail(
   );
 }
 
-export const isStaleOperationsResponse = isStaleTransferResponse;
+export { isStaleTransferResponse as isStaleOperationsResponse } from "./AccountTransferPanel";
 
 export async function fetchAdminSystemStatus(
   request: typeof partnerFetch = partnerFetch,
