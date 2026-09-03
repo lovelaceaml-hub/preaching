@@ -1,11 +1,10 @@
-import { bodyObject, json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { previewOrganizationDelete } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
-export const POST = partnerRoute(async (request, nullableActor) => {
-  return json(await previewOrganizationDelete(
-    requireRouteActor(nullableActor),
-    await bodyObject(request),
-  ));
-}, { auth: true, write: true });
+export const POST = partnerCurrentSessionRoute(async () => json({
+  error: {
+    code: "permanent_deletion_retired",
+    message: "Permanent deletion review is retired. Use the Administrator account workflow for a non-destructive review.",
+  },
+}, 410), { write: true });

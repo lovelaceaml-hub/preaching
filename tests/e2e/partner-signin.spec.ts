@@ -21,7 +21,7 @@ test("sets an administrator up with a username and password, then signs in with 
   // Setup signs the administrator straight in — there is no passkey step left.
   await expect(page).toHaveURL(/\/(worship)?$/, { timeout: 20_000 });
 
-  await page.goto("/partner/me");
+  await page.goto("/me");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/signin$/);
 

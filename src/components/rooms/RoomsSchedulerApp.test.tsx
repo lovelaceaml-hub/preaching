@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
 
-import { act } from "react";
+import { act, cloneElement, isValidElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -80,10 +80,19 @@ function snapshot(myReservations: RoomReservationView[], date = "2026-08-15"): R
 let container: HTMLDivElement;
 let root: Root | null = null;
 
+const noopSupportSession = () => Promise.resolve(null);
+
 function render(node: Parameters<Root["render"]>[0]): Promise<void> {
   return act(async () => {
     root = createRoot(container);
-    root.render(node);
+    let element = node;
+    if (isValidElement(element) && element.type === RoomsSchedulerApp) {
+      const props = element.props as Record<string, unknown>;
+      if (props.supportMode === undefined && props.checkSupportSession === undefined) {
+        element = cloneElement(element, { checkSupportSession: noopSupportSession } as never);
+      }
+    }
+    root.render(element);
   });
 }
 
@@ -298,6 +307,30 @@ function byLabel(prefix: string): HTMLElement[] {
 
 function bodyOf(init: RequestInit): Record<string, unknown> {
   return JSON.parse(String(init.body)) as Record<string, unknown>;
+}
+
+function namedReservation(input: {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  unitId: string;
+  displayName: string;
+}): RoomReservationView {
+  return {
+    ...reservation(input),
+    displayName: input.displayName,
+  };
+}
+
+function scheduleSnapshot(input: { date: string; eligibleDates?: string[]; reservations: RoomReservationView[]; }): RoomsSnapshotView {
+  const base = snapshot([], input.date);
+  return {
+    ...base,
+    date: input.date,
+    eligibleDates: input.eligibleDates ?? [input.date],
+    schedule: input.reservations,
+  };
 }
 
 test("the day-of tools stay off the page until the server sends the projection", async () => {
@@ -633,4 +666,321 @@ test("no reminder caveat is shown when the member has not opted in", async () =>
   );
 
   expect(container.querySelector("[data-reminder-caveat='rrsv_1']")).toBeNull();
+});
+
+test("error screen retry re-fetches before showing availability", async () => {
+  const base = snapshot([]);
+  const nextDate = base.date;
+  let attempt = 0;
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.startsWith("/api/rooms/snapshot")) {
+      attempt += 1;
+      if (attempt === 1) {
+        return new Response(JSON.stringify({ error: { message: "Temporary network issue." } }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify(scheduleSnapshot({
+        date: nextDate,
+        reservations: [namedReservation({
+          id: "rrsv_retry",
+          date: nextDate,
+          start: "10:00",
+          end: "11:00",
+          unitId: "room-1",
+          displayName: "Retry Reservation",
+        })],
+      })), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(
+    <RoomsSchedulerApp initialSnapshot={base} mode="member" bookingEnabled initialScreen="error" />,
+  );
+
+  const retry = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+    .find((button) => button.textContent?.trim() === "Try again");
+  expect(retry).toBeTruthy();
+
+  await act(async () => retry!.click());
+  await settle();
+  expect(container.textContent).toContain("Try again");
+  expect(container.textContent).toContain("The latest schedule could not be verified.");
+  expect(container.textContent).not.toContain("Choose an open span through your day.");
+
+  await act(async () => retry!.click());
+  await settle();
+  expect(container.textContent).toContain("Choose an open span through your day.");
+  expect(container.textContent).not.toContain("The latest schedule could not be verified.");
+});
+
+test("out-of-order snapshot responses never overwrite a newer date", async () => {
+  const firstDate = "2026-08-15";
+  const secondDate = "2026-08-20";
+  const initialDate = "2026-08-18";
+  const calls: Array<{ path: string; resolve: (value: Response) => void }> = [];
+  const firstSnapshot = scheduleSnapshot({
+    date: firstDate,
+    eligibleDates: [firstDate, initialDate, secondDate],
+    reservations: [namedReservation({
+      id: "rrsv_first",
+      date: firstDate,
+      start: "10:00",
+      end: "11:00",
+      unitId: "room-1",
+      displayName: "Earlier Day",
+    })],
+  });
+  const secondSnapshot = scheduleSnapshot({
+    date: secondDate,
+    eligibleDates: [firstDate, initialDate, secondDate],
+    reservations: [namedReservation({
+      id: "rrsv_second",
+      date: secondDate,
+      start: "10:00",
+      end: "11:00",
+      unitId: "room-1",
+      displayName: "Later Day",
+    })],
+  });
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (!path.startsWith("/api/rooms/snapshot")) {
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return new Promise<Response>((resolve) => {
+      calls.push({ path, resolve });
+    });
+  }));
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={scheduleSnapshot({
+        date: initialDate,
+        eligibleDates: [firstDate, initialDate, secondDate],
+        reservations: [],
+      })}
+      mode="member"
+      bookingEnabled
+      initialScreen="availability"
+    />,
+  );
+
+  const dayPicker = container.querySelector("[aria-label='Eligible Study Rooms dates']");
+  const dayButtons = Array.from(dayPicker?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+  expect(dayButtons).toHaveLength(3);
+  const firstButton = dayButtons.find((button) => button.textContent?.includes("15") && button.getAttribute("aria-pressed") === "false");
+  const secondButton = dayButtons.find((button) => button.textContent?.includes("20") && button.getAttribute("aria-pressed") === "false");
+  expect(firstButton).toBeTruthy();
+  expect(secondButton).toBeTruthy();
+  expect(firstButton?.getAttribute("aria-pressed")).toBe("false");
+  expect(secondButton?.getAttribute("aria-pressed")).toBe("false");
+  expect(firstButton).toBeDefined();
+  expect(secondButton).toBeDefined();
+
+  await act(async () => {
+    secondButton!.click();
+    firstButton!.click();
+  });
+  await settle();
+  expect(calls).toHaveLength(2);
+
+  const secondCall = calls[1];
+  const firstCall = calls[0];
+  secondCall.resolve(new Response(JSON.stringify(secondSnapshot), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+  await settle();
+  expect(container.textContent).toContain("Later Day");
+
+  firstCall.resolve(new Response(JSON.stringify(firstSnapshot), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+  await settle();
+  expect(container.textContent).toContain("Later Day");
+  expect(container.textContent).not.toContain("Earlier Day");
+});
+
+test("renders the closed state instead of an empty open grid for date_closed", async () => {
+  const openDate = "2026-08-15";
+  const closedDate = "2026-08-18";
+  const view = scheduleSnapshot({ date: openDate, eligibleDates: [openDate, closedDate], reservations: [] });
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.startsWith("/api/rooms/snapshot")) {
+      return new Response(JSON.stringify({
+        error: { code: "date_closed", message: "Study Rooms are not open on that date." },
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(
+    <RoomsSchedulerApp initialSnapshot={view} mode="member" bookingEnabled initialScreen="availability" />,
+  );
+
+  const dayPicker = container.querySelector("[aria-label='Eligible Study Rooms dates']");
+  const closedButton = Array.from(dayPicker?.querySelectorAll<HTMLButtonElement>("button") ?? [])
+    .find((button) => button.textContent?.includes("18"));
+  expect(closedButton).toBeTruthy();
+
+  await act(async () => closedButton!.click());
+  await settle();
+
+  expect(container.textContent).toContain("Study Rooms are closed on this date.");
+  // No room cards, no availability grid, and no booking control render underneath the notice.
+  expect(container.querySelector("[aria-label='Resource type']")).toBeNull();
+  expect(container.textContent).not.toContain("Choose start");
+  // The existing date picker stays, so the member can pick a different date.
+  expect(container.querySelectorAll("[aria-label='Eligible Study Rooms dates'] button")).toHaveLength(2);
+});
+
+test("renders the closed state instead of an empty open grid for date_closed (public mode)", async () => {
+  const openDate = "2026-08-15";
+  const closedDate = "2026-08-18";
+  const view = scheduleSnapshot({ date: openDate, eligibleDates: [openDate, closedDate], reservations: [] });
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (path.startsWith("/api/rooms/public-snapshot")) {
+      return new Response(JSON.stringify({
+        error: { code: "date_closed", message: "Study Rooms are not open on that date." },
+      }), { status: 400, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+
+  await render(
+    <RoomsSchedulerApp initialSnapshot={view} mode="public" bookingEnabled={false} initialScreen="availability" />,
+  );
+
+  const dayPicker = container.querySelector("[aria-label='Eligible Study Rooms dates']");
+  const closedButton = Array.from(dayPicker?.querySelectorAll<HTMLButtonElement>("button") ?? [])
+    .find((button) => button.textContent?.includes("18"));
+  expect(closedButton).toBeTruthy();
+
+  await act(async () => closedButton!.click());
+  await settle();
+
+  expect(container.textContent).toContain("Study Rooms are closed on this date.");
+  // No room cards, no availability grid, and no public booking control render underneath the notice.
+  // (The header's own "Sign in to book" link is unrelated chrome and stays.)
+  expect(container.querySelector("[aria-label='Resource type']")).toBeNull();
+  expect(container.querySelector("[role='region']")).toBeNull();
+  expect(container.textContent).not.toContain("Choose start");
+  // The existing date picker stays, so a visitor can pick a different date.
+  expect(container.querySelectorAll("[aria-label='Eligible Study Rooms dates'] button")).toHaveLength(2);
+});
+
+test("a late date_closed response for a superseded date does not replace the newer availability", async () => {
+  const initialDate = "2026-08-15";
+  const closedDate = "2026-08-18";
+  const openDate = "2026-08-20";
+  const calls: Array<{ path: string; resolve: (value: Response) => void }> = [];
+  const openSnapshot = scheduleSnapshot({
+    date: openDate,
+    eligibleDates: [initialDate, closedDate, openDate],
+    reservations: [namedReservation({
+      id: "rrsv_open",
+      date: openDate,
+      start: "10:00",
+      end: "11:00",
+      unitId: "room-1",
+      displayName: "Open Day",
+    })],
+  });
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    if (!path.startsWith("/api/rooms/snapshot")) {
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return new Promise<Response>((resolve) => {
+      calls.push({ path, resolve });
+    });
+  }));
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={scheduleSnapshot({
+        date: initialDate,
+        eligibleDates: [initialDate, closedDate, openDate],
+        reservations: [],
+      })}
+      mode="member"
+      bookingEnabled
+      initialScreen="availability"
+    />,
+  );
+
+  const dayPicker = container.querySelector("[aria-label='Eligible Study Rooms dates']");
+  const dayButtons = Array.from(dayPicker?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+  const closedButton = dayButtons.find((button) => button.textContent?.includes("18"));
+  const openButton = dayButtons.find((button) => button.textContent?.includes("20"));
+  expect(closedButton).toBeTruthy();
+  expect(openButton).toBeTruthy();
+
+  // The member taps the closed date, then quickly the open one, before either
+  // request settles.
+  await act(async () => {
+    closedButton!.click();
+    openButton!.click();
+  });
+  await settle();
+  expect(calls).toHaveLength(2);
+  const closedCall = calls[0];
+  const openCall = calls[1];
+
+  // The newer (open-date) request settles first.
+  openCall.resolve(new Response(JSON.stringify(openSnapshot), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  }));
+  await settle();
+  expect(container.textContent).toContain("Open Day");
+  expect(container.querySelector("[aria-label='Resource type']")).not.toBeNull();
+
+  // The superseded closed-date response arrives late and must not clobber it.
+  closedCall.resolve(new Response(JSON.stringify({
+    error: { code: "date_closed", message: "Study Rooms are not open on that date." },
+  }), { status: 400, headers: { "Content-Type": "application/json" } }));
+  await settle();
+  expect(container.textContent).toContain("Open Day");
+  expect(container.textContent).not.toContain("Study Rooms are closed on this date.");
+  expect(container.querySelector("[aria-label='Resource type']")).not.toBeNull();
+});
+
+test("activates support mode session when checkSupportSession returns active session", async () => {
+  const activeSession = {
+    session: {
+      id: "sup_test",
+      actorUserId: "usr_admin",
+      subjectUserId: "usr_test",
+      reason: "Testing support mode",
+      reasonCategory: "account_access" as const,
+      scopeKey: "default",
+      scope: ["rooms"],
+      startedAt: "2026-09-02T10:00:00.000Z",
+      expiresAt: "2026-09-02T10:15:00.000Z",
+    },
+    subject: {
+      userId: "usr_test",
+      displayName: "Grace L.",
+      memberTitle: "Sister",
+      accountStatusLabel: "Active",
+    },
+  };
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={snapshot([])}
+      mode="member"
+      bookingEnabled
+      initialScreen="availability"
+      checkSupportSession={() => Promise.resolve(activeSession)}
+    />,
+  );
+  await settle();
+  expect(container.textContent).toContain("Read-only in support mode");
 });

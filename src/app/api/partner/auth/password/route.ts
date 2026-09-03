@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { setAccountPassword } from "@/lib/partner/email-auth";
+import { setAccountPassword } from "@/lib/partner/account-password";
 import {
   bodyObject,
   json,

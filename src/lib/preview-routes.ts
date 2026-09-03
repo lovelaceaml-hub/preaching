@@ -6,6 +6,7 @@ export {
   isLoopbackHost,
   isPreviewRequestAllowed,
   isPreviewRouteAllowed,
+  isVercelPreviewHost,
   isVercelRuntime,
 } from "./preview-route-policy";
 export type { PreviewRuntimeEnvironment } from "./preview-route-policy";

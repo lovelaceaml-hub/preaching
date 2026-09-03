@@ -1,4 +1,5 @@
 import { PGlite, type Transaction } from "@electric-sql/pglite";
+import { deriveModuleAccessDecisions } from "@/lib/module-access";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -82,6 +83,11 @@ function actor(userId: string, displayName: string, sessionId: string, admin = f
     },
     memberships: [],
     modules: { worship: true, rooms: true },
+    moduleDecisions: deriveModuleAccessDecisions({
+      isAppAdmin: admin,
+      hasWorshipDepartmentMembership: false,
+      activeGrantedModules: admin ? [] : ["worship", "rooms"],
+    }),
     isAppAdmin: admin,
     ageGroupIds: [],
     managedGroupIds: [],
@@ -233,7 +239,15 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
   });
 
   it("denies an actor without the Rooms module before reading the schedule", async () => {
-    const excluded = { ...member, modules: { worship: false, rooms: false } };
+    const excluded = {
+      ...member,
+      modules: { worship: false, rooms: false },
+      moduleDecisions: deriveModuleAccessDecisions({
+        isAppAdmin: false,
+        hasWorshipDepartmentMembership: false,
+        activeGrantedModules: [],
+      }),
+    };
     await expect(getRoomsSnapshot(excluded, "2026-08-01", sql))
       .rejects.toMatchObject({
         code: "account_not_included",
@@ -249,6 +263,27 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       code: "account_not_included",
       status: 403,
     });
+  });
+
+  it("reports date_closed for an off-grid weekday", async () => {
+    await expect(getRoomsSnapshot(member, "2026-08-03", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+    await expect(getPublicRoomsProjection("2026-08-03", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+  });
+
+  it("reports date_closed for a service-day date outside the upcoming window", async () => {
+    await expect(getRoomsSnapshot(member, "2026-09-08", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+    await expect(getPublicRoomsProjection("2026-09-08", sql))
+      .rejects.toMatchObject({ code: "date_closed", status: 400 });
+  });
+
+  it("invalid_date for a malformed date", async () => {
+    await expect(getRoomsSnapshot(member, "not-a-date", sql))
+      .rejects.toMatchObject({ code: "invalid_date", status: 400 });
+    await expect(getPublicRoomsProjection("not-a-date", sql))
+      .rejects.toMatchObject({ code: "invalid_date", status: 400 });
   });
 
   it("keeps member and coordinator new writes behind the exact release flags", async () => {

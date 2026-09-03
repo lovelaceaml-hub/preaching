@@ -8,6 +8,7 @@ const previousPublicDemo = process.env.LV_ZION_PUBLIC_DEMO;
 const previousLegacy = process.env.LEGACY_PRIME_TIME_ENABLED;
 const previousVercel = process.env.VERCEL;
 const previousVercelEnv = process.env.VERCEL_ENV;
+const previousUiPreview = process.env.LV_ZION_UI_PREVIEW;
 
 afterEach(() => {
   if (previousEnabled === undefined) delete process.env.PREACHING_COMPANION_ENABLED;
@@ -20,6 +21,8 @@ afterEach(() => {
   else process.env.VERCEL = previousVercel;
   if (previousVercelEnv === undefined) delete process.env.VERCEL_ENV;
   else process.env.VERCEL_ENV = previousVercelEnv;
+  if (previousUiPreview === undefined) delete process.env.LV_ZION_UI_PREVIEW;
+  else process.env.LV_ZION_UI_PREVIEW = previousUiPreview;
 });
 
 const PREVIEW_ROUTE_PATHS = [
@@ -34,6 +37,7 @@ const PREVIEW_ROUTE_PATHS = [
   "/rooms-directions",
   "/rooms-directions/sample-direction",
   "/worship-preview",
+  "/lv-zion-admin-preview",
 ] as const;
 
 function previewRequest(pathname: string, host = "lvzion.example"): NextRequest {
@@ -89,6 +93,15 @@ describe("non-production preview request boundary", () => {
     }
   });
 
+  it("allows the Administrator preview only on a flagged Vercel preview deployment", () => {
+    process.env.VERCEL_ENV = "preview";
+    process.env.LV_ZION_UI_PREVIEW = "true";
+    expect(proxy(previewRequest("/lv-zion-admin-preview", "lv-zion-git-preview-lovelaceaml.vercel.app")).status).toBe(200);
+    expect(proxy(previewRequest("/lv-zion-admin-preview", "lvzion.vercel.app")).status).toBe(404);
+    process.env.LV_ZION_UI_PREVIEW = "false";
+    expect(proxy(previewRequest("/lv-zion-admin-preview", "lv-zion-git-preview-lovelaceaml.vercel.app")).status).toBe(404);
+  });
+
   it("denies loopback requests when Vercel marks the runtime", () => {
     for (const environment of [
       { VERCEL: "1" },
@@ -125,6 +138,7 @@ describe("Preaching Companion route kill switch", () => {
       "/prime-time",
       "/board",
       "/locations",
+      "/manage",
       "/me",
       "/admin",
       "/dispatch",
@@ -132,12 +146,16 @@ describe("Preaching Companion route kill switch", () => {
       "/api/signups",
       "/api/admin",
       "/api/rooms/tv",
+      // /api/partner/:path* now matches too, so the legacy Preaching API
+      // closure guard below actually runs on every /api/partner/* request,
+      // including shared ones like /api/partner/me that the guard leaves
+      // open.
+      "/api/partner/me",
     ]) {
       expect(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })).toBe(true);
     }
 
     for (const url of [
-      "/api/partner/me",
       // The neutral auth pages are server pages that decide for themselves:
       // /signin bounces the already-signed-in, /signup likewise. Neither is
       // matched, and /signup in particular MUST NOT be — it used to be the
@@ -174,7 +192,8 @@ describe("Preaching Companion route kill switch", () => {
 
     // Was /partner/access until August 6, 2026. That page is now deliberately
     // left open during demo mode — see "the sign-in doors stay open" below.
-    expect(proxy(new NextRequest("http://localhost/partner/me")).headers.get("location")).toBe("http://localhost/demo/preaching");
+    expect(proxy(new NextRequest("http://localhost/partner/me")).headers.get("location")).toBe("http://localhost/me");
+    expect(proxy(new NextRequest("http://localhost/partner/manage?tab=access")).headers.get("location")).toBe("http://localhost/manage?tab=access");
     expect(proxy(new NextRequest("http://localhost/worship")).headers.get("location")).toBe("http://localhost/demo/worship");
     // The lobby display goes to the lobby display, not the phone page. Section
     // 10 points the physical screen in the church lobby at /rooms/tv, so that
@@ -185,6 +204,43 @@ describe("Preaching Companion route kill switch", () => {
     expect(proxy(new NextRequest("http://localhost/prime-time")).headers.get("location")).toBe("http://localhost/");
     expect(proxy(new NextRequest("http://localhost/api/rooms/tv")).status).toBe(404);
     expect(proxy(new NextRequest("http://localhost/api/signups")).status).toBe(404);
+  });
+
+  it("preserves an opaque account detail when redirecting legacy Administrator URLs", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(proxy(new NextRequest(`http://localhost/partner/manage?tab=accounts&account=${accountId}`)).headers.get("location"))
+      .toBe(`http://localhost/manage?tab=accounts&account=${accountId}`);
+    expect(proxy(new NextRequest("http://localhost/partner/manage?tab=accounts&account=casey%40example.test")).headers.get("location"))
+      .toBe("http://localhost/manage?tab=accounts");
+    expect(proxy(new NextRequest(`http://localhost/partner/manage?tab=overview&account=${accountId}`)).headers.get("location"))
+      .toBe("http://localhost/manage?tab=overview");
+  });
+
+  it("normalizes direct canonical management URLs without leaking invalid account state", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    const accountId = "usr_11111111111111111111111111111111";
+
+    for (const tab of ["accounts", "access"]) {
+      const response = proxy(
+        new NextRequest(`http://localhost/manage?tab=${tab}&account=${accountId}`),
+      );
+      expect(response.headers.get("location"), tab).toBeNull();
+      expect(response.headers.get("x-middleware-next"), tab).toBe("1");
+    }
+
+    expect(
+      proxy(new NextRequest(`http://localhost/manage?tab=overview&account=${accountId}`))
+        .headers.get("location"),
+    ).toBe("http://localhost/manage?tab=overview");
+    expect(
+      proxy(new NextRequest(`http://localhost/manage?tab=invalid&account=${accountId}`))
+        .headers.get("location"),
+    ).toBe("http://localhost/manage");
+    expect(
+      proxy(new NextRequest("http://localhost/manage?tab=accounts&account=casey%40example.test"))
+        .headers.get("location"),
+    ).toBe("http://localhost/manage?tab=accounts");
   });
 });
 
@@ -212,7 +268,13 @@ describe("the sign-in doors stay open during public demo mode", () => {
       "/partner/join/abc123",
     ]) {
       const response = proxy(new NextRequest(`https://lvzion.example${path}`));
-      expect(response.headers.get("location"), path).toContain("/demo/preaching");
+      if (path === "/partner/me") {
+        expect(response.headers.get("location"), path).toContain("/me");
+      } else if (path === "/partner/manage") {
+        expect(response.headers.get("location"), path).toContain("/manage");
+      } else {
+        expect(response.headers.get("location"), path).toContain("/demo/preaching");
+      }
     }
   });
 
@@ -238,7 +300,13 @@ describe("a signed-in member is not shown the demo", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "true";
     for (const path of ["/partner", "/partner/me", "/partner/manage"]) {
       const response = proxy(signedIn(path));
-      expect(response.headers.get("location"), path).toBeNull();
+      if (path === "/partner/me") {
+        expect(response.headers.get("location"), path).toContain("/me");
+      } else if (path === "/partner/manage") {
+        expect(response.headers.get("location"), path).toContain("/manage");
+      } else {
+        expect(response.headers.get("location"), path).toBeNull();
+      }
     }
   });
 
@@ -246,7 +314,7 @@ describe("a signed-in member is not shown the demo", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "true";
     expect(
       proxy(new NextRequest("https://lvzion.example/partner/me")).headers.get("location"),
-    ).toContain("/demo/preaching");
+    ).toContain("/me");
   });
 
   it("keeps Worship and Rooms on the demo even for a signed-in member", () => {
@@ -261,7 +329,7 @@ describe("a signed-in member is not shown the demo", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "true";
     const request = new NextRequest("https://lvzion.example/partner/me");
     request.cookies.set("__Host-lv_zion_session", "");
-    expect(proxy(request).headers.get("location")).toContain("/demo/preaching");
+    expect(proxy(request).headers.get("location")).toContain("/me");
   });
 });
 
@@ -286,7 +354,6 @@ describe("the legacy Prime Time app closes on its own switch, not on demo mode",
       "/prime-time",
       "/board",
       "/locations",
-      "/me",
       "/admin",
       "/dispatch",
     ]) {
@@ -351,6 +418,152 @@ describe("the Study Rooms lobby feed opens with the flip", () => {
  * A demo page is a stand-in. Once the real thing is open, it has to hand over —
  * not keep answering with a week-old Firebase feed beside the live app.
  */
+/**
+ * The Preaching-only closure inventory (docs/PLAN-LV-ZION-APP.md, Section 6A):
+ * legacy Partner API wrapper families hard-404 while the Companion catalog
+ * flag is off, the same as their page counterparts. Shared account, admin,
+ * support, notification, recovery, invitation, and organization routes are
+ * never caught by this guard.
+ */
+describe("legacy Preaching API wrappers hard-404 while the catalog flag is off", () => {
+  const LEGACY_PREACHING_API_PREFIXES = [
+    "assignments",
+    "availability",
+    "calendar",
+    "calendar-export",
+    "calendar-feed",
+    "contacts",
+    "group-join-links",
+    "join-applications",
+    "leaders",
+    "locations",
+    "ministry",
+    "planning-weeks",
+    "preaching-profile",
+    "reminders",
+    "self-assignments",
+    "suggestions",
+    "twilio",
+  ] as const;
+
+  it("matches every legacy Preaching API family under the proxy config so the guard actually runs", () => {
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      const url = `/api/partner/${prefix}`;
+      expect(
+        unstable_doesMiddlewareMatch({ config, nextConfig: {}, url }),
+        url,
+      ).toBe(true);
+    }
+  });
+
+  it("404s each of the 17 legacy families, with a subpath, while the flag is off", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      for (const path of [`/api/partner/${prefix}`, `/api/partner/${prefix}/example_id`]) {
+        const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+        expect(response.status, path).toBe(404);
+        expect(response.headers.get("cache-control"), path).toBe(
+          "private, no-store, max-age=0",
+        );
+        expect(response.headers.get("x-middleware-next"), path).toBeNull();
+      }
+    }
+  });
+
+  it("fails closed on anything other than the exact string true", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    for (const value of ["", "false", "TRUE", "1", "yes"]) {
+      process.env.PREACHING_COMPANION_ENABLED = value;
+      expect(
+        proxy(new NextRequest("https://lvzion.example/api/partner/assignments")).status,
+        value,
+      ).toBe(404);
+    }
+  });
+
+  it("passes each family through once the catalog flag is exactly true", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    process.env.PREACHING_COMPANION_ENABLED = "true";
+
+    for (const prefix of LEGACY_PREACHING_API_PREFIXES) {
+      const response = proxy(new NextRequest(`https://lvzion.example/api/partner/${prefix}`));
+      expect(response.status, prefix).toBe(200);
+      expect(response.headers.get("x-middleware-next"), prefix).toBe("1");
+    }
+  });
+
+  it("matches on a path segment, not a substring, so a neighboring name is left open", () => {
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+
+    for (const path of [
+      "/api/partner/contactsx",
+      "/api/partner/assignmentsarchive",
+      "/api/partner/leadersboard",
+    ]) {
+      const response = proxy(new NextRequest(`https://lvzion.example${path}`));
+      expect(response.status, path).not.toBe(404);
+    }
+  });
+
+  it("never 404s a shared route from this guard, flag on or off", () => {
+    const sharedPaths = [
+      "/api/partner/organization",
+      "/api/partner/organization/archive",
+      "/api/partner/organization/bulk",
+      "/api/partner/support",
+      "/api/partner/support/support_123",
+      "/api/partner/auth/signin",
+      "/api/partner/auth/bootstrap",
+      "/api/partner/auth/enroll",
+      "/api/partner/admin/accounts",
+      "/api/partner/admin/audit",
+      "/api/partner/admin/modules",
+      "/api/partner/admin/invitations",
+      "/api/partner/admin/support-sessions/home",
+      "/api/partner/admin/support-sessions/start",
+      "/api/partner/admin/support-sessions/context",
+      "/api/partner/admin/support-sessions/exit",
+      "/api/partner/admin/system-status",
+      "/api/partner/admin/apps",
+      "/api/partner/invitations",
+      "/api/partner/invitations/invitation_key_123",
+      "/api/partner/recovery/token_123",
+      "/api/partner/recovery/accept",
+      "/api/partner/notifications",
+      "/api/partner/phone/preferences",
+      "/api/partner/phone/verification",
+      "/api/partner/me",
+      "/api/partner/members",
+      "/api/partner/memberships",
+      "/api/partner/global-roles",
+      "/api/partner/module-grants",
+      "/api/partner/access-requests",
+      "/api/partner/access-requests/confirm",
+      "/api/partner/audit",
+    ];
+
+    process.env.LV_ZION_PUBLIC_DEMO = "false";
+    delete process.env.PREACHING_COMPANION_ENABLED;
+    for (const path of sharedPaths) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${path}`)).status,
+        path,
+      ).not.toBe(404);
+    }
+
+    process.env.PREACHING_COMPANION_ENABLED = "true";
+    for (const path of sharedPaths) {
+      expect(
+        proxy(new NextRequest(`https://lvzion.example${path}`)).status,
+        path,
+      ).not.toBe(404);
+    }
+  });
+});
+
 describe("the demo pages hand over once the app is open", () => {
   it("sends each demo page to the real module after the flip", () => {
     process.env.LV_ZION_PUBLIC_DEMO = "false";

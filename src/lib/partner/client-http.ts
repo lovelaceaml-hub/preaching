@@ -1,5 +1,8 @@
 "use client";
 
+import { clearAllWorshipStorage } from "@/lib/worship/preview-storage";
+import { clearSharedPartnerMe } from "@/lib/partner/support-mode-client";
+
 const DEFAULT_TIMEOUT_MS = 12_000;
 const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const IDEMPOTENCY_STORAGE_PREFIX = "preaching-partner-mutation:";
@@ -92,8 +95,6 @@ function ensureAuthIdempotencySweep(): Promise<void> {
   authIdempotencySweepPromise ??= sweepAuthIdempotencyKeys();
   return authIdempotencySweepPromise;
 }
-
-if (typeof window !== "undefined") void ensureAuthIdempotencySweep();
 
 async function idempotencyKeyFor(path: string, init: RequestInit): Promise<{
   key: string | null;
@@ -266,7 +267,8 @@ export async function partnerFetch<T>(
     }
     if (path === "/api/partner/auth/logout") {
       try {
-        window.localStorage.removeItem("lvzion:worship:offline-own-duties:v1");
+        clearAllWorshipStorage();
+        clearSharedPartnerMe();
         window.sessionStorage.removeItem("lvzion:worship:selected-service");
       } catch {
         // Sign-out succeeds even when browser storage is unavailable.

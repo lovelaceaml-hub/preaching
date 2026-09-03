@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateAccountPassword } from "./email-auth";
+import { screenNewPassword } from "./password-policy";
 import {
   cleanMemberTitle,
   compareMemberNames,
@@ -83,11 +84,13 @@ describe("member titles", () => {
 });
 
 describe("account password policy", () => {
-  it("asks for length rather than character classes, and refuses the obvious", () => {
+  it("asks for length rather than character classes, and defers common-password screening to the live blocklist", () => {
     expect(validateAccountPassword("morning watch 5am")).toBe("morning watch 5am");
-    expect(() => validateAccountPassword("short")).toThrowError("at least 10");
-    expect(() => validateAccountPassword("password123")).toThrowError("harder to guess");
-    expect(() => validateAccountPassword("lvzionchurch")).toThrowError("harder to guess");
+    expect(() => validateAccountPassword("short")).toThrowError("at least 15");
+    // Signup, reset, and set-password routes screen new secrets through
+    // validateNewAccountPassword, whose pinned SecLists blocklist is the live
+    // "obvious password" check. Its full contract lives in password-policy.test.ts.
+    expect(screenNewPassword("passwordpassword").ok).toBe(false);
   });
 
   it("refuses a password built out of the member's own address", () => {

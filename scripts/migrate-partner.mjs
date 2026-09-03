@@ -1,96 +1,213 @@
-import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import {
+  applyPartnerMigrations,
+  assertLocalPartnerMigrationEnvironment,
+  buildPartnerMigrationManifest,
+  formatPartnerMigrationError,
+  loadPartnerMigrations,
+  parsePartnerMigrationArgs,
+  PartnerMigrationError,
+  reconcilePartnerMigrations,
+  serializePartnerMigrationManifest,
+  validatePartnerConnectionRequest,
+} from "./partner-migration-manifest.mjs";
 
-const projectRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migrationDirectory = join(projectRoot, "migrations", "partner");
-const checkOnly = process.argv.includes("--check");
+const SCRIPT_PATH = fileURLToPath(import.meta.url);
 
-const filenames = (await readdir(migrationDirectory))
-  .filter((filename) => /^\d{3}_[a-z0-9_]+\.sql$/.test(filename))
-  .sort();
-
-if (filenames.length === 0) throw new Error("No Partner Scheduling migrations were found.");
-
-const migrations = await Promise.all(
-  filenames.map(async (filename, index) => {
-    const expectedPrefix = String(index).padStart(3, "0");
-    if (!filename.startsWith(`${expectedPrefix}_`)) {
-      throw new Error(`Expected migration ${expectedPrefix}, found ${filename}.`);
-    }
-    const sqlText = await readFile(join(migrationDirectory, filename), "utf8");
-    const transactionMatch = sqlText.match(
-      /^\s*(?:--[^\n]*\n\s*)*BEGIN;\s*([\s\S]*?)\s*COMMIT;\s*$/,
-    );
-    if (!transactionMatch) {
-      throw new Error(`${filename} must have one outer BEGIN/COMMIT transaction.`);
-    }
-    return {
-      filename,
-      sqlText,
-      transactionBody: transactionMatch[1],
-      checksum: createHash("sha256").update(sqlText).digest("hex"),
-    };
-  }),
-);
-
-if (checkOnly) {
-  console.log(`Validated ${migrations.length} ordered Partner Scheduling migrations.`);
-  process.exit(0);
+function isMainModule() {
+  return process.argv[1] && resolve(process.argv[1]) === SCRIPT_PATH;
 }
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) throw new Error("DATABASE_URL is required to apply migrations.");
+function databaseRelationMissing(error) {
+  return error?.code === "42P01";
+}
 
-const db = postgres(databaseUrl, { max: 1, prepare: false });
-
-try {
-  const [legacyBoundary] = await db`
-    SELECT
-      to_regclass('public.clusters')::text AS clusters,
-      to_regclass('public.locations')::text AS locations,
-      to_regclass('public.signups')::text AS signups`;
-  if (!legacyBoundary?.clusters || !legacyBoundary.locations || !legacyBoundary.signups) {
-    throw new Error(
-      "Prime Time legacy base tables are required. Run npm run migrate:legacy before Partner migrations.",
-    );
-  }
-  await db`SELECT pg_advisory_lock(hashtext('partner_ordered_migrations'))`;
-  await db`
-    CREATE TABLE IF NOT EXISTS partner_ordered_migrations (
-      filename TEXT PRIMARY KEY,
-      checksum_sha256 TEXT NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )
-  `;
-
-  const applied = await db`SELECT filename, checksum_sha256 FROM partner_ordered_migrations ORDER BY filename`;
-  const appliedByName = new Map(applied.map((row) => [row.filename, row.checksum_sha256]));
-
-  for (const migration of migrations) {
-    const existingChecksum = appliedByName.get(migration.filename);
-    if (existingChecksum && existingChecksum !== migration.checksum) {
-      throw new Error(`Checksum mismatch for already-applied migration ${migration.filename}.`);
-    }
-    if (existingChecksum) continue;
-
-    console.log(`Applying ${migration.filename}...`);
-    await db.begin(async (tx) => {
-      await tx.unsafe(migration.transactionBody);
-      await tx`
-        INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
-        VALUES (${migration.filename}, ${migration.checksum})
-      `;
+async function readPartnerLedger(db) {
+  let orderedRows;
+  try {
+    orderedRows = await db`
+      SELECT filename, checksum_sha256
+        FROM partner_ordered_migrations
+       ORDER BY filename
+    `;
+  } catch (error) {
+    throw new PartnerMigrationError("Partner ordered migration ledger could not be read.", "ledger_unreadable", {
+      cause: error,
     });
   }
 
-  console.log(`Partner Scheduling database is current through ${migrations.at(-1).filename}.`);
-} finally {
+  let schemaRows = [];
   try {
-    await db`SELECT pg_advisory_unlock(hashtext('partner_ordered_migrations'))`;
-  } finally {
-    await db.end({ timeout: 5 });
+    schemaRows = await db`
+      SELECT version
+        FROM partner_schema_migrations
+       ORDER BY version
+    `;
+  } catch (error) {
+    if (!databaseRelationMissing(error)) {
+      throw new PartnerMigrationError("Partner schema migration ledger could not be read.", "ledger_unreadable", {
+        cause: error,
+      });
+    }
   }
+  return { orderedRows, schemaRows };
+}
+
+async function requireLegacyBoundary(db) {
+  let legacyBoundary;
+  try {
+    [legacyBoundary] = await db`
+      SELECT
+        to_regclass('public.clusters')::text AS clusters,
+        to_regclass('public.locations')::text AS locations,
+        to_regclass('public.signups')::text AS signups
+    `;
+  } catch (error) {
+    throw new PartnerMigrationError("Partner migration preflight could not inspect the legacy boundary.", "preflight_failed", {
+      cause: error,
+    });
+  }
+  if (!legacyBoundary?.clusters || !legacyBoundary.locations || !legacyBoundary.signups) {
+    throw new PartnerMigrationError(
+      "Prime Time legacy base tables are required. Run npm run migrate:legacy before Partner migrations.",
+      "legacy_boundary_missing",
+    );
+  }
+}
+
+export function createPartnerDatabaseClient({
+  databaseUrl,
+  target = "isolated",
+  authority = null,
+  expectedManifestSha256 = null,
+  manifestDigest,
+  environment = process.env,
+  connectionFactory = postgres,
+} = {}) {
+  validatePartnerConnectionRequest({
+    databaseUrl,
+    target,
+    authority,
+    expectedManifestSha256,
+    manifestDigest,
+    environment,
+  });
+  if (target === "production") {
+    throw new PartnerMigrationError(
+      "The repository runner never applies production migrations. Use the reviewed Section 9B Supabase Management API procedure.",
+      "production_runner_disabled",
+    );
+  }
+  try {
+    return connectionFactory(databaseUrl, { max: 1, prepare: false });
+  } catch (error) {
+    throw new PartnerMigrationError("Partner migration database connection could not be created.", "connection_failed", {
+      cause: error,
+    });
+  }
+}
+
+export async function applyPartnerDatabaseMigrations({
+  db,
+  migrations,
+  manifest,
+  logger = console,
+} = {}) {
+  const initialLedger = await readPartnerLedger(db);
+  const reconciliation = reconcilePartnerMigrations({
+    manifest,
+    orderedRows: initialLedger.orderedRows,
+    schemaRows: initialLedger.schemaRows,
+  });
+  if (reconciliation.isCurrent) {
+    logger.log(`Partner Scheduling database is current through ${manifest.migrations.at(-1).filename}.`);
+    return { ...reconciliation, appliedCount: 0, wrote: false };
+  }
+
+  const result = await applyPartnerMigrations({
+    migrations,
+    manifest,
+    orderedRows: initialLedger.orderedRows,
+    schemaRows: initialLedger.schemaRows,
+    beginTransaction: (callback) => db.begin(callback),
+    executeMigration: (transactionClient, migration) => transactionClient.unsafe(migration.transactionBody),
+    recordLedger: (transactionClient, migration) => transactionClient`
+      INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
+      VALUES (${migration.filename}, ${migration.checksum})
+    `,
+    onMigrationApplied: (entry) => logger.log(`Applied ${entry.filename}.`),
+  });
+
+  const finalLedger = await readPartnerLedger(db);
+  const finalReconciliation = reconcilePartnerMigrations({
+    manifest,
+    orderedRows: finalLedger.orderedRows,
+    schemaRows: finalLedger.schemaRows,
+  });
+  if (!finalReconciliation.isCurrent) {
+    throw new PartnerMigrationError("Partner migration postflight found unapplied migrations.", "postflight_failed");
+  }
+  logger.log(`Partner Scheduling database is current through ${manifest.migrations.at(-1).filename}.`);
+  return { ...result, ...finalReconciliation, appliedCount: result.appliedCount };
+}
+
+export async function main(argv = process.argv.slice(2), environment = process.env) {
+  const options = parsePartnerMigrationArgs(argv);
+  const migrations = await loadPartnerMigrations();
+  const manifest = buildPartnerMigrationManifest(migrations);
+
+  if (options.mode === "check") {
+    assertLocalPartnerMigrationEnvironment(environment);
+    console.log(`Validated ${migrations.length} ordered Partner Scheduling migrations.`);
+    console.log(`Manifest SHA-256: ${manifest.digest}`);
+    return { mode: options.mode, manifest };
+  }
+  if (options.mode === "manifest") {
+    assertLocalPartnerMigrationEnvironment(environment);
+    process.stdout.write(serializePartnerMigrationManifest(manifest));
+    return { mode: options.mode, manifest };
+  }
+  if (options.mode === "rehearse") {
+    assertLocalPartnerMigrationEnvironment(environment);
+    const rehearsal = await import("./check-partner-migrations.mjs");
+    return rehearsal.runRehearsal({ environment });
+  }
+
+  const db = createPartnerDatabaseClient({
+    databaseUrl: environment.DATABASE_URL,
+    target: options.target,
+    authority: options.authority,
+    expectedManifestSha256: options.expectedManifestSha256,
+    manifestDigest: manifest.digest,
+    environment,
+  });
+  let lockHeld = false;
+  try {
+    await requireLegacyBoundary(db);
+    await db`SELECT pg_advisory_lock(hashtext('partner_ordered_migrations'))`;
+    lockHeld = true;
+    await db.begin(async (transactionClient) => transactionClient`
+      CREATE TABLE IF NOT EXISTS partner_ordered_migrations (
+        filename TEXT PRIMARY KEY,
+        checksum_sha256 TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    return await applyPartnerDatabaseMigrations({ db, migrations, manifest });
+  } finally {
+    try {
+      if (lockHeld) await db`SELECT pg_advisory_unlock(hashtext('partner_ordered_migrations'))`;
+    } finally {
+      await db.end({ timeout: 5 });
+    }
+  }
+}
+
+if (isMainModule()) {
+  main().catch((error) => {
+    console.error(formatPartnerMigrationError(error));
+    process.exitCode = 1;
+  });
 }

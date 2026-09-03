@@ -1,11 +1,29 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { LvZionModuleNav } from "@/components/LvZionModuleNav";
 import { PublicAccessNotice } from "@/components/PublicAccessNotice";
 import { BottomNav, TopBar } from "@/components/Nav";
-import { isPartnerPublicPath } from "@/lib/partner/navigation";
+import { isPartnerPublicPath, isPathOrChild } from "@/lib/partner/navigation";
+import { SupportModeActiveBanner } from "@/components/partner/manage/SupportModePanel";
+import {
+  exitSupportModeSession,
+  fetchSharedPartnerMe,
+  fetchSupportSessionContext,
+  type SupportSessionContextDto,
+} from "@/lib/partner/support-mode-client";
+
+export interface SupportContextValue {
+  supportSession: SupportSessionContextDto | null;
+  setSupportSession: (session: SupportSessionContextDto | null) => void;
+}
+
+export const SupportContext = createContext<SupportContextValue | null>(null);
+
+export function useSupportSession(): SupportContextValue | null {
+  return useContext(SupportContext);
+}
 
 export function AppFrame({
   children,
@@ -15,17 +33,45 @@ export function AppFrame({
   publicDemo: boolean;
 }) {
   const pathname = usePathname();
-  /**
-   * Pages that carry their own composition and must NOT be wrapped in the
-   * legacy Prime Time bars.
-   *
-   * `/signin` and `/signup` belong here for a concrete reason: `/signup` used
-   * to BE the legacy Prime Time sign-up wizard, so without this the church's
-   * new account form renders under an "LV Preaching" header offering Board,
-   * Locations and My Sign-ups — every one of which the proxy bounces home,
-   * because Prime Time is shut. The first page a stranger ever sees would be a
-   * row of dead links.
-   */
+  const [supportSession, setSupportSession] = useState<SupportSessionContextDto | null>(null);
+  const [adminDisplayName, setAdminDisplayName] = useState<string>("Administrator");
+
+  const isPublicOrSignedOut =
+    pathname === "/signin" ||
+    pathname === "/signup" ||
+    pathname === "/offline" ||
+    pathname.startsWith("/demo/") ||
+    isPartnerPublicPath(pathname);
+
+  const isAppShellRoute =
+    isPathOrChild(pathname, "/manage") ||
+    isPathOrChild(pathname, "/me") ||
+    pathname.startsWith("/partner");
+
+  useEffect(() => {
+    if (isPublicOrSignedOut || isAppShellRoute) return;
+    let unmounted = false;
+    void fetchSharedPartnerMe()
+      .then((session) => {
+        if (unmounted || !session) return;
+        if (session.user?.displayName) {
+          setAdminDisplayName(session.user.displayName);
+        }
+        return fetchSupportSessionContext().then((ctx) => {
+          if (!unmounted) setSupportSession(ctx);
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      unmounted = true;
+    };
+  }, [isAppShellRoute, isPublicOrSignedOut, pathname]);
+
+  async function handleExit() {
+    await exitSupportModeSession();
+    setSupportSession(null);
+  }
+
   const isIndependentApp =
     pathname === "/" ||
     pathname === "/signin" ||
@@ -39,24 +85,14 @@ export function AppFrame({
     pathname.startsWith("/rooms-directions") ||
     pathname.startsWith("/rooms-preview") ||
     pathname.startsWith("/rooms-unification-preview") ||
+    pathname.startsWith("/lv-zion-admin-preview") ||
+    isPathOrChild(pathname, "/manage") ||
+    isPathOrChild(pathname, "/me") ||
     pathname.startsWith("/worship") ||
     pathname.startsWith("/worship-directions");
 
-  /**
-   * The lobby display is furniture, not an app. It hangs on a wall with no
-   * keyboard and nobody standing at it, so a navigation bar on it is a row of
-   * links that can never be followed — and it steals height the schedule needs.
-   */
   const isLobbyDisplay = pathname === "/rooms/tv" || pathname === "/demo/rooms/tv";
 
-  /**
-   * A signed-out visitor on the front door, the sign-in screen, or a page they
-   * reached from a link in their own inbox is not inside the app yet. Showing
-   * them a module switcher offers three destinations that all bounce straight
-   * back to sign-in, which reads as a broken site on the very first page a
-   * stranger ever sees. `isPartnerPublicPath` is the same single list AppShell
-   * uses; do not start a second copy here.
-   */
   const hasModuleNavigation =
     !isLobbyDisplay &&
     !isPartnerPublicPath(pathname) &&
@@ -70,41 +106,59 @@ export function AppFrame({
       pathname.startsWith("/worship/")
     );
 
-  /**
-   * Say once, on every public module page, that sign-in is not open yet. The
-   * home page carries the same sentence in its own composition.
-   */
   const showsAccessNotice = publicDemo && pathname.startsWith("/demo/") && !isLobbyDisplay;
   const hasChrome = hasModuleNavigation || showsAccessNotice;
-
-  if (isIndependentApp) {
-    return (
-      <>
-        {hasChrome ? (
-          <ChromeBand>
-            {hasModuleNavigation ? (
-              <LvZionModuleNav publicDemo={publicDemo} />
-            ) : null}
-            {showsAccessNotice ? <PublicAccessNotice /> : null}
-          </ChromeBand>
-        ) : null}
-        {children}
-      </>
-    );
-  }
+  const contextValue = useMemo(
+    () => ({ supportSession, setSupportSession }),
+    [supportSession],
+  );
 
   return (
-    <>
-      <a
-        href="#main-content"
-        className="fixed left-3 top-3 z-[100] -translate-y-24 rounded-xl bg-indigo-700 px-4 py-3 font-semibold text-white shadow-lg transition-transform focus:translate-y-0"
-      >
-        Skip to main content
-      </a>
-      <TopBar />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 pb-24 pt-4 sm:pb-10">{children}</main>
-      <BottomNav />
-    </>
+    <SupportContext.Provider value={contextValue}>
+      {isIndependentApp ? (
+        <>
+          {supportSession && !isAppShellRoute && (
+            <SupportModeActiveBanner
+              actorDisplayName={adminDisplayName}
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExit}
+            />
+          )}
+          {hasChrome ? (
+            <ChromeBand>
+              {hasModuleNavigation ? (
+                <LvZionModuleNav publicDemo={publicDemo} />
+              ) : null}
+              {showsAccessNotice ? <PublicAccessNotice /> : null}
+            </ChromeBand>
+          ) : null}
+          {children}
+        </>
+      ) : (
+        <>
+          {supportSession && !isAppShellRoute && (
+            <SupportModeActiveBanner
+              actorDisplayName={adminDisplayName}
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExit}
+            />
+          )}
+          <a
+            href="#main-content"
+            className="fixed left-3 top-3 z-[100] -translate-y-24 rounded-xl bg-indigo-700 px-4 py-3 font-semibold text-white shadow-lg transition-transform focus:translate-y-0"
+          >
+            Skip to main content
+          </a>
+          <TopBar />
+          <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 pb-24 pt-4 sm:pb-10">{children}</main>
+          <BottomNav />
+        </>
+      )}
+    </SupportContext.Provider>
   );
 }
 
@@ -115,7 +169,7 @@ export function AppFrame({
  * however tall this band actually is. It used to assume 48px, which was true
  * only while the switcher was icon-only and there was nothing under it. Labels
  * and the public notice both change that height, and the notice changes it
- * again when it wraps — so the number is measured rather than assumed, and
+ * again when it wraps, so the number is measured rather than assumed, and
  * re-measured on every resize and font swap.
  */
 function ChromeBand({ children }: { children: React.ReactNode }) {

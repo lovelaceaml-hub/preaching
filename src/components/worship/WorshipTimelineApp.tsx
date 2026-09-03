@@ -18,10 +18,18 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import {
+  getWorshipRecoveryBanner,
+  INITIAL_WORSHIP_SAVE_STATE,
+  worshipSaveReducer,
+  type WorshipSaveState,
+} from "@/components/worship/worship-save-state";
 
 import { MemberDutyActions } from "@/components/worship/MemberDutyActions";
-import { WorshipAdminPanel } from "@/components/worship/WorshipAdminPanel";
 import { WorshipTestManagePanel } from "@/components/worship/WorshipTestManagePanel";
 import { WorshipAvailabilityPanel } from "@/components/worship/WorshipAvailabilityPanel";
 import { WorshipNewSongPanel } from "@/components/worship/WorshipNewSongPanel";
@@ -32,7 +40,22 @@ import {
   WorshipCoordinatorTools,
 } from "@/components/worship/WorshipCoordinatorTools";
 import { partnerFetch } from "@/lib/partner/client-http";
-import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
+import {
+  buildWorshipStorageKey,
+  clearWorshipPreviewStorage,
+  readWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+  writeWorshipStorage,
+} from "@/lib/worship/preview-storage";
+
+// Section 8B: Administrator authoring is a large, coordinator-only surface.
+// Loading it only when the Admin panel is opened keeps it out of the member
+// bundle, and the gate below (`role === "coordinator" && activePanel ===
+// "admin"`) already keeps it from ever being requested by a member session.
+const WorshipAdminPanel = dynamic(
+  () => import("@/components/worship/WorshipAdminPanel").then((mod) => mod.WorshipAdminPanel),
+  { ssr: false, loading: () => null },
+);
 import {
   groupServicesByMonth,
   initialScheduleMonthKey,
@@ -349,7 +372,7 @@ function TimelineHeader({
           <strong>Live schedule</strong>
         </span>
       ) : (
-        <Link href="/partner/me" className={styles.roleSwitchProfile}>
+        <Link href="/me" className={styles.roleSwitchProfile}>
           <span aria-hidden="true">{initials(displayName)}</span>
           <strong>{displayName}</strong>
         </Link>
@@ -550,12 +573,16 @@ function TimelineState({
   role,
   preview,
   error,
+  serverRevision,
+  serverTimestamp,
   onContinue,
 }: {
   screen: Extract<WorshipTimelineScreen, "empty" | "loading" | "error" | "success">;
   role: WorshipTimelineRole;
   preview: boolean;
   error?: string;
+  serverRevision?: string | null;
+  serverTimestamp?: string | null;
   onContinue: () => void;
 }) {
   const states = {
@@ -591,10 +618,16 @@ function TimelineState({
       title: role === "member" ? "Your response is saved" : "Worship schedule published",
       body:
         role === "member"
-          ? "Your coordinator can see that you received this duty."
+          ? serverTimestamp
+            ? `Your coordinator can see that you received this duty. Recorded at ${serverTimestamp}.`
+            : "Your coordinator can see that you received this duty."
           : preview
             ? "Four assignments are live. Affected members were alerted without duty details on the lock screen."
-            : "The verified assignments are live. Lock-screen alerts contain no duty details.",
+            : serverRevision
+              ? `The verified assignments are live (revision ${serverRevision}). Lock-screen alerts contain no duty details.`
+              : serverTimestamp
+                ? `The verified assignments are live. Recorded at ${serverTimestamp}. Lock-screen alerts contain no duty details.`
+                : "The verified assignments are live. Lock-screen alerts contain no duty details.",
       action: role === "member" ? "Back to schedule" : "View published schedule",
     },
   } as const;
@@ -646,10 +679,14 @@ function RosterConfirmationDialog({
     dismissRef.current = onDismiss;
   }, [onDismiss]);
   useEffect(() => {
+    const pageRoot =
+      document.querySelector<HTMLElement>("[data-worship-timeline-root]") ??
+      document.querySelector<HTMLElement>("[data-worship-admin-root]");
     const previousFocus =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    pageRoot?.setAttribute("inert", "");
     confirmRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -677,67 +714,81 @@ function RosterConfirmationDialog({
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      pageRoot?.removeAttribute("inert");
       previousFocus?.focus();
     };
   }, []);
-  return (
-    <div className={styles.dialogBackdrop}>
-      <section
-        ref={dialogRef}
-        className={styles.rosterDialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="worship-roster-dialog-title"
-      >
-        <div className={styles.dialogIcon}>
-          <UsersRound aria-hidden="true" />
-        </div>
-        <p>Required before assigning</p>
-        <h2 id="worship-roster-dialog-title">
-          Confirm the {workspace.department.name} roster
-        </h2>
-        <p>
-          {workspace.roster.filter((entry) => entry.active).length} active members
-          · revision {workspace.rosterConfirmation.currentRevision}. Confirm that
-          members, unavailability, and accommodations are current.
-        </p>
-        <div className={styles.dialogRoster}>
-          {workspace.roster.slice(0, 3).map((entry) => (
-            <span key={entry.id}>{entry.displayName}</span>
-          ))}
-          <span>
-            {workspace.roster.length > 3
-              ? `+ ${workspace.roster.length - 3} more`
-              : "Roster reviewed"}
-          </span>
-        </div>
-        {error ? <p role="alert" className={styles.inlineError}>{error}</p> : null}
-        <div className={styles.dialogActions}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            disabled={busy}
-            onClick={onReview}
-          >
-            Review roster details
-          </button>
-          <button
-            ref={confirmRef}
-            type="button"
-            className={styles.primaryButton}
-            disabled={busy}
-            onClick={onConfirm}
-          >
-            {busy ? (
-              <LoaderCircle className={styles.spinner} aria-hidden="true" />
-            ) : (
-              <UserCheck aria-hidden="true" />
-            )}
-            Roster is current
-          </button>
-        </div>
-      </section>
-    </div>
+
+  if (typeof document === "undefined") return null;
+
+  const themeRoot = document.getElementsByClassName(styles.fixedCanvas)[0];
+  const themeClassName = themeRoot instanceof HTMLElement ? themeRoot.className : "";
+
+  return createPortal(
+    <div
+      className={themeClassName}
+      style={{ display: "contents" }}
+      data-worship-dialog-theme-wrapper=""
+    >
+      <div className={styles.dialogBackdrop}>
+        <section
+          ref={dialogRef}
+          className={styles.rosterDialog}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="worship-roster-dialog-title"
+        >
+          <div className={styles.dialogIcon}>
+            <UsersRound aria-hidden="true" />
+          </div>
+          <p>Required before assigning</p>
+          <h2 id="worship-roster-dialog-title">
+            Confirm the {workspace.department.name} roster
+          </h2>
+          <p>
+            {workspace.roster.filter((entry) => entry.active).length} active members
+            · revision {workspace.rosterConfirmation.currentRevision}. Confirm that
+            members, unavailability, and accommodations are current.
+          </p>
+          <div className={styles.dialogRoster}>
+            {workspace.roster.slice(0, 3).map((entry) => (
+              <span key={entry.id}>{entry.displayName}</span>
+            ))}
+            <span>
+              {workspace.roster.length > 3
+                ? `+ ${workspace.roster.length - 3} more`
+                : "Roster reviewed"}
+            </span>
+          </div>
+          {error ? <p role="alert" className={styles.inlineError}>{error}</p> : null}
+          <div className={styles.dialogActions}>
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              disabled={busy}
+              onClick={onReview}
+            >
+              Review roster details
+            </button>
+            <button
+              ref={confirmRef}
+              type="button"
+              className={styles.primaryButton}
+              disabled={busy}
+              onClick={onConfirm}
+            >
+              {busy ? (
+                <LoaderCircle className={styles.spinner} aria-hidden="true" />
+              ) : (
+                <UserCheck aria-hidden="true" />
+              )}
+              Roster is current
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -747,6 +798,7 @@ function CoordinatorTimeline({
   preview,
   busy,
   error,
+  actorId,
   publishPreview,
   onSelectScreen,
   onRequireRoster,
@@ -762,6 +814,8 @@ function CoordinatorTimeline({
   preview: boolean;
   busy: boolean;
   error: string;
+  /** The signed-in actor's id. Scopes the browser-local assignment draft key. */
+  actorId: string;
   publishPreview: PublishPreview | null;
   onSelectScreen: (screen: WorshipTimelineScreen) => void;
   onRequireRoster: () => void;
@@ -782,7 +836,7 @@ function CoordinatorTimeline({
     mode: "auto_balanced" | "auto_fixed" | "auto_cast_lots",
     serviceIds: string[],
     seed?: string,
-  ) => void;
+  ) => Promise<boolean>;
   onLoadReview: () => void;
   onPublish: (warningAcknowledged: boolean) => void;
   onInviteUnlinked: (rosterEntryId: string) => void;
@@ -814,24 +868,23 @@ function CoordinatorTimeline({
       : workspace.roster.find((entry) => entry.active)
     )?.id ?? "",
   );
-  const recoveryKey = `lv-zion-worship-assignment-draft:${workspace.department.id}`;
-  const recoveredDraft = useMemo(() => {
+  const recoveryKey = buildWorshipStorageKey({
+    actorId,
+    departmentId: workspace.department.id,
+    kind: "assignment-draft",
+  });
+  // A lazy useState initializer, not useMemo: every consumer below only reads
+  // this as an initial value (never reactively), and useMemo's calculation is
+  // expected to stay pure, which `readWorshipStorage`'s `Date.now()` is not.
+  const [recoveredDraft] = useState(() => {
     if (typeof window === "undefined" || preview) return null;
-    try {
-      const value = window.localStorage.getItem(recoveryKey);
-      if (!value) return null;
-      const parsed = JSON.parse(value) as {
-        manualSelections?: Record<string, string>;
-        assignmentMode?: "manual" | "auto";
-        selectedAutoServiceIds?: string[];
-        castLotsSeed?: string;
-      };
-      return parsed;
-    } catch {
-      window.localStorage.removeItem(recoveryKey);
-      return null;
-    }
-  }, [preview, recoveryKey]);
+    return readWorshipStorage<{
+      manualSelections?: Record<string, string>;
+      assignmentMode?: "manual" | "auto";
+      selectedAutoServiceIds?: string[];
+      castLotsSeed?: string;
+    }>(recoveryKey, Date.now(), WORSHIP_STORAGE_TTL_MS);
+  });
   const defaultAssignmentMode = preview
     ? "manual"
     : workspace.department.defaultAssignmentMode === "auto" ? "auto" : "manual";
@@ -849,9 +902,35 @@ function CoordinatorTimeline({
     }
     return {};
   });
-  const [recoveryNotice, setRecoveryNotice] = useState(() =>
-    typeof window !== "undefined" && !preview && Boolean(window.localStorage.getItem(recoveryKey)),
-  );
+  const [saveState, setSaveState] = useState<WorshipSaveState>(() => ({
+    ...INITIAL_WORSHIP_SAVE_STATE,
+    hasLocalDraft:
+      typeof window !== "undefined" &&
+      !preview &&
+      Boolean(readWorshipStorage(recoveryKey, Date.now(), WORSHIP_STORAGE_TTL_MS)),
+    isOffline: typeof navigator !== "undefined" && !navigator.onLine,
+  }));
+  const [dismissedRecovery, setDismissedRecovery] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOnline = () => {
+      setSaveState((current) =>
+        worshipSaveReducer(current, { type: "SET_OFFLINE", isOffline: false }),
+      );
+    };
+    const onOffline = () => {
+      setSaveState((current) =>
+        worshipSaveReducer(current, { type: "SET_OFFLINE", isOffline: true }),
+      );
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
   const assignments = useMemo(() => {
     if (!selectedService) return [];
     return workspace.assignments.filter(
@@ -923,6 +1002,18 @@ function CoordinatorTimeline({
     ) ?? autoEligibleServices.map((service) => service.id),
   );
   const defaultAutoServiceIds = autoEligibleServices.map((service) => service.id);
+  const hasLocalDraft =
+    !preview &&
+    (Object.keys(manualSelections).length > 0 ||
+      assignmentMode !== defaultAssignmentMode ||
+      castLotsSeed.length > 0 ||
+      JSON.stringify(selectedAutoServiceIds) !== JSON.stringify(defaultAutoServiceIds));
+
+  const effectiveSaveState: WorshipSaveState = {
+    ...saveState,
+    hasLocalDraft: hasLocalDraft || saveState.hasLocalDraft,
+  };
+
   useEffect(() => {
     if (preview) return;
     const hasRecoverableChanges =
@@ -931,12 +1022,11 @@ function CoordinatorTimeline({
       castLotsSeed.length > 0 ||
       JSON.stringify(selectedAutoServiceIds) !== JSON.stringify(defaultAutoServiceIds);
     if (hasRecoverableChanges) {
-      window.localStorage.setItem(recoveryKey, JSON.stringify({
-        manualSelections,
-        assignmentMode,
-        selectedAutoServiceIds,
-        castLotsSeed,
-      }));
+      writeWorshipStorage(
+        recoveryKey,
+        { manualSelections, assignmentMode, selectedAutoServiceIds, castLotsSeed },
+        Date.now(),
+      );
     } else {
       window.localStorage.removeItem(recoveryKey);
     }
@@ -950,6 +1040,97 @@ function CoordinatorTimeline({
     recoveryKey,
     selectedAutoServiceIds,
   ]);
+
+  const manualBatch = Object.entries(manualSelections).flatMap(([key, rosterEntryId]) => {
+    const [serviceId, dutyRoleId, positionText] = key.split(":");
+    const position = Number(positionText);
+    return serviceId && dutyRoleId && Number.isInteger(position)
+      ? [{ serviceId, dutyRoleId, rosterEntryId, position }]
+      : [];
+  });
+
+  const performSave = useCallback(() => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSaveState((current) =>
+        worshipSaveReducer(current, {
+          type: "SAVE_FAILURE",
+          error: "The browser is offline.",
+          isOffline: true,
+        }),
+      );
+      return;
+    }
+    if (assignmentMode === "auto") {
+      setSaveState((current) => worshipSaveReducer(current, { type: "START_SAVE" }));
+      void onAutoAssign(
+        autoMode,
+        selectedAutoServiceIds,
+        castLotsSeed.trim() || undefined,
+      ).then((saved) => {
+        if (!saved) {
+          setSaveState((current) =>
+            worshipSaveReducer(current, {
+              type: "SAVE_FAILURE",
+              error: "The automatic assignment draft could not be created.",
+              isOffline: typeof navigator !== "undefined" && !navigator.onLine,
+            }),
+          );
+          return;
+        }
+        window.localStorage.removeItem(recoveryKey);
+        setSaveState((current) =>
+          worshipSaveReducer(current, {
+            type: "SAVE_SUCCESS",
+            serverTimestamp: new Date().toISOString(),
+          }),
+        );
+      });
+      return;
+    }
+    if (!selectedService || !selectedSlot) return;
+    const fallback = {
+      serviceId: selectedService.id,
+      dutyRoleId: selectedSlot.role.id,
+      rosterEntryId: selectedRosterId,
+      position: selectedSlot.position,
+      doubleDutyOverrideReason: doubleDutyOverrideReason.trim() || undefined,
+    };
+    setSaveState((current) => worshipSaveReducer(current, { type: "START_SAVE" }));
+    void onSaveAssignments(manualBatch.length ? manualBatch : [fallback]).then((saved) => {
+      if (!saved) {
+        setSaveState((current) =>
+          worshipSaveReducer(current, {
+            type: "SAVE_FAILURE",
+            error: "The assignment draft could not be saved.",
+            isOffline: typeof navigator !== "undefined" && !navigator.onLine,
+          }),
+        );
+        return;
+      }
+      window.localStorage.removeItem(recoveryKey);
+      setManualSelections({});
+      setSaveState((current) =>
+        worshipSaveReducer(current, {
+          type: "SAVE_SUCCESS",
+          serverTimestamp: new Date().toISOString(),
+        }),
+      );
+    });
+  }, [
+    assignmentMode,
+    autoMode,
+    castLotsSeed,
+    doubleDutyOverrideReason,
+    manualBatch,
+    onAutoAssign,
+    onSaveAssignments,
+    recoveryKey,
+    selectedAutoServiceIds,
+    selectedRosterId,
+    selectedService,
+    selectedSlot,
+  ]);
+
   const details =
     screen === "assign"
       ? "assignment"
@@ -985,13 +1166,6 @@ function CoordinatorTimeline({
     );
     return roster?.displayName ?? "Not assigned";
   };
-  const manualBatch = Object.entries(manualSelections).flatMap(([key, rosterEntryId]) => {
-    const [serviceId, dutyRoleId, positionText] = key.split(":");
-    const position = Number(positionText);
-    return serviceId && dutyRoleId && Number.isInteger(position)
-      ? [{ serviceId, dutyRoleId, rosterEntryId, position }]
-      : [];
-  });
 
   return (
     <div className={styles.timelineWorkspace}>
@@ -1164,28 +1338,62 @@ function CoordinatorTimeline({
                   </button>
                 </div>
               ) : null}
-              {recoveryNotice ? (
-                <div className={styles.autoAssignSummary} role="status">
-                  <strong>Unsaved assignment choices recovered</strong>
-                  <p>Resume the batch or discard the browser copy.</p>
-                  <div className={styles.assignmentModeSwitch}>
-                    <button type="button" onClick={() => setRecoveryNotice(false)}>Resume</button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.localStorage.removeItem(recoveryKey);
-                        setManualSelections({});
-                        setAssignmentMode(defaultAssignmentMode);
-                        setSelectedAutoServiceIds(defaultAutoServiceIds);
-                        setCastLotsSeed("");
-                        setRecoveryNotice(false);
-                      }}
-                    >
-                      Discard
-                    </button>
+              {(() => {
+                const banner = getWorshipRecoveryBanner(effectiveSaveState);
+                if (
+                  !banner?.visible ||
+                  (dismissedRecovery && banner.headline === "Unsaved assignment choices recovered")
+                ) {
+                  return null;
+                }
+                return (
+                  <div
+                    className={styles.autoAssignSummary}
+                    role="status"
+                    data-worship-recovery-banner=""
+                  >
+                    <strong>{banner.headline}</strong>
+                    <p>{banner.explanation}</p>
+                    <div className={styles.assignmentModeSwitch}>
+                      {banner.canRetry ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            performSave();
+                          }}
+                        >
+                          Retry save
+                        </button>
+                      ) : null}
+                      {banner.headline === "Unsaved assignment choices recovered" ? (
+                        <button
+                          type="button"
+                          onClick={() => setDismissedRecovery(true)}
+                        >
+                          Resume
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.localStorage.removeItem(recoveryKey);
+                          setManualSelections({});
+                          setAssignmentMode(defaultAssignmentMode);
+                          setSelectedAutoServiceIds(defaultAutoServiceIds);
+                          setCastLotsSeed("");
+                          setDismissedRecovery(true);
+                          setSaveState((current) =>
+                            worshipSaveReducer(current, { type: "DISCARD_DRAFT" }),
+                          );
+                        }}
+                      >
+                        Discard
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : null}
+                );
+              })()}
               {assignmentMode === "manual" ? (
                 previewRoster.slice(0, 12).map((entry, index) => (
                     <label key={entry.id}>
@@ -1280,24 +1488,7 @@ function CoordinatorTimeline({
                     (selectedAutoServiceIds.length === 0 ||
                       (autoMode === "auto_cast_lots" && castLotsSeed.trim().length === 0)))
                 }
-                onClick={() => {
-                  if (assignmentMode === "auto") {
-                    onAutoAssign(autoMode, selectedAutoServiceIds, castLotsSeed.trim() || undefined);
-                    return;
-                  }
-                  const fallback = {
-                    serviceId: selectedService.id,
-                    dutyRoleId: selectedSlot.role.id,
-                    rosterEntryId: selectedRosterId,
-                    position: selectedSlot.position,
-                    doubleDutyOverrideReason: doubleDutyOverrideReason.trim() || undefined,
-                  };
-                  void onSaveAssignments(manualBatch.length ? manualBatch : [fallback]).then((saved) => {
-                    if (!saved) return;
-                    window.localStorage.removeItem(recoveryKey);
-                    setManualSelections({});
-                  });
-                }}
+                onClick={performSave}
               >
                 {busy ? <LoaderCircle className={styles.spinner} aria-hidden="true" /> : null}
                 {preview
@@ -1634,6 +1825,7 @@ function MemberTimeline({
                     assignment.changeRequestedByMember
                   }
                   localOnly={preview}
+                  actorId={snapshot.capabilities.userId}
                 />
               ))
             : null}
@@ -1649,6 +1841,7 @@ function MemberTimeline({
                   }
                   startWithRequest
                   localOnly={preview}
+                  actorId={snapshot.capabilities.userId}
                 />
               ))
             : null}
@@ -1748,7 +1941,7 @@ function MemberTimeline({
           );
         })}
       </section>
-      {!publicDemo ? <WorshipNotificationControl /> : null}
+      {!publicDemo ? <WorshipNotificationControl actorId={snapshot.capabilities.userId} /> : null}
     </div>
   );
 }
@@ -1843,6 +2036,7 @@ export function WorshipTimelineApp({
   testPersona,
   lockCoordinatorMode = false,
   initialReadinessOpen = true,
+  authoringEnabled = false,
 }: {
   snapshot: WorshipAppSnapshot;
   displayName: string;
@@ -1869,6 +2063,8 @@ export function WorshipTimelineApp({
   /** Manage is a destination, not a Coordinator/Member mode switch. */
   lockCoordinatorMode?: boolean;
   initialReadinessOpen?: boolean;
+  /** Section 8B: Administrator authoring stays off until this is set server-side. */
+  authoringEnabled?: boolean;
 }) {
   const canCoordinate =
     snapshot.capabilities.canManageOrganization ||
@@ -1912,6 +2108,8 @@ export function WorshipTimelineApp({
   const [showReadiness, setShowReadiness] = useState(
     lockCoordinatorMode && initialReadinessOpen,
   );
+  const [serverRevision, setServerRevision] = useState<string | null>(null);
+  const [serverTimestamp, setServerTimestamp] = useState<string | null>(null);
 
   const initialDepartmentId =
     snapshot.capabilities.coordinatedDepartmentIds[0] ??
@@ -2086,7 +2284,7 @@ export function WorshipTimelineApp({
     setBusy(true);
     setError("");
     try {
-      await partnerFetch(
+      const confirmed = await partnerFetch<WorshipDepartmentWorkspace["rosterConfirmation"]>(
         `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/roster-confirmation`,
         {
           method: "POST",
@@ -2098,7 +2296,7 @@ export function WorshipTimelineApp({
       );
       setWorkspace({
         ...workspace,
-        rosterConfirmation: {
+        rosterConfirmation: confirmed ?? {
           ...workspace.rosterConfirmation,
           confirmedRevision: workspace.rosterConfirmation.currentRevision,
           confirmedAt: new Date().toISOString(),
@@ -2237,7 +2435,7 @@ export function WorshipTimelineApp({
     mode: "auto_balanced" | "auto_fixed" | "auto_cast_lots",
     serviceIds: string[],
     seed?: string,
-  ) {
+  ): Promise<boolean> {
     if (!workspace || preview) {
       if (workspace && testMode) {
         const selectedServiceIds = new Set(serviceIds);
@@ -2272,7 +2470,7 @@ export function WorshipTimelineApp({
         setWorkspace({ ...workspace, assignments });
       }
       selectScreen("review");
-      return;
+      return true;
     }
     setBusy(true);
     setError("");
@@ -2292,12 +2490,14 @@ export function WorshipTimelineApp({
       );
       await loadWorkspace();
       setScreen("review");
+      return true;
     } catch (reason) {
       setError(
         reason instanceof Error
           ? reason.message
           : "The automatic assignment draft could not be created.",
       );
+      return false;
     } finally {
       setBusy(false);
     }
@@ -2346,7 +2546,12 @@ export function WorshipTimelineApp({
     setBusy(true);
     setError("");
     try {
-      await partnerFetch(
+      const result = await partnerFetch<{
+        batchId: string;
+        state: string;
+        publishedAssignmentCount: number;
+        observedRevision: string;
+      }>(
         `/api/worship/departments/${encodeURIComponent(workspace.department.id)}/publish`,
         {
           method: "POST",
@@ -2358,6 +2563,8 @@ export function WorshipTimelineApp({
         },
         { fallbackMessage: "The schedule could not be published." },
       );
+      setServerRevision(result?.observedRevision ?? publishPreview.expectedRevision);
+      setServerTimestamp(new Date().toISOString());
       await loadWorkspace();
       setScreen("success");
     } catch (reason) {
@@ -2389,6 +2596,7 @@ export function WorshipTimelineApp({
     <div
       className={`${styles.fixedCanvas} ${styles.prototype} ${styles.theme_service_timeline} ${!publicDemo ? styles.signedInTheme : ""} ${publicDemo || sharedChrome ? styles.chromeOffsetCanvas : ""}`}
       data-public-schedule={publicDemo || undefined}
+      data-worship-timeline-root=""
     >
       {testMode ? (
         <aside className={styles.testModeBanner} role="status">
@@ -2480,6 +2688,7 @@ export function WorshipTimelineApp({
               localOnly={songLocalOnly || testMode || preview}
               localCanEdit={Boolean(songAccess?.canEdit)}
               localCanAdminister={Boolean(songAccess?.canAdminister)}
+              actorId={snapshot.capabilities.userId}
               onClose={() => {
                 setActivePanel(null);
                 setSongPlannerServiceId(null);
@@ -2495,6 +2704,7 @@ export function WorshipTimelineApp({
             <WorshipAdminPanel
               departments={snapshot.departments}
               dutyRoles={snapshot.dutyRoles}
+              authoringEnabled={authoringEnabled}
               onClose={() => setActivePanel(null)}
             />
           ) : role === "coordinator" &&
@@ -2523,6 +2733,8 @@ export function WorshipTimelineApp({
               role={role}
               preview={preview}
               error={error}
+              serverRevision={serverRevision}
+              serverTimestamp={serverTimestamp}
               onContinue={() => {
                 if (effectiveState === "error" && role === "coordinator") {
                   void loadWorkspace();
@@ -2537,6 +2749,7 @@ export function WorshipTimelineApp({
               preview={preview}
               busy={busy}
               error={error}
+              actorId={snapshot.capabilities.userId}
               publishPreview={publishPreview}
               onSelectScreen={selectScreen}
               onRequireRoster={requireRoster}
@@ -2545,7 +2758,7 @@ export function WorshipTimelineApp({
                 void requestUnavailableDutyException(input)
               }
               onAutoAssign={(mode, serviceIds, seed) =>
-                void autoAssign(mode, serviceIds, seed)
+                autoAssign(mode, serviceIds, seed)
               }
               onLoadReview={() => void loadReview()}
               onPublish={(warningAcknowledged) => void publish(warningAcknowledged)}

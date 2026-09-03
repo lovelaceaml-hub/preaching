@@ -1,3 +1,4 @@
+// Fixture provenance: fictional, synthetic private-pilot accounts and grants; no real identities.
 import { newId } from "./crypto";
 import type { PartnerSql } from "./db";
 import { encryptMinistryPayload } from "./ministry-crypto";

@@ -11,7 +11,12 @@ process.env.ADMIN_PASSCODE = "sqlite-auth-test-only";
 const { getPartnerDb } = await import("./db");
 const { completeEnrollmentWithPassword } = await import("./enrollment");
 const { enforceAuthRateLimit } = await import("./rate-limit");
-const { bootstrapAdmin } = await import("./service");
+const {
+  activeActorForUser,
+  bootstrapAdmin,
+  listModuleGrants,
+  setModuleGrant,
+} = await import("./service");
 
 describe("SQLite username enrollment", () => {
   afterAll(() => {
@@ -30,6 +35,7 @@ describe("SQLite username enrollment", () => {
     );
     // Finishing setup signs the administrator in directly: under simple
     // sign-in there is no required passkey step after the password.
+    if (!setup.session) throw new Error("Bootstrap enrollment did not create a session.");
     expect(setup.session.token).toEqual(expect.any(String));
 
     const profile = await getPartnerDb().get<Record<string, unknown>>(
@@ -53,6 +59,46 @@ describe("SQLite username enrollment", () => {
     await expect(bootstrapAdmin("Pilot Administrator")).rejects.toMatchObject({
       code: "already_bootstrapped",
       status: 409,
+    });
+  });
+
+  it("lists legacy accounts as compatibility-verified and permits a module grant", async () => {
+    const db = getPartnerDb();
+    await db.run(`
+      CREATE TABLE partner_module_grants (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        module TEXT NOT NULL,
+        started_at TEXT NOT NULL,
+        ended_at TEXT,
+        granted_by_user_id TEXT NOT NULL REFERENCES partner_profiles(id),
+        grant_reason TEXT,
+        ended_by_user_id TEXT,
+        ending_reason TEXT,
+        created_at TEXT NOT NULL
+      )
+    `);
+    const profile = await db.get<Record<string, unknown>>(
+      "SELECT id FROM partner_profiles WHERE display_name = ?",
+      ["Pilot Administrator"],
+    );
+    const admin = await activeActorForUser(db, String(profile?.id));
+    expect(admin).not.toBeNull();
+    const listing = await listModuleGrants(admin!);
+    expect(listing.members.find((member) => member.id === String(profile?.id))).toMatchObject({
+      emailVerified: true,
+    });
+    const grant = await setModuleGrant(admin!, {
+      userId: String(profile?.id),
+      module: "rooms",
+      enabled: true,
+      reason: "Legacy SQLite compatibility test",
+    });
+    expect(grant).toMatchObject({
+      userId: String(profile?.id),
+      module: "rooms",
+      enabled: true,
+      changed: true,
     });
   });
 

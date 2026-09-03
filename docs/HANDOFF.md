@@ -1,6 +1,211 @@
 # LV Zion Shared App — Implementation and Release Handoff
 
-Last updated: August 28, 2026 (approved August repair applied and no-op verified)
+Last updated: September 2, 2026 (Claude lane: Section 4C implemented and gate-verified, invitations on canonical routes, legacy invitation routes retired; independent review pending; Section 5A implemented and under re-review)
+
+## Current planning gate: August 30, 2026
+
+The read-only planning and review sweep is complete. It used 21 named Luna Max
+lanes for research, design, and code review, plus two Terra challenges. No
+source, migration, test, configuration, Git, deployment, Firebase, Vercel,
+feature flag, or production data changed during the sweep. Section 4A account
+services, including authentication, Administrator, password, and outbox work,
+are committed at `6f4a9b3`; Section 4A UI and integration remain incomplete.
+Luna xhigh is active on the remaining implementation and verification under
+one executor. After correction 12, the shared foundation earned Root Sol PASS
+and a fresh Terra PASS. Checkpoint commit
+`6f4a9b3b2a5439b49752ffc60d09d0f8e8422b56` was pushed and remote-verified on
+`codex/lv-zion-app`. Section 4A account services are committed; Section 4A UI
+work remains in progress and not complete. No future
+behavior described by the planning records is live.
+
+The accepted planning blockers remain explicit gates in the active plan:
+account lifecycle and the irreversible delete boundary in Section 4A;
+duplicate-account transfer completeness, identity carriers, source freeze, and
+lock order in Section 4B; default-deny support mode in Sections 5A and 5B;
+metadata-only Firebase inventory in Section 6B; authenticated ingestion and
+source authority in Sections 7 and 8; Vercel authoring and parity in Section
+8B; cumulative readiness in Section 9A; release and stability in Sections 9B
+and 9C; and deferred redirect and cutover in Section 10.
+
+## Section 6B documentation status: prepared, review pending
+
+The static Firebase inventory and operator orientation are prepared on this
+branch. The inventory covers exactly 13 Firebase resources and remains byte
+identical at SHA-256
+`4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`. The
+[Operations Runbook](</Users/anthony/Projects/preaching/docs/OPERATIONS-RUNBOOK.md>)
+explains the current Firebase schedule authority, one-way future bridge,
+field-level Sheet precedence, manual correction, privacy exclusions, rollback,
+troubleshooting, and the operator sequence. The [Firebase data inventory](</Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md>)
+is the detailed evidence ledger.
+
+This package is repository and configuration evidence only. Counts remain `not
+measured` and live metadata remains `not queried`. The Section 8 sender source
+is `BRANCH ONLY` and `DEFAULT OFF`; the Section 7 receiver is `BRANCH ONLY`
+(committed September 2, 2026 with migration 048, controller review `PASS`,
+independent review pending), and the Section 8B backend and authoring UI are `BRANCH ONLY`
+(migration 049 authority ledger, authoring routes and Administrator
+authoring screens behind the default-off `LV_ZION_WORSHIP_AUTHORING_ENABLED`
+flag, controller reviews `PASS`, independent review pending); production migration, sender deployment,
+feature enablement, and final cutover remain `PLANNED`. Section 5B
+(support-mode interface) is `BRANCH ONLY` as of September 3, 2026. On
+September 3 Anthony directed fewer reviews, waived the pending independent
+reviews for release purposes, and authorized the release train to run without
+owner pauses; see the Build log entry "Owner direction on review tier, release
+cadence, and model pools, 2026-09-03". Section 6B received a Claude Sonnet 5 controller review `PASS` on September 2,
+2026 in the Claude lane; it is not marked complete until the pending
+independent review (Sol and Terra after September 7, 2026, or a fresh Opus
+round) is recorded. No Firebase query, write, deployment,
+migration, cutover, or production change occurred for this package.
+
+The durable evidence is the [August 30 research and review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>).
+The current branch is `codex/lv-zion-app` at HEAD and planning baseline
+`6f4a9b3b2a5439b49752ffc60d09d0f8e8422b56`, matching
+`origin/codex/lv-zion-app`. Production remains on `main` and
+is unchanged. The protected untracked plans remain unchanged:
+
+- [Entry repair backup plan](</Users/anthony/Projects/preaching/docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md>) with SHA-256 `64b80780e6e2ce92694d8ac22a4a58326da3c133283a15eb40a010f56f18293d`
+- [Worship parking and offering plan](</Users/anthony/Projects/preaching/docs/PLAN-WORSHIP-PARKING-OFFERING.md>) with SHA-256 `fb354f2f6da8d49d88ac339a65a6ec99fe439b7a4de77f4e5bf50363158ee96d`
+
+Anthony's August 30 instruction authorizes Sections 4A through 10, all named
+in-scope mutations, section commits, the final merge and push, production after
+the written gates, sequential high-risk feature enablement after immediate
+deterministic verification and rollback evidence,
+and redirect or cutover after parity. It does not waive backup, privacy,
+reconciliation, verification, review, or rollback gates. Current and future work
+uses immediate deterministic verification and rollback evidence. No monitoring,
+observation, soak, or elapsed wait window is a required gate or implementation
+lane.
+
+Routing: root Sol is controller-only. All Sol agents are limited to planning,
+research, architecture, coordination, inspection, and review only. All Terra
+agents are limited to read-only review and challenge only. Luna xhigh is the
+sole lane for implementation, verification, documentation mutation, Git,
+migrations, deployments, feature flags, release, and cutover. The fast-mode
+caps are 10 Sol, 20 Terra, and 100 Luna agents, subject to the platform limit of
+100 active agents including root Sol. Current reset availability is 99 percent,
+and no Sol or Terra mutation or operations work is assigned even at that level.
+If either family falls below 40 percent weekly availability, Sol and Terra
+return to these same original non-mutation roles. No new Sol or Terra mutation
+capsule may start, and any running one stops at its next safe boundary for Luna
+xhigh handoff. Independent read-only and disjoint absolute-path lanes may run in
+parallel. Shared and production surfaces retain one explicit owner at a time.
+Claude is usage-gated to at most three calls total, only after Sections 4B, 5A,
+and 9A.
+
+The current unit is Section 4A, Administrator account services, APIs, roles,
+and audit. Account services, including authentication, Administrator, password,
+and outbox work, are committed at `6f4a9b3`; Section 4A UI and integration remain
+incomplete. Luna xhigh is active on the remaining implementation and verification
+under one executor. The shared foundation earned Root Sol PASS and a fresh Terra
+PASS after correction 12. Section 4A is in progress and not complete. This branch
+contains canonical `/manage` and `/me` routes,
+accessible from `/`, but they are `BRANCH ONLY` and are not current production
+routes. Current production still uses legacy `/partner/manage` and
+`/partner/me`; any legacy redirect behavior is branch-only, and APIs are
+unchanged. Work continues sequentially in the current chat. The next handoff
+must not claim full Section 4A complete, fully integrated, pushed, deployed, or
+live before its gates are complete. It may identify the account-services commit
+at `6f4a9b3` as committed. Work is paused at the exact resume state recorded in
+the latest Build log entry below.
+
+## Durable pause state: August 31, 2026
+
+- Resume on branch `codex/lv-zion-app` at HEAD `6f4a9b3b2a5439b49752ffc60d09d0f8e8422b56`, which matches `origin/codex/lv-zion-app`.
+- Section 4A account services, including authentication, Administrator, password, and outbox work, are complete in commit `6f4a9b3`. Section 4A UI work, Section 4B work, the shared non-production browser guard, and Section 6B documentation remain working-tree work. Their integration gates and required reviews may be incomplete. Preserve unrelated staged and unstaged work.
+- Preserve UI snapshot `/private/tmp/lv-zion-ui-index.6NbkUI`, 35-path list SHA-256 `7f199811005c3faa32aa7e97025b529ffe1b0c483cc59f5fe593a573cb49c66a`, and prior patch SHA-256 `6312e93b31fa9f4e135808015788d4ef65aea4427afbf1058aaca5aa01dc3c93`. Current UI includes fixes through iteration 6 but remains unstaged; it passed 74 tests, build, browser, and axe checks through iteration 5. The unresolved contract is that `MembersAccessPanel` must use the reviewed `admin-accounts` authoritative `modules` and `effectiveAccess` API, not legacy `module-grants`, and must model explicit denial suppressed sources accurately.
+- Section 4B.0 has Sol and Terra PASS at migration SHA-256 `926e5ca1d10059552efb3a8a44270f7d1c2f42f62ac03c6a285f57a2ab386d21` and inventory digest `6e1fb561592a7a3625ce76583c94e1590eb72c1e8e37e632cf566d005b254c47`. Section 4B.1 has seven owned paths saved, focused 15/15 and TypeScript passed before final hardening, but latest role, collision, and reversal edits are unverified. Administrator route inventory files are protected and four routes remain unclassified.
+- No UI or backend deployment, migration application, merge, production flag change, or production change occurred. Worship Duty Section 8 sender commit `cf256009` was pushed but not deployed.
+- Resume order: (1) verify and finish the remaining Section 4A UI gates; (2) continue Section 4B, the shared non-production browser guard, and Section 6B documentation gates; (3) complete the required reviews and handoffs; (4) continue Sections 4B.2, 4C2, and 5 through 10 by the approved sequential plan.
+
+## Claude lane increment: September 2, 2026
+
+Fable coordinated Sonnet 5 and Opus 5 implementers on `codex/lv-zion-app` from the `4b21b80` checkpoint. What changed: the legacy `/api/partner/module-grants` route is retired (constant 410, zero mutation, inventory fail-closed), which closes the Section 4A first gate; the Section 4B.1 transfer service gained a full matrix test suite plus a real two-connection PostgreSQL contention test, and the defects those tests exposed were fixed; forward migration `046_app_admin_quorum_transfer.sql` corrects the last-administrator quorum for the frozen-source case (not applied anywhere non-disposable; production stays at schema 1042). Every gate passes: full suite, lint, TypeScript, 47 migrations checked and rehearsed, build, password bundle isolation, diff check.
+
+Review status: Haiku hygiene PASS, Sonnet 5 controller PASS with corrections applied, and seven fresh Opus 5 independent rounds that each returned `CHANGES_REQUIRED` with narrower findings, all corrected. After the shared five-failure rule Anthony chose two more rounds and then chose to fix the last findings and commit with the **independent review marked pending**. No independent PASS is claimed. Sol and Terra review this commit when the Codex pool refills on September 7, 2026, or Anthony authorizes another fresh Opus round. Sections 4A and 4B.1 stay open until that pass is recorded. Section 4B.2 (source-freeze integration across writers, queues, workers, exports, and ingestion) remains. Full detail, follow-ups, and limitations are in the Build log entry "Section 4A first gate closure and Section 4B.1 verification in the Claude lane, 2026-09-02" in the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>). No deployment, migration application, merge, or production change occurred.
+
+**Later the same day:** On `codex/lv-zion-app`, the next commit after `5029793` adds the Section 4C1a and 4C1b interface work and the canonical Administrator invitation routes, while Section 4C remains open to repoint the invitations panel, retire legacy invitation write routes, and finish 4C2 transfer screens. The new routes are `GET /api/partner/admin/invitations`, `POST /api/partner/admin/invitations`, `GET /api/partner/admin/invitations/[invitationId]`, `POST /api/partner/admin/invitations/[invitationId]/replace`, and `POST /api/partner/admin/invitations/[invitationId]/cancel`. All are current-session-only with a live app-admin check, idempotency key, fingerprint, required reason, and canonical authority locks. Delivery now uses the existing encrypted invitation ledger and is covered by 34 integration tests on real PostgreSQL. The new Administrator audit history view is at `/manage?tab=audit` with optional opaque account and action filtering, keyset paging, and explicit loading, empty, error, and retry states; account detail shows active session count and that lifecycle transitions revoke sessions. A browser spec, `tests/e2e/lv-zion-admin-accounts.spec.ts`, added 14 phone and desktop journeys for 28 passing assertions, including URL back, forward, refresh, bookmark, keyboard focus restore, reduced motion, 200 percent text, 320 CSS pixels, and axe checks with zero serious or critical violations. Launcher tests added in this increment assert no `networkidle` and no `process.env` spreading. The build fix on this branch now resolves the password blocklist asset from project root so production builds no longer return 503 on password-setting routes, while production on `main` was not affected.
+
+**Evening:** On `codex/lv-zion-app`, the Administrator invitations panel now uses only canonical `/api/partner/admin/invitations` routes. Legacy invitation write and list routes were retired to a constant `410` with zero mutation, while public token routes stay active. The Section 4C2 transfer screens are all URL-addressable and cover duplicate-account transfer preview, item and collision visibility, preserved-reference notes, blocker and revocation handling, required reason for apply, and both preview and apply reversal flows. In this window the controls are correctly disabled when the server flag is off. Browser evidence shows the Administrator suite passes 30 journeys and the transfer suite passes 14 journeys on both phone and desktop, including axe, keyboard, 320 CSS pixels, 200 percent text, and reduced motion checks. With these increments, Sections 4C0, 4C1a, 4C1b, and 4C2 are implemented and gate-verified, yet Section 4C remains open until the pending independent review pass by Sol and Terra after September 7, 2026, or a fresh Opus round. Gemini 3.8 Flash implemented most UI and test units and Codex Spark handled mechanical units, and these increments were reviewed by Claude over three rounds; one Gemini Antigravity quota miss was covered by a Claude Sonnet completion in the same verification flow. Next work is Section 5A, support-session security foundation, assigned to Claude Opus with migration 047.
+
+**Late afternoon:** Commit `9ee85f1` implements Section 6A Rooms fail-closed repairs on `codex/lv-zion-app`, including a retry that refetches before showing availability, a TV board that expires stale cached state to Unknown and shows Closed on a closed date, and discarding out-of-order snapshot responses. It also replaces duplicated client slot logic with one shared availability helper. The private pilot now refuses automatic administrator grants in a production environment, and an off-grid or out-of-window date fails closed as a distinct closed-date outcome. Five of those repairs were written by Codex Spark from an exact-spec order, the closed-date rule by Claude Sonnet, with two controller review rounds. Commit `855a571` adds two performance budgets and enforces zero duplicate initial private requests and private request waterfall depth at most one. Commit `18f72cd` applies cumulative browser guard coverage across all LV Zion Playwright configs, specs, and launchers with one worker and no network-idle or fixed waits, and restores backup rehearsal self-tests with two fictional rows per representative table while removing inherited production database behavior. Section 5A support-session security is implemented with migration `047`, eight exact allowlist routes, append-only audit tables, and 261 focused tests, and it remains under independent review. The 4C2 transfer screens are in final review correction, and both sections remain not deployed until independent review with Sol and Terra completes.
+
+## Lane change: September 1, 2026
+
+Anthony moved implementation to the Claude lane on September 1, 2026 because the Codex weekly pool was fully used until September 7. The baseline is `codex/lv-zion-app` at the WIP checkpoint `4b21b80`. Fable coordinates, Sonnet 5 and Opus 5 subagents implement bounded work orders, and a fresh Claude Opus 5 reviewer stands in for the Sol and Terra gates until the Codex pool refills. Every other gate and boundary is unchanged. The full record is the Build log entry "Lane change to Claude at the Section 4A and 4B boundary, 2026-09-01" in the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>).
+
+## Active LV Zion App plan
+
+The active forward plan is the [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>), including its `## Build log`. Anthony selected the Steps workflow with Sol as controller and bounded Luna executors. Work stays on `codex/lv-zion-app`; only the separately authorized production release section may merge reviewed work into `main`. Sections 1A, 1B, 2, and 3 are complete. Anthony explicitly waived the Section 2 Claude gate after five unsuccessful results, so no independent Section 2 approval is claimed. The module catalog and access foundation is locally verified but is not deployed. Section 3 is complete, fully verified, and review-complete locally after a final independent Terra `PASS` on `codex/lv-zion-app`. The third and final permitted Claude Opus review returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude approval is claimed. The implementation and pre-Git documentation were committed as `9d037c7` with subject `Complete LV Zion App Section 3` and pushed successfully to `origin/codex/lv-zion-app`. The August 30 planning gate is complete. Section 4A account services, including authentication, Administrator, password, and outbox work, are committed at `6f4a9b3`; Section 4A UI and integration remain incomplete. Luna xhigh is active on the remaining implementation and verification under one executor. The shared foundation earned Root Sol PASS and a fresh Terra PASS after correction 12. Section 4A is not complete.
+
+The August Entry repair below is complete historical release evidence.
+
+## Section 3 completion status
+
+The completed Section 3 started from baseline
+`164faf1ffea802f1db8c4e22ff77b91bebd2318f` on `codex/lv-zion-app`. Production at
+[https://lvzion.vercel.app](https://lvzion.vercel.app) remains unchanged and
+follows `main`. No production deployment, migration, or environment change
+occurred. The Section 3 features below remain branch work and are not live.
+
+What now works locally: the catalog-driven member home; accurate granted,
+account-only, denied, coming soon, archived, unavailable, and informational
+states; Preaching disabled with no route; a server-derived Administrator entry
+to `/partner/manage`; open registration with zero grants and a durable
+email-verification pending state; pending-account UI; verified-only direct
+grants on PostgreSQL with intentional legacy SQLite compatibility; five signup
+attempts per IP per hour and five per subject; signed-out navigation fails
+closed; an accessible auth and forgot-password flow; LV Zion App metadata while
+the visible wordmark stays LV Zion; unchanged manifest `id`, `start_url`, and
+`scope`; and read-only Rooms.
+
+The browser harness is fixed to `127.0.0.1:3218`, uses one worker and a fresh
+temporary SQLite database, rejects inherited or project network database
+configuration and production host or Vercel targets, forces private-pilot
+authority off, verifies Next 16 env-file suppression against installed
+`@next/env`, and cleans temporary files. Dependence on current Next 16 internal
+processed-env behavior is regression-covered and is not a user action.
+
+Final fresh evidence: dedicated real-app Playwright `32/32` in `45.0s` with one
+worker at desktop `1440 x 900` and phone `390 x 844`; focused Vitest `9 files/93
+tests`; full Vitest `83 files/738 tests`; TypeScript no-emit passed; ESLint passed
+with `0` errors and two pre-existing Rooms configuration warnings; the frozen
+verifier passed `20/20`; fidelity `member-home-phone` `0.000%`,
+`member-home-desktop` `0.026%`, and every other frozen case `0.000%`; the
+production build passed inside the isolated real-app browser harness. The
+approved PNGs and `0.01` threshold are unchanged.
+
+Seventeen Luna Max research, design, and code-review agents plus one Terra
+challenge completed the non-Preaching sweep. The approved Current LV Zion
+direction remains frozen. Later-scope findings remain with their owning
+sections and are not Section 3 blockers: Worship waterfall, bundle, offline,
+and focus work; Rooms TV false-open, hydration, races, and semantics;
+Administrator contrast, tab semantics, and phone layout; and account lifecycle
+timing and concurrency.
+
+Review disposition: the third and final permitted Claude Opus review returned
+`CHANGES_REQUIRED` with one P3: signed-in zero-grant informational cards looked
+like filled buttons while inert. Luna Max corrected informational-request to use
+a muted presentation and added account-only browser coverage for `aria-disabled`,
+absent `href`, transparent background, and zero border radius. Granted Link
+rendering and frozen references were unchanged. Two browser navigation-context
+races were stabilized with committed-document and data-design-ready waits
+without changing product behavior. A fresh final independent Terra challenge
+returned `PASS` with no actionable P0 to P3 finding after both corrections. No
+Claude approval is claimed.
+
+The cold-cache browser build initially stalled inside the restricted sandbox
+because Next could not fetch the approved Google font. A network-authorized local
+rerun completed the build and all tests. This is verification-environment
+evidence, not a product defect or user action.
+
+Section 3 is complete and review-complete locally. Commit `9d037c7`, subject
+`Complete LV Zion App Section 3`, was pushed successfully to
+`origin/codex/lv-zion-app`. Section 4A account services are committed at
+`6f4a9b3`; Section 4A UI and integration remain incomplete. Luna xhigh is active
+on the remaining implementation and verification under one executor. Both
+protected untracked plans remain outside the commit and unchanged. Production
+is unchanged and no deployment or migration occurred.
 
 ## Current Entry repair state - August 28, 2026
 
@@ -32,8 +237,9 @@ the identical reviewed revision returned an idempotent no-op with 0 changes and
 ## Verified production activation
 
 - Migration `042_worship_backup_receipts.sql` was applied through the documented
-  transaction-locked Supabase Management API procedure. Production is at schema
-  `1042`; the recorded migration checksum is
+  transaction-locked Supabase Management API procedure. The August 28 activation
+  record recorded production schema `1042`; live schema was not queried in this
+  documentation pass. The recorded migration checksum is
   `bffd3cc89ce7f07249da2a3361597aabcfcbffccc0dbbc91d04e2a9071740e56`.
 - The new `LV_ZION_BACKUP_RECEIPT_SECRET` exists as a Vercel Production Secret.
   The Mac endpoint and secret entries exist in the account Keychain. Their values
@@ -243,10 +449,12 @@ log is the authoritative history for the simple sign-in work. The older plans in
 `/Users/anthony/.claude/plans/` are **closed** — read them for history only.
 
 **5a. The older local-only Rooms handoff is superseded by fact 0a.** Sections 4
-and 5 are integrated in `main`, production is current through migration `041` /
-schema `1041`, and all three authenticated child flags remain absent. Section 6
-is next; no final cutover, Firebase retirement, or child-flag enablement is
-authorized.
+and 5 were integrated in `main`; the dated fact 0a record documented production
+through migration `041` / schema `1041` at that time, and all three authenticated
+child flags remained absent. A later August 28 activation record documents
+migration `042` / schema `1042` as the last locally documented and verified state.
+Live schema was not queried in this documentation pass. Section 6 is next; no
+final cutover, Firebase retirement, or child-flag enablement is authorized.
 
 **6. The rosters are LOADED (August 6, 2026) but nobody is linked to them yet.**
 49 members: Worship 19, Usher Sisters 9, Usher Brothers 8, Translation 7, Lobby 6,
@@ -286,7 +494,7 @@ recovery path and requires a verified address. Every email-delivery gate is clos
 
 | Gate | State | Who |
 |---|---|---|
-| Migration `027` applied to production | **closed** | Applied August 6, 2026. The current production schema is `1032`; both email-auth tables carry row-level security and the later module-grants migration is applied. |
+| Migration `027` applied to production | **closed** | Applied August 6, 2026. The later module-grants rollout record read schema `1032`; both email-auth tables carry row-level security. A later August 28 activation record documents migration `042` / schema `1042` as the last locally documented and verified state. Live schema was not queried in this documentation pass. |
 | `PARTNER_EMAIL_LOOKUP_KEY`, `PARTNER_EMAIL_ENCRYPTION_KEY_V1` in Vercel Production | **closed** | Both set. Rotating the lookup key orphans every stored address — treat it as permanent. |
 | A sending provider in Vercel Production | **closed — Brevo** | `BREVO_API_KEY` + `PARTNER_EMAIL_FROM`. It must be an **API key** (`xkeysib-…`) from the API Keys tab; an SMTP key is a different thing and every send fails with it. `email-delivery.ts` also supports Resend and picks by which key is set, so switching costs one variable. Resend was rejected because it only sends from a domain Anthony does not own. |
 | Demo mode off, so the account surfaces are reachable | **closed** | `LV_ZION_PUBLIC_DEMO=false` is live. `/signin`, `/signup`, the password-reset flow, `/partner/request-access`, and the shared-account surfaces use the real app; Preaching Companion itself remains closed by its own switch. |
@@ -340,7 +548,7 @@ How it works, end to end:
 
 | Fact | State |
 |---|---|
-| Migration `028` (`partner_access_requests`) applied to production | **closed.** Applied August 7, 2026 in Section 5. Production schema is now `1032` after the later module-grants work — see fact 12. |
+| Migration `028` (`partner_access_requests`) applied to production | **closed.** Applied August 7, 2026 in Section 5. The dated module-grants rollout record stated schema `1032`; a later August 28 activation record documents migration `042` / schema `1042` as the last locally documented and verified state. Live schema was not queried in this documentation pass. |
 | New secrets needed | **none.** It reuses `PARTNER_MINISTRY_ENCRYPTION_KEY_V1` (name + note) and the `PARTNER_EMAIL_*` keys (address), all already in Vercel Production. |
 | Open to the public | **YES, since the August 7, 2026 flip.** The page, APIs, invitation acceptance, and password setup are all reachable in the current release. |
 | Verified live after the flip | `GET /partner/request-access` → `200`; `POST /api/partner/access-requests` with an empty body → `400 invalid_name`, i.e. validating rather than refusing. No queue row was created and no mail was sent to prove it. |
@@ -384,11 +592,14 @@ Also still true and easy to get wrong:
 - **`/signin` is the one signed-out sign-in page.** Password-reset and verification
   pages are reachable without a session so the link can finish, but a reset link is
   not itself a sign-in method.
-- Production schema is **`1032`** as of August 9, 2026. Migration `028`
+- The August 9 historical release record stated production schema **`1032`**. Migration `028`
   (`partner_access_requests`, the front door) was applied on August 7 and verified —
   RLS on, trigger and four indexes present, zero browser-role grants, existing data
   untouched (6 profiles, 49 roster rows, 35 sessions) — and `029`, `030`, `031`, and
-  `032` followed; see fact 12 for their verification. **Anywhere in this file that says
+  `032` followed; see fact 12 for their verification. A later August 28 activation
+  record documents migration `042` / schema `1042` as the last locally documented
+  and verified state. Live schema was not queried in this documentation pass.
+  **Anywhere in this file that says
   `1021`, `1025`, `1026`, `1027`, `1028` or `1029` is the state at the time that
   paragraph was written, not now.**
 - The `max: 1` Postgres pool rule stands: **never** reintroduce concurrent DB reads —
@@ -497,7 +708,10 @@ migrations by `src/lib/partner/reminder-delivery.integration.test.ts`.
 
 **12. The song module is imported and the planner is open in production. Migrations
 `029` and `030` are applied, and the approved source import completed August 9,
-2026.** Production schema is **`1032`** after migrations `031` and `032`. The
+2026.** The August 9 historical rollout record stated schema **`1032`** after
+migrations `031` and `032`. A later August 28 activation record documents migration
+`042` / schema `1042` as the last locally documented and verified state. Live schema
+was not queried in this documentation pass. The
 church's source still lives in Firestore, where it remains canonical until Section
 9's dual-write is retired. LV Zion now carries the imported 509-song catalog, 110
 source setlists, 659 ordered setlist items, and 1,016 sung-history entries; the
@@ -765,7 +979,7 @@ Study Rooms became the third module on August 1, 2026.)
 | Thing | State today |
 |---|---|
 | Production app | https://lvzion.vercel.app — the shared LV Zion app. `lv-preaching.vercel.app` stays on the same project and redirects |
-| Production schema | `1032` — 33 Partner migrations, including module grants and the active Rooms domain |
+| Production schema | Last locally documented and verified state: migration `042` / schema `1042`; live schema was not queried in this documentation pass |
 | Companion in production | **Live and open to every age group** since July 31, 2026 |
 | Worship in production | **Live.** `WORSHIP_ENABLED` deliberately unset (fail-open) |
 | Worship push processing | Supabase Cron, every 5 minutes, verified `200` — see below |
@@ -894,7 +1108,7 @@ long-term fix and is **not** done yet.
 
 ## Release decisions
 
-- **Current production:** https://lvzion.vercel.app runs `main` at Supabase schema `1032`, with Worship Duty available, the public redacted Study Rooms board live, and Preaching Companion closed. The August 1 import added 18 active future Rooms reservations (4 linked; 14 unclaimed) from the Firebase source. At Anthony's direction, `lvrooms.web.app` is also live as the established Firebase scheduler; its bookings are separate from LV Zion and do not synchronize. The representative-member test was owner-waived due to time constraints. The prior Firebase Hosting release and the previous LV Zion production commit `f77ef88` remain preserved.
+- **Current production app:** https://lvzion.vercel.app runs `main` with Worship Duty available, the public redacted Study Rooms board live, and Preaching Companion closed. The last locally documented and verified production database state is Partner migration `042` / schema `1042`, recorded in the August 28 production activation record. Live schema was not queried in this documentation pass. The August 1 import added 18 active future Rooms reservations (4 linked; 14 unclaimed) from the Firebase source. At Anthony's direction, `lvrooms.web.app` is also live as the established Firebase scheduler; its bookings are separate from LV Zion and do not synchronize. The representative-member test was owner-waived due to time constraints. The prior Firebase Hosting release and the previous LV Zion production commit `f77ef88` remain preserved.
 - **Companion implementation:** is backed up on `codex/preaching-companion-iphone`; Anthony approved Companion Path for the final member UI.
 - **Companion is currently closed.** The July 30 all-age decision is preserved
   for a future reopening: when the master switch is enabled, an unset or blank
@@ -965,7 +1179,7 @@ long-term fix and is **not** done yet.
 - **Legacy Prime Time:** closed in current production and preserved only as
   historical route/data evidence. Its privacy/session remediation is included,
   and its historical records were preserved through migration.
-- **Production database:** current through Partner migration `032`/schema `1032`. A fresh encrypted backup captured 488 tables and 6,007 rows for the module-grants rollout. The earlier Rooms import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). The new `partner_module_grants` table has RLS enabled, false browser-role SELECT privileges, and zero rows at rollout. LV Zion and the Firebase scheduler do not synchronize. Older `026`/`1026` statements in this historical section describe the pre-grants release boundary.
+- **Production database at the module-grants rollout:** the historical record states Partner migration `032` / schema `1032`. A later August 28 activation record documents migration `042` / schema `1042` as the last locally documented and verified state. Live schema was not queried in this documentation pass. A fresh encrypted backup captured 488 tables and 6,007 rows for the module-grants rollout. The earlier Rooms import populated 18 active reservations/allocations and 18 immutable import audits (4 account-linked; 14 unclaimed legacy bookings). The new `partner_module_grants` table has RLS enabled, false browser-role SELECT privileges, and zero rows at rollout. LV Zion and the Firebase scheduler do not synchronize. Older `026`/`1026` statements in this historical section describe the pre-grants release boundary.
 - **Pilot boundary — NO LONGER IN FORCE (July 31, 2026).** `PREACHING_COMPANION_PILOT_AGE_GROUP_ID` was deleted from production, which opens Companion to every age group. What follows describes the boundary *while it was configured*, kept because re-adding the variable (`age_fb170d8445c36de2ddf6de1ada3e3c57`) restores exactly this behavior: seven-day availability, self-scheduling, profiles/calendar feeds, notifications, reusable joins, Contacts, and reports fail closed to the configured Male Young Adults ID, and non-pilot users retain Monday–Thursday, 4–8 PM scheduling even if pilot data was previously stored.
 - **Anthony shared account limitation:** the existing production administrator has no active Male Young Adults roster placement, so personal Companion Contacts/profile controls are correctly hidden. Real member placement remains deferred; Anthony’s separate private Mac/iPhone sample app remains fully available without sign-in.
 - **Old contact tracker:** remains private and unchanged. Its read-only retirement notice is deferred until the combined pilot succeeds.
@@ -1277,7 +1491,9 @@ Command output from July 28 is the evidence for these checks; do not substitute 
 
 ## Launch sequence (approved July 30, 2026)
 
-Sections 1–3 are done. The rest run in order, each in its own working session.
+Sections 1A, 1B, 2, and 3 are complete. Remaining sections run in order in the
+current chat, with one implementation writer at a time. Each section ends with
+its Build log, required review, commit, push, and next-section handoff.
 
 1. **Done — merge.** `origin/main` merged into `codex/lv-zion-worship-duty`
    (merge `aff5556`).

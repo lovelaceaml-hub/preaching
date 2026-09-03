@@ -1,12 +1,10 @@
-import type { NextRequest } from "next/server";
-import { json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { revokeInvitation } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest, context: { params: Promise<{ key: string }> }) {
-  const { key } = await context.params;
-  return partnerRoute(async (_request, nullableActor) => {
-    return json(await revokeInvitation(requireRouteActor(nullableActor), key));
-  }, { auth: true, write: true })(req);
-}
+export const POST = partnerCurrentSessionRoute(async () => json({
+  error: {
+    code: "invitation_route_retired",
+    message: "Invitation changes are retired. Use the Administrator account workflow. No change was made.",
+  },
+}, 410), { write: true });

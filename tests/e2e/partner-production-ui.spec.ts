@@ -493,7 +493,7 @@ test("pair-save errors remain visible inside the open dialog", async ({ page }) 
 
 test("real profile page completes optional phone verification without displaying a number", async ({ page }) => {
   await mockPartnerApi(page, "member");
-  await page.goto("/partner/me");
+  await page.goto("/me");
   await page.getByLabel("Mobile phone").fill("(702) 555-0123");
   await page.getByRole("button", { name: "Send verification code" }).click();
   await page.getByLabel("Verification code").fill("123456");
@@ -505,7 +505,7 @@ test("real profile page completes optional phone verification without displaying
 
 test("non-pilot accounts fail closed without Companion navigation, profiles, or direct Contacts access", async ({ page }) => {
   await mockPartnerApi(page, "member", { companionEnabled: false });
-  await page.goto("/partner/me");
+  await page.goto("/me");
   await expect(page.getByRole("heading", { name: "Your account" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "My preaching availability" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Contacts" })).toHaveCount(0);

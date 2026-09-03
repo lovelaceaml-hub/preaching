@@ -209,7 +209,7 @@ test("creates an invite without email and shares it through the device", async (
     });
   });
   await mockManagementApi(page);
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page.getByRole("button", { name: "Invite person" }).click();
   await page.getByRole("button", { name: "Create invitation" }).click();
 
@@ -244,7 +244,7 @@ test("creates an invite without email and shares it through the device", async (
 
 test("invites a new group leader by private link without email", async ({ page }) => {
   await mockManagementApi(page, { viewerHasUnit: true });
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: "Structure" })
@@ -285,7 +285,7 @@ test("invites a new group leader by private link without email", async ({ page }
 
 test("keeps the current leader active while a no-email replacement invite is accepted", async ({ page }) => {
   await mockManagementApi(page, { existingLeader: true });
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: "Structure" })
@@ -316,7 +316,7 @@ test("keeps the current leader active while a no-email replacement invite is acc
 
 test("warns before replacing a link when PIN setup is in progress", async ({ page }) => {
   await mockManagementApi(page, { inviteStatus: "setting_up" });
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: /^Invitations/ })
@@ -339,7 +339,7 @@ test("warns before replacing a link when PIN setup is in progress", async ({ pag
 
 test("repairs a pre-title invitation before replacing its link", async ({ page }) => {
   await mockManagementApi(page, { inviteStatus: "pending", missingInviteTitle: true });
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: /^Invitations/ })
@@ -360,7 +360,7 @@ test("repairs a pre-title invitation before replacing its link", async ({ page }
 
 test("keeps a stale archive 409 visible inside the archive dialog", async ({ page }) => {
   await mockManagementApi(page, { staleArchive: true });
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: "Structure" })
@@ -409,7 +409,7 @@ test("creates multiple groups with units once and shows immediate progress", asy
     }, 201);
   });
 
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page
     .getByRole("navigation", { name: "Organization sections" })
     .getByRole("button", { name: "Structure" })
@@ -452,7 +452,7 @@ test("creates a group and units inside an overlapping admin invitation", async (
     }],
   }, 201));
 
-  await page.goto("/partner/manage");
+  await page.goto("/manage");
   await page.getByRole("button", { name: "Invite person" }).click();
   await page.getByRole("button", { name: "Create invitation" }).click();
 

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "project": "LV Zion App",
+  "section": "Section 1A",
+  "decision": "Current LV Zion is selected for Section 1A. No new external asset is adopted.",
+  "categories": [
+    {
+      "id": "layout-templates",
+      "relevant": false,
+      "reason": "The three directions use original composition and typography; external layout templates would constrain the direction choice and add no needed job.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "components",
+      "relevant": false,
+      "reason": "Existing product primitives and bespoke semantic controls are sufficient; no external component kit performs a needed job in Section 1A.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "icons",
+      "relevant": false,
+      "reason": "The existing Lucide icon package is retained for production; no new icon package or external icon asset performs a needed job in Section 1A.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "typography",
+      "relevant": false,
+      "reason": "Production remains Instrument Sans with no runtime font download; Public Sans is only a Stitch working stand-in, so no new typography asset performs a needed job in Section 1A.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "photography",
+      "relevant": false,
+      "reason": "Photography would introduce unnecessary identity and privacy risk into fictional member and administrator directions; no photo performs a needed job.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "illustration",
+      "relevant": false,
+      "reason": "The Section 1A contracts rely on service hierarchy, rules, whitespace, and neutral icons; decorative illustration, church imagery, and cross imagery perform no needed job.",
+      "referenceCandidates": []
+    },
+    {
+      "id": "motion",
+      "relevant": false,
+      "reason": "Only functional state feedback is needed and it must respect reduced-motion preferences; no new motion package performs a needed job in Section 1A.",
+      "referenceCandidates": []
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { addDays, isPreachingDay, isValidDate } from "@/lib/dates";
 import { SLOT_KEYS } from "@/lib/constants";
 import { hashSecret, newId, newOpaqueToken, recipientHash } from "./crypto";
-import { getPartnerDb, type PartnerSql } from "./db";
+import { getPartnerDb, type PartnerSql, type SqlRunResult } from "./db";
 import { AUTH_POLICY, sessionLifetimeFor } from "./auth-policy";
 import {
   canPublishAgeGroup,
@@ -40,6 +40,7 @@ import {
   CONFIRMATION_STATUSES,
   PARTNER_ROLES,
   PartnerError,
+  UNVERIFIED_MODULE_GRANT_ERROR,
   type AssignmentInput,
   type AvailabilityStatus,
   type ConfirmationStatus,
@@ -51,18 +52,61 @@ import {
 } from "./types";
 import { PRIVATE_PILOT_SESSION_ID } from "./private-pilot";
 import {
-  PARTNER_MODULES,
+  advanceAuthorityRevisionAtomically,
+  acquireCanonicalAuthorityLocks,
+  assertLastAdminQuorum,
+  assertHeldLeadershipScopeLocks,
+  asPassedTransactionContext,
+  ensureCanonicalAuthorityLocks,
+  hasCanonicalAuthorityLocks,
+  leadershipScopeKeysFromInvitation,
+  revalidateCurrentSession,
+  transitionProfileAtomically,
+  type PassedTransactionContext,
+  withPassedTransactionContext,
+} from "./account-authority";
+import {
+  canActivateModuleCatalogEntry,
+  DEFAULT_MODULE_CATALOG,
+  deriveModuleAccessDecisions,
+  APPROVED_MODULE_ICON_KEYS,
   deriveModuleAccess,
-  type PartnerModule,
+  isModuleCatalogKey,
+  MODULE_CATALOG_KEYS,
+  type ModuleCatalogEntry,
 } from "../module-access";
 
 type Row = Record<string, unknown>;
+
+function mapLastAdminError(error: unknown): PartnerError | null {
+  if (error instanceof PartnerError && (error.code === "last_admin" || error.code === "last_admin_protected")) {
+    return new PartnerError("last_admin", "Keep another active Administrator before changing this account.", 409);
+  }
+  if (error instanceof Error && /another (?:authenticating|active) administrator/i.test(error.message)) {
+    return new PartnerError("last_admin", "Keep another active Administrator before changing this account.", 409);
+  }
+  return null;
+}
 
 type ModuleGrantView = {
   id: string;
   startedAt: string;
   grantReason: string | null;
 };
+
+type ModuleDenialView = {
+  id: string;
+  startedAt: string;
+  denialReason: string | null;
+};
+
+function moduleDenialView(row: Row): ModuleDenialView {
+  return {
+    id: String(row.id),
+    startedAt: String(row.started_at),
+    denialReason: row.denial_reason ? String(row.denial_reason) : null,
+  };
+}
 
 async function requireModuleGrantsTable(db: PartnerSql): Promise<void> {
   const relation = db.dialect === "postgres"
@@ -79,6 +123,46 @@ async function requireModuleGrantsTable(db: PartnerSql): Promise<void> {
   }
 }
 
+async function requireModuleCatalogTable(db: PartnerSql): Promise<void> {
+  if (db.dialect !== "postgres") {
+    throw new PartnerError(
+      "module_catalog_unavailable",
+      "Module catalog administration requires PostgreSQL.",
+      503,
+    );
+  }
+  const relation = await db.get<Row>(
+    "SELECT to_regclass('public.partner_module_catalog') AS relation_name",
+  );
+  if (!relation?.relation_name) {
+    throw new PartnerError(
+      "module_catalog_unavailable",
+      "Module catalog is not available on this deployment yet.",
+      503,
+    );
+  }
+}
+
+async function requireModuleDenialsTable(db: PartnerSql): Promise<void> {
+  if (db.dialect !== "postgres") {
+    throw new PartnerError(
+      "module_denials_unavailable",
+      "Module denial administration requires PostgreSQL.",
+      503,
+    );
+  }
+  const relation = await db.get<Row>(
+    "SELECT to_regclass('public.partner_module_denials') AS relation_name",
+  );
+  if (!relation?.relation_name) {
+    throw new PartnerError(
+      "module_denials_unavailable",
+      "Module access controls are not available on this deployment yet.",
+      503,
+    );
+  }
+}
+
 function moduleGrantView(row: Row): ModuleGrantView {
   return {
     id: String(row.id),
@@ -87,10 +171,18 @@ function moduleGrantView(row: Row): ModuleGrantView {
   };
 }
 
-const DEFAULT_INVITE_HOURS = 72;
+export const DEFAULT_INVITE_HOURS = 72;
 
 function now(): string {
   return new Date().toISOString();
+}
+
+async function databaseNow(db: PartnerSql): Promise<string> {
+  const row = await db.get<Row>("SELECT CURRENT_TIMESTAMP AS current_timestamp");
+  const value = row?.current_timestamp;
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === "string" && value) return value;
+  throw new PartnerError("database_time_unavailable", "The database clock is unavailable.", 503);
 }
 
 function truthy(value: unknown): boolean {
@@ -132,6 +224,12 @@ async function organizationWrite(
 }
 
 function mapProfile(row: Row): PartnerProfile {
+  const lifecycleState = row.lifecycle_state === "operational" ||
+    row.lifecycle_state === "suspended" ||
+    row.lifecycle_state === "deletion_review" ||
+    row.lifecycle_state === "deactivated"
+    ? row.lifecycle_state
+    : "operational";
   return {
     id: String(row.id),
     displayName: String(row.display_name),
@@ -139,6 +237,20 @@ function mapProfile(row: Row): PartnerProfile {
     memberTitle: cleanMemberTitle(row.member_title, false),
     language: row.language === "es" ? "es" : "en",
     active: truthy(row.active),
+    lifecycleState,
+    lifecycleVersion: Number.isFinite(Number(row.lifecycle_version))
+      ? Number(row.lifecycle_version)
+      : 1,
+    accountRevision: Number.isFinite(Number(row.account_revision))
+      ? Number(row.account_revision)
+      : 1,
+    authGeneration: Number.isFinite(Number(row.auth_generation))
+      ? Number(row.auth_generation)
+      : 1,
+    transferInProgress: truthy(row.transfer_in_progress),
+    transferRevision: Number.isFinite(Number(row.transfer_revision))
+      ? Number(row.transfer_revision)
+      : 1,
   };
 }
 
@@ -187,6 +299,16 @@ export async function actorDto(actor: PartnerActor) {
     scopes: {
       isAppAdmin: actor.isAppAdmin,
       modules: actor.modules,
+      moduleDecisions: Object.fromEntries(
+        Object.entries(actor.moduleDecisions ?? {})
+          .filter(([key, decision]) => actor.isAppAdmin || key === "worship" || key === "rooms" || decision.granted)
+          .map(([key, decision]) => [key, {
+            key,
+            granted: decision.granted,
+            canActivate: decision.canActivate,
+            status: decision.status,
+          }]),
+      ),
       ageGroupIds: actor.ageGroupIds,
       managedGroupIds: actor.managedGroupIds,
       managedUnitIds: actor.managedUnitIds,
@@ -345,7 +467,9 @@ async function buildActor(
     db.dialect === "postgres"
       ? (precomputed.worshipRoles ?? await activeWorshipDepartmentRoles(db, userId)).length > 0
       : false;
+  const moduleCatalog = await activeModuleCatalog(db);
   const activeGrantedModules = await activeModuleGrants(db, userId);
+  const activeDeniedModules = await activeModuleDenials(db, userId);
   const isAppAdmin = capabilities.canManageAllOrganization;
   // Open sign-up (2026-08-07): an account with no membership, no role, and no
   // worship row is still a signed-in account — returning null here used to
@@ -369,6 +493,15 @@ async function buildActor(
       isAppAdmin,
       hasWorshipDepartmentMembership: hasWorshipMembership,
       activeGrantedModules,
+      activeDeniedModules,
+      catalog: moduleCatalog ?? DEFAULT_MODULE_CATALOG,
+    }),
+    moduleDecisions: deriveModuleAccessDecisions({
+      isAppAdmin,
+      hasWorshipDepartmentMembership: hasWorshipMembership,
+      activeGrantedModules,
+      activeDeniedModules,
+      catalog: moduleCatalog ?? DEFAULT_MODULE_CATALOG,
     }),
     isAppAdmin,
     ageGroupIds: capabilities.activeRosterPlacement
@@ -387,11 +520,15 @@ async function buildActor(
  * runs, and re-probing until then keeps that from needing a redeploy.
  */
 let worshipMembershipsTableSeen = false;
+let moduleCatalogTableSeen = false;
 let moduleGrantsTableSeen = false;
+let moduleDenialsTableSeen = false;
 
 export function resetAuthorizationTableCacheForTests(): void {
   worshipMembershipsTableSeen = false;
+  moduleCatalogTableSeen = false;
   moduleGrantsTableSeen = false;
+  moduleDenialsTableSeen = false;
 }
 
 async function activeWorshipDepartmentRoles(
@@ -424,7 +561,10 @@ async function activeWorshipDepartmentRoles(
 async function activeModuleGrants(
   db: PartnerSql,
   userId: string,
-): Promise<PartnerModule[]> {
+): Promise<string[]> {
+  // Module catalog administration and denial history are PostgreSQL-only.
+  // Legacy SQLite actors keep the seeded shipped-module compatibility policy
+  // and never compare their text timestamps against PostgreSQL intervals.
   if (db.dialect !== "postgres") return [];
   if (!moduleGrantsTableSeen) {
     const schema = await db.get<Row>(
@@ -441,9 +581,88 @@ async function activeModuleGrants(
         AND ended_at IS NULL`,
     [userId],
   );
-  return rows.flatMap((row) =>
-    row.module === "worship" || row.module === "rooms" ? [row.module] : [],
+  return rows.flatMap((row) => typeof row.module === "string" ? [row.module] : []);
+}
+
+function mapModuleCatalogRow(row: Row): ModuleCatalogEntry {
+  const key = String(row.module_key ?? row.key);
+  const displayName = String(row.display_name ?? row.name ?? "");
+  const status = row.status === "active" || row.status === "coming_soon" || row.status === "archived"
+    ? row.status
+    : "coming_soon";
+  const accessPolicy = row.access_policy === "public" ? "public" : "private";
+  return {
+    key,
+    moduleKey: key,
+    name: displayName,
+    displayName,
+    description: String(row.description ?? ""),
+    route: row.route === null || row.route === undefined ? null : String(row.route),
+    internalRoute: row.route === null || row.route === undefined ? null : String(row.route),
+    iconKey: row.icon_key === null || row.icon_key === undefined ? null : String(row.icon_key),
+    status,
+    accessPolicy,
+    sortOrder: Number(row.sort_order ?? 0),
+    createdAt: row.created_at ? String(row.created_at) : undefined,
+    updatedAt: row.updated_at ? String(row.updated_at) : undefined,
+    archivedAt: row.archived_at ? String(row.archived_at) : null,
+    preArchiveStatus: row.pre_archive_status === "active" || row.pre_archive_status === "coming_soon"
+      ? row.pre_archive_status
+      : null,
+  };
+}
+
+async function activeModuleCatalog(db: PartnerSql): Promise<ModuleCatalogEntry[] | null> {
+  if (db.dialect !== "postgres") return null;
+  if (!moduleCatalogTableSeen) {
+    const schema = await db.get<Row>(
+      "SELECT to_regclass('public.partner_module_catalog') AS relation_name",
+    );
+    if (!schema?.relation_name) return null;
+    moduleCatalogTableSeen = true;
+  }
+  const rows = await db.all<Row>(
+    `SELECT module_key, display_name, description, route, icon_key, status,
+            access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+       FROM partner_module_catalog
+      ORDER BY sort_order, module_key`,
   );
+  return rows.map(mapModuleCatalogRow);
+}
+
+/**
+ * Member-home callers receive the live ordering and status when the catalog is
+ * present. The seeded catalog keeps the pre-migration deployment readable,
+ * while executable routes still come only from the source registry.
+ */
+export async function loadMemberHomeCatalog(): Promise<ModuleCatalogEntry[]> {
+  const catalog = await activeModuleCatalog(getPartnerDb());
+  return catalog ?? [...DEFAULT_MODULE_CATALOG];
+}
+
+async function moduleDenialsAvailable(db: PartnerSql): Promise<boolean> {
+  if (db.dialect !== "postgres") return false;
+  if (!moduleDenialsTableSeen) {
+    const schema = await db.get<Row>(
+      "SELECT to_regclass('public.partner_module_denials') AS relation_name",
+    );
+    if (!schema?.relation_name) return false;
+    moduleDenialsTableSeen = true;
+  }
+  return true;
+}
+
+async function activeModuleDenials(db: PartnerSql, userId: string): Promise<string[]> {
+  if (!await moduleDenialsAvailable(db)) return [];
+  const rows = await db.all<Row>(
+    `SELECT module
+       FROM partner_module_denials
+      WHERE user_id = ?
+        AND started_at <= CURRENT_TIMESTAMP
+        AND ended_at IS NULL`,
+    [userId],
+  );
+  return rows.flatMap((row) => typeof row.module === "string" ? [row.module] : []);
 }
 
 export async function actorFromSessionToken(token: string | undefined): Promise<PartnerActor | null> {
@@ -462,8 +681,12 @@ export async function actorFromSessionToken(token: string | undefined): Promise<
           AND s.expires_at::TIMESTAMPTZ > ?::TIMESTAMPTZ
           AND (s.absolute_expires_at IS NULL OR s.absolute_expires_at > ?::TIMESTAMPTZ)
           AND s.auth_generation = p.auth_generation
+          AND s.profile_lifecycle_version = p.lifecycle_version
           AND p.active = 1
-          AND p.auth_locked_at IS NULL`,
+          AND p.lifecycle_state = 'operational'
+          AND p.deleted_at IS NULL
+          AND p.auth_locked_at IS NULL
+          AND p.transfer_in_progress = FALSE`,
       [hashSecret(token), current, current],
     )
     : await db.get<Row>(
@@ -526,7 +749,15 @@ export async function activeActorForUser(
   db: PartnerSql,
   userId: string,
 ): Promise<PartnerActor | null> {
-  const profile = await db.get<Row>("SELECT * FROM partner_profiles WHERE id = ? AND active = 1", [userId]);
+  const profile = db.dialect === "postgres"
+    ? await db.get<Row>(
+      `SELECT * FROM partner_profiles
+        WHERE id = ? AND active = 1 AND lifecycle_state = 'operational'
+          AND deleted_at IS NULL AND auth_locked_at IS NULL
+          AND transfer_in_progress = FALSE`,
+      [userId],
+    )
+    : await db.get<Row>("SELECT * FROM partner_profiles WHERE id = ? AND active = 1", [userId]);
   if (!profile) return null;
   return buildActor(db, profile, "");
 }
@@ -541,9 +772,17 @@ export async function createSession(
   const createdAt = now();
   if (db.dialect === "postgres") {
     const profile = await db.get<Row>(
-      "SELECT auth_generation FROM partner_profiles WHERE id = ?",
+      `SELECT auth_generation, lifecycle_version, active, lifecycle_state,
+              deleted_at, auth_locked_at, transfer_in_progress
+         FROM partner_profiles
+        WHERE id = ? AND active = 1 AND lifecycle_state = 'operational'
+          AND deleted_at IS NULL AND auth_locked_at IS NULL
+          AND transfer_in_progress = FALSE`,
       [userId],
     );
+    if (!profile) {
+      throw new PartnerError("account_unavailable", "The account is not available for sign-in.", 401);
+    }
     const authorization = await canonicalAuthorizationSnapshot(db, userId);
     const worshipRoles = await activeWorshipDepartmentRoles(db, userId);
     const lifetime = sessionLifetimeFor(
@@ -568,10 +807,11 @@ export async function createSession(
     ).toISOString();
     await db.run(
       `INSERT INTO partner_sessions
-       (id, token_hash, user_id, expires_at, created_at, last_seen_at, auth_generation,
+       (id, token_hash, user_id, expires_at, created_at, last_seen_at,
+         profile_lifecycle_version, auth_generation,
          authentication_method, idle_expires_at, absolute_expires_at, last_authenticated_at,
          credential_id, renewed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newId("ses"),
         hashSecret(token),
@@ -579,6 +819,7 @@ export async function createSession(
         idleExpiresAt,
         createdAt,
         createdAt,
+        Number(profile.lifecycle_version),
         Number(profile?.auth_generation ?? 1),
         authenticationMethod,
         idleExpiresAt,
@@ -743,35 +984,6 @@ async function audit(
   );
 }
 
-async function scrubAuditDetails(
-  db: PartnerSql,
-  input: { actorUserId?: string; resourceIds?: string[] },
-): Promise<void> {
-  const resourceIds = [...new Set(input.resourceIds ?? [])];
-  const conditions: string[] = [];
-  const params: unknown[] = [];
-  if (input.actorUserId) {
-    conditions.push("actor_user_id = ?");
-    params.push(input.actorUserId);
-  }
-  if (resourceIds.length > 0) {
-    conditions.push(`resource_id IN (${resourceIds.map(() => "?").join(",")})`);
-    params.push(...resourceIds);
-    for (const resourceId of resourceIds) {
-      conditions.push("CAST(before_json AS TEXT) LIKE ?");
-      params.push(`%${resourceId}%`);
-      conditions.push("CAST(after_json AS TEXT) LIKE ?");
-      params.push(`%${resourceId}%`);
-    }
-  }
-  if (conditions.length === 0) return;
-  await db.run(
-    `UPDATE partner_audit_events
-        SET before_json = NULL, after_json = NULL
-      WHERE ${conditions.join(" OR ")}`,
-    params,
-  );
-}
 
 async function lockUserAuthority(tx: PartnerSql, userId: string): Promise<void> {
   if (tx.dialect === "postgres") {
@@ -988,18 +1200,25 @@ async function lockOrganizationScopes(
   scopes: Array<{ ageGroupId: string; groupId?: string | null; unitId?: string | null }>,
 ): Promise<void> {
   if (db.dialect !== "postgres") return;
+  const keys = organizationAdvisoryKeys(scopes);
+  for (const key of keys) {
+    await db.run(
+      "SELECT pg_advisory_xact_lock(hashtext(?))",
+      [key],
+    );
+  }
+}
+
+function organizationAdvisoryKeys(
+  scopes: Array<{ ageGroupId: string; groupId?: string | null; unitId?: string | null }>,
+): string[] {
   const keys = new Set<string>();
   for (const scope of scopes) {
     keys.add(`age-group:${scope.ageGroupId}`);
     if (scope.groupId) keys.add(`group:${scope.groupId}`);
     if (scope.unitId) keys.add(`unit:${scope.unitId}`);
   }
-  for (const key of [...keys].sort()) {
-    await db.run(
-      "SELECT pg_advisory_xact_lock(hashtext(?))",
-      [`partner-organization:${key}`],
-    );
-  }
+  return [...keys].sort().map((key) => `partner-organization:${key}`);
 }
 
 async function syncLegacyMembershipRole(
@@ -1477,347 +1696,14 @@ export async function previewOrganizationDelete(actor: PartnerActor, input: Row)
   return organizationDeleteImpact(getPartnerDb(), actor, input);
 }
 
-async function anonymizeMember(
-  tx: PartnerSql,
-  actor: PartnerActor,
-  userId: string,
-  reason: string,
-): Promise<void> {
-  if (tx.dialect === "postgres") {
-    await tx.run("SELECT pg_advisory_xact_lock(?)", [728014520191]);
-    const adminRole = await tx.get<Row>(
-      `SELECT id FROM partner_global_role_appointments
-        WHERE user_id = ? AND role = 'app_admin' AND ended_at IS NULL`,
-      [userId],
-    );
-    if (adminRole) {
-      const count = await tx.get<Row>(
-        `SELECT COUNT(*) AS count FROM partner_global_role_appointments
-          WHERE role = 'app_admin' AND ended_at IS NULL`,
-      );
-      if (Number(count?.count ?? 0) <= 1) {
-        throw new PartnerError("last_admin", "Appoint another administrator before deleting this account.", 409);
-      }
-    }
-  }
-  const deletedAt = now();
-  const membershipRows = await tx.all<Row>(
-    "SELECT id FROM partner_memberships WHERE user_id = ?",
-    [userId],
+export async function deleteOrganization(actor: PartnerActor, input: Row): Promise<never> {
+  void actor;
+  void input;
+  throw new PartnerError(
+    "permanent_deletion_retired",
+    "Permanent deletion is retired. Use the Administrator account workflow for a non-destructive review.",
+    410,
   );
-  await scrubAuditDetails(tx, {
-    actorUserId: userId,
-    resourceIds: [
-      userId,
-      ...membershipRows.map((membership) => String(membership.id)),
-    ],
-  });
-  await tx.run(
-    `UPDATE partner_sessions
-        SET revoked_at = COALESCE(revoked_at, ?), credential_id = NULL
-      WHERE user_id = ?`,
-    [deletedAt, userId],
-  );
-  if (tx.dialect === "postgres") {
-    await tx.run(
-      `UPDATE partner_auth_attempts
-          SET credential_id = NULL, user_id = NULL
-        WHERE user_id = ? OR credential_id IN (
-          SELECT id FROM partner_webauthn_credentials WHERE user_id = ?
-        )`,
-      [userId, userId],
-    );
-  }
-  await tx.run("DELETE FROM partner_pin_credentials WHERE user_id = ?", [userId]);
-  await tx.run("DELETE FROM partner_webauthn_credentials WHERE user_id = ?", [userId]);
-  if (tx.dialect === "postgres") {
-    // The account email is a stored contact detail like any other, so a deleted
-    // member's address leaves with them — and the emailed links that resolve to
-    // it stop resolving to anything. Guarded on the table existing because
-    // deleting a member must keep working on a database that has not taken
-    // migration 027 yet.
-    const emailAuth = await tx.get<Row>(
-      "SELECT to_regclass('public.partner_email_auth_tokens') AS relation_name",
-    );
-    if (emailAuth?.relation_name) {
-      await tx.run("DELETE FROM partner_password_credentials WHERE user_id = ?", [userId]);
-      await tx.run("DELETE FROM partner_email_auth_tokens WHERE user_id = ?", [userId]);
-      await tx.run(
-        `UPDATE partner_profiles
-            SET email_lookup_hash = NULL, email_ciphertext = NULL, email_iv = NULL,
-                email_tag = NULL, email_key_version = NULL, email_masked = NULL,
-                email_verified_at = NULL, email_updated_at = ?
-          WHERE id = ?`,
-        [deletedAt, userId],
-      );
-    }
-  }
-  await tx.run(
-    "UPDATE partner_memberships SET active = 0, ended_at = ? WHERE user_id = ? AND active = 1",
-    [deletedAt, userId],
-  );
-  await tx.run(
-    "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE user_id = ? AND ended_at IS NULL",
-    [deletedAt, actor.user.id, userId],
-  );
-  if (tx.dialect === "postgres") {
-    await tx.run(
-      `UPDATE partner_roster_placements
-          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
-        WHERE user_id = ? AND ended_at IS NULL`,
-      [deletedAt, actor.user.id, reason, userId],
-    );
-    await tx.run(
-      `UPDATE partner_scoped_role_appointments
-          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
-        WHERE user_id = ? AND ended_at IS NULL`,
-      [deletedAt, actor.user.id, reason, userId],
-    );
-    await tx.run(
-      `UPDATE partner_global_role_appointments
-          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
-        WHERE user_id = ? AND ended_at IS NULL`,
-      [deletedAt, actor.user.id, reason, userId],
-    );
-    await tx.run(
-      `UPDATE partner_reminder_jobs
-          SET contact_preference_id = NULL,
-              status = CASE WHEN status IN ('queued', 'processing') THEN 'cancelled' ELSE status END,
-              updated_at = ?
-        WHERE user_id = ?`,
-      [deletedAt, userId],
-    );
-    await tx.run(
-      `DELETE FROM partner_contact_preferences
-        WHERE phone_identity_id IN (
-          SELECT id FROM partner_phone_identities WHERE user_id = ?
-        )`,
-      [userId],
-    );
-    await tx.run(
-      `UPDATE partner_contact_preferences
-          SET consent_recorded_by_user_id = NULL
-        WHERE consent_recorded_by_user_id = ?`,
-      [userId],
-    );
-    await tx.run(
-      `UPDATE partner_phone_identities
-          SET bound_by_user_id = NULL
-        WHERE bound_by_user_id = ? AND user_id <> ?`,
-      [userId, userId],
-    );
-    await tx.run(
-      `UPDATE partner_phone_identities
-          SET replaced_by_identity_id = NULL
-        WHERE replaced_by_identity_id IN (
-          SELECT id FROM partner_phone_identities WHERE user_id = ?
-        )`,
-      [userId],
-    );
-    await tx.run("DELETE FROM partner_phone_identities WHERE user_id = ?", [userId]);
-    await tx.run("DELETE FROM partner_phone_verification_attempts WHERE user_id = ?", [userId]);
-    await tx.run("DELETE FROM partner_webauthn_challenges WHERE user_id = ?", [userId]);
-    await tx.run(
-      `UPDATE partner_recovery_tokens
-          SET revoked_at = COALESCE(revoked_at, ?),
-              revoked_by_user_id = COALESCE(revoked_by_user_id, ?),
-              revocation_reason = COALESCE(revocation_reason, ?)
-        WHERE target_user_id = ? AND consumed_at IS NULL`,
-      [deletedAt, actor.user.id, reason, userId],
-    );
-    await tx.run(
-      `UPDATE partner_restricted_enrollment_sessions
-          SET consumed_at = COALESCE(consumed_at, ?)
-        WHERE user_id = ?`,
-      [deletedAt, userId],
-    );
-    await tx.run(
-      `DELETE FROM partner_invitation_contacts
-        WHERE invitation_id IN (
-          SELECT id FROM partner_invitations
-           WHERE accepted_by_user_id = ? OR inviter_user_id = ?
-        )`,
-      [userId, userId],
-    );
-    await tx.run("DELETE FROM partner_mutation_requests WHERE actor_user_id = ?", [userId]);
-    await tx.run(
-      `UPDATE partner_support_requests
-          SET requester_user_id = NULL,
-              reply_contact_ciphertext = NULL, reply_contact_iv = NULL,
-              reply_contact_tag = NULL, reply_contact_key_version = NULL,
-              masked_reply_contact = NULL, updated_at = ?
-        WHERE requester_user_id = ?`,
-      [deletedAt, userId],
-    );
-  }
-  await tx.run(
-    `UPDATE partner_invitations
-        SET revoked_at = CASE WHEN accepted_at IS NULL THEN COALESCE(revoked_at, ?) ELSE revoked_at END,
-            revoked_by_user_id = CASE WHEN accepted_at IS NULL THEN ? ELSE revoked_by_user_id END,
-            recipient_label = 'Deleted member', recipient_title = NULL,
-            intended_recipient_hash = NULL,
-            contact_ciphertext = NULL, contact_iv = NULL, contact_tag = NULL,
-            contact_key_version = NULL, masked_email = NULL, masked_phone = NULL,
-            contacts_purge_after = NULL, delivery_status = 'purged'
-      WHERE accepted_by_user_id = ? OR inviter_user_id = ?`,
-    [deletedAt, actor.user.id, userId, userId],
-  );
-  await tx.run("DELETE FROM partner_identities WHERE user_id = ?", [userId]);
-  await tx.run(
-    tx.dialect === "postgres"
-      ? `UPDATE partner_profiles
-          SET display_name = 'Deleted member', member_title = NULL,
-              login_name_normalized = NULL, username = NULL, username_normalized = NULL,
-              support_notification_email_ciphertext = NULL,
-              support_notification_email_iv = NULL,
-              support_notification_email_tag = NULL,
-              support_notification_email_key_version = NULL,
-              support_notification_email_masked = NULL,
-              support_notification_email_consented_at = NULL,
-              active = 0, deleted_at = ?, deleted_by_user_id = ?, deletion_reason = ?,
-              auth_generation = auth_generation + 1, updated_at = ?
-        WHERE id = ? AND deleted_at IS NULL`
-      : `UPDATE partner_profiles
-          SET display_name = 'Deleted member', member_title = NULL,
-              login_name_normalized = NULL, username = NULL, username_normalized = NULL,
-              support_notification_email_ciphertext = NULL,
-              support_notification_email_iv = NULL,
-              support_notification_email_tag = NULL,
-              support_notification_email_key_version = NULL,
-              support_notification_email_masked = NULL,
-              support_notification_email_consented_at = NULL,
-              active = 0, deleted_at = ?, deleted_by_user_id = ?, deletion_reason = ?,
-              updated_at = ?
-        WHERE id = ? AND deleted_at IS NULL`,
-    [deletedAt, actor.user.id, reason, deletedAt, userId],
-  );
-  await tx.run(
-    `INSERT INTO partner_deletion_tombstones
-      (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
-     VALUES (?, 'member', ?, 'Deleted member', ?, '{}', ?)
-     ON CONFLICT(resource_type, resource_id) DO NOTHING`,
-    [newId("del"), userId, actor.user.id, deletedAt],
-  );
-}
-
-export async function deleteOrganization(actor: PartnerActor, input: Row) {
-  const db = getPartnerDb();
-  return db.transaction(async (tx) => {
-    const preview = await organizationDeleteImpact(tx, actor, input);
-    if (!preview.canDelete) throw new PartnerError("delete_blocked", preview.warning, 409);
-    if (actor.isAppAdmin && String(input.confirmName ?? "").trim() !== preview.name) {
-      throw new PartnerError("confirmation_mismatch", `Type “${preview.name}” to confirm permanent deletion.`);
-    }
-    const scopeColumn = preview.type === "age_group"
-      ? "age_group_id"
-      : preview.type === "group"
-        ? "group_id"
-        : "unit_id";
-    const members = actor.isAppAdmin
-      ? await tx.all<Row>(
-        `SELECT DISTINCT user_id FROM partner_memberships WHERE ${scopeColumn} = ?`,
-        [preview.id],
-      )
-      : [];
-    for (const member of members) {
-      await anonymizeMember(tx, actor, String(member.user_id), `Deleted with ${preview.type}`);
-    }
-    const deletedAt = now();
-    await tx.run(
-      `UPDATE partner_invitations
-          SET revoked_at = CASE WHEN accepted_at IS NULL THEN COALESCE(revoked_at, ?) ELSE revoked_at END,
-              revoked_by_user_id = CASE WHEN accepted_at IS NULL THEN ? ELSE revoked_by_user_id END,
-              recipient_label = 'Deleted member', recipient_title = NULL,
-              intended_recipient_hash = NULL,
-              contact_ciphertext = NULL, contact_iv = NULL, contact_tag = NULL,
-              contact_key_version = NULL, masked_email = NULL, masked_phone = NULL,
-              contacts_purge_after = NULL, delivery_status = 'purged'
-        WHERE ${scopeColumn} = ?`,
-      [deletedAt, actor.user.id, preview.id],
-    );
-    const descendantUnits = preview.type === "age_group"
-      ? await tx.all<Row>("SELECT id FROM partner_units WHERE age_group_id = ? AND deleted_at IS NULL", [preview.id])
-      : preview.type === "group"
-        ? await tx.all<Row>("SELECT id FROM partner_units WHERE group_id = ? AND deleted_at IS NULL", [preview.id])
-        : [];
-    const descendantGroups = preview.type === "age_group"
-      ? await tx.all<Row>("SELECT id FROM partner_groups WHERE age_group_id = ? AND deleted_at IS NULL", [preview.id])
-      : [];
-    if (descendantUnits.length > 0) {
-      const column = preview.type === "age_group" ? "age_group_id" : "group_id";
-      await tx.run(
-        `UPDATE partner_units
-            SET name = 'Deleted unit', deleted_at = ?, deleted_by_user_id = ?,
-                archived_at = COALESCE(archived_at, ?), updated_at = ?
-          WHERE ${column} = ? AND deleted_at IS NULL`,
-        [deletedAt, actor.user.id, deletedAt, deletedAt, preview.id],
-      );
-    }
-    if (descendantGroups.length > 0) {
-      await tx.run(
-        `UPDATE partner_groups
-            SET name = 'Deleted group', deleted_at = ?, deleted_by_user_id = ?,
-                archived_at = COALESCE(archived_at, ?), updated_at = ?
-          WHERE age_group_id = ? AND deleted_at IS NULL`,
-        [deletedAt, actor.user.id, deletedAt, deletedAt, preview.id],
-      );
-    }
-    for (const descendant of descendantUnits) {
-      await tx.run(
-        `INSERT INTO partner_deletion_tombstones
-          (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
-         VALUES (?, 'unit', ?, 'Deleted unit', ?, '{}', ?)
-         ON CONFLICT(resource_type, resource_id) DO NOTHING`,
-        [newId("del"), descendant.id, actor.user.id, deletedAt],
-      );
-    }
-    for (const descendant of descendantGroups) {
-      await tx.run(
-        `INSERT INTO partner_deletion_tombstones
-          (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
-         VALUES (?, 'group', ?, 'Deleted group', ?, '{}', ?)
-         ON CONFLICT(resource_type, resource_id) DO NOTHING`,
-        [newId("del"), descendant.id, actor.user.id, deletedAt],
-      );
-    }
-    await tx.run(
-      `UPDATE ${organizationTable(preview.type)}
-          SET name = ?, deleted_at = ?, deleted_by_user_id = ?, archived_at = COALESCE(archived_at, ?), updated_at = ?
-        WHERE id = ? AND deleted_at IS NULL`,
-      [
-        preview.type === "age_group" ? "Deleted age group" : preview.type === "group" ? "Deleted group" : "Deleted unit",
-        deletedAt,
-        actor.user.id,
-        deletedAt,
-        deletedAt,
-        preview.id,
-      ],
-    );
-    await scrubAuditDetails(tx, {
-      resourceIds: [
-        preview.id,
-        ...descendantGroups.map((descendant) => String(descendant.id)),
-        ...descendantUnits.map((descendant) => String(descendant.id)),
-      ],
-    });
-    await tx.run(
-      `INSERT INTO partner_deletion_tombstones
-        (id, resource_type, resource_id, tombstone_label, deleted_by_user_id, impact_json, deleted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(resource_type, resource_id) DO NOTHING`,
-      [
-        newId("del"),
-        preview.type,
-        preview.id,
-        preview.type === "age_group" ? "Deleted age group" : preview.type === "group" ? "Deleted group" : "Deleted unit",
-        actor.user.id,
-        JSON.stringify(preview.impact),
-        deletedAt,
-      ],
-    );
-    await audit(tx, actor.user.id, preview.type === "age_group" ? preview.id : null, "organization.delete", preview.type, preview.id, null, { tombstone: true, impact: preview.impact });
-    return { id: preview.id, type: preview.type, deleted: true };
-  });
 }
 
 async function memberDeleteImpact(db: PartnerSql, actor: PartnerActor, input: Row) {
@@ -1917,21 +1803,14 @@ export async function previewMemberDelete(actor: PartnerActor, input: Row) {
   return memberDeleteImpact(getPartnerDb(), actor, input);
 }
 
-export async function deleteMember(actor: PartnerActor, input: Row) {
-  const db = getPartnerDb();
-  return db.transaction(async (tx) => {
-    const preview = await memberDeleteImpact(tx, actor, input);
-    if (!preview.canDelete) throw new PartnerError("delete_blocked", preview.warning, 409);
-    if (actor.isAppAdmin && String(input.confirmName ?? "").trim() !== preview.name) {
-      throw new PartnerError("confirmation_mismatch", `Type “${preview.name}” to confirm permanent deletion.`);
-    }
-    await anonymizeMember(tx, actor, preview.userId, "Account permanently deleted");
-    await audit(tx, actor.user.id, null, "member.delete", "member", preview.userId, null, {
-      tombstone: true,
-      impact: preview.impact,
-    });
-    return { id: preview.userId, deleted: true };
-  });
+export async function deleteMember(actor: PartnerActor, input: Row): Promise<never> {
+  void actor;
+  void input;
+  throw new PartnerError(
+    "permanent_deletion_retired",
+    "Permanent deletion is retired. Use the Administrator account workflow for a non-destructive review.",
+    410,
+  );
 }
 
 async function organizationArchivePreview(
@@ -2311,7 +2190,7 @@ export async function getMembers(
   };
 }
 
-function invitationPlacementFromInput(input: Row): InvitationPlacement {
+export function invitationPlacementFromInput(input: Row): InvitationPlacement {
   const role = input.role;
   if (!PARTNER_ROLES.includes(role as PartnerRole) || role === "app_admin") {
     throw new PartnerError("invalid_role", "Invitations may create group leaders, unit leaders, or members.");
@@ -2357,7 +2236,7 @@ type InvitationReplacements = {
   unit: string | null;
 };
 
-async function createInvitationRecord(
+export async function createInvitationRecord(
   db: PartnerSql,
   actor: PartnerActor,
   placement: InvitationPlacement,
@@ -2903,6 +2782,502 @@ async function requireInvitationStillAuthorized(db: PartnerSql, invite: Row): Pr
   }
 }
 
+const PARTNER_INVITATION_REFERENCE_FIELDS = [
+  "id",
+  "inviter_user_id",
+  "role",
+  "age_group_id",
+  "group_id",
+  "unit_id",
+  "replacement_appointment_id",
+  "grant_app_admin",
+  "grant_group_leader",
+  "grant_unit_leader",
+  "group_replacement_appointment_id",
+  "unit_replacement_appointment_id",
+] as const;
+
+function samePartnerInvitationReference(left: Row, right: Row): boolean {
+  return PARTNER_INVITATION_REFERENCE_FIELDS.every((field) => {
+    if (field.startsWith("grant_")) return truthy(left[field]) === truthy(right[field]);
+    return String(left[field] ?? "") === String(right[field] ?? "");
+  });
+}
+
+type PartnerReplacementRole = "group_leader" | "unit_leader";
+
+type PartnerReplacementExpectation = Readonly<{
+  sourceField: "replacement_appointment_id" | "group_replacement_appointment_id" | "unit_replacement_appointment_id";
+  role: PartnerReplacementRole;
+  ageGroupId: string;
+  groupId: string;
+  unitId: string | null;
+}>;
+
+export type PartnerInvitationReplacementSnapshot = Readonly<{
+  appointmentId: string;
+  membershipId: string;
+  userId: string;
+  role: string;
+  ageGroupId: string;
+  groupId: string;
+  unitId: string | null;
+  endedAt: unknown;
+  sourceFields: readonly string[];
+  expectations: readonly PartnerReplacementExpectation[];
+}>;
+
+export type PartnerInvitationAuthorityDiscovery = Readonly<{
+  invitation: Row;
+  replacementAppointments: readonly PartnerInvitationReplacementSnapshot[];
+  userIds: readonly string[];
+  leadershipScopeKeys: readonly string[];
+  partnerInvitationIds: readonly string[];
+  worshipInvitationIds: readonly string[];
+  domainAdvisoryKeys: readonly string[];
+}>;
+
+type RevalidatedClaimedInvitation = Row & {
+  readonly replacementAppointments: readonly PartnerInvitationReplacementSnapshot[];
+  readonly transitionAuthority?: Readonly<{
+    userIds: readonly string[];
+    leadershipScopeKeys: readonly string[];
+    domainAdvisoryKeys: readonly string[];
+    partnerInvitationIds: readonly string[];
+    worshipInvitationIds: readonly string[];
+  }>;
+};
+
+function claimedInvitationUnavailable(): PartnerError {
+  return new PartnerError(
+    "enrollment_unavailable",
+    "This invitation enrollment is no longer available.",
+    409,
+  );
+}
+
+function partnerReplacementExpectations(invitation: Row): PartnerReplacementExpectation[] {
+  const ageGroupId = String(invitation.age_group_id ?? "");
+  const groupId = String(invitation.group_id ?? "");
+  const unitId = invitation.unit_id ? String(invitation.unit_id) : null;
+  const primaryRole = invitation.role === "group_leader" || invitation.role === "unit_leader"
+    ? invitation.role
+    : null;
+  const expectations: PartnerReplacementExpectation[] = [];
+  const add = (
+    sourceField: PartnerReplacementExpectation["sourceField"],
+    value: unknown,
+    role: PartnerReplacementRole | null,
+    expectedUnitId: string | null,
+  ) => {
+    if (!value) return;
+    if (!role) throw claimedInvitationUnavailable();
+    expectations.push({
+      sourceField,
+      role,
+      ageGroupId,
+      groupId,
+      unitId: expectedUnitId,
+    });
+  };
+  add(
+    "replacement_appointment_id",
+    invitation.replacement_appointment_id,
+    primaryRole,
+    primaryRole === "unit_leader" ? unitId : null,
+  );
+  add(
+    "group_replacement_appointment_id",
+    invitation.group_replacement_appointment_id,
+    "group_leader",
+    null,
+  );
+  add(
+    "unit_replacement_appointment_id",
+    invitation.unit_replacement_appointment_id,
+    "unit_leader",
+    unitId,
+  );
+  return expectations;
+}
+
+function partnerReplacementScopeKeys(
+  invitation: Row,
+  expectations: readonly PartnerReplacementExpectation[],
+): string[] {
+  const keys = new Set(leadershipScopeKeysFromInvitation(invitation));
+  for (const expectation of expectations) {
+    const scopeId = expectation.role === "group_leader"
+      ? expectation.groupId
+      : expectation.unitId;
+    if (scopeId) keys.add(`partner-leadership-scope:${expectation.role}:${scopeId}`);
+  }
+  return [...keys].sort();
+}
+
+function replacementSnapshotFromRow(
+  row: Row,
+  expectations: readonly PartnerReplacementExpectation[],
+): PartnerInvitationReplacementSnapshot {
+  return {
+    appointmentId: String(row.id),
+    membershipId: String(row.membership_id ?? ""),
+    userId: String(row.user_id ?? ""),
+    role: String(row.role ?? ""),
+    ageGroupId: String(row.age_group_id ?? ""),
+    groupId: String(row.group_id ?? ""),
+    unitId: row.unit_id ? String(row.unit_id) : null,
+    endedAt: row.ended_at,
+    sourceFields: expectations.map((expectation) => expectation.sourceField),
+    expectations,
+  };
+}
+
+/**
+ * Discover all principals and leadership scopes referenced by a claimed
+ * invitation before the canonical row-lock sequence begins. Appointment rows
+ * are deliberately read without a row lock here. The locked comparison is
+ * performed by revalidateClaimedInvitation after every canonical lock phase.
+ */
+export async function discoverClaimedInvitationAuthority(
+  tx: PassedTransactionContext,
+  userId: string,
+  invitationId: string,
+): Promise<PartnerInvitationAuthorityDiscovery> {
+  const context = asPassedTransactionContext(tx);
+  const expirationPredicate = context.dialect === "postgres"
+    ? "expires_at::TIMESTAMPTZ > CURRENT_TIMESTAMP"
+    : "expires_at > CURRENT_TIMESTAMP";
+  const invitation = await context.get<Row>(
+    `SELECT id, inviter_user_id, role, age_group_id, group_id, unit_id,
+            replacement_appointment_id, grant_app_admin, grant_group_leader,
+            grant_unit_leader, group_replacement_appointment_id,
+            unit_replacement_appointment_id
+      FROM partner_invitations
+      WHERE id = ? AND (accepted_by_user_id = ? OR accepted_by_user_id IS NULL) AND accepted_at IS NULL
+        AND revoked_at IS NULL AND ${expirationPredicate}`,
+    [invitationId, userId],
+  );
+  if (!invitation?.inviter_user_id) throw claimedInvitationUnavailable();
+
+  const expectations = partnerReplacementExpectations(invitation);
+  const ids = [...new Set(expectations.map((expectation) => String(
+    invitation[expectation.sourceField],
+  )))].sort();
+  const replacementRows = ids.length === 0
+    ? []
+    : await context.all<Row>(
+      `SELECT id, membership_id, user_id, role, age_group_id, group_id,
+              unit_id, ended_at
+         FROM partner_leader_appointments
+        WHERE id IN (${ids.map(() => "?").join(", ")})
+        ORDER BY id`,
+      ids,
+    );
+  const rowsById = new Map(replacementRows.map((row) => [String(row.id), row]));
+  const snapshots: PartnerInvitationReplacementSnapshot[] = [];
+  for (const appointmentId of ids) {
+    const row = rowsById.get(appointmentId);
+    if (!row?.user_id) throw claimedInvitationUnavailable();
+    const rowExpectations = expectations.filter((expectation) =>
+      String(invitation[expectation.sourceField]) === appointmentId,
+    );
+    snapshots.push(replacementSnapshotFromRow(row, rowExpectations));
+  }
+  return {
+    invitation,
+    replacementAppointments: snapshots,
+    userIds: [userId, String(invitation.inviter_user_id), ...snapshots.map((row) => row.userId)],
+    leadershipScopeKeys: partnerReplacementScopeKeys(invitation, expectations),
+    partnerInvitationIds: [String(invitation.id)],
+    worshipInvitationIds: [],
+    domainAdvisoryKeys: organizationAdvisoryKeys([{
+      ageGroupId: String(invitation.age_group_id),
+      groupId: String(invitation.group_id),
+      unitId: invitation.unit_id ? String(invitation.unit_id) : null,
+    }]),
+  };
+}
+
+export async function discoverRelatedInvitationAuthority(
+  tx: PassedTransactionContext,
+  userId: string,
+  initial: PartnerInvitationAuthorityDiscovery,
+): Promise<PartnerInvitationAuthorityDiscovery> {
+  const context = asPassedTransactionContext(tx);
+  if (context.dialect !== "postgres") return initial;
+  const partnerRows = await context.all<Row>(
+    `SELECT invitation.id, invitation.inviter_user_id, invitation.role,
+            invitation.age_group_id, invitation.group_id, invitation.unit_id,
+            invitation.grant_group_leader, invitation.grant_unit_leader,
+            invitation.replacement_appointment_id,
+            invitation.group_replacement_appointment_id,
+            invitation.unit_replacement_appointment_id
+       FROM partner_restricted_enrollment_sessions enrollment
+       JOIN partner_invitations invitation ON invitation.id = enrollment.invitation_id
+      WHERE enrollment.user_id = ? AND enrollment.purpose = 'invitation'
+        AND enrollment.consumed_at IS NULL
+        AND enrollment.expires_at::TIMESTAMPTZ > CURRENT_TIMESTAMP
+        AND invitation.accepted_by_user_id = ? AND invitation.accepted_at IS NULL
+        AND invitation.revoked_at IS NULL
+        AND invitation.expires_at::TIMESTAMPTZ > CURRENT_TIMESTAMP
+      ORDER BY invitation.id`,
+    [userId, userId],
+  );
+  const partnerCandidates = new Map<string, Row>(partnerRows.map((row) => [String(row.id), row] as const));
+  if (String(initial.invitation.id ?? "")) {
+    partnerCandidates.set(String(initial.invitation.id), initial.invitation);
+  }
+  const appointmentIds = new Set<string>();
+  for (const invitation of partnerCandidates.values()) {
+    for (const expectation of partnerReplacementExpectations(invitation)) {
+      appointmentIds.add(String(invitation[expectation.sourceField]));
+    }
+  }
+  const appointmentRows = appointmentIds.size === 0
+    ? []
+    : await context.all<Row>(
+      `SELECT id, membership_id, user_id, role, age_group_id, group_id, unit_id, ended_at
+         FROM partner_leader_appointments
+        WHERE id IN (${[...appointmentIds].map(() => "?").join(", ")})
+        ORDER BY id`,
+      [...appointmentIds],
+    );
+  const appointmentById = new Map(appointmentRows.map((row) => [String(row.id), row]));
+  const userIds = new Set<string>(initial.userIds.map(String));
+  const leadershipScopeKeys = new Set<string>(initial.leadershipScopeKeys.map(String));
+  const domainAdvisoryKeys = new Set<string>(initial.domainAdvisoryKeys.map(String));
+  const partnerInvitationIds = new Set<string>(initial.partnerInvitationIds.map(String));
+  const worshipInvitationIds = new Set<string>(initial.worshipInvitationIds.map(String));
+  for (const invitation of partnerCandidates.values()) {
+    partnerInvitationIds.add(String(invitation.id));
+    userIds.add(String(invitation.inviter_user_id));
+    const expectations = partnerReplacementExpectations(invitation);
+    for (const key of partnerReplacementScopeKeys(invitation, expectations)) {
+      leadershipScopeKeys.add(key);
+    }
+    for (const key of organizationAdvisoryKeys([{
+      ageGroupId: String(invitation.age_group_id),
+      groupId: String(invitation.group_id),
+      unitId: invitation.unit_id ? String(invitation.unit_id) : null,
+    }])) {
+      domainAdvisoryKeys.add(key);
+    }
+    for (const expectation of expectations) {
+      const appointmentId = String(invitation[expectation.sourceField]);
+      const appointment = appointmentById.get(appointmentId);
+      if (!appointment?.user_id) throw claimedInvitationUnavailable();
+      userIds.add(String(appointment.user_id));
+    }
+  }
+  const worshipRows = await context.all<Row>(
+    `SELECT invitation.id, invitation.inviter_user_id, invitation.department_id,
+            invitation.roster_entry_id
+       FROM worship_enrollment_sessions enrollment
+       JOIN worship_invitations invitation ON invitation.id = enrollment.invitation_id
+      WHERE enrollment.user_id = ? AND enrollment.consumed_at IS NULL
+        AND enrollment.expires_at > CURRENT_TIMESTAMP
+        AND invitation.accepted_by_user_id = ? AND invitation.accepted_at IS NULL
+        AND invitation.revoked_at IS NULL AND invitation.expires_at > CURRENT_TIMESTAMP
+      ORDER BY invitation.id`,
+    [userId, userId],
+  );
+  for (const invitation of worshipRows) {
+    worshipInvitationIds.add(String(invitation.id));
+    userIds.add(String(invitation.inviter_user_id));
+    domainAdvisoryKeys.add(`worship-department:${String(invitation.department_id)}`);
+    if (invitation.roster_entry_id) {
+      domainAdvisoryKeys.add(`worship-roster:${String(invitation.roster_entry_id)}`);
+    }
+  }
+  return {
+    invitation: initial.invitation,
+    replacementAppointments: initial.replacementAppointments,
+    userIds: [...userIds].sort(),
+    leadershipScopeKeys: [...leadershipScopeKeys].sort(),
+    partnerInvitationIds: [...partnerInvitationIds].sort(),
+    worshipInvitationIds: [...worshipInvitationIds].sort(),
+    domainAdvisoryKeys: [...domainAdvisoryKeys].sort(),
+  };
+}
+
+/** Discover every active claimed invitation authority set for a target. */
+export async function discoverAllClaimedTransitionAuthority(
+  tx: PassedTransactionContext,
+  userId: string,
+): Promise<PartnerInvitationAuthorityDiscovery> {
+  return discoverRelatedInvitationAuthority(asPassedTransactionContext(tx), userId, {
+    invitation: {},
+    replacementAppointments: [],
+    userIds: [userId],
+    leadershipScopeKeys: [],
+    partnerInvitationIds: [],
+    worshipInvitationIds: [],
+    domainAdvisoryKeys: [],
+  });
+}
+
+async function revalidateReplacementAppointments(
+  tx: PassedTransactionContext,
+  discovery: PartnerInvitationAuthorityDiscovery,
+  invitation: Row,
+): Promise<readonly PartnerInvitationReplacementSnapshot[]> {
+  if (discovery.replacementAppointments.length === 0) return [];
+  const context = asPassedTransactionContext(tx);
+  const ids = discovery.replacementAppointments.map((appointment) => appointment.appointmentId);
+  const rows = await context.all<Row>(
+    `SELECT id, membership_id, user_id, role, age_group_id, group_id,
+            unit_id, ended_at
+       FROM partner_leader_appointments
+      WHERE id IN (${ids.map(() => "?").join(", ")})
+      ORDER BY id
+      FOR UPDATE`,
+    ids,
+  );
+  const rowsById = new Map(rows.map((row) => [String(row.id), row]));
+  const current: PartnerInvitationReplacementSnapshot[] = [];
+  for (const expected of discovery.replacementAppointments) {
+    const row = rowsById.get(expected.appointmentId);
+    if (!row || String(row.user_id ?? "") !== expected.userId || row.ended_at !== null) {
+      throw claimedInvitationUnavailable();
+    }
+    const matches = expected.expectations.every((expectation) =>
+      String(row.role ?? "") === expectation.role
+      && String(row.age_group_id ?? "") === expectation.ageGroupId
+      && String(row.group_id ?? "") === expectation.groupId
+      && (row.unit_id ? String(row.unit_id) : null) === expectation.unitId,
+    );
+    if (!matches) throw claimedInvitationUnavailable();
+    current.push(replacementSnapshotFromRow(row, expected.expectations));
+  }
+  const currentReferenceFields = partnerReplacementExpectations(invitation)
+    .map((expectation) => `${expectation.sourceField}:${String(invitation[expectation.sourceField])}`)
+    .sort();
+  const discoveredReferenceFields = partnerReplacementExpectations(discovery.invitation)
+    .map((expectation) => `${expectation.sourceField}:${String(discovery.invitation[expectation.sourceField])}`)
+    .sort();
+  if (currentReferenceFields.join("|") !== discoveredReferenceFields.join("|")) {
+    throw claimedInvitationUnavailable();
+  }
+  return current;
+}
+
+function replacementForScopedRole(
+  invitation: RevalidatedClaimedInvitation,
+  role: PartnerReplacementRole,
+): PartnerInvitationReplacementSnapshot | undefined {
+  const sourceField = invitation.role === role
+    ? "replacement_appointment_id"
+    : role === "group_leader"
+      ? "group_replacement_appointment_id"
+      : "unit_replacement_appointment_id";
+  return invitation.replacementAppointments.find((appointment) =>
+    appointment.sourceFields.includes(sourceField),
+  );
+}
+
+async function invalidateFormerLeaders(
+  tx: PassedTransactionContext,
+  targetUserId: string,
+  replacements: readonly PartnerInvitationReplacementSnapshot[],
+  changedAt: string,
+): Promise<void> {
+  const formerLeaderIds = [...new Set(replacements.map((replacement) => replacement.userId))]
+    .filter((userId) => userId && userId !== targetUserId)
+    .sort();
+  for (const formerLeaderId of formerLeaderIds) {
+    if (tx.dialect === "postgres") {
+      await advanceAuthorityRevisionAtomically(tx, formerLeaderId);
+    } else {
+      await tx.run(
+        `UPDATE partner_profiles
+            SET auth_generation = auth_generation + 1, updated_at = ?
+          WHERE id = ?`,
+        [changedAt, formerLeaderId],
+      );
+      await tx.run(
+        `UPDATE partner_sessions
+            SET revoked_at = COALESCE(revoked_at, ?),
+                revocation_reason_code = COALESCE(revocation_reason_code, 'admin_revoked')
+          WHERE user_id = ? AND revoked_at IS NULL`,
+        [changedAt, formerLeaderId],
+      );
+    }
+  }
+}
+
+/** Revalidate a claimed invitation after the canonical account locks are held. */
+export async function revalidateClaimedInvitation(
+  tx: PassedTransactionContext,
+  userId: string,
+  invitationId: string,
+): Promise<RevalidatedClaimedInvitation> {
+  const context = asPassedTransactionContext(tx);
+  const discovery = await discoverClaimedInvitationAuthority(context, userId, invitationId);
+  const related = await discoverRelatedInvitationAuthority(context, userId, discovery);
+  if (!hasCanonicalAuthorityLocks(context)) {
+    await acquireCanonicalAuthorityLocks(context, {
+      userIds: related.userIds,
+      leadershipScopeKeys: related.leadershipScopeKeys,
+      domainAdvisoryKeys: related.domainAdvisoryKeys,
+      partnerInvitationIds: related.partnerInvitationIds,
+      worshipInvitationIds: related.worshipInvitationIds,
+      needsAppAdminQuorum: true,
+      includeLifecycleEvent: true,
+      transitionWitness: { targetUserId: userId, actorUserId: userId },
+    });
+  } else {
+    try {
+      await ensureCanonicalAuthorityLocks(context, {
+        userIds: related.userIds,
+        leadershipScopeKeys: related.leadershipScopeKeys,
+        domainAdvisoryKeys: related.domainAdvisoryKeys,
+        partnerInvitationIds: related.partnerInvitationIds,
+        worshipInvitationIds: related.worshipInvitationIds,
+        needsAppAdminQuorum: true,
+        includeLifecycleEvent: true,
+        transitionWitness: { targetUserId: userId, actorUserId: userId },
+      });
+    } catch (error) {
+      if (error instanceof PartnerError && error.code === "authority_lock_order_violation") {
+        throw claimedInvitationUnavailable();
+      }
+      throw error;
+    }
+  }
+  const expirationPredicate = context.dialect === "postgres"
+    ? "expires_at::TIMESTAMPTZ > CURRENT_TIMESTAMP"
+    : "expires_at > CURRENT_TIMESTAMP";
+  const invite = await context.get<Row>(
+    `SELECT * FROM partner_invitations
+      WHERE id = ? AND accepted_by_user_id = ? AND accepted_at IS NULL
+        AND revoked_at IS NULL AND ${expirationPredicate}
+      FOR UPDATE`,
+    [invitationId, userId],
+  );
+  if (!invite) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+  if (!samePartnerInvitationReference(discovery.invitation, invite)) {
+    throw claimedInvitationUnavailable();
+  }
+  const replacements = await revalidateReplacementAppointments(context, discovery, invite);
+  await requireInvitationStillAuthorized(context, invite);
+  Object.defineProperty(invite, "replacementAppointments", {
+    configurable: false,
+    enumerable: false,
+    value: replacements,
+    writable: false,
+  });
+  Object.defineProperty(invite, "transitionAuthority", {
+    configurable: false,
+    enumerable: false,
+    value: related,
+    writable: false,
+  });
+  return invite as RevalidatedClaimedInvitation;
+}
+
 export async function previewInvitation(token: string, enrollmentToken?: string) {
   if (token.length < 32 || token.length > 100) throw new PartnerError("not_found", "Invitation not found.", 404);
   const db = getPartnerDb();
@@ -2943,20 +3318,57 @@ export async function previewInvitation(token: string, enrollmentToken?: string)
 export async function acceptInvitation(token: string, input: Row) {
   const displayName = cleanName(input.displayName);
   const db = getPartnerDb();
-  return db.transaction(async (tx) => {
-    const invite = await invitationPreviewRow(tx, hashSecret(token));
-    if (!invite || (invite.unit_id && !invite.unit_name)) throw new PartnerError("not_found", "Invitation not found.", 404);
-    await requireInvitationStillAuthorized(tx, invite);
-    if (invite.intended_recipient_hash) {
-      if (typeof input.intendedRecipient !== "string" || recipientHash(input.intendedRecipient) !== invite.intended_recipient_hash) {
+  return withPassedTransactionContext(db, async (tx) => {
+    const discoveredInvite = await invitationPreviewRow(tx, hashSecret(token));
+    if (!discoveredInvite || (discoveredInvite.unit_id && !discoveredInvite.unit_name)) {
+      throw new PartnerError("not_found", "Invitation not found.", 404);
+    }
+    await requireInvitationStillAuthorized(tx, discoveredInvite);
+    if (discoveredInvite.intended_recipient_hash) {
+      if (typeof input.intendedRecipient !== "string" || recipientHash(input.intendedRecipient) !== discoveredInvite.intended_recipient_hash) {
         throw new PartnerError("not_found", "Invitation not found.", 404);
       }
     }
+    const userId = newId("usr");
+    const discovery = await discoverClaimedInvitationAuthority(
+      tx,
+      userId,
+      String(discoveredInvite.id),
+    );
+    const domainAdvisoryKeys = organizationAdvisoryKeys([
+      {
+        ageGroupId: String(discoveredInvite.age_group_id),
+        groupId: String(discoveredInvite.group_id),
+        unitId: discoveredInvite.unit_id ? String(discoveredInvite.unit_id) : null,
+      },
+    ]);
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: discovery.userIds,
+      leadershipScopeKeys: discovery.leadershipScopeKeys,
+      domainAdvisoryKeys,
+      partnerInvitationIds: [String(discoveredInvite.id)],
+      needsAppAdminQuorum: true,
+      includeLifecycleEvent: true,
+    });
+    const lockedInvite = await tx.get<Row>(
+      `SELECT * FROM partner_invitations
+        WHERE id = ? AND accepted_at IS NULL AND accepted_by_user_id IS NULL
+          AND revoked_at IS NULL
+        FOR UPDATE`,
+      [discoveredInvite.id],
+    );
+    if (!lockedInvite || !samePartnerInvitationReference(discovery.invitation, lockedInvite)) {
+      throw new PartnerError("not_found", "Invitation not found.", 404);
+    }
+    const invite = { ...discoveredInvite, ...lockedInvite };
+    await requireInvitationStillAuthorized(tx, invite);
     const claimedAt = now();
     const identityHash = invite.intended_recipient_hash
       ? String(invite.intended_recipient_hash)
       : null;
-    const identity = identityHash ? await tx.get<Row>("SELECT user_id FROM partner_identities WHERE recipient_hash = ?", [identityHash]) : undefined;
+    const identity = identityHash
+      ? await tx.get<Row>("SELECT user_id FROM partner_identities WHERE recipient_hash = ? FOR UPDATE", [identityHash])
+      : undefined;
     if (identity) {
       throw new PartnerError(
         "existing_account",
@@ -2964,7 +3376,6 @@ export async function acceptInvitation(token: string, input: Row) {
         409,
       );
     }
-    const userId = newId("usr");
     const membershipId = newId("mem");
     const appointmentId: string | null = null;
     await tx.run(
@@ -3029,34 +3440,138 @@ export async function acceptInvitation(token: string, input: Row) {
 }
 
 export async function activateClaimedInvitation(
-  tx: PartnerSql,
+  tx: PassedTransactionContext,
   userId: string,
   invitationId: string,
 ): Promise<void> {
-  const invite = await tx.get<Row>(
-    `SELECT * FROM partner_invitations
-      WHERE id = ? AND accepted_by_user_id = ? AND accepted_at IS NULL
-        AND revoked_at IS NULL
-      FOR UPDATE`,
-    [invitationId, userId],
-  );
-  if (!invite) {
-    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
-  }
-  await lockUserAuthority(tx, userId);
-  await requireInvitationStillAuthorized(tx, invite);
+  const context = asPassedTransactionContext(tx);
+  const invite = await revalidateClaimedInvitation(context, userId, invitationId);
   const membership = await tx.get<Row>(
-    "SELECT * FROM partner_memberships WHERE user_id = ? AND active = 0 ORDER BY started_at DESC LIMIT 1",
+    tx.dialect === "postgres"
+      ? "SELECT * FROM partner_memberships WHERE user_id = ? AND active = 0 ORDER BY started_at DESC, id DESC LIMIT 1 FOR UPDATE"
+      : "SELECT * FROM partner_memberships WHERE user_id = ? AND active = 0 ORDER BY started_at DESC LIMIT 1",
     [userId],
   );
   if (!membership) {
     throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
   }
+
+  const scopedRoles = [
+    ...(truthy(invite.grant_group_leader) || invite.role === "group_leader"
+      ? ["group_leader" as const]
+      : []),
+    ...(truthy(invite.grant_unit_leader) || invite.role === "unit_leader"
+      ? ["unit_leader" as const]
+      : []),
+  ];
+  const activeAppointments = new Map<PartnerReplacementRole, Row | undefined>();
+  for (const scopedRole of scopedRoles) {
+    if (scopedRole === "unit_leader" && !invite.unit_id) {
+      throw new PartnerError(
+        "leadership_conflict",
+        "This unit leadership invitation no longer has a unit.",
+        409,
+      );
+    }
+    const replacement = replacementForScopedRole(invite, scopedRole);
+    assertHeldLeadershipScopeLocks(tx, [
+      `partner-leadership-scope:${scopedRole}:${scopedRole === "group_leader"
+        ? String(invite.group_id)
+        : String(invite.unit_id)}`,
+    ]);
+    const scopeColumn = scopedRole === "group_leader" ? "group_id" : "unit_id";
+    const scopeId = scopedRole === "group_leader" ? invite.group_id : invite.unit_id;
+    const activeAppointment = await tx.get<Row>(
+      `SELECT id FROM partner_leader_appointments
+        WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL
+        ORDER BY id
+        FOR UPDATE`,
+      [scopeId, scopedRole],
+    );
+    if (
+      activeAppointment
+      && String(activeAppointment.id) !== String(replacement?.appointmentId ?? "")
+    ) {
+      throw new PartnerError(
+        "leadership_conflict",
+        "This leadership assignment changed. Ask the inviter for a new link.",
+        409,
+      );
+    }
+    activeAppointments.set(scopedRole, activeAppointment);
+  }
+
   const activatedAt = now();
-  await tx.run(
-    "UPDATE partner_profiles SET active = 1, updated_at = ? WHERE id = ? AND active = 0",
-    [activatedAt, userId],
-  );
+  const lifecycleFoundationReady = tx.dialect === "postgres" && Boolean(await tx.get<Row>(
+    `SELECT 1 AS present
+       FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'partner_profiles'
+        AND column_name = 'lifecycle_state'`,
+  ));
+  const profileBeforeActivation = lifecycleFoundationReady
+    ? await tx.get<Row>(
+      `SELECT lifecycle_state, lifecycle_version, account_revision, auth_generation
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
+      [userId],
+    )
+    : undefined;
+  const profileUpdate = lifecycleFoundationReady
+    ? await (async () => {
+      if (!profileBeforeActivation) {
+        throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+      }
+      const transitioned = await transitionProfileAtomically(tx, {
+        userId,
+        fromState: String(profileBeforeActivation.lifecycle_state),
+        toState: "operational",
+        expectedLifecycleVersion: Number(profileBeforeActivation.lifecycle_version),
+        expectedAccountRevision: Number(profileBeforeActivation.account_revision),
+        expectedAuthGeneration: Number(profileBeforeActivation.auth_generation),
+        active: true,
+        actorUserId: userId,
+        sessionId: null,
+        eventType: "reactivated",
+        reasonCode: "lifecycle_transition",
+        reason: "Accepted partner invitation",
+        canonicalAuthority: {
+          userIds: invite.transitionAuthority?.userIds ?? [
+            userId,
+            String(invite.inviter_user_id),
+            ...invite.replacementAppointments.map((appointment) => appointment.userId),
+          ],
+          leadershipScopeKeys: invite.transitionAuthority?.leadershipScopeKeys
+            ?? leadershipScopeKeysFromInvitation(invite),
+          domainAdvisoryKeys: invite.transitionAuthority?.domainAdvisoryKeys
+            ?? organizationAdvisoryKeys([{
+              ageGroupId: String(invite.age_group_id),
+              groupId: String(invite.group_id),
+              unitId: invite.unit_id ? String(invite.unit_id) : null,
+            }]),
+          partnerInvitationIds: invite.transitionAuthority?.partnerInvitationIds ?? [invitationId],
+          worshipInvitationIds: invite.transitionAuthority?.worshipInvitationIds ?? [],
+          needsAppAdminQuorum: true,
+          includeLifecycleEvent: true,
+          transitionWitness: { targetUserId: userId, actorUserId: userId },
+        },
+        });
+      return { changes: 1, ...transitioned };
+    })()
+    : await tx.run(
+      "UPDATE partner_profiles SET active = 1, updated_at = ? WHERE id = ? AND active = 0",
+      [activatedAt, userId],
+    );
+  if (profileUpdate.changes !== 1) {
+    throw new PartnerError("enrollment_unavailable", "This invitation enrollment is no longer available.", 409);
+  }
+  if (lifecycleFoundationReady) {
+    await invalidateFormerLeaders(
+      tx,
+      userId,
+      invite.replacementAppointments,
+      activatedAt,
+    );
+  }
   const activated = await tx.run(
     "UPDATE partner_memberships SET active = 1, ended_at = NULL WHERE id = ? AND active = 0",
     [membership.id],
@@ -3088,41 +3603,12 @@ export async function activateClaimedInvitation(
   }
 
   const appointmentIds: string[] = [];
-  const scopedRoles = [
-    ...(truthy(invite.grant_group_leader) || invite.role === "group_leader"
-      ? ["group_leader" as const]
-      : []),
-    ...(truthy(invite.grant_unit_leader) || invite.role === "unit_leader"
-      ? ["unit_leader" as const]
-      : []),
-  ];
   for (const scopedRole of scopedRoles) {
-    if (scopedRole === "unit_leader" && !invite.unit_id) {
-      throw new PartnerError(
-        "leadership_conflict",
-        "This unit leadership invitation no longer has a unit.",
-        409,
-      );
-    }
-    const replacementAppointmentId = invite.role === scopedRole
-      ? invite.replacement_appointment_id
-      : scopedRole === "group_leader"
-        ? invite.group_replacement_appointment_id
-        : invite.unit_replacement_appointment_id;
-    await lockLeadershipScope(
-      tx,
-      scopedRole,
-      String(invite.group_id),
-      invite.unit_id ? String(invite.unit_id) : null,
-    );
+    const replacement = replacementForScopedRole(invite, scopedRole);
+    const replacementAppointmentId = replacement?.appointmentId ?? null;
     const scopeColumn = scopedRole === "group_leader" ? "group_id" : "unit_id";
     const scopeId = scopedRole === "group_leader" ? invite.group_id : invite.unit_id;
-    const activeAppointment = await tx.get<Row>(
-      `SELECT id FROM partner_leader_appointments
-        WHERE ${scopeColumn} = ? AND role = ? AND ended_at IS NULL
-        FOR UPDATE`,
-      [scopeId, scopedRole],
-    );
+    const activeAppointment = activeAppointments.get(scopedRole);
     if (
       activeAppointment &&
       String(activeAppointment.id) !== String(replacementAppointmentId ?? "")
@@ -3149,18 +3635,13 @@ export async function activateClaimedInvitation(
       [activatedAt, invitationId, scopedRole, scopeId],
     );
     if (replacementAppointmentId) {
-      const old = await tx.get<Row>(
-        `SELECT * FROM partner_leader_appointments
-          WHERE id = ? AND ended_at IS NULL AND role = ? AND age_group_id = ? AND group_id = ?
-          FOR UPDATE`,
-        [replacementAppointmentId, scopedRole, invite.age_group_id, invite.group_id],
-      );
-      if (!old || (scopedRole === "unit_leader" && old.unit_id !== invite.unit_id)) {
+      const old = replacement;
+      if (!old) {
         throw new PartnerError("leadership_conflict", "The leadership assignment changed. Ask the inviter for a new link.", 409);
       }
       await tx.run(
         "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
-        [activatedAt, invite.inviter_user_id, old.id],
+        [activatedAt, invite.inviter_user_id, old.appointmentId],
       );
       if (tx.dialect === "postgres") {
         await tx.run(
@@ -3171,14 +3652,14 @@ export async function activateClaimedInvitation(
           [
             activatedAt,
             invite.inviter_user_id,
-            old.user_id,
+            old.userId,
             scopedRole,
             invite.group_id,
-            invite.unit_id ?? null,
+            scopedRole === "group_leader" ? null : invite.unit_id ?? null,
           ],
         );
       }
-      await syncLegacyMembershipRole(tx, String(old.membership_id), String(old.user_id));
+      await syncLegacyMembershipRole(tx, old.membershipId, old.userId);
     }
     if (tx.dialect === "postgres" && rosterPlacementId) {
       await tx.run(
@@ -3428,10 +3909,12 @@ export async function listModuleGrants(actor: PartnerActor) {
   requireAdmin(actor);
   const db = getPartnerDb();
   await requireModuleGrantsTable(db);
+  const catalog = await activeModuleCatalog(db) ?? [...DEFAULT_MODULE_CATALOG];
+  const denialsAvailable = await moduleDenialsAvailable(db);
 
   const emailColumns = db.dialect === "postgres"
     ? "p.email_masked, p.email_verified_at,"
-    : "NULL AS email_masked, NULL AS email_verified_at,";
+    : "NULL AS email_masked,";
   const appAdminExpression = db.dialect === "postgres"
     ? `EXISTS (
           SELECT 1 FROM partner_global_role_appointments app_role
@@ -3455,18 +3938,42 @@ export async function listModuleGrants(actor: PartnerActor) {
   );
   const grants = await db.all<Row>(
     `SELECT id, user_id, module, started_at, grant_reason
-       FROM partner_module_grants
-      WHERE ended_at IS NULL
+      FROM partner_module_grants
+      WHERE started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL
       ORDER BY started_at, id`,
   );
-  const grantsByUser = new Map<string, Record<PartnerModule, ModuleGrantView | null>>();
+  const denials = denialsAvailable
+    ? await db.all<Row>(
+      `SELECT id, user_id, module, started_at, denial_reason
+         FROM partner_module_denials
+        WHERE started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL
+        ORDER BY started_at, id`,
+    )
+    : [];
+  const catalogByKey = new Map(catalog.map((entry) => [entry.key, entry]));
+  const emptyGrantSlots = (): Record<string, ModuleGrantView | null> => {
+    const slots: Record<string, ModuleGrantView | null> = {};
+    for (const entry of catalog) slots[entry.key] = null;
+    return slots;
+  };
+  const grantsByUser = new Map<string, Record<string, ModuleGrantView | null>>();
+  const denialsByUser = new Map<string, Record<string, ModuleDenialView | null>>();
   for (const grant of grants) {
     const userId = String(grant.user_id);
-    const moduleName = grant.module as PartnerModule;
-    if (!PARTNER_MODULES.includes(moduleName)) continue;
-    const current = grantsByUser.get(userId) ?? { worship: null, rooms: null };
+    const moduleName = grant.module;
+    if (!isModuleCatalogKey(moduleName)) continue;
+    if (!catalogByKey.has(moduleName)) continue;
+    const current = grantsByUser.get(userId) ?? emptyGrantSlots();
     current[moduleName] = moduleGrantView(grant);
     grantsByUser.set(userId, current);
+  }
+  for (const denial of denials) {
+    const userId = String(denial.user_id);
+    const moduleName = denial.module;
+    if (!isModuleCatalogKey(moduleName) || !catalogByKey.has(moduleName)) continue;
+    const current = denialsByUser.get(userId) ?? {};
+    current[moduleName] = moduleDenialView(denial);
+    denialsByUser.set(userId, current);
   }
 
   return {
@@ -3476,7 +3983,8 @@ export async function listModuleGrants(actor: PartnerActor) {
       const role = isAppAdmin ? "app_admin" : profile.role ? String(profile.role) : null;
       const groupName = profile.group_name ? String(profile.group_name) : null;
       const unitName = profile.unit_name ? String(profile.unit_name) : null;
-      const access = grantsByUser.get(String(profile.id)) ?? { worship: null, rooms: null };
+      const access = grantsByUser.get(String(profile.id)) ?? emptyGrantSlots();
+      const denial = denialsByUser.get(String(profile.id)) ?? {};
       return {
         id: String(profile.id),
         displayName: String(profile.display_name),
@@ -3486,97 +3994,670 @@ export async function listModuleGrants(actor: PartnerActor) {
           : "No roster placement",
         isAppAdmin,
         emailMasked: profile.email_masked ? String(profile.email_masked) : null,
-        emailVerified: Boolean(profile.email_verified_at),
+        // The legacy SQLite schema predates open email registration and has no
+        // email columns. Those accounts are compatibility-verified.
+        emailVerified: db.dialect === "sqlite" || Boolean(profile.email_verified_at),
         grants: access,
+        denials: Object.fromEntries(
+          catalog.map((entry) => [entry.key, denial[entry.key] ?? null]),
+        ),
       };
     }),
+    modules: catalog.map((entry) => ({
+      ...entry,
+      canActivate: canActivateModuleCatalogEntry(entry),
+    })),
   };
 }
 
-export async function setModuleGrant(actor: PartnerActor, input: Row) {
-  requireAdmin(actor);
-  const userId = requiredId(input.userId, "person");
-  const moduleName = input.module as PartnerModule;
-  const enabled = input.enabled;
-  const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
-  if (!PARTNER_MODULES.includes(moduleName) || typeof enabled !== "boolean" || reason.length < 2) {
-    throw new PartnerError(
-      "invalid_request",
-      "Choose Worship or Rooms and record why the access is changing.",
-    );
+async function setLegacyModuleGrantDuringCatalogMigration(
+  db: PartnerSql,
+  actor: PartnerActor,
+  input: { userId: string; moduleName: string; enabled: boolean; reason: string },
+) {
+  if (input.moduleName !== "worship" && input.moduleName !== "rooms") {
+    throw new PartnerError("module_not_found", "That module is not available before the catalog migration.", 404);
   }
-
-  const db = getPartnerDb();
-  await requireModuleGrantsTable(db);
   return db.transaction(async (tx) => {
-    await lockUserAuthority(tx, userId);
+    await lockUserAuthority(tx, input.userId);
+    // Legacy SQLite has no email verification column, so verified-only enforcement is PostgreSQL.
     const profile = await tx.get<Row>(
-      `SELECT id FROM partner_profiles
-        WHERE id = ? AND active = 1 AND deleted_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
-      [userId],
+      tx.dialect === "postgres"
+        ? `SELECT id, email_verified_at FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL FOR UPDATE`
+        : `SELECT id FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
+      [input.userId],
     );
     if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
-
+    if (input.enabled && tx.dialect === "postgres" && !profile.email_verified_at) {
+      throw new PartnerError(
+        UNVERIFIED_MODULE_GRANT_ERROR.code,
+        UNVERIFIED_MODULE_GRANT_ERROR.message,
+        UNVERIFIED_MODULE_GRANT_ERROR.status,
+      );
+    }
     const current = await tx.get<Row>(
       `SELECT id, user_id, module, started_at, grant_reason
          FROM partner_module_grants
-         WHERE user_id = ? AND module = ? AND ended_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
-      [userId, moduleName],
+        WHERE user_id = ? AND module = ?
+          AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [input.userId, input.moduleName],
     );
-    if (enabled && current) {
-      return { userId, module: moduleName, enabled: true, changed: false, grant: moduleGrantView(current) };
+    if (input.enabled && current) {
+      return {
+        userId: input.userId,
+        module: input.moduleName,
+        enabled: true,
+        changed: false,
+        grant: moduleGrantView(current),
+        denial: null,
+        suppressedSources: [],
+      };
     }
-    if (!enabled && !current) {
-      return { userId, module: moduleName, enabled: false, changed: false, grant: null };
+    if (!input.enabled && !current) {
+      return {
+        userId: input.userId,
+        module: input.moduleName,
+        enabled: false,
+        changed: false,
+        grant: null,
+        denial: null,
+        suppressedSources: [],
+      };
     }
-
-    if (enabled) {
+    const authorityTime = await databaseNow(tx);
+    if (input.enabled) {
       const grantId = newId("mgt");
-      const startedAt = now();
       await tx.run(
         `INSERT INTO partner_module_grants
           (id, user_id, module, started_at, granted_by_user_id, grant_reason, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [grantId, userId, moduleName, startedAt, actor.user.id, reason, startedAt],
+        [grantId, input.userId, input.moduleName, authorityTime, actor.user.id, input.reason, authorityTime],
       );
       await audit(tx, actor.user.id, null, "module_grant.grant", "module_grant", grantId, null, {
-        userId,
-        module: moduleName,
-        startedAt,
-        reason,
+        userId: input.userId,
+        module: input.moduleName,
+        startedAt: authorityTime,
+        reason: input.reason,
+        migrationCompatibility: true,
       });
       return {
-        userId,
-        module: moduleName,
+        userId: input.userId,
+        module: input.moduleName,
         enabled: true,
         changed: true,
-        grant: { id: grantId, startedAt, grantReason: reason },
+        grant: { id: grantId, startedAt: authorityTime, grantReason: input.reason },
+        denial: null,
+        suppressedSources: [],
       };
     }
-
-    const endedAt = now();
     const ended = await tx.run(
       `UPDATE partner_module_grants
           SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
         WHERE id = ? AND ended_at IS NULL`,
-      [endedAt, actor.user.id, reason, current?.id],
+      [authorityTime, actor.user.id, input.reason, current?.id],
     );
     if (ended.changes !== 1) {
       throw new PartnerError("stale_module_grant", "This access changed. Refresh and try again.", 409);
     }
     await audit(tx, actor.user.id, null, "module_grant.end", "module_grant", String(current?.id), {
-      userId,
-      module: moduleName,
+      userId: input.userId,
+      module: input.moduleName,
       startedAt: current?.started_at,
       reason: current?.grant_reason ?? null,
     }, {
+      userId: input.userId,
+      module: input.moduleName,
+      endedAt: authorityTime,
+      reason: input.reason,
+      migrationCompatibility: true,
+    });
+    return {
+      userId: input.userId,
+      module: input.moduleName,
+      enabled: false,
+      changed: true,
+      grant: null,
+      denial: null,
+      suppressedSources: ["direct_grant"],
+    };
+  });
+}
+
+export async function setModuleGrant(actor: PartnerActor, input: Row) {
+  requireAdmin(actor);
+  const userId = requiredId(input.userId, "person");
+  const moduleName = typeof input.module === "string" ? input.module : "";
+  const enabled = input.enabled;
+  const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
+  if (!isModuleCatalogKey(moduleName) || typeof enabled !== "boolean" || reason.length < 2) {
+    throw new PartnerError(
+      "invalid_request",
+      "Choose a catalog module and record why the access is changing.",
+    );
+  }
+
+  const db = getPartnerDb();
+  await requireModuleGrantsTable(db);
+  const catalog = await activeModuleCatalog(db);
+  if (!catalog) {
+    return setLegacyModuleGrantDuringCatalogMigration(db, actor, {
       userId,
-      module: moduleName,
-      endedAt,
+      moduleName,
+      enabled,
       reason,
     });
-    return { userId, module: moduleName, enabled: false, changed: true, grant: null };
+  }
+  await requireModuleDenialsTable(db);
+  return db.transaction(async (tx) => {
+    await lockUserAuthority(tx, userId);
+    // Legacy SQLite has no email verification column, so verified-only enforcement is PostgreSQL.
+    const profile = await tx.get<Row>(
+      tx.dialect === "postgres"
+        ? `SELECT id, email_verified_at FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL FOR UPDATE`
+        : `SELECT id FROM partner_profiles
+            WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
+      [userId],
+    );
+    if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
+    const catalogRow = await tx.get<Row>(
+      `SELECT module_key, display_name, description, route, icon_key, status,
+              access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+         FROM partner_module_catalog
+        WHERE module_key = ?${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [moduleName],
+    );
+    if (!catalogRow) {
+      throw new PartnerError("module_not_found", "That module is not in the catalog.", 404);
+    }
+    const catalogEntry = mapModuleCatalogRow(catalogRow);
+    if (enabled && !canActivateModuleCatalogEntry(catalogEntry)) {
+      throw new PartnerError(
+        "module_not_active",
+        "That module is not available for private access.",
+        409,
+      );
+    }
+    if (enabled && tx.dialect === "postgres" && !profile.email_verified_at) {
+      throw new PartnerError(
+        UNVERIFIED_MODULE_GRANT_ERROR.code,
+        UNVERIFIED_MODULE_GRANT_ERROR.message,
+        UNVERIFIED_MODULE_GRANT_ERROR.status,
+      );
+    }
+    const authorityTime = await databaseNow(tx);
+
+    const current = await tx.get<Row>(
+      `SELECT id, user_id, module, started_at, grant_reason
+         FROM partner_module_grants
+         WHERE user_id = ? AND module = ?
+           AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [userId, moduleName],
+    );
+    const currentDenial = await tx.get<Row>(
+      `SELECT id, user_id, module, started_at, denial_reason
+         FROM partner_module_denials
+        WHERE user_id = ? AND module = ?
+          AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [userId, moduleName],
+    );
+
+    if (enabled) {
+      let changed = false;
+      let grant = current ? moduleGrantView(current) : null;
+      if (!current) {
+        const grantId = newId("mgt");
+        const startedAt = authorityTime;
+        await tx.run(
+          `INSERT INTO partner_module_grants
+            (id, user_id, module, started_at, granted_by_user_id, grant_reason, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [grantId, userId, moduleName, startedAt, actor.user.id, reason, startedAt],
+        );
+        grant = { id: grantId, startedAt, grantReason: reason };
+        changed = true;
+        await audit(tx, actor.user.id, null, "module_grant.grant", "module_grant", grantId, null, {
+          userId,
+          module: moduleName,
+          startedAt,
+          reason,
+        });
+      }
+      if (currentDenial) {
+        const endedAt = authorityTime;
+        const cleared = await tx.run(
+          `UPDATE partner_module_denials
+              SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?, updated_at = ?
+            WHERE id = ? AND ended_at IS NULL`,
+          [endedAt, actor.user.id, reason, endedAt, currentDenial.id],
+        );
+        if (cleared.changes !== 1) {
+          throw new PartnerError("stale_module_denial", "This access changed. Refresh and try again.", 409);
+        }
+        changed = true;
+        await audit(
+          tx,
+          actor.user.id,
+          null,
+          "module_denial.clear",
+          "module_denial",
+          String(currentDenial.id),
+          { userId, module: moduleName, denialReason: currentDenial.denial_reason ?? null },
+          { userId, module: moduleName, endedAt, reason },
+        );
+      }
+      return {
+        userId,
+        module: moduleName,
+        enabled: true,
+        changed,
+        grant,
+        denial: null,
+        suppressedSources: [],
+      };
+    }
+
+    const appAdminSource = await tx.get<Row>(
+      `SELECT 1 AS present
+         FROM partner_global_role_appointments
+        WHERE user_id = ? AND role = 'app_admin'
+          AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL
+        LIMIT 1`,
+      [userId],
+    );
+    const worshipMembershipSource = moduleName === "worship"
+      ? await tx.get<Row>(
+        `SELECT 1 AS present
+           FROM worship_department_memberships
+          WHERE user_id = ?
+            AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL
+          LIMIT 1`,
+        [userId],
+      )
+      : undefined;
+    const suppressedSources: string[] = [];
+    if (appAdminSource) suppressedSources.push("administrator");
+    if (current) suppressedSources.push("direct_grant");
+    if (worshipMembershipSource) suppressedSources.push("worship_department_membership");
+
+    let changed = false;
+    const endedAt = authorityTime;
+    if (current) {
+      const ended = await tx.run(
+        `UPDATE partner_module_grants
+            SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+          WHERE id = ? AND ended_at IS NULL`,
+        [endedAt, actor.user.id, reason, current.id],
+      );
+      if (ended.changes !== 1) {
+        throw new PartnerError("stale_module_grant", "This access changed. Refresh and try again.", 409);
+      }
+      changed = true;
+      await audit(tx, actor.user.id, null, "module_grant.end", "module_grant", String(current.id), {
+        userId,
+        module: moduleName,
+        startedAt: current.started_at,
+        reason: current.grant_reason ?? null,
+      }, {
+        userId,
+        module: moduleName,
+        endedAt,
+        reason,
+      });
+    }
+
+    let denial: ModuleDenialView;
+    if (currentDenial) {
+      const updated = await tx.run(
+        `UPDATE partner_module_denials
+            SET denied_by_user_id = ?, denial_reason = ?, updated_at = ?
+          WHERE id = ? AND ended_at IS NULL`,
+        [actor.user.id, reason, endedAt, currentDenial.id],
+      );
+      if (updated.changes !== 1) {
+        throw new PartnerError("stale_module_denial", "This access changed. Refresh and try again.", 409);
+      }
+      denial = {
+        id: String(currentDenial.id),
+        startedAt: String(currentDenial.started_at),
+        denialReason: reason,
+      };
+      changed = true;
+      await audit(
+        tx,
+        actor.user.id,
+        null,
+        "module_denial.update",
+        "module_denial",
+        String(currentDenial.id),
+        { userId, module: moduleName, denialReason: currentDenial.denial_reason ?? null },
+        { userId, module: moduleName, denialReason: reason },
+      );
+    } else {
+      const denialId = newId("mdn");
+      await tx.run(
+        `INSERT INTO partner_module_denials
+          (id, user_id, module, started_at, denied_by_user_id, denial_reason, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [denialId, userId, moduleName, endedAt, actor.user.id, reason, endedAt, endedAt],
+      );
+      denial = { id: denialId, startedAt: endedAt, denialReason: reason };
+      changed = true;
+      await audit(tx, actor.user.id, null, "module_denial.create", "module_denial", denialId, null, {
+        userId,
+        module: moduleName,
+        startedAt: endedAt,
+        reason,
+      });
+    }
+    return {
+      userId,
+      module: moduleName,
+      enabled: false,
+      changed,
+      grant: null,
+      denial,
+      suppressedSources,
+    };
   });
+}
+
+function moduleCatalogKey(value: unknown): string {
+  if (typeof value !== "string" || !/^[a-z][a-z0-9_]{1,63}$/.test(value)) {
+    throw new PartnerError("invalid_request", "Module key must use lowercase letters, numbers, and underscores.");
+  }
+  return value;
+}
+
+function moduleCatalogText(value: unknown, label: string, minimum: number, maximum: number): string {
+  if (typeof value !== "string") {
+    throw new PartnerError("invalid_request", `${label} is required.`);
+  }
+  const text = value.trim();
+  if (text.length < minimum || text.length > maximum) {
+    throw new PartnerError("invalid_request", `${label} must be between ${minimum} and ${maximum} characters.`);
+  }
+  return text;
+}
+
+function moduleCatalogIconKey(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const iconKey = moduleCatalogText(value, "Module icon key", 1, 80);
+  if (!(APPROVED_MODULE_ICON_KEYS as readonly string[]).includes(iconKey)) {
+    throw new PartnerError("invalid_request", "Choose an approved module icon.");
+  }
+  return iconKey;
+}
+
+function moduleCatalogRoute(value: unknown): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (
+    typeof value !== "string" ||
+    value.length > 200 ||
+    !/^\/(?!\/)[A-Za-z0-9_./-]*$/.test(value)
+  ) {
+    throw new PartnerError("invalid_request", "Module route must be a local path.");
+  }
+  return value;
+}
+
+function moduleCatalogStatus(value: unknown, fallback: "active" | "coming_soon" | "archived" = "coming_soon") {
+  if (value === undefined) return fallback;
+  if (value !== "active" && value !== "coming_soon" && value !== "archived") {
+    throw new PartnerError("invalid_request", "Choose active, coming soon, or archived for the module status.");
+  }
+  return value;
+}
+
+function moduleCatalogAccessPolicy(value: unknown, fallback: "private" | "public" = "private") {
+  if (value === undefined) return fallback;
+  if (value !== "private" && value !== "public") {
+    throw new PartnerError("invalid_request", "Choose private or public for the module access policy.");
+  }
+  return value;
+}
+
+function moduleCatalogSortOrder(value: unknown, fallback = 0): number {
+  if (value === undefined) return fallback;
+  const sortOrder = typeof value === "number" ? value : Number(value);
+  if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 100_000) {
+    throw new PartnerError("invalid_request", "Module order must be a whole number from 0 to 100000.");
+  }
+  return sortOrder;
+}
+
+function moduleCatalogResponse(entry: ModuleCatalogEntry) {
+  return { ...entry, canActivate: canActivateModuleCatalogEntry(entry) };
+}
+
+export async function listModuleCatalog(actor: PartnerActor) {
+  requireAdmin(actor);
+  const db = getPartnerDb();
+  await requireModuleCatalogTable(db);
+  const rows = await db.all<Row>(
+    `SELECT module_key, display_name, description, route, icon_key, status,
+            access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+       FROM partner_module_catalog
+      ORDER BY sort_order, module_key`,
+  );
+  return {
+    viewerUserId: actor.user.id,
+    modules: rows.map(mapModuleCatalogRow).map(moduleCatalogResponse),
+  };
+}
+
+export async function createModuleCatalogEntry(actor: PartnerActor, input: Row) {
+  requireAdmin(actor);
+  const key = moduleCatalogKey(input.moduleKey ?? input.key);
+  const displayName = moduleCatalogText(input.displayName ?? input.name, "Module name", 2, 120);
+  const description = moduleCatalogText(input.description ?? "", "Module description", 0, 500);
+  const route = moduleCatalogRoute(input.route ?? input.internalRoute);
+  const iconKey = moduleCatalogIconKey(input.iconKey);
+  const status = moduleCatalogStatus(input.status);
+  const accessPolicy = moduleCatalogAccessPolicy(input.accessPolicy);
+  const sortOrder = moduleCatalogSortOrder(input.sortOrder ?? input.order);
+  const proposed = {
+    key,
+    displayName,
+    description,
+    route,
+    iconKey,
+    status,
+    accessPolicy,
+    sortOrder,
+  };
+  if (
+    status === "active" &&
+    (MODULE_CATALOG_KEYS as readonly string[]).includes(key) &&
+    !canActivateModuleCatalogEntry(proposed)
+  ) {
+    throw new PartnerError(
+      "module_route_unavailable",
+      "An active module must use its exact registered private route.",
+      409,
+    );
+  }
+  const db = getPartnerDb();
+  await requireModuleCatalogTable(db);
+  return db.transaction(async (tx) => {
+    const existing = await tx.get<Row>(
+      `SELECT module_key FROM partner_module_catalog
+        WHERE module_key = ?${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [key],
+    );
+    if (existing) throw new PartnerError("duplicate_module", "That module key already exists.", 409);
+    const createdAt = now();
+    try {
+      await tx.run(
+        `INSERT INTO partner_module_catalog
+          (module_key, display_name, description, route, icon_key, status,
+           access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          key,
+          displayName,
+          description,
+          route,
+          iconKey,
+          status,
+          accessPolicy,
+          sortOrder,
+          createdAt,
+          createdAt,
+          status === "archived" ? createdAt : null,
+          status === "archived" ? "coming_soon" : null,
+        ],
+      );
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+      const constraint = typeof error === "object" && error !== null && "constraint" in error
+        ? String((error as { constraint?: unknown }).constraint)
+        : "";
+      if (code === "23505" || constraint === "partner_module_catalog_pkey") {
+        throw new PartnerError("duplicate_module", "That module key already exists.", 409);
+      }
+      throw error;
+    }
+    await audit(tx, actor.user.id, null, "module_catalog.create", "module_catalog", key, null, {
+      key,
+      status,
+      route,
+    });
+    const row = await tx.get<Row>(
+      `SELECT module_key, display_name, description, route, icon_key, status,
+              access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+         FROM partner_module_catalog WHERE module_key = ?`,
+      [key],
+    );
+    if (!row) throw new PartnerError("internal_error", "The module could not be read after creation.", 500);
+    return moduleCatalogResponse(mapModuleCatalogRow(row));
+  });
+}
+
+export async function updateModuleCatalogEntry(
+  actor: PartnerActor,
+  input: Row,
+  options: { restoreArchivedState?: boolean } = {},
+) {
+  requireAdmin(actor);
+  if (
+    typeof input.key === "string" &&
+    typeof input.moduleKey === "string" &&
+    input.key !== input.moduleKey
+  ) {
+    throw new PartnerError("immutable_module_key", "Module keys cannot be changed.", 409);
+  }
+  const key = moduleCatalogKey(input.key ?? input.moduleKey);
+  const db = getPartnerDb();
+  await requireModuleCatalogTable(db);
+  return db.transaction(async (tx) => {
+    const currentRow = await tx.get<Row>(
+      `SELECT module_key, display_name, description, route, icon_key, status,
+              access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+         FROM partner_module_catalog
+        WHERE module_key = ?${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [key],
+    );
+    if (!currentRow) throw new PartnerError("module_not_found", "That module is not in the catalog.", 404);
+    const current = mapModuleCatalogRow(currentRow);
+    const has = (name: string) => Object.prototype.hasOwnProperty.call(input, name);
+    const nextDisplayName = has("displayName") || has("name")
+      ? moduleCatalogText(input.displayName ?? input.name, "Module name", 2, 120)
+      : current.displayName;
+    const nextDescription = has("description")
+      ? moduleCatalogText(input.description, "Module description", 0, 500)
+      : current.description;
+    const nextRoute = has("route") || has("internalRoute")
+      ? moduleCatalogRoute(input.route ?? input.internalRoute)
+      : current.route;
+    const nextIconKey = has("iconKey")
+      ? moduleCatalogIconKey(input.iconKey)
+      : current.iconKey;
+    const nextStatus = options.restoreArchivedState
+      ? current.status === "archived"
+        ? current.preArchiveStatus ?? "coming_soon"
+        : current.status
+      : has("status")
+        ? moduleCatalogStatus(input.status, current.status)
+        : current.status;
+    const nextAccessPolicy = has("accessPolicy")
+      ? moduleCatalogAccessPolicy(input.accessPolicy, current.accessPolicy)
+      : current.accessPolicy;
+    const nextSortOrder = has("sortOrder") || has("order")
+      ? moduleCatalogSortOrder(input.sortOrder ?? input.order, current.sortOrder)
+      : current.sortOrder;
+    const isProtectedBuiltInModule = (MODULE_CATALOG_KEYS as readonly string[]).includes(key);
+    if (nextStatus === "active" && isProtectedBuiltInModule && !canActivateModuleCatalogEntry({
+      ...current,
+      route: nextRoute,
+      status: nextStatus,
+      accessPolicy: nextAccessPolicy,
+    })) {
+      throw new PartnerError(
+        "module_route_unavailable",
+        "An active module must use its exact registered private route.",
+        409,
+      );
+    }
+    const updatedAt = now();
+    const nextPreArchiveStatus = nextStatus === "archived"
+      ? current.status === "archived"
+        ? current.preArchiveStatus ?? "coming_soon"
+        : current.status
+      : null;
+    await tx.run(
+      `UPDATE partner_module_catalog
+          SET display_name = ?, description = ?, route = ?, icon_key = ?, status = ?,
+              access_policy = ?, sort_order = ?, updated_at = ?, archived_at = ?,
+              pre_archive_status = ?
+        WHERE module_key = ?`,
+      [
+        nextDisplayName,
+        nextDescription,
+        nextRoute,
+        nextIconKey,
+        nextStatus,
+        nextAccessPolicy,
+        nextSortOrder,
+        updatedAt,
+        nextStatus === "archived" ? (current.archivedAt ?? updatedAt) : null,
+        nextPreArchiveStatus,
+        key,
+      ],
+    );
+    await audit(tx, actor.user.id, null, "module_catalog.update", "module_catalog", key, {
+      status: current.status,
+      route: current.route,
+    }, {
+      status: nextStatus,
+      route: nextRoute,
+    });
+    const row = await tx.get<Row>(
+      `SELECT module_key, display_name, description, route, icon_key, status,
+              access_policy, sort_order, created_at, updated_at, archived_at, pre_archive_status
+         FROM partner_module_catalog WHERE module_key = ?`,
+      [key],
+    );
+    if (!row) throw new PartnerError("internal_error", "The module could not be read after update.", 500);
+    return moduleCatalogResponse(mapModuleCatalogRow(row));
+  });
+}
+
+export async function archiveModule(actor: PartnerActor, input: Row) {
+  return updateModuleCatalogEntry(actor, {
+    key: input.key ?? input.moduleKey,
+    status: "archived",
+  });
+}
+
+export async function restoreModule(actor: PartnerActor, input: Row) {
+  return updateModuleCatalogEntry(actor, {
+    key: input.key ?? input.moduleKey,
+  }, { restoreArchivedState: true });
 }
 
 export async function appointGlobalRole(actor: PartnerActor, input: Row) {
@@ -3599,20 +4680,67 @@ export async function appointGlobalRole(actor: PartnerActor, input: Row) {
   if (db.dialect !== "postgres") {
     throw new PartnerError("postgres_required", "Global appointments require the pilot database.", 503);
   }
-  return db.transaction(async (tx) => {
-    await lockUserAuthority(tx, userId);
+  const discoveredProfile = await db.get<Row>(
+    `SELECT id, display_name, active, lifecycle_state, lifecycle_version,
+            account_revision, auth_generation, deleted_at, auth_locked_at,
+            transfer_in_progress
+       FROM partner_profiles WHERE id = ?`,
+    [userId],
+  );
+  if (!discoveredProfile) throw new PartnerError("not_found", "Resource not found.", 404);
+  const discoveredSupervisor = supervisorAppointmentId
+    ? await db.get<Row>(
+      `SELECT id, user_id, role, supervising_overseer_appointment_id,
+              started_at, ended_at
+         FROM partner_global_role_appointments WHERE id = ?`,
+      [supervisorAppointmentId],
+    )
+    : undefined;
+  const affectedUserIds = [actor.user.id, userId, String(discoveredSupervisor?.user_id ?? "")];
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: affectedUserIds,
+      needsAppAdminQuorum: true,
+    });
+    const actorAuthority = await revalidateCurrentSession(tx, {
+      sessionId: actor.sessionId,
+      actorUserId: actor.user.id,
+      requireAppAdmin: true,
+    });
     const profile = await tx.get<Row>(
-      "SELECT id, display_name FROM partner_profiles WHERE id = ? AND active = 1",
+      `SELECT id, display_name, active, lifecycle_state, lifecycle_version,
+              account_revision, auth_generation, deleted_at, auth_locked_at,
+              transfer_in_progress
+         FROM partner_profiles WHERE id = ? FOR UPDATE`,
       [userId],
     );
-    if (!profile) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (!profile || String(profile.display_name) !== String(discoveredProfile.display_name)
+      || Number(profile.active) !== 1 || String(profile.lifecycle_state) !== "operational"
+      || profile.deleted_at !== null || profile.auth_locked_at !== null
+      || Boolean(profile.transfer_in_progress)
+      || Number(profile.lifecycle_version) !== Number(discoveredProfile.lifecycle_version)
+      || Number(profile.account_revision) !== Number(discoveredProfile.account_revision)
+      || Number(profile.auth_generation) !== Number(discoveredProfile.auth_generation)) {
+      throw new PartnerError("stale_profile", "This account changed. Refresh before appointing a role.", 409);
+    }
     if (supervisorAppointmentId) {
       const supervisor = await tx.get<Row>(
-        `SELECT id FROM partner_global_role_appointments
-          WHERE id = ? AND role = 'overseer' AND ended_at IS NULL`,
+        `SELECT id, user_id, role, supervising_overseer_appointment_id,
+                started_at, ended_at
+           FROM partner_global_role_appointments WHERE id = ? FOR UPDATE`,
         [supervisorAppointmentId],
       );
-      if (!supervisor) throw new PartnerError("invalid_supervisor", "Choose an active overseer.");
+      if (!supervisor || !discoveredSupervisor
+        || String(supervisor.user_id) !== String(discoveredSupervisor.user_id)
+        || String(supervisor.role) !== String(discoveredSupervisor.role)
+        || String(supervisor.started_at) !== String(discoveredSupervisor.started_at)
+        || supervisor.ended_at !== discoveredSupervisor.ended_at
+        || supervisor.role !== "overseer" || supervisor.ended_at !== null) {
+        throw new PartnerError("invalid_supervisor", "Choose an active overseer.");
+      }
+    }
+    if (!actorAuthority.isAppAdmin) {
+      throw new PartnerError("admin_required", "Administrator access is required.", 403);
     }
     const id = newId("gra");
     const startedAt = now();
@@ -3647,32 +4775,69 @@ export async function endGlobalRole(
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
   if (reason.length < 2) throw new PartnerError("reason_required", "Record why the appointment is ending.");
   const db = getPartnerDb();
-  return db.transaction(async (tx) => {
-    if (tx.dialect === "postgres") {
-      await tx.run("SELECT pg_advisory_xact_lock(?)", [728014520191]);
+  if (db.dialect !== "postgres") {
+    throw new PartnerError("postgres_required", "Global appointments require the pilot database.", 503);
+  }
+  const discovered = await db.get<Row>(
+    `SELECT id, user_id, role, supervising_overseer_appointment_id,
+            started_at, ended_at
+       FROM partner_global_role_appointments WHERE id = ?`,
+    [appointmentId],
+  );
+  if (!discovered || discovered.ended_at !== null) {
+    throw new PartnerError("not_found", "Resource not found.", 404);
+  }
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: [actor.user.id, String(discovered.user_id)],
+      needsAppAdminQuorum: true,
+    });
+    const actorAuthority = await revalidateCurrentSession(tx, {
+      sessionId: actor.sessionId,
+      actorUserId: actor.user.id,
+      requireAppAdmin: true,
+    });
+    if (!actorAuthority.isAppAdmin) {
+      throw new PartnerError("admin_required", "Administrator access is required.", 403);
     }
     const appointment = await tx.get<Row>(
-      `SELECT * FROM partner_global_role_appointments
-        WHERE id = ? AND ended_at IS NULL FOR UPDATE`,
+      `SELECT id, user_id, role, supervising_overseer_appointment_id,
+              started_at, ended_at
+         FROM partner_global_role_appointments WHERE id = ?
+           AND ended_at IS NULL FOR UPDATE`,
       [appointmentId],
     );
-    if (!appointment) throw new PartnerError("not_found", "Resource not found.", 404);
+    if (!appointment || String(appointment.user_id) !== String(discovered.user_id)
+      || String(appointment.role) !== String(discovered.role)
+      || String(appointment.supervising_overseer_appointment_id ?? "")
+        !== String(discovered.supervising_overseer_appointment_id ?? "")
+      || String(appointment.started_at) !== String(discovered.started_at)
+      || appointment.ended_at !== discovered.ended_at) {
+      throw new PartnerError("stale_appointment", "This appointment already changed.", 409);
+    }
     if (appointment.role === "app_admin") {
-      const admins = await tx.get<Row>(
-        `SELECT COUNT(*) AS count FROM partner_global_role_appointments
-          WHERE role = 'app_admin' AND ended_at IS NULL`,
-      );
-      if (Number(admins?.count ?? 0) <= 1) {
-        throw new PartnerError("last_admin", "Appoint a backup administrator before ending this role.", 409);
+      try {
+        await assertLastAdminQuorum(tx, { removingUserId: String(appointment.user_id) });
+      } catch (error) {
+        const mapped = mapLastAdminError(error);
+        if (mapped) throw mapped;
+        throw error;
       }
     }
     const endedAt = now();
-    const ended = await tx.run(
-      `UPDATE partner_global_role_appointments
-          SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
-        WHERE id = ? AND ended_at IS NULL`,
-      [endedAt, actor.user.id, reason, appointmentId],
-    );
+    let ended: SqlRunResult;
+    try {
+      ended = await tx.run(
+        `UPDATE partner_global_role_appointments
+            SET ended_at = ?, ended_by_user_id = ?, ending_reason = ?
+          WHERE id = ? AND ended_at IS NULL`,
+        [endedAt, actor.user.id, reason, appointmentId],
+      );
+    } catch (error) {
+      const mapped = mapLastAdminError(error);
+      if (mapped) throw mapped;
+      throw error;
+    }
     if (ended.changes !== 1) throw new PartnerError("stale_appointment", "This appointment already changed.", 409);
     await audit(tx, actor.user.id, null, "global_role.end", "global_role", appointmentId, null, {
       reason,
@@ -3887,47 +5052,95 @@ export async function appointUnitLeader(actor: PartnerActor, input: Row) {
 export async function endLeaderAppointment(actor: PartnerActor, appointmentIdValue: unknown) {
   const appointmentId = requiredId(appointmentIdValue, "appointment");
   const db = getPartnerDb();
-  const appointment = await db.get<Row>(
-    "SELECT * FROM partner_leader_appointments WHERE id = ? AND ended_at IS NULL",
-    [appointmentId]
+  if (db.dialect !== "postgres") {
+    throw new PartnerError("postgres_required", "Leader appointments require the pilot database.", 503);
+  }
+  const discovered = await db.get<Row>(
+    `SELECT id, membership_id, user_id, role, age_group_id, group_id, unit_id,
+            started_at, ended_at
+       FROM partner_leader_appointments WHERE id = ?`,
+    [appointmentId],
   );
-  if (!appointment) throw new PartnerError("not_found", "Resource not found.", 404);
-  if (appointment.role === "group_leader") requireAdmin(actor);
-  if (
-    appointment.role === "unit_leader" &&
-    !actor.isAppAdmin &&
-    !actor.managedGroupIds.includes(String(appointment.group_id))
-  ) throw new PartnerError("not_found", "Resource not found.", 404);
+  if (!discovered || discovered.ended_at !== null) throw new PartnerError("not_found", "Resource not found.", 404);
   const endedAt = now();
-  await db.transaction(async (tx) => {
-    await tx.run(
+  const domainAdvisoryKeys = organizationAdvisoryKeys([{
+    ageGroupId: String(discovered.age_group_id),
+    groupId: String(discovered.group_id),
+    unitId: discovered.unit_id ? String(discovered.unit_id) : null,
+  }]);
+  const leadershipScopeKeys = [
+    `partner-leadership-scope:${String(discovered.role)}:${String(discovered.role) === "group_leader"
+      ? String(discovered.group_id)
+      : String(discovered.unit_id)}`,
+  ];
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireCanonicalAuthorityLocks(tx, {
+      userIds: [actor.user.id, String(discovered.user_id)],
+      domainAdvisoryKeys,
+      leadershipScopeKeys,
+    });
+    const actorAuthority = await revalidateCurrentSession(tx, {
+      sessionId: actor.sessionId,
+      actorUserId: actor.user.id,
+    });
+    const appointment = await tx.get<Row>(
+      `SELECT id, membership_id, user_id, role, age_group_id, group_id, unit_id,
+              started_at, ended_at
+         FROM partner_leader_appointments
+        WHERE id = ? AND ended_at IS NULL FOR UPDATE`,
+      [appointmentId],
+    );
+    if (!appointment
+      || String(appointment.membership_id) !== String(discovered.membership_id)
+      || String(appointment.user_id) !== String(discovered.user_id)
+      || String(appointment.role) !== String(discovered.role)
+      || String(appointment.age_group_id) !== String(discovered.age_group_id)
+      || String(appointment.group_id) !== String(discovered.group_id)
+      || String(appointment.unit_id ?? "") !== String(discovered.unit_id ?? "")
+      || String(appointment.started_at) !== String(discovered.started_at)
+      || appointment.ended_at !== discovered.ended_at) {
+      throw new PartnerError("stale_appointment", "This appointment already changed.", 409);
+    }
+    if (appointment.role === "group_leader" && !actorAuthority.isAppAdmin) {
+      throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    if (appointment.role === "unit_leader" && !actorAuthority.isAppAdmin) {
+      const managingRole = await tx.get<Row>(
+        `SELECT id FROM partner_scoped_role_appointments
+          WHERE user_id = ? AND role = 'group_leader' AND group_id = ?
+            AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL
+          ORDER BY id LIMIT 1`,
+        [actor.user.id, appointment.group_id],
+      );
+      if (!managingRole) throw new PartnerError("not_found", "Resource not found.", 404);
+    }
+    const ended = await tx.run(
       "UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL",
       [endedAt, actor.user.id, appointmentId]
     );
-    if (tx.dialect === "postgres") {
-      await tx.run(
-        `UPDATE partner_scoped_role_appointments
-            SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Leader appointment ended'
-          WHERE user_id = ? AND role = ? AND group_id = ?
-            AND unit_id IS NOT DISTINCT FROM ? AND ended_at IS NULL`,
-        [
-          endedAt,
-          actor.user.id,
-          appointment.user_id,
-          appointment.role,
-          appointment.group_id,
-          appointment.unit_id ?? null,
-        ],
-      );
-    }
+    if (ended.changes !== 1) throw new PartnerError("stale_appointment", "This appointment already changed.", 409);
+    await tx.run(
+      `UPDATE partner_scoped_role_appointments
+          SET ended_at = ?, ended_by_user_id = ?, ending_reason = 'Leader appointment ended'
+        WHERE user_id = ? AND role = ? AND group_id = ?
+          AND unit_id IS NOT DISTINCT FROM ? AND ended_at IS NULL`,
+      [
+        endedAt,
+        actor.user.id,
+        appointment.user_id,
+        appointment.role,
+        appointment.group_id,
+        appointment.unit_id ?? null,
+      ],
+    );
     await syncLegacyMembershipRole(
       tx,
       String(appointment.membership_id),
       String(appointment.user_id),
     );
     await audit(tx, actor.user.id, String(appointment.age_group_id), "leader.end", "leader_appointment", appointmentId);
+    return { id: appointmentId, endedAt };
   });
-  return { id: appointmentId, endedAt };
 }
 
 async function membershipForManagement(actor: PartnerActor, membershipId: string): Promise<Row> {
@@ -4219,8 +5432,8 @@ export async function setMembershipActive(
   }
   const db = getPartnerDb();
   const changedAt = now();
-  await db.transaction(async (tx) => {
-    await lockOrganizationScopes(tx, [
+  await withPassedTransactionContext(db, async (tx) => {
+    const organizationKeys = organizationAdvisoryKeys([
       {
         ageGroupId: String(current.age_group_id),
         groupId: String(current.group_id),
@@ -4228,6 +5441,50 @@ export async function setMembershipActive(
       },
       { ageGroupId, groupId, unitId },
     ]);
+    const invitationAuthority = await discoverAllClaimedTransitionAuthority(
+      tx,
+      String(current.user_id),
+    );
+    const canonicalUserIds = [actor.user.id, ...invitationAuthority.userIds];
+    const canonicalDomainKeys = [
+      ...organizationKeys,
+      ...invitationAuthority.domainAdvisoryKeys,
+    ];
+    if (tx.dialect === "postgres") {
+      await acquireCanonicalAuthorityLocks(tx, {
+        userIds: canonicalUserIds,
+        leadershipScopeKeys: invitationAuthority.leadershipScopeKeys,
+        needsAppAdminQuorum: true,
+        domainAdvisoryKeys: canonicalDomainKeys,
+        partnerInvitationIds: invitationAuthority.partnerInvitationIds,
+        worshipInvitationIds: invitationAuthority.worshipInvitationIds,
+        includeLifecycleEvent: true,
+        transitionWitness: {
+          targetUserId: String(current.user_id),
+          actorUserId: actor.user.id,
+          userIds: canonicalUserIds,
+          domainAdvisoryKeys: invitationAuthority.domainAdvisoryKeys,
+          leadershipScopeKeys: invitationAuthority.leadershipScopeKeys,
+          partnerInvitationIds: invitationAuthority.partnerInvitationIds,
+          worshipInvitationIds: invitationAuthority.worshipInvitationIds,
+        },
+      });
+      await revalidateCurrentSession(tx, {
+        sessionId: actor.sessionId,
+        actorUserId: actor.user.id,
+        requireAppAdmin: true,
+      });
+    }
+    if (tx.dialect !== "postgres") {
+      await lockOrganizationScopes(tx, [
+        {
+          ageGroupId: String(current.age_group_id),
+          groupId: String(current.group_id),
+          unitId: current.unit_id ? String(current.unit_id) : null,
+        },
+        { ageGroupId, groupId, unitId },
+      ]);
+    }
     if (active) {
       const destinationGroup = await tx.get<Row>(
         `SELECT groups.id
@@ -4259,7 +5516,7 @@ export async function setMembershipActive(
         }
       }
     }
-    await lockUserAuthority(tx, String(current.user_id));
+    if (tx.dialect !== "postgres") await lockUserAuthority(tx, String(current.user_id));
     const lockedMembership = await tx.get<Row>(
       tx.dialect === "postgres"
         ? "SELECT * FROM partner_memberships WHERE id = ? FOR UPDATE"
@@ -4293,6 +5550,13 @@ export async function setMembershipActive(
         );
       }
     }
+    const profileBeforeMembership = tx.dialect === "postgres"
+      ? await tx.get<Row>(
+        `SELECT lifecycle_state, lifecycle_version, account_revision, auth_generation
+           FROM partner_profiles WHERE id = ? FOR UPDATE`,
+        [current.user_id],
+      )
+      : undefined;
     const membershipUpdate = active
       ? await tx.run(
         `UPDATE partner_memberships
@@ -4307,19 +5571,62 @@ export async function setMembershipActive(
     if (membershipUpdate.changes !== 1) {
       throw new PartnerError("stale_membership", "This membership changed. Refresh before updating it.", 409);
     }
-    const profileUpdate = await tx.run("UPDATE partner_profiles SET active = ?, updated_at = ? WHERE id = ?", [
-      active ? 1 : 0,
-      changedAt,
-      current.user_id,
-    ]);
+    const profileUpdate = tx.dialect === "postgres"
+      ? await (async () => {
+        if (!profileBeforeMembership) {
+          throw new PartnerError("not_found", "Resource not found.", 404);
+        }
+        const transitioned = await transitionProfileAtomically(tx, {
+          userId: String(current.user_id),
+          fromState: String(profileBeforeMembership.lifecycle_state),
+          toState: active ? "operational" : "suspended",
+          expectedLifecycleVersion: Number(profileBeforeMembership.lifecycle_version),
+          expectedAccountRevision: Number(profileBeforeMembership.account_revision),
+          expectedAuthGeneration: Number(profileBeforeMembership.auth_generation),
+          active,
+          actorUserId: actor.user.id,
+          sessionId: actor.sessionId,
+          eventType: active ? "reactivated" : "suspended",
+          reasonCode: active ? "lifecycle_transition" : "account_suspended",
+          reason: typeof reason === "string" && reason.trim().length >= 2
+            ? reason.trim().slice(0, 500)
+            : active ? "Membership restored" : "Membership deactivated",
+          canonicalAuthority: {
+            userIds: canonicalUserIds,
+            leadershipScopeKeys: invitationAuthority.leadershipScopeKeys,
+            domainAdvisoryKeys: canonicalDomainKeys,
+            partnerInvitationIds: invitationAuthority.partnerInvitationIds,
+            worshipInvitationIds: invitationAuthority.worshipInvitationIds,
+            needsAppAdminQuorum: true,
+            includeLifecycleEvent: true,
+            transitionWitness: {
+              targetUserId: String(current.user_id),
+              actorUserId: actor.user.id,
+              userIds: canonicalUserIds,
+              domainAdvisoryKeys: invitationAuthority.domainAdvisoryKeys,
+              leadershipScopeKeys: invitationAuthority.leadershipScopeKeys,
+              partnerInvitationIds: invitationAuthority.partnerInvitationIds,
+              worshipInvitationIds: invitationAuthority.worshipInvitationIds,
+            },
+          },
+        });
+        return { changes: 1, ...transitioned };
+      })()
+      : await tx.run("UPDATE partner_profiles SET active = ?, updated_at = ? WHERE id = ?", [
+        active ? 1 : 0,
+        changedAt,
+        current.user_id,
+      ]);
     if (profileUpdate.changes !== 1) {
       throw new PartnerError("not_found", "Resource not found.", 404);
     }
     if (!active) {
-      await tx.run("UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", [
-        changedAt,
-        current.user_id,
-      ]);
+      if (tx.dialect !== "postgres") {
+        await tx.run("UPDATE partner_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", [
+          changedAt,
+          current.user_id,
+        ]);
+      }
       await tx.run(
         `UPDATE partner_leader_appointments SET ended_at = ?, ended_by = ?
          WHERE membership_id = ? AND ended_at IS NULL`,

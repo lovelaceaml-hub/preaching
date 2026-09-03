@@ -11,7 +11,7 @@
  *
  * Delivery is stubbed at the fetch boundary. Nothing else is faked.
  */
-import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,38 +31,19 @@ import {
   removeAccountEmail,
   requestAccountEmailChange,
   requestEmailAuthLink,
+  resendEmailVerification,
   deliverSignupMail,
-  openSignup,
-  setAccountPassword,
   setRecoveryEmailForAccount,
-  signInWithPassword,
 } from "./email-auth";
+import { openSignup, setAccountPassword, signInWithPassword } from "./account-password";
 import {
   accountEmailLookupHash,
   maskAccountEmail,
   normalizeAccountEmail,
 } from "./email-identity";
+import { AUTH_POLICY } from "./auth-policy";
 import { completeEnrollmentWithPassword } from "./enrollment";
-
-/**
- * Builds the same envelope `support.ts` writes for an administrator's
- * notification address, so the "other administrators were told" tests exercise
- * the real decrypt path rather than a stub.
- */
-function adminNotificationEnvelope(
-  userId: string,
-  email: string,
-): [Buffer, Buffer, Buffer] {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv(
-    "aes-256-gcm",
-    Buffer.from(process.env.PARTNER_SUPPORT_CONTACT_ENCRYPTION_KEY_V1!, "base64"),
-    iv,
-  );
-  cipher.setAAD(Buffer.from(`preaching-partner-support-admin:v1:${userId}`, "utf8"));
-  const ciphertext = Buffer.concat([cipher.update(email, "utf8"), cipher.final()]);
-  return [ciphertext, iv, cipher.getAuthTag()];
-}
+import { processPartnerOutboxBatch } from "./outbox";
 
 function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
@@ -166,10 +147,11 @@ async function signIn(
 }
 
 /** The token out of the most recent message sent to an address. */
-function tokenMailedTo(address: string): string {
+async function tokenMailedTo(address: string): Promise<string> {
+  await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
   const message = [...sentMail].reverse().find((mail) => mail.to === address);
   if (!message) throw new Error(`No message was sent to ${address}`);
-  const match = message.text.match(/\/partner\/email#([A-Za-z0-9_%-]+)/);
+  const match = message.text.match(/\/partner\/(?:email|recover)#([A-Za-z0-9_%-]+)/);
   if (!match) throw new Error(`No link in the message to ${address}`);
   return decodeURIComponent(match[1]);
 }
@@ -181,8 +163,13 @@ function tokenMailedTo(address: string): string {
  */
 async function verifyEmailFor(userId: string, email: string): Promise<void> {
   const actor = await signIn(userId);
+  const alreadyVerified = (await accountEmailStatus(actor)).emailVerified;
   await requestAccountEmailChange(actor, { email });
-  await consumeEmailAuthToken({ token: tokenMailedTo(email) });
+  if (alreadyVerified) {
+    await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
+  }
+  await consumeEmailAuthToken({ token: await tokenMailedTo(email) });
+  await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
 }
 
 async function countOpenTokens(userId: string): Promise<number> {
@@ -320,6 +307,10 @@ afterEach(async () => {
   await db.exec("DELETE FROM partner_email_auth_tokens");
   await db.exec("DELETE FROM partner_password_credentials");
   await db.exec("DELETE FROM partner_sessions");
+  await db.exec(
+    `UPDATE partner_outbox SET state = 'cancelled'
+       WHERE state IN ('queued', 'claimed', 'retry_wait')`,
+  );
   await db.exec(`
     UPDATE partner_profiles
        SET email_lookup_hash = NULL, email_ciphertext = NULL, email_iv = NULL,
@@ -361,13 +352,29 @@ describe("the address itself", () => {
 });
 
 describe("confirming an address", () => {
+  it("rejects an email change from a revoked current session before writing", async () => {
+    const actor = await signIn(MEMBER_ID);
+    await db.query(
+      `UPDATE partner_sessions SET revoked_at = CURRENT_TIMESTAMP,
+              revocation_reason_code = 'admin_revoked' WHERE id = $1`,
+      [actor.sessionId],
+    );
+    await expect(requestAccountEmailChange(actor, { email: "stale@example.com" }))
+      .rejects.toMatchObject({ code: "session_revalidation_failed" });
+    expect(await db.query<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count FROM partner_email_change_requests
+        WHERE user_id = $1 AND state IN ('pending_old_approval', 'pending_new_verification')`,
+      [MEMBER_ID],
+    ).then((result) => result.rows[0]?.count)).toBe(0);
+  });
+
   it("stores nothing until the link is opened", async () => {
     await requestAccountEmailChange(await signIn(MEMBER_ID), { email: MEMBER_EMAIL });
     const before = await accountEmailStatus(actorFor(MEMBER_ID));
     expect(before.emailVerified).toBe(false);
     expect(before.emailMasked).toBeNull();
 
-    await consumeEmailAuthToken({ token: tokenMailedTo(MEMBER_EMAIL) });
+    await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
     const after = await accountEmailStatus(actorFor(MEMBER_ID));
     expect(after.emailVerified).toBe(true);
     expect(after.emailMasked).toBe(maskAccountEmail(MEMBER_EMAIL));
@@ -379,14 +386,97 @@ describe("confirming an address", () => {
     const result = await requestAccountEmailChange(await signIn(OTHER_ID), {
       email: MEMBER_EMAIL,
     });
+    await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
     // The requester is told exactly what they would be told if it were free.
     expect(result.pending).toBe(true);
     expect(result.emailMasked).toBe(maskAccountEmail(MEMBER_EMAIL));
     // The real owner is told; no usable link was created for the requester.
-    expect(sentMail).toHaveLength(1);
-    expect(sentMail[0].subject).toContain("Someone tried");
-    expect(sentMail[0].text).not.toContain("/partner/email#");
+    const notices = sentMail.filter((mail) => mail.to === MEMBER_EMAIL);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].subject).toContain("notice");
+    expect(notices[0].text).not.toContain("/partner/email#");
     expect(await countOpenTokens(OTHER_ID)).toBe(0);
+  });
+
+  it("serializes a pending email change against a later signup claim", async () => {
+    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    const claimedEmail = "late-claim-signup-first@example.com";
+    await requestAccountEmailChange(await signIn(MEMBER_ID), { email: claimedEmail });
+    await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
+    const changeToken = await tokenMailedTo(claimedEmail);
+    const signup = await openSignup({
+      email: claimedEmail,
+      username: "late.claim.signup.first",
+      password: GOOD_PASSWORD,
+      confirmPassword: GOOD_PASSWORD,
+    });
+    const signupToken = await tokenMailedTo(claimedEmail);
+    await expect(consumeEmailAuthToken({ token: signupToken })).resolves.toMatchObject({
+      purpose: "email_verification",
+    });
+    await expect(consumeEmailAuthToken({ token: changeToken })).rejects.toMatchObject({
+      code: "email_change_unavailable",
+      status: 410,
+    });
+
+    const owners = await db.query<{ id: string }>(
+      "SELECT id FROM partner_profiles WHERE email_lookup_hash = $1",
+      [accountEmailLookupHash(claimedEmail)],
+    );
+    expect(owners.rows).toEqual([{ id: signup.userId }]);
+    const request = await db.query<{ state: string; new_consumed_at: string | null }>(
+      `SELECT state, new_consumed_at FROM partner_email_change_requests
+        WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [MEMBER_ID],
+    );
+    expect(request.rows[0]).toEqual({ state: "pending_new_verification", new_consumed_at: null });
+    await db.query(
+      `UPDATE partner_email_change_requests
+          SET state = 'cancelled', cancellation_reason = 'Test cleanup'
+        WHERE user_id = $1 AND state IN ('pending_old_approval', 'pending_new_verification')`,
+      [MEMBER_ID],
+    );
+  });
+
+  it("lets the first verified claimant win when the email change completes first", async () => {
+    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    const claimedEmail = "late-claim-change-first@example.com";
+    await requestAccountEmailChange(await signIn(MEMBER_ID), { email: claimedEmail });
+    await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
+    const changeToken = await tokenMailedTo(claimedEmail);
+    const signup = await openSignup({
+      email: claimedEmail,
+      username: "late.claim.change.first",
+      password: GOOD_PASSWORD,
+      confirmPassword: GOOD_PASSWORD,
+    });
+    const signupToken = await tokenMailedTo(claimedEmail);
+    await expect(consumeEmailAuthToken({ token: changeToken })).resolves.toMatchObject({
+      purpose: "email_change_new_verification",
+      signInRequired: true,
+    });
+    await expect(consumeEmailAuthToken({ token: signupToken })).rejects.toMatchObject({
+      code: "email_link_unavailable",
+      status: 401,
+    });
+
+    const owners = await db.query<{ id: string }>(
+      "SELECT id FROM partner_profiles WHERE email_lookup_hash = $1",
+      [accountEmailLookupHash(claimedEmail)],
+    );
+    expect(owners.rows).toEqual([{ id: MEMBER_ID }]);
+    const losingProfile = await db.query<{ email_lookup_hash: Uint8Array | null }>(
+      "SELECT email_lookup_hash FROM partner_profiles WHERE id = $1",
+      [signup.userId],
+    );
+    expect(losingProfile.rows[0]?.email_lookup_hash).toBeNull();
+    const request = await db.query<{ state: string; new_consumed_at: string | null }>(
+      `SELECT state, new_consumed_at FROM partner_email_change_requests
+        WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [MEMBER_ID],
+    );
+    expect(request.rows[0]?.state).toBe("completed");
+    expect(request.rows[0]?.new_consumed_at).not.toBeNull();
   });
 
   it("will not say whether an address is already taken", async () => {
@@ -409,23 +499,45 @@ describe("confirming an address", () => {
   it("tells the address that is losing the account", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     sentMail = [];
-    await requestAccountEmailChange(actorFor(MEMBER_ID), { email: OTHER_EMAIL });
-    await consumeEmailAuthToken({ token: tokenMailedTo(OTHER_EMAIL) });
-    const notice = sentMail.find((mail) => mail.to === MEMBER_EMAIL);
+    await requestAccountEmailChange(await signIn(MEMBER_ID), { email: OTHER_EMAIL });
+    const oldApproval = await tokenMailedTo(MEMBER_EMAIL);
+    await consumeEmailAuthToken({ token: oldApproval });
+    await consumeEmailAuthToken({ token: await tokenMailedTo(OTHER_EMAIL) });
+    await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
+    const notice = sentMail.find((mail) => mail.to === MEMBER_EMAIL && mail.subject.includes("changed"));
     expect(notice?.subject).toContain("changed");
     expect(notice?.text).not.toContain(OTHER_EMAIL);
   });
 
+  it("does not let a superseded email change overwrite the winning request", async () => {
+    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    const firstActor = await signIn(MEMBER_ID);
+    await requestAccountEmailChange(firstActor, { email: OTHER_EMAIL });
+    const supersededToken = await tokenMailedTo(MEMBER_EMAIL);
+    await requestAccountEmailChange(await signIn(MEMBER_ID), { email: "second-change@example.com" });
+    await expect(consumeEmailAuthToken({ token: supersededToken })).rejects.toMatchObject({
+      code: "email_link_unavailable",
+    });
+    const status = await accountEmailStatus(actorFor(MEMBER_ID));
+    expect(status.emailMasked).toBe(maskAccountEmail(MEMBER_EMAIL));
+    const pending = await db.query<{ count: number }>(
+      `SELECT COUNT(*)::INTEGER AS count FROM partner_email_change_requests
+        WHERE user_id = $1 AND state IN ('pending_old_approval', 'pending_new_verification')`,
+      [MEMBER_ID],
+    );
+    expect(pending.rows[0]?.count).toBe(1);
+  });
+
   it("spends the confirmation link exactly once", async () => {
     await requestAccountEmailChange(await signIn(MEMBER_ID), { email: MEMBER_EMAIL });
-    const token = tokenMailedTo(MEMBER_EMAIL);
+    const token = await tokenMailedTo(MEMBER_EMAIL);
     await consumeEmailAuthToken({ token });
     await expect(consumeEmailAuthToken({ token })).rejects.toThrow();
   });
 
   it("forgets the pending address once the link is spent", async () => {
     await requestAccountEmailChange(await signIn(MEMBER_ID), { email: MEMBER_EMAIL });
-    await consumeEmailAuthToken({ token: tokenMailedTo(MEMBER_EMAIL) });
+    await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
     const rows = await db.query<{ remaining: number }>(
       `SELECT COUNT(*)::INTEGER AS remaining FROM partner_email_auth_tokens
         WHERE purpose = 'email_verification' AND email_ciphertext IS NOT NULL`,
@@ -444,7 +556,7 @@ describe("signing in with a username or email and a password", () => {
         WHERE id = $1`,
       [MEMBER_ID],
     );
-    await setAccountPassword(actorFor(MEMBER_ID), {
+    await setAccountPassword(await signIn(MEMBER_ID), {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
@@ -463,7 +575,7 @@ describe("signing in with a username or email and a password", () => {
 
   it("stores the password only as a salted hash", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await setAccountPassword(actorFor(MEMBER_ID), {
+    await setAccountPassword(await signIn(MEMBER_ID), {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
@@ -480,7 +592,7 @@ describe("signing in with a username or email and a password", () => {
 
   it("answers a wrong password, an unknown username, and an unknown address identically", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await setAccountPassword(actorFor(MEMBER_ID), {
+    await setAccountPassword(await signIn(MEMBER_ID), {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
@@ -522,7 +634,8 @@ describe("signing in with a username or email and a password", () => {
     await expect(
       signInWithPassword({ identifier: "unconfirmed.member", password: GOOD_PASSWORD }),
     ).resolves.toMatchObject({ session: { token: expect.any(String) } });
-    // Everything that references the profile goes before the profile itself.
+    // The lifecycle foundation rejects physical profile deletion. Keep this
+    // synthetic account as a terminal fixture after its child rows are cleared.
     await db.query(
       `DELETE FROM partner_audit_events WHERE actor_user_id = $1;`,
       [created.userId],
@@ -534,7 +647,6 @@ describe("signing in with a username or email and a password", () => {
     ]) {
       await db.query(`DELETE FROM ${table} WHERE user_id = $1`, [created.userId]);
     }
-    await db.query("DELETE FROM partner_profiles WHERE id = $1", [created.userId]);
   });
 
   it("signs an administrator in with a password, like everyone else", async () => {
@@ -542,7 +654,7 @@ describe("signing in with a username or email and a password", () => {
     // decision, with the risk stated and accepted: administrators use the same
     // one form as the congregation.
     await verifyEmailFor(ADMIN_ID, MEMBER_EMAIL);
-    await setAccountPassword(actorFor(ADMIN_ID, true), {
+    await setAccountPassword(await signIn(ADMIN_ID), {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
@@ -557,7 +669,7 @@ describe("signing in with a username or email and a password", () => {
 
   it("refuses an account whose authority was locked", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await setAccountPassword(actorFor(MEMBER_ID), {
+    await setAccountPassword(await signIn(MEMBER_ID), {
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
@@ -590,7 +702,8 @@ describe("open sign-up", () => {
       DELETE FROM partner_sessions WHERE user_id NOT IN ${KEEP};
       DELETE FROM partner_email_auth_tokens WHERE user_id NOT IN ${KEEP};
       DELETE FROM partner_password_credentials WHERE user_id NOT IN ${KEEP};
-      DELETE FROM partner_profiles WHERE id NOT IN ${KEEP};
+      -- Profiles are retained because the lifecycle foundation rejects physical
+      -- deletion. Child rows above are enough to isolate the next test.
     `);
   });
 
@@ -614,6 +727,23 @@ describe("open sign-up", () => {
       "SELECT COUNT(*)::INTEGER AS count FROM partner_global_role_appointments WHERE user_id = $1",
       [created.userId],
     ).then((result) => result.rows[0].count)).toBe(0);
+  });
+
+  it("does not mint a resend token after verification wins", async () => {
+    const created = await openSignup({
+      email: "resend-race@example.com",
+      username: "resend.race",
+      password: GOOD_PASSWORD,
+      confirmPassword: GOOD_PASSWORD,
+    });
+    const token = await tokenMailedTo("resend-race@example.com");
+    await consumeEmailAuthToken({ token });
+    sentMail = [];
+    const acknowledgement = await resendEmailVerification(actorFor(created.userId));
+    expect(acknowledgement.acknowledged).toBe(true);
+    await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
+    expect(sentMail).toEqual([]);
+    expect(await countOpenTokens(created.userId)).toBe(0);
   });
 
   it("never reveals that an address already belongs to a member", async () => {
@@ -649,8 +779,9 @@ describe("open sign-up", () => {
 
     // The person who actually owns the address hears about it; nobody else does.
     await deliverSignupMail(impostor);
-    const notice = sentMail.find((mail) => mail.to === MEMBER_EMAIL);
-    expect(notice?.subject).toMatch(/tried to sign up/i);
+    await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
+    const notice = [...sentMail].reverse().find((mail) => mail.to === MEMBER_EMAIL);
+    expect(notice?.subject).toContain("notice");
     expect(notice?.text).not.toContain("impostor");
   });
 
@@ -768,9 +899,177 @@ describe("changing a password you already have", () => {
       }),
     ).resolves.toMatchObject({ hasPassword: true });
   });
+
+  it("does not overwrite a credential when session revocation wins", async () => {
+    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    const actor = await signIn(MEMBER_ID);
+    await setAccountPassword(actor, {
+      password: GOOD_PASSWORD,
+      confirmPassword: GOOD_PASSWORD,
+    });
+    const before = await db.query<{ password_hash: Uint8Array }>(
+      "SELECT password_hash FROM partner_password_credentials WHERE user_id = $1",
+      [MEMBER_ID],
+    );
+
+    await db.query(
+      `UPDATE partner_sessions
+          SET revoked_at = CURRENT_TIMESTAMP, revocation_reason_code = 'admin_revoked'
+        WHERE id = $1`,
+      [actor.sessionId],
+    );
+    await expect(
+      setAccountPassword(actor, {
+        currentPassword: GOOD_PASSWORD,
+        password: "a stale session must not write",
+        confirmPassword: "a stale session must not write",
+      }),
+    ).rejects.toMatchObject({ code: "session_revalidation_failed", status: 401 });
+
+    const after = await db.query<{ password_hash: Uint8Array }>(
+      "SELECT password_hash FROM partner_password_credentials WHERE user_id = $1",
+      [MEMBER_ID],
+    );
+    expect(Buffer.from(after.rows[0]?.password_hash ?? []).equals(Buffer.from(before.rows[0]?.password_hash ?? []))).toBe(true);
+  });
 });
 
 describe("forgot password", () => {
+  it("uses the database clock for verification and reset expiry at both boundaries", async () => {
+    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
+    const resetToken = await tokenMailedTo(MEMBER_EMAIL);
+    const resetRow = await db.query<{ created_at: string; expires_at: string; purpose: string }>(
+      `SELECT created_at, expires_at, purpose FROM partner_email_auth_tokens
+        WHERE token_hash = $1`,
+      [sha256(resetToken)],
+    );
+    const resetIssued = resetRow.rows[0];
+    expect(resetIssued?.purpose).toBe("password_reset");
+    expect(Date.parse(String(resetIssued?.expires_at)) - Date.parse(String(resetIssued?.created_at)))
+      .toBe(AUTH_POLICY.emailLinkTtlMs);
+    const expiredUpdate = await db.query(
+      `UPDATE partner_email_auth_tokens
+          SET created_at = CURRENT_TIMESTAMP - INTERVAL '2 hours',
+              expires_at = CURRENT_TIMESTAMP
+        WHERE token_hash = $1`,
+      [sha256(resetToken)],
+    );
+    expect(expiredUpdate.affectedRows).toBe(1);
+    const expiredState = await db.query<{ expires_at: string; database_now: string; is_future: boolean }>(
+      `SELECT expires_at, CURRENT_TIMESTAMP AS database_now,
+              expires_at > CURRENT_TIMESTAMP AS is_future
+         FROM partner_email_auth_tokens WHERE token_hash = $1`,
+      [sha256(resetToken)],
+    );
+    expect(expiredState.rows[0]?.is_future).toBe(false);
+    const visibleExpired = await db.query<{ purpose: string }>(
+      `SELECT purpose FROM partner_email_auth_tokens
+        WHERE token_hash = $1 AND consumed_at IS NULL
+          AND invalidated_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
+      [sha256(resetToken)],
+    );
+    expect(visibleExpired.rows).toEqual([]);
+    await expect(inspectEmailAuthToken(resetToken)).rejects.toThrow();
+    await expect(consumeEmailAuthToken({ token: resetToken })).rejects.toThrow();
+
+    const created = await openSignup({
+      email: "db-clock-verification@example.com",
+      username: "db.clock.verification",
+      password: GOOD_PASSWORD,
+      confirmPassword: GOOD_PASSWORD,
+    });
+    const verificationToken = await tokenMailedTo("db-clock-verification@example.com");
+    const verificationRow = await db.query<{ created_at: string; expires_at: string; purpose: string }>(
+      `SELECT created_at, expires_at, purpose FROM partner_email_auth_tokens
+        WHERE token_hash = $1`,
+      [sha256(verificationToken)],
+    );
+    const verificationIssued = verificationRow.rows[0];
+    expect(verificationIssued?.purpose).toBe("email_verification");
+    expect(Date.parse(String(verificationIssued?.expires_at)) - Date.parse(String(verificationIssued?.created_at)))
+      .toBe(AUTH_POLICY.emailVerificationTtlMs);
+    await db.query(
+      `UPDATE partner_email_auth_tokens
+          SET expires_at = CURRENT_TIMESTAMP + INTERVAL '1 second'
+        WHERE token_hash = $1`,
+      [sha256(verificationToken)],
+    );
+    await expect(inspectEmailAuthToken(verificationToken)).resolves.toMatchObject({
+      purpose: "email_verification",
+    });
+    await expect(consumeEmailAuthToken({ token: verificationToken })).resolves.toMatchObject({
+      purpose: "email_verification",
+    });
+    expect(created.userId).toBeTruthy();
+  }, 15_000);
+
+  it.each([
+    { purpose: "password_reset" as const, clock: "behind", clockMs: Date.parse("2000-01-01T00:00:00Z") },
+    { purpose: "password_reset" as const, clock: "ahead", clockMs: Date.parse("2099-01-01T00:00:00Z") },
+    { purpose: "email_verification" as const, clock: "behind", clockMs: Date.parse("2000-01-01T00:00:00Z") },
+    { purpose: "email_verification" as const, clock: "ahead", clockMs: Date.parse("2099-01-01T00:00:00Z") },
+  ])("uses DB time for $purpose when the application clock is $clock", async ({ purpose, clockMs }) => {
+    let token: string;
+    let userId: string;
+    if (purpose === "password_reset") {
+      await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+      sentMail = [];
+      await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose });
+      token = await tokenMailedTo(MEMBER_EMAIL);
+      userId = MEMBER_ID;
+    } else {
+      const sequence = ++sessionSequence;
+      const email = `db-clock-skew-${sequence}@example.com`;
+      const created = await openSignup({
+        email,
+        username: `db.clock.skew.${sequence}`,
+        password: GOOD_PASSWORD,
+        confirmPassword: GOOD_PASSWORD,
+      });
+      token = await tokenMailedTo(email);
+      userId = created.userId;
+    }
+    const tokenHash = sha256(token);
+    const issued = await db.query<{ created_at: string; expires_at: string }>(
+      `SELECT created_at, expires_at FROM partner_email_auth_tokens
+        WHERE token_hash = $1`,
+      [tokenHash],
+    );
+    expect(issued.rows).toHaveLength(1);
+    expect(Date.parse(String(issued.rows[0]?.expires_at)) - Date.parse(String(issued.rows[0]?.created_at)))
+      .toBe(purpose === "password_reset" ? AUTH_POLICY.emailLinkTtlMs : AUTH_POLICY.emailVerificationTtlMs);
+
+    await db.query(
+      `UPDATE partner_email_auth_tokens
+          SET expires_at = CURRENT_TIMESTAMP
+        WHERE token_hash = $1`,
+      [tokenHash],
+    );
+    const originalToISOString = Date.prototype.toISOString;
+    const appClock = vi.spyOn(Date.prototype, "toISOString").mockImplementation(function toSkewedISOString(this: Date) {
+      return originalToISOString.call(new Date(this.getTime() + (clockMs - Date.parse(String(issued.rows[0]?.created_at)))));
+    });
+    await expect(inspectEmailAuthToken(token)).rejects.toThrow();
+    await expect(consumeEmailAuthToken({ token })).rejects.toThrow();
+    appClock.mockRestore();
+
+    await db.query(
+      `UPDATE partner_email_auth_tokens
+          SET expires_at = CURRENT_TIMESTAMP + INTERVAL '1 second'
+        WHERE token_hash = $1`,
+      [tokenHash],
+    );
+    const futureClock = vi.spyOn(Date.prototype, "toISOString").mockImplementation(function toSkewedISOString(this: Date) {
+      return originalToISOString.call(new Date(this.getTime() + (clockMs - Date.parse(String(issued.rows[0]?.created_at)))));
+    });
+    await expect(inspectEmailAuthToken(token)).resolves.toMatchObject({ purpose });
+    await expect(consumeEmailAuthToken({ token })).resolves.toMatchObject({ purpose });
+    expect(userId).toMatch(/^usr_[a-f0-9]{32}$/);
+    futureClock.mockRestore();
+    await db.exec("DELETE FROM partner_restricted_enrollment_sessions");
+  }, 15_000);
+
   it("says the same thing whether or not the address exists", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     sentMail = [];
@@ -782,6 +1081,7 @@ describe("forgot password", () => {
       email: "nobody@example.com",
       purpose: "password_reset",
     });
+    await processPartnerOutboxBatch({ maxRows: 25, timeBudgetMs: 60_000 });
     expect(unknown).toEqual(known);
     expect(sentMail.map((mail) => mail.to)).toEqual([MEMBER_EMAIL]);
   });
@@ -790,18 +1090,19 @@ describe("forgot password", () => {
     // Both purposes retired on 2026-08-07: the password is the one credential,
     // and a reset IS the recovery.
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
+    sentMail = [];
     for (const purpose of ["sign_in", "account_recovery", "email_verification"]) {
       await expect(
         requestEmailAuthLink({ email: MEMBER_EMAIL, purpose }),
       ).rejects.toMatchObject({ code: "invalid_request" });
     }
-    expect(sentMail.filter((mail) => mail.to === MEMBER_EMAIL).length).toBe(1);
+    expect(sentMail.filter((mail) => mail.to === MEMBER_EMAIL).length).toBe(0);
   });
 
   it("can be read without being spent, so a mail scanner cannot burn it", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const token = tokenMailedTo(MEMBER_EMAIL);
+    const token = await tokenMailedTo(MEMBER_EMAIL);
     const inspected = await inspectEmailAuthToken(token);
     expect(inspected.purpose).toBe("password_reset");
     expect(inspected.requiresPassword).toBe(true);
@@ -812,26 +1113,32 @@ describe("forgot password", () => {
   it("retires the previous link when a new one is asked for", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const first = tokenMailedTo(MEMBER_EMAIL);
+    const first = await tokenMailedTo(MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const second = tokenMailedTo(MEMBER_EMAIL);
+    const second = await tokenMailedTo(MEMBER_EMAIL);
     expect(second).not.toBe(first);
     await expect(consumeEmailAuthToken({
       token: first,
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     })).rejects.toThrow();
-    expect((await consumeEmailAuthToken({
+    const result = await consumeEmailAuthToken({
       token: second,
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
-    })).session).toBeTruthy();
+    });
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
   });
 
   it("will not open an expired link", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const token = tokenMailedTo(MEMBER_EMAIL);
+    const token = await tokenMailedTo(MEMBER_EMAIL);
     // Move the whole row back in time; expires_at > created_at is a constraint.
     await db.exec(
       `UPDATE partner_email_auth_tokens
@@ -848,7 +1155,7 @@ describe("forgot password", () => {
   it("stops working once the address it was mailed to is no longer the account's", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const token = tokenMailedTo(MEMBER_EMAIL);
+    const token = await tokenMailedTo(MEMBER_EMAIL);
     await verifyEmailFor(MEMBER_ID, OTHER_EMAIL);
     await expect(consumeEmailAuthToken({
       token,
@@ -862,17 +1169,58 @@ describe("forgot password", () => {
     await signIn(MEMBER_ID);
     await signIn(MEMBER_ID);
     expect(await activeSessionCount(MEMBER_ID)).toBeGreaterThan(1);
+    const sessionRowsBeforeReset = (await db.query<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM partner_sessions WHERE user_id = $1",
+      [MEMBER_ID],
+    )).rows[0]?.count ?? 0;
+    const before = await db.query<{ account_revision: number; auth_generation: number }>(
+      `SELECT account_revision, auth_generation
+         FROM partner_profiles
+        WHERE id = $1`,
+      [MEMBER_ID],
+    );
+    const beforeProfile = before.rows[0];
+    if (!beforeProfile) throw new Error("Reset profile was not created.");
 
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const resetLink = tokenMailedTo(MEMBER_EMAIL);
+    const resetLink = await tokenMailedTo(MEMBER_EMAIL);
     const result = await consumeEmailAuthToken({
       token: resetLink,
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
     });
-    expect(result.session?.token).toBeTruthy();
-    // Every earlier session is gone; only the one the reset just opened survives.
-    expect(await activeSessionCount(MEMBER_ID)).toBe(1);
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
+    });
+    await completeEnrollmentWithPassword(
+      { password: GOOD_PASSWORD, confirmPassword: GOOD_PASSWORD },
+      result.enrollment!.token,
+    );
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
+    expect((await db.query<{ count: number }>(
+      "SELECT COUNT(*)::INTEGER AS count FROM partner_sessions WHERE user_id = $1",
+      [MEMBER_ID],
+    )).rows[0]?.count).toBe(sessionRowsBeforeReset);
+    const after = await db.query<{ account_revision: number; auth_generation: number }>(
+      `SELECT account_revision, auth_generation
+         FROM partner_profiles
+        WHERE id = $1`,
+      [MEMBER_ID],
+    );
+    expect(after.rows[0]).toEqual({
+      account_revision: beforeProfile.account_revision + 1,
+      auth_generation: beforeProfile.auth_generation + 1,
+    });
+    expect(
+      (await db.query<{ count: number }>(
+        `SELECT COUNT(*)::INTEGER AS count
+           FROM partner_sessions
+          WHERE user_id = $1 AND revocation_reason_code = 'admin_revoked'`,
+        [MEMBER_ID],
+      )).rows[0]?.count,
+    ).toBeGreaterThan(0);
     expect(await countOpenTokens(MEMBER_ID)).toBe(0);
     expect(
       (await signInWithPassword({ identifier: MEMBER_EMAIL, password: GOOD_PASSWORD }))
@@ -883,116 +1231,79 @@ describe("forgot password", () => {
   it("does not spend the reset link when the new password is refused", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const token = tokenMailedTo(MEMBER_EMAIL);
+    const token = await tokenMailedTo(MEMBER_EMAIL);
+    const accepted = await consumeEmailAuthToken({ token });
     await expect(
-      consumeEmailAuthToken({ token, password: "short", confirmPassword: "short" }),
+      completeEnrollmentWithPassword(
+        { password: "short", confirmPassword: "short" },
+        accepted.enrollment!.token,
+      ),
     ).rejects.toThrow();
-    const retry = await consumeEmailAuthToken({
-      token,
+    await expect(consumeEmailAuthToken({ token })).rejects.toThrow();
+    const completed = await completeEnrollmentWithPassword({
       password: GOOD_PASSWORD,
       confirmPassword: GOOD_PASSWORD,
-    });
-    expect(retry.session?.token).toBeTruthy();
+    }, accepted.enrollment!.token);
+    expect(completed).toMatchObject({ session: null, authenticated: false, signInRequired: true });
+    expect(await activeSessionCount(MEMBER_ID)).toBe(0);
   });
 
-  it("is the whole way back for an administrator, with no second ceremony", async () => {
-    // What used to be "account recovery by email": an administrator whose
-    // password is gone proves the mailbox and sets a new one. The result is a
-    // working session, not a restricted enrollment.
+  it("requires an administrator to sign in after a reset", async () => {
+    // An administrator whose password is gone proves the mailbox and sets a
+    // new one, then completes the ordinary sign-in ceremony.
     await verifyEmailFor(ADMIN_ID, MEMBER_EMAIL);
     await requestEmailAuthLink({ email: MEMBER_EMAIL, purpose: "password_reset" });
-    const result = await consumeEmailAuthToken({
-      token: tokenMailedTo(MEMBER_EMAIL),
-      password: GOOD_PASSWORD,
-      confirmPassword: GOOD_PASSWORD,
+    const result = await consumeEmailAuthToken({ token: await tokenMailedTo(MEMBER_EMAIL) });
+    expect(result).toMatchObject({
+      session: undefined,
+      authenticated: false,
+      signInRequired: true,
     });
-    expect(result.session?.token).toBeTruthy();
-    expect(await sessionsOpenedBy(ADMIN_ID, "password")).toBeGreaterThan(0);
+    await completeEnrollmentWithPassword(
+      { password: GOOD_PASSWORD, confirmPassword: GOOD_PASSWORD },
+      result.enrollment!.token,
+    );
+    expect(await activeSessionCount(ADMIN_ID)).toBe(0);
+    expect(
+      (await signInWithPassword({ identifier: MEMBER_EMAIL, password: GOOD_PASSWORD }))
+        .session.token,
+    ).toBeTruthy();
   });
 });
 
 describe("the backup administrator's way in", () => {
-  it("is an address an administrator attaches, then forgot-password", async () => {
-    // The live backup admin has no credential and no way to confirm an address
-    // itself, so an administrator attaches one. From there it is the ordinary
-    // reset flow — this is what closes the single-point-of-failure item.
-    await setRecoveryEmailForAccount(await signIn(ADMIN_ID), {
+  it("retires the old administrator recovery-email setter without mutation", async () => {
+    const before = await db.query<{ email: string | null }>(
+      "SELECT email_lookup_hash::TEXT AS email FROM partner_profiles WHERE id = $1",
+      [BACKUP_ADMIN_ID],
+    );
+    await expect(setRecoveryEmailForAccount(await signIn(ADMIN_ID), {
       userId: BACKUP_ADMIN_ID,
       email: BACKUP_EMAIL,
-    });
-    const status = await accountEmailStatus(actorFor(BACKUP_ADMIN_ID));
-    expect(status.emailVerified).toBe(true);
-    expect(status.emailMasked).toBe(maskAccountEmail(BACKUP_EMAIL));
-
-    await requestEmailAuthLink({ email: BACKUP_EMAIL, purpose: "password_reset" });
-    const result = await consumeEmailAuthToken({
-      token: tokenMailedTo(BACKUP_EMAIL),
-      password: GOOD_PASSWORD,
-      confirmPassword: GOOD_PASSWORD,
-    });
-    expect(result.session?.token).toBeTruthy();
-    expect(
-      (await signInWithPassword({ identifier: BACKUP_EMAIL, password: GOOD_PASSWORD }))
-        .session.token,
-    ).toBeTruthy();
-  });
-
-  it("does not let a leadership account change hands quietly", async () => {
-    // Attaching the address that can recover an account is a real grant of
-    // power over an account that reads member health details, so the other
-    // administrators hear about it.
-    await db.query(
-      `UPDATE partner_profiles
-          SET support_notification_email_ciphertext = $1,
-              support_notification_email_iv = $2,
-              support_notification_email_tag = $3,
-              support_notification_email_key_version = 1,
-              support_notification_email_masked = 'a•••@example.com',
-              support_notification_email_consented_at = CURRENT_TIMESTAMP
-        WHERE id = $4`,
-      [
-        ...adminNotificationEnvelope(ADMIN_ID, "watching.admin@example.com"),
-        ADMIN_ID,
-      ],
+    })).rejects.toMatchObject({ code: "endpoint_retired", status: 410 });
+    const after = await db.query<{ email: string | null }>(
+      "SELECT email_lookup_hash::TEXT AS email FROM partner_profiles WHERE id = $1",
+      [BACKUP_ADMIN_ID],
     );
-    try {
-      await setRecoveryEmailForAccount(await signIn(ADMIN_ID), {
-        userId: BACKUP_ADMIN_ID,
-        email: BACKUP_EMAIL,
-      });
-      expect(
-        sentMail.some((mail) => mail.to === "watching.admin@example.com"),
-      ).toBe(true);
-    } finally {
-      await db.exec(`
-        UPDATE partner_profiles
-           SET support_notification_email_ciphertext = NULL,
-               support_notification_email_iv = NULL,
-               support_notification_email_tag = NULL,
-               support_notification_email_key_version = NULL,
-               support_notification_email_masked = NULL,
-               support_notification_email_consented_at = NULL;
-      `);
-    }
+    expect(after.rows[0]).toEqual(before.rows[0]);
   });
 
-  it("refuses to put one address on two accounts", async () => {
-    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await expect(
-      setRecoveryEmailForAccount(await signIn(ADMIN_ID), {
-        userId: BACKUP_ADMIN_ID,
-        email: MEMBER_EMAIL,
-      }),
-    ).rejects.toMatchObject({ code: "email_in_use" });
+  it("does not send or write when the retired setter is called", async () => {
+    sentMail = [];
+    await expect(setRecoveryEmailForAccount(await signIn(ADMIN_ID), {
+      userId: BACKUP_ADMIN_ID,
+      email: BACKUP_EMAIL,
+    })).rejects.toMatchObject({ status: 410 });
+    expect(sentMail).toEqual([]);
   });
 
-  it("is not something an ordinary member can do", async () => {
+  it("returns the same retired response to an ordinary member", async () => {
     await expect(
       setRecoveryEmailForAccount(actorFor(MEMBER_ID), {
         userId: BACKUP_ADMIN_ID,
         email: BACKUP_EMAIL,
       }),
-    ).rejects.toMatchObject({ status: 404 });
+    ).rejects.toMatchObject({ code: "endpoint_retired", status: 410 });
   });
 });
 
@@ -1026,9 +1337,13 @@ describe("enrollment links set a password", () => {
         { password: GOOD_PASSWORD, confirmPassword: GOOD_PASSWORD },
         "recovery-enrollment-token",
       );
-      expect(finished.session.token).toBeTruthy();
-      expect(await sessionsOpenedBy(BACKUP_ADMIN_ID, "password")).toBe(1);
-      expect(finished.session.expiresAt).toEqual(expect.any(String));
+      expect(finished).toEqual({
+        purpose: "recovery",
+        session: null,
+        authenticated: false,
+        signInRequired: true,
+      });
+      expect(await sessionsOpenedBy(BACKUP_ADMIN_ID, "password")).toBe(0);
       const spent = await db.query<{ consumed_at: string | null }>(
         "SELECT consumed_at FROM partner_restricted_enrollment_sessions WHERE id = 'enr_recover'",
       );
@@ -1086,46 +1401,20 @@ describe("enrollment links set a password", () => {
 });
 
 describe("removing the address", () => {
-  it("needs a username first, because the address is otherwise the only way in", async () => {
+  it("returns a zero-mutation 410 for every self-service deletion", async () => {
     await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await expect(
-      removeAccountEmail(await signIn(MEMBER_ID)),
-    ).rejects.toMatchObject({ code: "identifier_required", status: 409 });
-  });
-
-  it("keeps the password, which the username still names", async () => {
-    await verifyEmailFor(MEMBER_ID, MEMBER_EMAIL);
-    await db.query(
-      `UPDATE partner_profiles
-          SET username = 'keeps.password', username_normalized = 'keeps.password'
-        WHERE id = $1`,
+    const before = await db.query<{ email: string | null }>(
+      "SELECT email_lookup_hash::TEXT AS email FROM partner_profiles WHERE id = $1",
       [MEMBER_ID],
     );
-    try {
-      await setAccountPassword(actorFor(MEMBER_ID), {
-        password: GOOD_PASSWORD,
-        confirmPassword: GOOD_PASSWORD,
-      });
-      const actor = await signIn(MEMBER_ID);
-      await removeAccountEmail({
-        ...actor,
-        user: { ...actor.user, username: "keeps.password" },
-      });
-      const status = await accountEmailStatus(actorFor(MEMBER_ID));
-      expect(status.emailVerified).toBe(false);
-      expect(status.hasPassword).toBe(true);
-      // The address no longer names the account; the username still does.
-      await expect(
-        signInWithPassword({ identifier: MEMBER_EMAIL, password: GOOD_PASSWORD }),
-      ).rejects.toMatchObject({ status: 401 });
-      await expect(
-        signInWithPassword({ identifier: "keeps.password", password: GOOD_PASSWORD }),
-      ).resolves.toMatchObject({ session: { token: expect.any(String) } });
-    } finally {
-      await db.query(
-        "UPDATE partner_profiles SET username = NULL, username_normalized = NULL WHERE id = $1",
-        [MEMBER_ID],
-      );
-    }
+    await expect(removeAccountEmail(await signIn(MEMBER_ID))).rejects.toMatchObject({
+      code: "endpoint_retired",
+      status: 410,
+    });
+    const after = await db.query<{ email: string | null }>(
+      "SELECT email_lookup_hash::TEXT AS email FROM partner_profiles WHERE id = $1",
+      [MEMBER_ID],
+    );
+    expect(after.rows[0]).toEqual(before.rows[0]);
   });
 });

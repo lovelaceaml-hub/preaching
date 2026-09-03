@@ -34,6 +34,12 @@ export default defineConfig({
       PREACHING_PRIVATE_PILOT_PORT: "3213",
       PARTNER_MINISTRY_ENCRYPTION_KEY_V1:
         "cHJpdmF0ZS1waWxvdC1lMmUtdGVzdC1rZXktMDAwMDA=",
+      // Today and Places both read the shared /api/directory endpoint (see
+      // ensurePrivatePilotActor's "shared scheduling foundation" comment in
+      // src/lib/partner/private-pilot.ts). The proxy closes that path along
+      // with the rest of legacy Prime Time unless this is exactly "true", so
+      // the pilot needs it to load its own Today dashboard locally.
+      LEGACY_PRIME_TIME_ENABLED: "true",
     },
   },
 });

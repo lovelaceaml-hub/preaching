@@ -28,6 +28,7 @@ type CacheEntry = {
 
 const UNIT_IDS = ["room-1", "room-2", "room-3", "room-4"];
 const REFRESH_MS = 15_000;
+const STALE_AFTER_MS = 5 * REFRESH_MS;
 
 function minutes(value: string): number {
   const [hours, minute] = value.split(":").map(Number);
@@ -138,7 +139,13 @@ export function RoomsTv({
   const [notice, setNotice] = useState("Opening the live Study Rooms display…");
   const online = useOnline();
   const [live, setLive] = useState(false);
+  // The server's definitive answer that the selected day has left the
+  // upcoming window. It must never be confused with a connectivity failure:
+  // a closed date shows every room as Closed on an empty timeline, never the
+  // stale cached board from before it closed.
+  const [dateClosed, setDateClosed] = useState(false);
   const [now, setNow] = useState(losAngelesNow);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const selectedDateRef = useRef(eligibleDates[0]);
 
   const refresh = useCallback(async (date: string, currentEtag: string | null) => {
@@ -154,8 +161,21 @@ export function RoomsTv({
         setLive(true);
         return;
       }
-      const payload = await response.json() as TvSnapshot | { error?: { message?: string } };
+      const payload = await response.json() as TvSnapshot | { error?: { code?: string; message?: string } };
       if (!response.ok || !("reservations" in payload)) {
+        // A closed date is the server's definitive answer, not a connectivity
+        // failure. It must never fall back to a cached board from before the
+        // date closed, which could still show it as open or reserved.
+        if ("error" in payload && payload.error?.code === "date_closed") {
+          if (selectedDateRef.current !== date) return;
+          setSnapshot({ date, reservations: [] });
+          setEtag(null);
+          setDateClosed(true);
+          setLastUpdated(Date.now());
+          setNotice("Study Rooms are closed on this date.");
+          setLive(true);
+          return;
+        }
         throw new Error("error" in payload && payload.error?.message ? payload.error.message : "The live schedule is unavailable.");
       }
       if (payload.date !== date) throw new Error("The live schedule returned the wrong day.");
@@ -164,6 +184,7 @@ export function RoomsTv({
       const savedAt = Date.now();
       setSnapshot(payload);
       setEtag(nextEtag);
+      setDateClosed(false);
       setLastUpdated(savedAt);
       setNotice("");
       setLive(true);
@@ -175,6 +196,7 @@ export function RoomsTv({
       if (cached) {
         setSnapshot(cached.snapshot);
         setEtag(cached.etag);
+        setDateClosed(false);
         setLastUpdated(cached.savedAt);
         setNotice("Showing the last verified lobby schedule while the connection returns.");
       } else {
@@ -189,6 +211,7 @@ export function RoomsTv({
     const cached = readCache(date);
     setSnapshot(cached?.snapshot ?? { date, reservations: [] });
     setEtag(cached?.etag ?? null);
+    setDateClosed(false);
     setLastUpdated(cached?.savedAt ?? null);
     setLive(false);
     setNotice(cached ? "Showing the last verified lobby schedule while the live day loads." : "Opening the live Study Rooms display…");
@@ -211,7 +234,10 @@ export function RoomsTv({
 
   useEffect(() => {
     const scheduleTimer = window.setInterval(() => void refresh(selectedDate, etag), REFRESH_MS);
-    const clockTimer = window.setInterval(() => setNow(losAngelesNow()), 60_000);
+    const clockTimer = window.setInterval(() => {
+      setNow(losAngelesNow());
+      setNowMs(Date.now());
+    }, 60_000);
     // `useOnline` reports the connection; these only move the board's own
     // liveness and notice with it.
     const handleOnline = () => {
@@ -243,7 +269,9 @@ export function RoomsTv({
   const currentPosition = now.date === selectedDate && now.minutes >= timelineStart && now.minutes <= timelineEnd
     ? percentage(now.minutes, timelineStart, timelineEnd)
     : null;
-  const visibleReservations = snapshot.date === selectedDate ? snapshot.reservations : [];
+  const isCacheStale = Boolean(lastUpdated && nowMs - lastUpdated > STALE_AFTER_MS);
+  const visibleReservations = dateClosed || isCacheStale || snapshot.date !== selectedDate ? [] : snapshot.reservations;
+  const isReconnecting = !online || !live || isCacheStale;
 
   return (
     <div className={styles.canvas}>
@@ -256,7 +284,7 @@ export function RoomsTv({
           {eligibleDates.map((date) => <button key={date} type="button" aria-pressed={selectedDate === date} onClick={() => chooseDate(date)}>{compactDate(date)}</button>)}
         </nav>
         <div className={styles.connection} role="status" aria-live="polite">
-          <strong>{online && live ? "Live lobby schedule" : "Reconnecting"}</strong>
+          <strong>{isReconnecting ? "Reconnecting" : "Live lobby schedule"}</strong>
           <span>{lastUpdated ? `Verified ${new Date(lastUpdated).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "Checking now"}</span>
         </div>
       </header>
@@ -276,9 +304,10 @@ export function RoomsTv({
               : undefined;
             const next = roomReservations.find((item) => now.date !== selectedDate || minutes(item.start) > now.minutes);
             const item = current ?? next;
+            const status = dateClosed ? "Closed" : isCacheStale ? "Unknown" : current ? "In use" : item ? "Next" : "Open";
             return (
               <article className={styles.summaryCard} key={unitId}>
-                <header><strong>Study Room {index + 1}</strong><span>{current ? "In use" : item ? "Next" : "Open"}</span></header>
+                <header><strong>Study Room {index + 1}</strong><span>{status}</span></header>
                 <p>{item ? item.name : "No reservation"}</p>
                 <small>{item ? [`${timeLabel(item.start)}–${timeLabel(item.end)}`, item.purpose].filter(Boolean).join(" · ") : "Available on the board below"}</small>
               </article>

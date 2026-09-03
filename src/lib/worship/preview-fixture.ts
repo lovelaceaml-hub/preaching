@@ -1,7 +1,64 @@
+// Fixture provenance: fictional, synthetic Worship preview roster and services; no real member identity.
 import type {
   WorshipDepartmentWorkspace,
 } from "@/components/worship/WorshipTimelineApp";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
+
+const WORSHIP_PREVIEW_TIMEZONE = "America/Los_Angeles";
+const REFERENCE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TUESDAY = 2;
+// Original fixture spacing: the Tuesday service fell on 2026-08-11 and the
+// Saturday services fell on 2026-08-15, four days later. Keep that gap so the
+// weekday pattern (Tuesday, then the following Saturday) is unchanged.
+const DAYS_FROM_TUESDAY_TO_SATURDAY = 4;
+
+function formatDateInTimezone(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function parseDateOnly(value: string): Date {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function addDays(value: string, days: number): string {
+  const date = parseDateOnly(value);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function nextWeekdayOnOrAfter(reference: string, targetDayOfWeek: number): string {
+  const diff = (targetDayOfWeek - parseDateOnly(reference).getUTCDay() + 7) % 7;
+  return addDays(reference, diff);
+}
+
+/**
+ * Resolves the reference date the Worship preview fixture builds its service
+ * dates from. Reads the optional `LV_ZION_PREVIEW_REFERENCE_DATE` (YYYY-MM-DD)
+ * environment override so tests can pin a deterministic date; otherwise
+ * returns today's date in the app's timezone (America/Los_Angeles).
+ */
+export function worshipPreviewReferenceDate(): string {
+  const override = process.env.LV_ZION_PREVIEW_REFERENCE_DATE;
+  if (override && REFERENCE_DATE_PATTERN.test(override)) {
+    return override;
+  }
+  return formatDateInTimezone(new Date(), WORSHIP_PREVIEW_TIMEZONE);
+}
+
+const referenceDate = worshipPreviewReferenceDate();
+// The next Tuesday on or after the reference date, and the Saturday that
+// follows it, matching the original fixture's weekday pattern and spacing.
+const previewTuesdayServiceDate = nextWeekdayOnOrAfter(referenceDate, TUESDAY);
+const previewSaturdayServiceDate = addDays(
+  previewTuesdayServiceDate,
+  DAYS_FROM_TUESDAY_TO_SATURDAY,
+);
 
 export const worshipPreviewWorkspace: WorshipDepartmentWorkspace = {
   department: {
@@ -84,7 +141,7 @@ export const worshipPreviewWorkspace: WorshipDepartmentWorkspace = {
   services: [
     {
       id: "wsvc_tue",
-      serviceDate: "2026-08-11",
+      serviceDate: previewTuesdayServiceDate,
       slot: "tuesday",
       name: "Tuesday service",
       localStartTime: "19:30:00",
@@ -95,7 +152,7 @@ export const worshipPreviewWorkspace: WorshipDepartmentWorkspace = {
     },
     {
       id: "wsvc_sat_am",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       slot: "saturday_morning",
       name: "Morning service",
       localStartTime: "10:00:00",
@@ -106,7 +163,7 @@ export const worshipPreviewWorkspace: WorshipDepartmentWorkspace = {
     },
     {
       id: "wsvc_sat_pm",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       slot: "saturday_afternoon",
       name: "Afternoon service",
       localStartTime: "14:30:00",
@@ -117,7 +174,7 @@ export const worshipPreviewWorkspace: WorshipDepartmentWorkspace = {
     },
     {
       id: "wsvc_sat_eve",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       slot: "saturday_evening",
       name: "Evening service",
       localStartTime: "19:30:00",
@@ -202,7 +259,7 @@ export const worshipPreviewSnapshot: WorshipAppSnapshot = {
   services: [
     {
       id: "wsvc_sat_pm",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       slot: "saturday_afternoon",
       name: "Afternoon service",
       localStartTime: "14:30:00",
@@ -263,7 +320,7 @@ export const worshipPreviewSnapshot: WorshipAppSnapshot = {
     },
     {
       id: "wsvc_tue_published",
-      serviceDate: "2026-08-11",
+      serviceDate: previewTuesdayServiceDate,
       slot: "tuesday",
       name: "Tuesday service",
       localStartTime: "19:30:00",
@@ -281,7 +338,7 @@ export const worshipPreviewSnapshot: WorshipAppSnapshot = {
     },
     {
       id: "wsvc_sat_eve_published",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       slot: "saturday_evening",
       name: "Evening service",
       localStartTime: "19:30:00",
@@ -322,7 +379,7 @@ export const worshipPreviewSnapshot: WorshipAppSnapshot = {
       departmentName: "Worship",
       rosterEntryId: "wros_alexis",
       serviceId: "wsvc_sat_pm",
-      serviceDate: "2026-08-15",
+      serviceDate: previewSaturdayServiceDate,
       serviceName: "Afternoon service",
       localStartTime: "14:30:00",
       dutyRoleId: "wrole_presider",

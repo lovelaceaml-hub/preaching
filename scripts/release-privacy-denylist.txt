@@ -1,0 +1,2 @@
+# one lowercase name per line
+# fictional fixtures use example.test addresses

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { deliverSignupMail, openSignup } from "@/lib/partner/email-auth";
+import { openSignup } from "@/lib/partner/account-password";
 import { signupRateLimitSubject } from "@/lib/partner/email-identity";
 import {
   bodyObject,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
 import { PartnerError } from "@/lib/partner/types";
+import { schedulePartnerOutboxProcessing } from "@/lib/partner/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -28,18 +29,18 @@ export const POST = partnerRoute(async (request: NextRequest) => {
   await enforceAuthRateLimit(request, "signup", { subject });
   try {
     const result = await openSignup(input);
+    schedulePartnerOutboxProcessing();
     await recordAuthOutcome(request, "signup", "signup_succeeded", {
       succeeded: true,
       userId: result.userId,
       subject,
     });
-    const response = json({ authenticated: true }, 201);
+    const response = json({ authenticated: true, verificationPending: true }, 201);
     setPartnerSessionCookie(
       response,
       result.session.token,
       result.session.expiresAt,
     );
-    await deliverSignupMail(result);
     return response;
   } catch (error) {
     await recordAuthOutcome(

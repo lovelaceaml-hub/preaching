@@ -1,119 +1,103 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { SLOTS } from "@/lib/constants";
-import { formatDateLong } from "@/lib/dates";
-import { getDeviceToken, getProfile } from "@/lib/client";
-import { useLang } from "@/lib/i18n";
-import { GroupChip } from "@/components/GroupChip";
-import type { MySignupRow } from "@/lib/db/types";
+import { History, LogOut, Settings2, ShieldCheck, UserRound } from "lucide-react";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { AccountEmailSettings } from "@/components/partner/AccountEmailSettings";
+import { MemberActivityFacadeView, MemberModuleAccessFacadeView } from "@/components/MemberActivityPanel";
+import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
+import { signInPathFor, validatedMemberView } from "@/lib/partner/navigation";
+import { USERNAME_INPUT_PATTERN } from "@/lib/partner/usernames";
 
-export default function MePage() {
-  const { t, lang } = useLang();
-  const [mine, setMine] = useState<MySignupRow[] | null>(null);
-  const [profile, setProfile] = useState({ name: "", group: "" });
+type MemberTitle = "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister";
+type MeResponse = {
+  user: { displayName: string; username?: string | null; memberTitle?: MemberTitle | null; language?: string };
+  memberships: Array<{ id: string; role: string; ageGroupId: string | null; groupId: string | null; unitId: string | null }>;
+  scopes: { isAppAdmin: boolean; managedGroupIds?: string[]; managedUnitIds?: string[]; companionEnabled?: boolean };
+};
+const TITLE_LABELS: Record<MemberTitle, string> = { pastor: "Pastor", elder: "Elder", missionary: "Missionary", deacon: "Deacon", brother: "Brother", sister: "Sister" };
+
+export default function MemberAccountPage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [username, setUsername] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => setProfile(getProfile()), []);
+  const view = validatedMemberView(searchParams.get("view"));
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    partnerFetch<MeResponse>("/api/partner/me", {}, { fallbackMessage: "Your profile could not be loaded." }).then((meData) => {
+      setMe(meData);
+      setUsername(meData.user.username ?? "");
+    }).catch((reason) => {
+      if (reason instanceof PartnerHttpError && reason.status === 401) {
+        router.replace(signInPathFor("/me"));
+        return;
+      }
+      setError(reason instanceof Error ? reason.message : "Your profile could not be loaded.");
+    }).finally(() => setLoading(false));
+  }, [loadAttempt, router]);
+
+  if (view === "module-access") {
+    return <MemberModuleAccessFacadeView backHref="/me" asMain={false} />;
+  }
+  if (view === "activity") {
+    return <MemberActivityFacadeView backHref="/me" asMain={false} />;
+  }
+
+  async function saveUsername(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
     setError("");
-    fetch("/api/signups", {
-      cache: "no-store",
-      headers: { "x-owner-token": getDeviceToken() },
-    })
-      .then(async (response) => {
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data?.error ?? "Your sign-ups could not be loaded.");
-        setMine(data.signups ?? []);
-      })
-      .catch((reason) => {
-        setMine(null);
-        setError(reason instanceof Error ? reason.message : "Your sign-ups could not be loaded.");
-      });
-  }, []);
-
-  useEffect(load, [load]);
-
-  async function cancel(id: number) {
-    if (!confirm(t("cancelConfirm"))) return;
-    const response = await fetch(`/api/signups?id=${id}`, {
-      method: "DELETE",
-      headers: { "x-owner-token": getDeviceToken() },
-    });
-    if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      setError(data?.error ?? "The sign-up could not be cancelled.");
-      return;
+    setMessage("");
+    try {
+      const result = await partnerFetch<{ username: string }>("/api/partner/auth/username", {
+        method: "PUT",
+        body: JSON.stringify({ username }),
+      }, { fallbackMessage: "Your username could not be saved." });
+      setMe((current) => current ? { ...current, user: { ...current.user, username: result.username } } : current);
+      setUsername(result.username);
+      setMessage("Your username is ready. Use it with your password when you sign in.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Your username could not be saved.");
+    } finally {
+      setBusy(false);
     }
-    load();
   }
 
-  const byDate = new Map<string, MySignupRow[]>();
-  for (const s of mine ?? []) {
-    const list = byDate.get(s.date) ?? [];
-    list.push(s);
-    byDate.set(s.date, list);
+  async function signOut() {
+    setBusy(true);
+    setError("");
+    try {
+      await partnerFetch("/api/partner/auth/logout", { method: "POST" }, {
+        fallbackMessage: "Sign out could not be completed.",
+      });
+      router.replace("/signin");
+      router.refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Sign out could not be completed.");
+      setBusy(false);
+    }
   }
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">{t("mySignups")}</h1>
-        {profile.name && <GroupChip name={profile.name} group={profile.group} />}
-      </div>
-
-      {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-center">
-          <p role="alert" className="font-medium text-red-800">{error}</p>
-          <button type="button" onClick={load} className="mt-3 min-h-11 rounded-xl bg-red-700 px-4 text-sm font-semibold text-white">Try again</button>
-        </div>
-      ) : mine === null ? (
-        <p className="py-10 text-center text-gray-500">{t("loading")}</p>
-      ) : mine.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-          <p className="text-gray-600">{t("noMine")}</p>
-          <a href="/signup" className="mt-2 inline-block text-sm font-semibold text-indigo-600">
-            {t("beFirst")}
-          </a>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {[...byDate.entries()].map(([date, rows]) => (
-            <section key={date}>
-              <h2 className="mb-2 text-sm font-bold uppercase tracking-wide text-indigo-900">
-                {formatDateLong(date, lang)}
-              </h2>
-              <div className="space-y-2">
-                {rows.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold">
-                        {SLOTS.find((x) => x.key === s.slot)?.label} ·{" "}
-                        {s.locationName ?? (
-                          <span className="font-medium text-orange-700">⏳ {t("awaiting")}</span>
-                        )}
-                      </div>
-                      <div className="text-xs text-gray-500">
-                        {s.locationName ? `${s.clusterName} · ${s.region}` : t("availDoneNote")}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => cancel(s.id)}
-                      className="shrink-0 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
-                    >
-                      {t("cancel")}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-    </div>
+  if (loading) return <div className="mx-auto max-w-2xl space-y-6"><header><p className="text-sm font-semibold text-[#9b472f]">Account</p><h1 className="mt-1 text-3xl font-semibold">Your account</h1></header><div className="animate-pulse space-y-4"><div className="h-8 w-48 rounded-lg bg-[#e4ded7]" /><div className="h-48 rounded-3xl bg-[#e9e4de]" /></div></div>;
+  const titledName = me?.user.memberTitle ? `${TITLE_LABELS[me.user.memberTitle]} ${me.user.displayName}` : me?.user.displayName;
+  const canManage = Boolean(
+    me?.scopes.isAppAdmin ||
+    me?.scopes.managedGroupIds?.length ||
+    me?.scopes.managedUnitIds?.length,
   );
+
+  return <div className="mx-auto max-w-2xl space-y-6"><header><p className="text-sm font-semibold text-[#9b472f]">Account</p><h1 className="mt-1 text-3xl font-semibold">Your account</h1></header>{error && <div role="alert" className="rounded-xl border border-[#e5b8ae] bg-[#fff1ee] px-4 py-3 text-sm text-[#862f22]"><p>{error}</p>{!me && <button type="button" onClick={() => { setError(""); setLoading(true); setLoadAttempt((value) => value + 1); }} className="mt-3 min-h-10 rounded-xl bg-[#862f22] px-3 font-semibold text-white">Try again</button>}</div>}{message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{message}</p>}{me && <section className="rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] p-6 sm:p-8"><div className="flex items-center gap-4"><span className="grid size-14 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><UserRound className="size-7" /></span><div><h2 className="text-xl font-semibold">{titledName}</h2><p className={`mt-1 text-sm ${me.user.memberTitle ? "text-[#716b63]" : "font-semibold text-amber-700"}`}>{me.user.memberTitle ? (me.scopes.isAppAdmin ? "App admin" : formatRole(me.memberships[0]?.role)) : "Title needed · ask an authorized leader to update it"}</p></div></div><form onSubmit={saveUsername} className={`mt-7 rounded-2xl border p-4 ${me.user.username ? "border-[#ddd6ce] bg-white" : "border-amber-300 bg-amber-50"}`}><p className="text-sm font-semibold">{me.user.username ? "Username" : "Choose your username to continue"}</p><p className="mt-1 text-xs leading-5 text-[#716b63]">Use 3-30 letters, numbers, periods, underscores, or hyphens.</p><div className="mt-3 flex flex-col gap-2 sm:flex-row"><input required minLength={3} maxLength={30} pattern={USERNAME_INPUT_PATTERN} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} className="min-h-12 flex-1 rounded-xl border border-[#cfc7bd] px-4" /><button disabled={busy || username.length < 3} className="min-h-12 rounded-xl bg-[#303941] px-5 font-semibold text-white disabled:opacity-60">{busy ? "Saving…" : me.user.username ? "Change username" : "Save username"}</button></div></form><div className="mt-6 rounded-2xl border border-[#ddd6ce] bg-white p-4"><p className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4 text-[#35614b]" />Private visibility</p><p className="mt-2 text-sm leading-6 text-[#716b63]">Schedule visibility follows your placement and authorized role.</p></div><button type="button" onClick={() => void signOut()} disabled={busy} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#cfc7bd] bg-white px-4 font-semibold"><LogOut className="size-4" />Sign out</button></section>}{canManage && <Link href="/manage" className="flex min-h-16 items-center gap-3 rounded-[24px] border border-[#ddd6ce] bg-[#fbfbfa] px-5 font-semibold"><span className="grid size-10 place-items-center rounded-2xl bg-[#eee2db] text-[#97442f]"><Settings2 className="size-5" /></span><span><span className="block">Administrator</span><span className="mt-0.5 block text-xs font-normal text-[#716b63]">People, invitations, structure, and support</span></span></Link>}{me && <div className="grid gap-3 sm:grid-cols-2"><Link href="/me?view=activity" className="flex min-h-14 items-center gap-3 rounded-2xl border border-[#ddd6ce] bg-[#fbfbfa] px-4 font-semibold text-[#27343d]"><span className="grid size-10 place-items-center rounded-xl bg-[#eee2db] text-[#97442f]"><History className="size-5" aria-hidden="true" /></span><span><span className="block text-sm">Support activity</span><span className="mt-0.5 block text-xs font-normal text-[#716b63]">Review session history</span></span></Link><Link href="/me?view=module-access" className="flex min-h-14 items-center gap-3 rounded-2xl border border-[#ddd6ce] bg-[#fbfbfa] px-4 font-semibold text-[#27343d]"><span className="grid size-10 place-items-center rounded-xl bg-[#e4efea] text-[#347e72]"><ShieldCheck className="size-5" aria-hidden="true" /></span><span><span className="block text-sm">Module access</span><span className="mt-0.5 block text-xs font-normal text-[#716b63]">Explanation and rules</span></span></Link></div>}{me && <AccountEmailSettings />}</div>;
+}
+
+function formatRole(role?: string) {
+  if (!role) return "Member";
+  return role.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

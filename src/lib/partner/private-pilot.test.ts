@@ -14,6 +14,7 @@ const previousEnvironment = {
   tailscaleHost: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_HOST,
   tailscaleLogin: process.env.PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN,
   vercel: process.env.VERCEL,
+  vercelEnv: process.env.VERCEL_ENV,
 };
 
 process.env.SQLITE_PATH = join(testDirectory, "private-pilot.sqlite");
@@ -66,6 +67,7 @@ describe("private pilot automatic administrator", () => {
     restoreEnvironment("tailscaleHost", "PREACHING_PRIVATE_PILOT_TAILSCALE_HOST");
     restoreEnvironment("tailscaleLogin", "PREACHING_PRIVATE_PILOT_TAILSCALE_LOGIN");
     restoreEnvironment("vercel", "VERCEL");
+    restoreEnvironment("vercelEnv", "VERCEL_ENV");
     rmSync(testDirectory, { recursive: true, force: true });
   });
 
@@ -126,7 +128,22 @@ describe("private pilot automatic administrator", () => {
       autoAdmin: "true",
       hostHeader: "localhost:3012",
       hostname: "localhost",
+      vercelEnv: "production",
+    })).toBe(false);
+    expect(privatePilotAutoAdminAllowed({
+      autoAdmin: "true",
+      hostHeader: "localhost:3012",
+      hostname: "localhost",
       vercel: "1",
+    })).toBe(false);
+  });
+
+  it("denies auto-admin when VERCEL_ENV is production even if VERCEL is unset", () => {
+    expect(privatePilotAutoAdminAllowed({
+      autoAdmin: "true",
+      hostHeader: "localhost:3012",
+      hostname: "localhost",
+      vercelEnv: "production",
     })).toBe(false);
   });
 

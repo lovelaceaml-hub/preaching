@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LV ZION - Home</title>
+<!-- Google Fonts: Material Symbols & Public Sans (Structural Stand-in for Instrument Sans) -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Tailwind Theme Configuration -->
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-surface": "#1c1c1a",
+                        "surface-tint": "#954832",
+                        "inverse-on-surface": "#f3f0ec",
+                        "on-secondary-fixed": "#141c27",
+                        "primary-fixed": "#ffdbd1",
+                        "on-secondary-container": "#5d6572",
+                        "surface": "#fcf9f5",
+                        "on-error": "#ffffff",
+                        "tertiary-fixed": "#bbeeca",
+                        "primary-fixed-dim": "#ffb5a1",
+                        "secondary-container": "#dbe3f3",
+                        "tertiary-fixed-dim": "#a0d2af",
+                        "on-tertiary-fixed-variant": "#214f35",
+                        "outline-variant": "#dac1bb",
+                        "surface-container-highest": "#e5e2de",
+                        "on-surface-variant": "#54433e",
+                        "surface-variant": "#e5e2de",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-fixed": "#3b0900",
+                        "error": "#ba1a1a",
+                        "outline": "#87726d",
+                        "on-tertiary-fixed": "#002110",
+                        "primary-container": "#9f4f39",
+                        "tertiary-container": "#427053",
+                        "secondary-fixed-dim": "#bfc7d6",
+                        "primary": "#813824",
+                        "on-background": "#1c1c1a",
+                        "surface-dim": "#dcdad6",
+                        "surface-container-lowest": "#ffffff",
+                        "inverse-primary": "#ffb5a1",
+                        "on-primary": "#ffffff",
+                        "surface-container-high": "#ebe8e4",
+                        "surface-container": "#f0ede9",
+                        "on-primary-container": "#ffddd5",
+                        "error-container": "#ffdad6",
+                        "background": "#fcf9f5",
+                        "on-secondary": "#ffffff",
+                        "on-primary-fixed-variant": "#77311d",
+                        "secondary-fixed": "#dbe3f3",
+                        "inverse-surface": "#31302e",
+                        "tertiary": "#29573c",
+                        "secondary": "#575f6c",
+                        "surface-container-low": "#f6f3ef",
+                        "surface-bright": "#fcf9f5",
+                        "on-secondary-fixed-variant": "#3f4754",
+                        "on-error-container": "#93000a",
+                        "on-tertiary-container": "#bef1cc"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "safe": "env(safe-area-inset-bottom)"
+                    },
+                    "fontFamily": {
+                        "headline": ["Public Sans", "sans-serif"],
+                        "display": ["Public Sans", "sans-serif"],
+                        "body": ["Public Sans", "sans-serif"],
+                        "label": ["Public Sans", "sans-serif"]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-surface font-body antialiased min-h-screen flex flex-col">
+<!-- TopAppBar -->
+<header class="bg-surface dark:bg-surface-dim border-b border-outline-variant dark:border-on-surface-variant flat no shadows w-full top-0">
+<div class="flex justify-between items-center px-4 h-16 w-full max-w-screen-xl mx-auto">
+<div class="flex items-center gap-4">
+<button class="text-primary dark:text-primary-fixed-dim hover:bg-surface-container-high dark:hover:bg-surface-container-highest transition-colors rounded-full p-2 active:opacity-80 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface">
+<span class="material-symbols-outlined" data-icon="dataset">dataset</span>
+</button>
+<span class="font-headline font-bold text-lg tracking-tight text-primary dark:text-primary-fixed-dim uppercase">LV ZION</span>
+<span class="text-on-surface-variant font-medium ml-2">Home</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="text-sm font-medium text-on-surface hidden sm:block">Jordan Sample</span>
+<button class="text-primary dark:text-primary-fixed-dim hover:bg-surface-container-high dark:hover:bg-surface-container-highest transition-colors rounded-full p-2 active:opacity-80 transition-opacity focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface">
+<span class="material-symbols-outlined" data-icon="account_circle">account_circle</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="flex-grow w-full max-w-screen-md mx-auto px-4 pt-6 pb-24 md:pb-8 flex flex-col gap-8">
+<!-- Readiness Strip -->
+<section class="bg-surface-container-low rounded-lg p-4 border border-outline-variant/30 flex items-start gap-3">
+<span class="material-symbols-outlined text-tertiary mt-0.5" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<p class="text-on-surface-variant text-sm leading-relaxed">
+                Your account is ready. Access is managed by an administrator.
+            </p>
+</section>
+<!-- Primary Service Ledger -->
+<section class="flex flex-col">
+<h2 class="text-sm font-bold text-on-surface-variant mb-6 tracking-wide">PRIMARY SERVICE</h2>
+<div class="relative pl-6">
+<!-- Vertical Rule -->
+<div class="absolute left-[11px] top-2 bottom-0 w-0.5 bg-outline-variant"></div>
+<!-- Timeline Nodes -->
+<div class="flex flex-col gap-8">
+<!-- Date Node -->
+<div class="relative">
+<div class="absolute -left-[30px] top-1.5 w-3 h-3 rounded-full bg-primary border-4 border-surface box-content"></div>
+<p class="text-on-surface font-medium">Tuesday, September 8</p>
+<p class="text-on-surface-variant text-sm">7:30 PM</p>
+</div>
+<!-- Task Node -->
+<div class="relative">
+<div class="absolute -left-[28px] top-1.5 w-2 h-2 rounded-full bg-outline-variant"></div>
+<p class="text-on-surface font-medium">Worship duty</p>
+<p class="text-on-surface-variant text-sm">Lobby</p>
+</div>
+<!-- Action Node -->
+<div class="relative pt-2">
+<button class="bg-primary text-on-primary h-[44px] px-6 rounded-lg font-medium hover:bg-primary-container hover:text-on-primary-container transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface active:scale-95 duration-150 flex items-center justify-center w-full sm:w-auto">
+                            View my duty
+                        </button>
+</div>
+</div>
+</div>
+</section>
+<hr class="border-outline-variant/50"/>
+<!-- Module Access Rows -->
+<section class="flex flex-col gap-2">
+<h2 class="text-sm font-bold text-on-surface-variant mb-4 tracking-wide px-2">MODULE ACCESS</h2>
+<!-- Worship -->
+<button class="flex items-center justify-between w-full p-4 rounded-lg hover:bg-surface-container transition-colors group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset text-left">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant group-hover:bg-primary-container group-hover:text-on-primary-container transition-colors">
+<span class="material-symbols-outlined">event_note</span> <!-- Neutral service module icon -->
+</div>
+<div>
+<p class="font-medium text-on-surface">Worship</p>
+<p class="text-sm text-tertiary">Available</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<!-- Study Rooms -->
+<button class="flex items-center justify-between w-full p-4 rounded-lg hover:bg-surface-container transition-colors group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset text-left">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant group-hover:bg-primary-container group-hover:text-on-primary-container transition-colors">
+<span class="material-symbols-outlined">book</span> <!-- Fallback for lucide book-open -->
+</div>
+<div>
+<p class="font-medium text-on-surface">Study Rooms</p>
+<p class="text-sm text-on-surface-variant">Read-only schedule</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant group-hover:text-primary transition-colors">chevron_right</span>
+</button>
+<!-- Preaching -->
+<button class="flex items-center justify-between w-full p-4 rounded-lg hover:bg-surface-container transition-colors group focus:outline-none focus:ring-2 focus:ring-primary focus:ring-inset text-left opacity-75">
+<div class="flex items-center gap-4">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined">mic</span>
+</div>
+<div>
+<p class="font-medium text-on-surface">Preaching</p>
+<p class="text-sm text-on-surface-variant">Coming soon</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline-variant">lock</span>
+</button>
+</section>
+<!-- Administrator Row -->
+<section class="mt-auto pt-8 flex justify-center">
+<button class="text-sm text-on-surface-variant hover:text-on-surface transition-colors py-2 px-4 focus:outline-none focus:underline">
+                Administrator access
+            </button>
+</section>
+</main>
+<!-- BottomNavBar (Mobile Only) -->
+<nav class="md:hidden bg-surface dark:bg-surface-dim border-t border-outline-variant dark:border-on-surface-variant flat no shadows fixed bottom-0 w-full z-50">
+<div class="flex justify-around items-center h-16 w-full px-2 pb-safe">
+<!-- Home (Active) -->
+<button class="flex flex-col items-center justify-center text-primary dark:text-primary-fixed-dim font-bold active:scale-95 transition-transform duration-150 w-full h-full focus:outline-none">
+<div class="w-14 h-8 bg-primary-container/20 rounded-full flex items-center justify-center mb-1">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">home</span>
+</div>
+<span class="font-label text-[10px] font-medium leading-none">Home</span>
+</button>
+<!-- Worship (Inactive) -->
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-secondary-container hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-transform duration-150 w-full h-full focus:outline-none">
+<div class="w-14 h-8 rounded-full flex items-center justify-center mb-1">
+<span class="material-symbols-outlined">meeting_room</span>
+</div>
+<span class="font-label text-[10px] font-medium leading-none">Worship</span>
+</button>
+<!-- Rooms (Inactive) -->
+<button class="flex flex-col items-center justify-center text-on-surface-variant dark:text-on-secondary-container hover:text-on-surface dark:hover:text-inverse-on-surface active:scale-95 transition-transform duration-150 w-full h-full focus:outline-none">
+<div class="w-14 h-8 rounded-full flex items-center justify-center mb-1">
+<span class="material-symbols-outlined">book</span>
+</div>
+<span class="font-label text-[10px] font-medium leading-none">Rooms</span>
+</button>
+</div>
+</nav>
+</body></html>

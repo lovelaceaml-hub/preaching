@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-import { WORSHIP_OFFLINE_DUTIES_KEY } from "./WorshipNotificationControl";
+import { buildWorshipOfflineDutiesKey } from "./WorshipNotificationControl";
+import { WORSHIP_OFFLINE_DUTIES_OWNER_KEY } from "@/lib/worship/preview-storage";
 
 type OfflineDuty = {
   assignmentId: string;
@@ -12,19 +13,32 @@ type OfflineDuty = {
   roleName: string;
 };
 
-export function WorshipOfflineDuties() {
+/**
+ * Resolve which actor's offline duties this render should show. A passed
+ * actorId (a normal signed-in render) is used directly; with none (the
+ * service-worker offline fallback route, which has no session) this falls
+ * back to the device's owner pointer, and only then to "anonymous" if no
+ * pointer was ever recorded.
+ */
+export function resolveOfflineDutiesActorId(actorId?: string): string {
+  if (actorId) return actorId;
+  if (typeof window === "undefined") return "anonymous";
+  return window.localStorage.getItem(WORSHIP_OFFLINE_DUTIES_OWNER_KEY) ?? "anonymous";
+}
+
+export function WorshipOfflineDuties({ actorId }: { actorId?: string } = {}) {
   const [duties, setDuties] = useState<OfflineDuty[]>([]);
   useEffect(() => {
     let next: OfflineDuty[] = [];
     try {
-      const saved = window.localStorage.getItem(WORSHIP_OFFLINE_DUTIES_KEY);
+      const saved = window.localStorage.getItem(buildWorshipOfflineDutiesKey(resolveOfflineDutiesActorId(actorId)));
       next = saved ? (JSON.parse(saved) as OfflineDuty[]).slice(0, 12) : [];
     } catch {
       next = [];
     }
     const timer = window.setTimeout(() => setDuties(next), 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [actorId]);
   if (!duties.length) return null;
   return <section className="mt-6 border-t border-[#d7d0c5] pt-5 text-left">
     <h2 className="font-semibold">Your saved next duties</h2>

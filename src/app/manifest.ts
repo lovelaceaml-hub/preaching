@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "LV Zion",
-    short_name: "LV Zion",
+    name: "LV Zion App",
+    short_name: "LV Zion App",
     description:
       "Private schedules and ministry tools for LV Zion members.",
     start_url: "/",

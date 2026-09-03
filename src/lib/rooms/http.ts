@@ -1,6 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 
 import { partnerRoute, type PartnerHandler, json } from "@/lib/partner/http";
+import { requireModuleAccess } from "@/lib/partner/auth-policy";
 import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
@@ -31,7 +32,10 @@ function roomsFeatureEnabled(
 }
 
 export function requireRoomsModule(actor: PartnerActor): void {
-  if (!actor.modules.rooms) {
+  try {
+    requireModuleAccess(actor, "rooms");
+  } catch (error) {
+    if (!(error instanceof PartnerError)) throw error;
     throw new PartnerError(
       "account_not_included",
       "Study Rooms isn’t on your account yet. Ask your coordinator to add you.",

@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "direction": {
+    "id": "current-lv-zion",
+    "status": "approved",
+    "approvedBy": "Anthony",
+    "approvedOn": "2026-08-28",
+    "approvalRevision": 1,
+    "approvalNote": "Anthony approved the Current LV Zion Section 1B prototype and frozen states on August 28, 2026."
+  },
+  "approvedAt": "2026-08-29T00:39:44.078Z",
+  "maxDiffPixelRatio": 0.01,
+  "pixelThreshold": 0.2,
+  "cases": [
+    {
+      "id": "member-home-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-home-phone.png",
+      "sha256": "e113418aa0b7105fe76d41afff593037f45452ed05cea0ddd41ac5893a415179",
+      "source": {
+        "type": "file",
+        "path": "docs/design/lv-zion-app/current-lv-zion/phone.png"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&screen=home&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "4a5cbf71bc4fa34e5adce4f37ad92d36e89d3e09f2018a4f7fe925f90dda99af"
+    },
+    {
+      "id": "member-home-desktop",
+      "role": "primary",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "member-home-desktop.png",
+      "sha256": "dee4bf94fd35fe73631f7319b87079be011492d41ce797a270eb2bc13fd964a0",
+      "source": {
+        "type": "file",
+        "path": "docs/design/lv-zion-app/current-lv-zion/desktop.png"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&screen=home&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "4a5cbf71bc4fa34e5adce4f37ad92d36e89d3e09f2018a4f7fe925f90dda99af"
+    },
+    {
+      "id": "administrator-entry-phone",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "administrator-entry-phone.png",
+      "sha256": "fb50277445ee9b5db7fd33f29e5e4db968a67ee2cabdf2d09546eae32337021d",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=entry&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=entry&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "1219f454cea63475e7bade727416efaa9d2d4200f7a58fb40412193a3f022ac1"
+    },
+    {
+      "id": "administrator-dashboard-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "administrator-dashboard-desktop.png",
+      "sha256": "19bc722208e12690f8639c39433f561443949f565423bb752991d07d7bd639f1",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=dashboard&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=dashboard&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "1f15c914bfcac70797a9efd367f8ed30c01806e7658da7d5a7587f31259e54ff"
+    },
+    {
+      "id": "member-empty-phone",
+      "role": "empty",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-empty-phone.png",
+      "sha256": "7cb5eb6379765e208abec6b27693df26ee04c7b8e349e912ae1861767d87c57b",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=empty&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "empty",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=empty&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "b5fc214a4e9643f20b4e2afa98684ccaecb9f12143a1de2c5862bf6bf0390134"
+    },
+    {
+      "id": "member-loading-desktop",
+      "role": "loading",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "member-loading-desktop.png",
+      "sha256": "0ae655e15043421df9872349d743923b883a8b82e092378206dba4f7c810f43e",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=loading&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "loading",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=loading&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "15f63c0424ae76492071a84bcf354f739240bbe843added64d10ef61f26a55d1"
+    },
+    {
+      "id": "member-error-phone",
+      "role": "error",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-error-phone.png",
+      "sha256": "bb2cb22eb6aa20a6849f767da9fd71a07daed5e8b3bab2c6c65a0dd79cb0af0a",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=error&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "error",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=error&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "753e8494044ce9ea1c125662cb2058ead36dc3c88578f65d580e9179db12536e"
+    },
+    {
+      "id": "member-success-desktop",
+      "role": "success",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "member-success-desktop.png",
+      "sha256": "136b3dc2197949c6c9c4ec419199b1b02a213f59f05135ecdb75d0733e0aeeea",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=success&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "success",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=success&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "d13c9477c6272d3e334d04eed4b0bc2a5012b98d1fd919c7bdefb51936bac0f1"
+    },
+    {
+      "id": "member-offline-phone",
+      "role": "primary",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "referenceFile": "member-offline-phone.png",
+      "sha256": "960630ec07bb558767fcd86d81f475554e8ab89934af6758d149d7584f1f9041",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=offline&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "primary",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=member&state=offline&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "aef1dae126934ea8ded892dcc5619c7dbd89739afa2695bb9680016a21f24e12"
+    },
+    {
+      "id": "administrator-modules-desktop",
+      "role": "decisive-action",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "referenceFile": "administrator-modules-desktop.png",
+      "sha256": "a838d7d074b827ec286b1d50ff5deea0c7f75fa155c46ee41e25ad3372d5744e",
+      "source": {
+        "type": "route",
+        "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=modules&capture=reference"
+      },
+      "maxDiffPixelRatio": 0.01,
+      "masks": [],
+      "contract": {
+        "role": "decisive-action",
+        "target": {
+          "path": "/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=modules&capture=target"
+        },
+        "readySelector": "[data-design-ready]",
+        "masks": [],
+        "maxDiffPixelRatio": 0.01,
+        "beforeNavigate": null
+      },
+      "contractSha256": "314793f9c44e09d01d9ba2a6a89d5d03bcccae3f91258e0b41e4d6ceb0f0834b"
+    }
+  ]
+}

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LV Zion App Section 1A direction board</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fcf9f5;
+      --paper-deep: #f0ede9;
+      --slate: #2c3440;
+      --muted: #5d6470;
+      --terracotta: #9f4f39;
+      --evergreen: #315f43;
+      --rule: #d9c7c0;
+      --white: #ffffff;
+      font-family: "Instrument Sans", "Public Sans", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--slate);
+      line-height: 1.5;
+    }
+    a { color: var(--terracotta); }
+    .wrap { width: min(1180px, calc(100% - 32px)); margin: 0 auto; }
+    header {
+      border-bottom: 1px solid var(--rule);
+      padding: 44px 0 32px;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--terracotta);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { line-height: 1.15; margin: 0; }
+    h1 { max-width: 760px; font-size: clamp(2rem, 5vw, 3.8rem); letter-spacing: -0.04em; }
+    .intro { max-width: 720px; margin: 16px 0 0; color: var(--muted); font-size: 1.05rem; }
+    .status {
+      display: inline-block;
+      margin-top: 20px;
+      padding: 6px 10px;
+      border: 1px solid var(--rule);
+      color: var(--terracotta);
+      background: var(--white);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    main { padding: 36px 0 56px; }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+    article {
+      min-width: 0;
+      border: 1px solid var(--rule);
+      background: var(--white);
+    }
+    article > header {
+      padding: 22px 22px 18px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper-deep);
+    }
+    article h2 { font-size: 1.35rem; }
+    .contract { margin: 8px 0 0; color: var(--muted); font-size: 0.92rem; }
+    .fixture { margin: 14px 0 0; font-size: 0.85rem; }
+    .screens { display: grid; gap: 14px; padding: 18px; }
+    figure { margin: 0; }
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--rule);
+      background: var(--paper);
+    }
+    figcaption { margin-top: 7px; color: var(--muted); font-size: 0.78rem; }
+    .details { border-top: 1px solid var(--rule); padding: 18px 22px 22px; }
+    .details h3 { font-size: 0.9rem; letter-spacing: 0.06em; text-transform: uppercase; }
+    .details p { margin: 8px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .details ul { margin: 10px 0 0; padding-left: 1.1rem; color: var(--muted); font-size: 0.88rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; font-size: 0.82rem; }
+    .notes { margin-top: 36px; border-top: 1px solid var(--rule); padding-top: 26px; }
+    .notes h2 { font-size: 1.4rem; }
+    .notes-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; margin-top: 14px; }
+    .notes p { margin: 0; color: var(--muted); }
+    .notes ul { margin: 0; padding-left: 1.2rem; color: var(--muted); }
+    footer { border-top: 1px solid var(--rule); padding: 22px 0 36px; color: var(--muted); font-size: 0.82rem; }
+    @media (max-width: 860px) {
+      .board, .notes-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 520px) {
+      .wrap { width: min(100% - 24px, 1180px); }
+      header { padding-top: 30px; }
+      main { padding-top: 24px; }
+      .board { gap: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <p class="eyebrow">LV Zion App / Section 1A</p>
+      <h1>Three calm service utility directions</h1>
+      <p class="intro">A privacy-safe comparison board for the member home foundation. All evidence uses fictional September 2026 schedule data. Anthony selected the existing current LV Zion design language on August 28, 2026, and production UI remains unchanged.</p>
+      <span class="status">Selected direction: Current LV Zion</span>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="board" aria-label="LV Zion App design directions">
+      <article>
+        <header>
+          <h2>Service Ledger</h2>
+          <p class="contract">Rejected alternative. Linear service spine. Grounded, orderly, reassuring.</p>
+          <p class="fixture"><strong>Fixture:</strong> Jordan Sample<br><strong>Focus:</strong> next duty first</p>
+        </header>
+        <div class="screens">
+          <figure>
+            <img src="./service-ledger/phone.png" alt="Service Ledger phone direction showing the next duty first" loading="lazy">
+            <figcaption>Phone silhouette, linear timeline and module rows.</figcaption>
+          </figure>
+          <figure>
+            <img src="./service-ledger/desktop.png" alt="Service Ledger desktop direction with a centered service spine" loading="lazy">
+            <figcaption>Desktop silhouette, left rail and centered service spine.</figcaption>
+          </figure>
+        </div>
+        <div class="details">
+          <h3>Tradeoff</h3>
+          <p>It makes the next duty easiest to follow, but a growing module catalog may feel longer because the reading path is intentionally linear.</p>
+          <div class="links"><a href="./service-ledger/phone.html">Phone HTML</a><a href="./service-ledger/desktop.html">Desktop HTML</a></div>
+        </div>
+      </article>
+
+      <article>
+        <header>
+          <h2>Open Index</h2>
+          <p class="contract">Rejected alternative. Numbered module directory. Clear, spacious, companionable.</p>
+          <p class="fixture"><strong>Fixture:</strong> Casey Sample<br><strong>Focus:</strong> one current-attention panel</p>
+        </header>
+        <div class="screens">
+          <figure>
+            <img src="./open-index/phone.png" alt="Open Index phone direction with oversized numbered module rows" loading="lazy">
+            <figcaption>Phone silhouette, stacked index and current attention.</figcaption>
+          </figure>
+          <figure>
+            <img src="./open-index/desktop.png" alt="Open Index desktop direction with broad module rules and a context rail" loading="lazy">
+            <figcaption>Desktop silhouette, directory rows and right context rail.</figcaption>
+          </figure>
+        </div>
+        <div class="details">
+          <h3>Tradeoff</h3>
+          <p>It makes module access easiest to scan, but the single current-attention panel competes with the directory for first focus.</p>
+          <div class="links"><a href="./open-index/phone.html">Phone HTML</a><a href="./open-index/desktop.html">Desktop HTML</a></div>
+        </div>
+      </article>
+
+      <article>
+        <header>
+          <h2>Current LV Zion</h2>
+          <p class="contract">Selected direction. Current member-home hierarchy. Familiar, warm, direct.</p>
+          <p class="fixture"><strong>Fixture:</strong> Avery Sample<br><strong>Focus:</strong> account context, service statement, module cards</p>
+        </header>
+        <div class="screens">
+          <figure>
+            <img src="./current-lv-zion/phone.png" alt="Current LV Zion phone direction with the existing member-home hierarchy" loading="lazy">
+            <figcaption>Phone silhouette, bordered header and stacked service cards.</figcaption>
+          </figure>
+          <figure>
+            <img src="./current-lv-zion/desktop.png" alt="Current LV Zion desktop direction with the existing member-home hierarchy" loading="lazy">
+            <figcaption>Desktop silhouette, hero statement and module card column.</figcaption>
+          </figure>
+        </div>
+        <div class="details">
+          <h3>Tradeoff</h3>
+          <p>It preserves the current member-home hierarchy and production design language, but it leaves future administrator responsibility work for the server-authority-gated contract.</p>
+          <div class="links"><a href="./current-lv-zion/phone.html">Phone HTML</a><a href="./current-lv-zion/desktop.html">Desktop HTML</a></div>
+        </div>
+      </article>
+    </section>
+
+    <section class="notes">
+      <h2>Shared contract</h2>
+      <div class="notes-grid">
+        <p>Worship is Available, Study Rooms is a Read-only schedule, Preaching is Coming soon, and Administrator entry is a future server-authority-gated contract. Current LV Zion is selected, while Service Ledger and Open Index remain rejected alternatives. Production UI remains unchanged. The production app keeps Instrument Sans and the existing Lucide package. Public Sans appears only in the Stitch working evidence.</p>
+        <ul>
+          <li>Fictional September 2026 data only</li>
+          <li>WCAG 2.2 AA and visible keyboard focus</li>
+          <li>No photos, church or cross imagery, emoji, gradients, glass, metric grids, or gamification</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">Local evidence board only. It is not a production route and does not load member data.</div>
+  </footer>
+</body>
+</html>

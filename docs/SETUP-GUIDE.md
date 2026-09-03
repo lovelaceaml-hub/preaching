@@ -1,6 +1,6 @@
 # LV Zion — Setup Guide
 
-Last updated: August 9, 2026 (current-contract refresh after Step E1)
+Last updated: September 1, 2026 (Section 6B operator orientation)
 
 > ⚠️ **Sign-in changed completely on the evening of August 7, 2026.** One form:
 > username OR email, plus a password — for administrators too. Passkeys, PINs,
@@ -16,12 +16,12 @@ permission map. This guide contains both current operator procedures and dated
 release records; dated records are not instructions to restore retired access
 paths.
 
-## Migrations `031`–`032` — applied production state
+## Historical production migration record: `031`-`032`
 
 Migration `031` widened the `CHECK` on `partner_auth_attempts.operation` to
 accept `'signup'`. Migration `032` added server-derived Worship and Rooms
-module grants. Both are now applied in production; no new rows were created by
-the rollout.
+module grants. The August 8 rollout applied both in production; no new rows were
+created by that rollout.
 
 The migrations are additive and immutable. `recordAuthOutcome` deliberately
 swallows a CHECK violation so a missing rate-limit migration cannot replace a
@@ -32,8 +32,11 @@ files in its ordered ledger. The source files are:
 /Users/anthony/Projects/preaching/migrations/partner/031_open_signup_rate_limit.sql
 ```
 
-`031` leaves the database at schema `1031`; the production rollout then applied
-`032` and now reads schema `1032`.
+`031` left the database at schema `1031`; the August 8 production rollout then
+applied `032` and recorded schema `1032`. A later [August 28 production activation
+record](HANDOFF.md#verified-production-activation) documents migration `042` /
+schema `1042` as the last locally documented and verified state. Live schema was
+not queried in this documentation pass.
 
 Migration `032` adds the server-only
 `partner_module_grants` table. It records which account may use Worship or
@@ -50,7 +53,189 @@ grant and ending reasons, and explicitly enables row-level security while
 revoking the table from `PUBLIC`, `anon`, and `authenticated`. Do not copy the
 rooms-only RLS loop from migration `026`: it does not match a `partner_*` table.
 
-### Anthony's production procedure and application record
+### Current Partner migration runner safety
+
+The checked-in Partner migration set is loaded by one shared validator and
+manifest serializer. It requires regular non-symlink files named
+`NNN_lowercase_slug.sql`, contiguous ordinals from `000`, valid UTF-8 without
+NUL bytes, exact file-byte SHA-256 checksums, one outer transaction, and the
+expected schema-version declaration. Migrations `000` and `036` are the only
+historical files without a schema-version declaration.
+
+Run these local checks with `DATABASE_URL`, database aliases, and production
+environment markers unset:
+
+```bash
+npm run migrate:partner:check
+npm run migrate:partner:manifest
+npm run migrate:partner:rehearse
+```
+
+The check and manifest commands do not create a database client. The rehearsal
+uses fresh in-memory PGlite databases only. Every rehearsal and apply path uses
+the same manifest, exact-prefix reconciliation, and one-transaction-per-file
+engine. Replaying an exact prefix writes nothing. Unknown, gapped, renamed, or
+checksum-drifted ordered-ledger rows fail closed, as does a missing recorded
+schema version or a pending file whose schema version already exists.
+
+The apply runner accepts an isolated database connection only after its target
+is classified. It rejects transaction-pooler port `6543`, known production
+databases under an isolated target, production aliases, and environment flag
+overrides. The repository runner refuses `--target=production` before creating
+a Postgres client. [Section 9B](PLAN-LV-ZION-APP.md#section-9b-anthony-authorized-production-release)
+is the only production application procedure and records the exact reviewed
+signals `--target=production`, `--authority=section-9b`, and
+`--expected-manifest-sha256=<reviewed digest>`. No environment variable can
+override those signals. Connection strings and passwords are never printed.
+
+### Section 9B migration executor (prepare and guarded apply)
+
+`scripts/execute-supabase-management-migrations.mjs` is the Section 9B
+tooling that performs the reviewed Supabase Management API production
+procedure. It has three modes:
+
+```bash
+npm run migrate:partner:check
+npm run migrate:partner:prepare -- --expected-manifest-sha256=<digest printed above>
+node scripts/execute-supabase-management-migrations.mjs --self-test
+```
+
+`--prepare` validates the checked-in migration directory through the same
+shared validator `npm run migrate:partner:check` uses, then requires the
+resulting manifest digest to match the `--expected-manifest-sha256` you pass
+in; it prints the ordered plan (filenames, checksums, target schema version)
+and exits `0`, or exits `2` with a precise diagnostic on any mismatch. It
+opens no database connection and needs no credentials. `--self-test` proves
+the directory validation rejects a corrupted checksum and a duplicated
+ordinal.
+
+`--apply` is refused unless `--target=production`, `--authority=section-9b`,
+and a matching `--expected-manifest-sha256` are all present. No environment
+variable can override those three signals; they are exact command-line-only
+flags. Once every flag is correct, `--apply` performs a real, guarded run
+against the Supabase Management API
+(`POST https://api.supabase.com/v1/projects/<ref>/database/query`):
+
+```bash
+node scripts/execute-supabase-management-migrations.mjs --apply \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path to a church-data-backup receipt JSON> \
+  --run-root=<absolute path under /private/tmp>
+
+# or the package.json alias, with the same flags appended:
+npm run migrate:partner:apply-production -- \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path> --run-root=<absolute path under /private/tmp>
+
+# rehearse the exact same checks without applying anything:
+node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=<absolute path>
+
+# or check the app's own live receipt instead of a file:
+node scripts/execute-supabase-management-migrations.mjs --apply --dry-run \
+  --target=production --authority=section-9b \
+  --expected-manifest-sha256=<reviewed digest> \
+  --backup-receipt=live
+```
+
+**Preconditions, checked in this order, every one fail-closed:**
+
+1. **Credentials (Keychain, with one documented fallback for the token
+   only).** The project reference is read only from Keychain service
+   `lv-zion-app`, account `SUPABASE_MANAGEMENT_PROJECT_REF`
+   (`cvuwdlmlukepwfffpgdu`), with no fallback. The access token is read from
+   Keychain service `lv-zion-app`, account
+   `SUPABASE_MANAGEMENT_ACCESS_TOKEN` first; if that item is absent, the one
+   documented fallback is the Supabase CLI's own credential file at
+   `$HOME/.supabase/access-token` (read, trimmed, never printed), and using
+   it prints the one-line notice `token source: supabase-cli-file`. No
+   environment variable and no repository file is ever a source for either
+   value.
+2. **A fresh production backup receipt, from a file or live from the
+   database.** `--backup-receipt=<absolute path>` points to a receipt JSON
+   written by the `church-data-backup` job (format
+   `lv-zion-backup-receipt`, version `1`, source `supabase-preaching`,
+   `offsite.verified: true`, `offsite.encryptedFileCount > 0`), with a
+   canonical UTC `verifiedAt` timestamp no more than 30 minutes old by the
+   local clock. `--backup-receipt=live` instead reads the newest row of the
+   app's own `worship_backup_receipts` table (the table
+   `src/lib/worship/backup-receipts.ts` reads and writes; the backup job
+   never writes a receipt file, only `POST`s it to the app's receipt route),
+   over the same Management API, in one read-only query that also asks the
+   database for its own clock (`now()`); the same fields are checked
+   (format, version, source, run id, offsite verified and file count), plus
+   that the row is not already `consumed_at`, and freshness is judged
+   against the database's clock rather than this machine's. It never
+   updates or consumes the row. Only the receipt's run id and age are ever
+   printed (minutes for a file, seconds for `live`, both labeled with their
+   source). A real apply never skips this check; `--apply --dry-run
+   --dry-run-skip-receipt` is the only way to skip it, for a rehearsal that
+   does not need a real backup on hand.
+3. **Pre-flight over the API.** Two read-only queries, namely
+   `select current_setting('server_version')` and
+   `select max(version) as version from partner_schema_migrations`, give the
+   live schema version. The plan is every manifest migration whose declared
+   version exceeds the live version; the run refuses unless the live version
+   exactly matches the declared version of the last migration outside the
+   plan (no gaps, no unknown live version). `--dry-run` stops here, having
+   made exactly those two queries, and prints the plan without applying
+   anything.
+4. **Apply loop, five queries per migration, no cross-request lock.** The
+   Supabase Management API is stateless per request, so a Postgres
+   session-scoped advisory lock taken in one call cannot span the next one;
+   this executor does not attempt one, and never did anything but pretend to
+   in an earlier draft. Concurrency safety is instead: (a) a single-operator
+   rule, documented in the script header, that only one person runs `--apply`
+   against a given project at a time, and (b) a version-drift check as a
+   best-effort safety net, not a substitute for that rule. For each planned
+   migration, in manifest order:
+   1. The file's checksum is re-verified fresh from disk (a defense against
+      the file changing on disk during a run that already passed the digest
+      gate at startup).
+   2. Immediately before sending the body, `select max(version) from
+      partner_schema_migrations` is re-run and must still equal the previous
+      migration's declared version (or the pre-flight live version, for the
+      first planned migration); a mismatch refuses with ledger outcome
+      `version_drift`.
+   3. The body is sent as one query, wrapped in `BEGIN;`/`COMMIT;` if it is
+      not already wrapped (checked-in bodies already carry their own outer
+      transaction, per `scripts/migrate-partner.mjs`'s convention).
+   4. `select version from partner_schema_migrations where version = <declared>`
+      confirms the schema-version row landed, or the run refuses to continue
+      (`readback_missing`).
+   5. `INSERT INTO partner_ordered_migrations (filename, checksum_sha256)
+      VALUES (<filename>, <checksum>)`, the same table and columns
+      `scripts/migrate-partner.mjs` writes (its `applied_at` column fills in
+      by that table's own default), records the ordered-ledger row as a
+      separate query, then a readback query confirms it landed, or the run
+      refuses to continue (`ordered_ledger_missing`).
+
+   The run stops at the first failure and prints the failing filename and the
+   API error text with any credential-looking string redacted.
+5. **Ledger.** One JSON line per attempted migration (filename, checksum,
+   declared version, start/finish timestamps, API status, and outcome, but
+   never the SQL or a secret) is appended to `<run-root>/migration-ledger.jsonl`.
+   `--run-root` is required for a real apply and must be an absolute path
+   under `/private/tmp`, created with mode `0700`. The ledger path is printed
+   at the end of the run.
+6. **Single-operator rule.** Never start a second `--apply` against the same
+   project while one is already in progress. This is procedural, not
+   mechanical: nothing in this script or the Management API can enforce it,
+   so the version-drift check in step 4 exists only to fail closed if it is
+   ever violated, not to make violating it safe.
+
+Both Keychain items must live only in the macOS Keychain, matching the
+existing `lv-zion-app` service already used for `DATABASE_URL_SESSION`. The
+executor never reads a repository file, a `.env` file, or a plain environment
+variable for either credential.
+
+### Historical August 8 production migration record
+
+The numbered steps in this historical record document the August 8 change and
+are not a current production procedure. Use [Section 9B](PLAN-LV-ZION-APP.md#section-9b-anthony-authorized-production-release) for every current production migration.
 
 Anthony owns the production database change. Apply it only after confirming a
 current, restorable encrypted backup and recording the current migration
@@ -66,8 +251,8 @@ access. This exact procedure was executed on August 8, 2026.
     LIMIT 1;
    ```
 
-   Production is now expected to read `1032`. The August 8 application record
-   started at `1030`, applied `031` and then `032` in order, and is complete. If
+   The August 8 application record started at `1030`, applied `031` and then
+   `032` in order, and recorded schema `1032`. If
    a future check returns anything other than the current documented version,
    stop and reconcile the ledger before applying any new file; do not reapply
    `031` or `032`.
@@ -135,8 +320,8 @@ access. This exact procedure was executed on August 8, 2026.
    SELECT count(*) FROM public.partner_module_grants;
    ```
 
-   The latest version should be `1032`, the table should exist, RLS should be
-   `true`, and both browser-role privilege checks should be `false`. The
+   The August 8 postflight record read version `1032`, the table existed, RLS was
+   `true`, and both browser-role privilege checks were `false`. The
    ordered ledger should contain 33 Partner migration rows. The final count
    query must return `0`; D1 grants no one access. Keep the verified backup and
    the migration files unchanged for the D2 rollout.
@@ -151,8 +336,8 @@ at `026`. Schema versions `1027`–`1030` and the representative objects from
 migration bodies were not replayed. The exact `031` and `032` bodies were
 applied in order under the `partner_ordered_migrations` advisory lock.
 
-Postflight verified schema `1032`, 33 schema-ledger rows, 33 ordered Partner
-rows ending at `032_module_grants.sql`, the `partner_module_grants` table with
+The August 8 postflight record verified schema `1032`, 33 schema-ledger rows, 33
+ordered Partner rows ending at `032_module_grants.sql`, the `partner_module_grants` table with
 RLS enabled, `false` SELECT privileges for both `anon` and `authenticated`,
 and zero grant rows. The Preaching backup export contained 488 tables and
 6,007 rows. The broader multi-source backup job also recorded unrelated
@@ -227,7 +412,10 @@ a username plus password.
   bookings). At Anthony's direction, https://lvrooms.web.app remains a second,
   live Firebase scheduler. The two calendars do not synchronize.
 
-Production is current through Partner migration `032`/schema `1032`. The
+The last locally documented and verified production database state is Partner
+migration `042`/schema `1042`, recorded in the [August 28 production activation
+record](HANDOFF.md#verified-production-activation). Live schema was not queried
+in this documentation pass. The earlier
 module-grants rollout verified a fresh encrypted Preaching export of 488 tables
 and 6,007 rows, with the new table under RLS, no browser-role SELECT privilege,
 and zero grant rows. The earlier Rooms import produced 18 active
@@ -236,8 +424,48 @@ password was rotated and the protected Vercel and Keychain connections verified
 afterward.
 
 The older `f77ef88` release and its `1021`/`1025` schema statements are preserved
-as history. The current published baseline is `8a3334a` at schema `1032`; do not
-point a branch preview at production Supabase.
+as history. The published baseline `8a3334a` and schema `1032` belong to the
+earlier module-grants record. The last locally documented production schema is
+`1042` after migration `042`, as recorded in the [August 28 production activation
+record](HANDOFF.md#verified-production-activation). Live schema was not queried
+in this documentation pass. Do not point a branch preview at production
+Supabase.
+
+## Firebase Worship authority and transition boundary
+
+Use the [Operations Runbook](OPERATIONS-RUNBOOK.md) for the complete operator
+sequence and the [Firebase data inventory](FIREBASE-DATA-INVENTORY.md) for the
+13-resource ledger. The inventory SHA-256 is
+`4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`.
+
+The Firebase Worship Duty app remains the current materialized schedule
+authority during transition. Current production uses [Members & access](https://lvzion.vercel.app/partner/manage)
+and [account](https://lvzion.vercel.app/partner/me); branch-only `/manage` and
+repurposed `/me` are not live until a later release. The Google Sheet supplies recognized fields and
+explicitly represented duties. Firebase-only corrections remain possible for
+fields the Sheet does not represent. The future bridge is one way from the
+Firebase schedule to a planned Vercel projection. It does not write the Sheet,
+write Firebase from Vercel, or carry rosters, settings, requests, tokens, song
+collections, reminder markers, credentials, or secrets.
+
+For an existing service, non-empty Sheet `time`, `worship`, and `choirSong`
+values update their matching Firebase fields. Blank optional values preserve
+those Firebase fields. For a new service, blank optional values are stored
+blank. A represented duty with a blank member cell explicitly clears that duty,
+while an omitted duty remains unchanged. Date and service identity are not
+patched. A zero-service parse leaves Firebase unchanged. This is field-level
+Sheet precedence, not a blanket replacement rule.
+
+The static sender source is `BRANCH ONLY` and `DEFAULT OFF`. The receiver,
+production migration, sender deployment, authoring enablement, and authority
+cutover are `PLANNED`. Counts are `not measured` and live metadata is `not
+queried`. Do not run a Firebase deploy, migration, writer freeze, bridge
+enablement, redirect, or cutover from this guide. Use the active plan only after
+its written review, backup, parity, reconciliation, and rollback gates pass.
+
+If a duty or roster identity cannot be resolved, keep it as a manual-review
+item. Do not create an account, grant, or department mapping to make the issue
+disappear. Preserve historical actors and audit evidence.
 
 ### Feature switches
 
@@ -549,7 +777,7 @@ non-commercial.
 
 The complete branch install path applies
 `migrations/legacy/000_base_schema.sql` before Partner migrations `000` through
-`032`. The Partner runner refuses to start when the shared legacy tables are
+`043`. The Partner runner refuses to start when the shared legacy tables are
 absent. Both runners reject missing files, changed checksums, or failed
 transactions. Migration `022` adds the server-only Worship domain. Migration
 `023` adds retention, generic push-delivery bookkeeping, and capacity
@@ -565,12 +793,14 @@ versioned responses/requests/settings, member landing and Support routing,
 delivery/calendar/freshness contracts, privacy-preserving exact daily usage,
 version-checked unified Songs, and the promised twelve-month identifiable member
 schedule window. All remain additive; do not remove or rename previous migrations.
+Migrations `039` through `043` add the Rooms access foundations, priority
+overrides, day-of tools, Worship backup receipts, and the module catalog.
 
-Run them against production only inside the launch sequence below, after a fresh
-verified backup schema. **Use the Supabase session pooler on port `5432` for the
-migration run**, never the transaction pooler on `6543`: the runner takes a
-session-level advisory lock that the transaction pooler cannot hold. The app's
-own `DATABASE_URL` stays on `6543`.
+Use this sequence for an isolated preview only. The repository runner is
+isolated-database only and rejects every Supabase host, including session and
+transaction poolers. It never applies production SQL. Production migration
+uses the Section 9B Supabase Management API procedure, which is the sole
+production SQL application path.
 
 1. Stop invitation and scheduling activity.
 2. Verify a current restorable Supabase backup. On plans without managed backups, create and securely store a logical export outside the repository.
@@ -598,8 +828,8 @@ On a new database, the first command creates the shared Prime Time tables that P
 8. Run the complete browser smoke test, cross-department denial checks, Sheet
    publish verification, retention preview, and encrypted backup restore.
 9. Confirm existing same-name legacy records and all historical rows survive.
-10. Only after the pilot and Anthony’s release approval, apply the same checked
-    migrations to production and move the live Sheet.
+10. Only after the pilot and Anthony’s release approval, hand the reviewed
+    manifest digest and backup evidence to the Section 9B production procedure.
 11. Keep Firebase available until post-cutover parity is verified.
 
 Production is current through the simple sign-in and module-grants work recorded
@@ -692,6 +922,38 @@ Anthony owns the Twilio account.
 Do not enable reminders merely because code tests pass. Carrier approval and real delivery evidence are release gates.
 
 The app exposes `/api/partner/reminders/process` for authenticated scheduled processing. Its checked-in Vercel cron runs daily so expired invitation delivery contacts are purged even while reminders are disabled. Administrators opt into privacy-safe support alerts from the support inbox; the address is encrypted and only active administrators with that preference receive the secure app link.
+
+### Partner email outbox processing
+
+The durable Partner email outbox is processed by
+`/api/internal/partner/outbox/process`. The checked-in Vercel cron invokes this
+route once daily, which is valid on Vercel Hobby and is only a fallback. The
+application also schedules a best-effort processor after a successful response;
+the database outbox remains the source of truth when that runtime hook is not
+available.
+
+For timely delivery in production, a later operations step must provision
+Supabase Cron plus Vault and `pg_net` to call the authenticated route every
+minute. That scheduler is not provisioned by this lane. Use the following
+shape only after the production URL and the Vault secret have been approved:
+
+```sql
+select cron.schedule(
+  'lv-zion-partner-outbox',
+  '* * * * *',
+  $$select net.http_post(
+    url := 'https://lvzion.vercel.app/api/internal/partner/outbox/process',
+    headers := jsonb_build_object('Authorization', 'Bearer ' ||
+      (select decrypted_secret from vault.decrypted_secrets
+        where name = 'lv_zion_cron_secret')),
+    body := '{}'::jsonb,
+    timeout_milliseconds := 55000);$$
+);
+```
+
+Keep the route's `CRON_SECRET` in Vercel and the matching value in Vault. Do
+not put either value in the repository, and do not treat this SQL as evidence
+that the production scheduler has been installed.
 
 Before enabling reminders, configure an approved scheduler to call the same
 endpoint at least every ten minutes with `CRON_SECRET`. Vercel Hobby allows

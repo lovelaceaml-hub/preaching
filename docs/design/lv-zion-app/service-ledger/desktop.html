@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+
+<html class="h-full" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>LV Zion Calm Service Utility - Home</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&amp;family=Instrument+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-background": "#1c1c1a",
+                        "surface-container-low": "#f6f3ef",
+                        "error-container": "#ffdad6",
+                        "on-tertiary-container": "#bef1cc",
+                        "primary-fixed": "#ffdbd1",
+                        "on-secondary-fixed": "#141c27",
+                        "inverse-surface": "#31302e",
+                        "surface-variant": "#e5e2de",
+                        "secondary": "#575f6c",
+                        "tertiary-fixed": "#bbeeca",
+                        "surface-container-lowest": "#ffffff",
+                        "tertiary-fixed-dim": "#a0d2af",
+                        "secondary-fixed": "#dbe3f3",
+                        "on-surface": "#1c1c1a",
+                        "primary-container": "#9f4f39",
+                        "surface-container": "#f0ede9",
+                        "primary": "#813824",
+                        "surface-tint": "#954832",
+                        "on-primary-container": "#ffddd5",
+                        "tertiary": "#29573c",
+                        "error": "#ba1a1a",
+                        "on-secondary-fixed-variant": "#3f4754",
+                        "on-error-container": "#93000a",
+                        "on-secondary-container": "#5d6572",
+                        "on-error": "#ffffff",
+                        "tertiary-container": "#427053",
+                        "on-tertiary-fixed": "#002110",
+                        "surface-container-highest": "#e5e2de",
+                        "surface-bright": "#fcf9f5",
+                        "outline": "#87726d",
+                        "on-primary-fixed": "#3b0900",
+                        "secondary-container": "#dbe3f3",
+                        "secondary-fixed-dim": "#bfc7d6",
+                        "surface": "#fcf9f5",
+                        "background": "#fcf9f5",
+                        "on-tertiary": "#ffffff",
+                        "surface-dim": "#dcdad6",
+                        "on-primary-fixed-variant": "#77311d",
+                        "outline-variant": "#dac1bb",
+                        "on-surface-variant": "#54433e",
+                        "inverse-on-surface": "#f3f0ec",
+                        "primary-fixed-dim": "#ffb5a1",
+                        "on-primary": "#ffffff",
+                        "inverse-primary": "#ffb5a1",
+                        "surface-container-high": "#ebe8e4",
+                        "on-tertiary-fixed-variant": "#214f35",
+                        "on-secondary": "#ffffff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Public Sans", "sans-serif"],
+                        "display": ["Public Sans", "sans-serif"],
+                        "body": ["Public Sans", "sans-serif"],
+                        "label": ["Public Sans", "sans-serif"]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        body { font-family: 'Public Sans', sans-serif; }
+    </style>
+</head>
+<body class="bg-background text-on-background h-full font-body antialiased flex">
+<!-- Left Navigation Rail -->
+<nav class="flex flex-col h-screen sticky top-0 left-0 bg-surface-container-low w-64 border-r border-outline-variant">
+<div class="p-6 pb-8">
+<h1 class="font-headline text-on-surface text-xl font-bold tracking-tight">LV Zion</h1>
+<p class="text-on-surface-variant text-sm mt-1">Service Utility</p>
+</div>
+<ul class="flex flex-col flex-grow w-full space-y-1 mt-4">
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-primary border-r-4 border-primary bg-primary-container/10 font-medium group" href="#">
+<span class="material-symbols-outlined mr-4 text-primary group-hover:text-primary transition-colors" data-icon="home" style="font-variation-settings: 'FILL' 1;">home</span>
+                    Home
+                </a>
+</li>
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-on-secondary-fixed-variant hover:bg-surface-container-high transition-all duration-200 ease-in-out group" href="#">
+<span class="material-symbols-outlined mr-4 text-on-surface-variant group-hover:text-on-surface transition-colors" data-icon="event_note">event_note</span>
+                    Worship
+                </a>
+</li>
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-on-secondary-fixed-variant hover:bg-surface-container-high transition-all duration-200 ease-in-out group" href="#">
+<span class="material-symbols-outlined mr-4 text-on-surface-variant group-hover:text-on-surface transition-colors" data-icon="meeting_room">meeting_room</span>
+                    Rooms
+                </a>
+</li>
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-on-secondary-fixed-variant hover:bg-surface-container-high transition-all duration-200 ease-in-out group" href="#">
+<span class="material-symbols-outlined mr-4 text-on-surface-variant group-hover:text-on-surface transition-colors" data-icon="record_voice_over">record_voice_over</span>
+                    Preaching
+                </a>
+</li>
+</ul>
+<div class="mt-auto pb-6">
+<ul class="flex flex-col w-full space-y-1">
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-on-secondary-fixed-variant hover:bg-surface-container-high transition-all duration-200 ease-in-out group" href="#">
+<span class="material-symbols-outlined mr-4 text-on-surface-variant group-hover:text-on-surface transition-colors" data-icon="admin_panel_settings">admin_panel_settings</span>
+                        Administrator
+                    </a>
+</li>
+<li class="w-full">
+<a class="flex items-center w-full px-6 py-3 text-on-secondary-fixed-variant hover:bg-surface-container-high transition-all duration-200 ease-in-out group" href="#">
+<span class="material-symbols-outlined mr-4 text-on-surface-variant group-hover:text-on-surface transition-colors" data-icon="account_circle">account_circle</span>
+                        Account
+                    </a>
+</li>
+</ul>
+</div>
+</nav>
+<!-- Main Content Area -->
+<main class="flex-grow flex justify-center p-8 lg:p-12 overflow-y-auto">
+<div class="max-w-4xl w-full flex flex-col lg:flex-row gap-12 lg:gap-16">
+<!-- Center Column: Primary Service Ledger -->
+<div class="flex-1 flex flex-col">
+<!-- Account Readiness -->
+<div class="bg-surface-container-highest p-4 rounded-lg flex items-start gap-4 mb-12 border border-outline-variant/30">
+<span class="material-symbols-outlined text-tertiary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<div>
+<p class="text-sm font-medium text-on-surface">Your account is ready.</p>
+<p class="text-sm text-on-surface-variant mt-1">Access is managed by an administrator.</p>
+</div>
+</div>
+<div class="mb-16 relative pl-6 border-l-2 border-outline-variant/50">
+<h2 class="font-headline text-2xl font-semibold text-on-background mb-8">Service schedule for Jordan Sample</h2>
+<div class="relative">
+<div class="absolute -left-[27px] top-1 w-3 h-3 rounded-full bg-primary ring-4 ring-background"></div>
+<div class="mb-8">
+<p class="text-sm text-on-surface-variant font-medium mb-1">Tuesday, September 8</p>
+<p class="text-lg font-semibold text-on-background">7:30 PM</p>
+<div class="mt-4 p-5 bg-surface-container-lowest border border-outline-variant rounded-lg">
+<h3 class="font-medium text-on-background text-lg">Worship duty</h3>
+<p class="text-on-surface-variant text-sm mt-1 flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]">location_on</span> Lobby
+                                </p>
+<button class="mt-6 bg-primary text-on-primary hover:bg-primary/90 px-5 py-2.5 rounded text-sm font-medium transition-colors">
+                                    View my duty
+                                </button>
+</div>
+</div>
+</div>
+</div>
+<!-- Module Access Section -->
+<div>
+<h2 class="font-headline text-lg font-medium text-on-background mb-4 pb-2 border-b border-outline-variant">Module access</h2>
+<div class="flex flex-col gap-px bg-outline-variant/30">
+<div class="flex items-center justify-between p-4 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-on-surface-variant">event_note</span>
+<span class="font-medium text-on-background">Worship</span>
+</div>
+<span class="text-sm text-tertiary font-medium px-2.5 py-1 bg-tertiary-container/20 rounded-full">Available</span>
+</div>
+<div class="flex items-center justify-between p-4 bg-surface-container-lowest hover:bg-surface-container-low transition-colors">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-on-surface-variant">meeting_room</span>
+<span class="font-medium text-on-background">Study Rooms</span>
+</div>
+<span class="text-sm text-on-surface-variant">Read-only schedule</span>
+</div>
+<div class="flex items-center justify-between p-4 bg-surface-container-highest opacity-75">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-on-surface-variant">record_voice_over</span>
+<span class="text-on-surface-variant">Preaching</span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant text-sm">
+<span class="material-symbols-outlined text-[16px]">lock</span>
+                                Coming soon
+                            </div>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Context Column -->
+<div class="w-full lg:w-64 shrink-0 flex flex-col gap-8">
+<div class="pt-2">
+<h3 class="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-3">Access explained</h3>
+<p class="text-sm text-on-surface-variant leading-relaxed">
+                        Your access is managed by an administrator. Ensure your personal details remain current to maintain appropriate service utility permissions.
+                    </p>
+</div>
+<div class="border-t border-outline-variant pt-6">
+<h3 class="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-4">Recent activity</h3>
+<ul class="space-y-4">
+<li class="flex gap-3 items-start">
+<span class="material-symbols-outlined text-[16px] mt-0.5 text-secondary">history</span>
+<div>
+<p class="text-sm text-on-background">Account verified</p>
+<p class="text-xs text-on-surface-variant mt-0.5">September 6, 2026</p>
+</div>
+</li>
+</ul>
+</div>
+</div>
+</div>
+</main>
+</body></html>

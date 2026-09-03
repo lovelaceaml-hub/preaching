@@ -1,6 +1,10 @@
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import { newId } from "@/lib/partner/crypto";
-import type { PartnerActor } from "@/lib/partner/types";
+import {
+  UNVERIFIED_MODULE_GRANT_ERROR,
+  type PartnerActor,
+} from "@/lib/partner/types";
+import { moduleRouteMatchesRegistry } from "@/lib/module-access";
 
 import { requireRoomAdmin } from "./authorization";
 import { RoomsDataError, type RoomAccessRequest } from "./types";
@@ -104,7 +108,8 @@ export async function requestRoomAccess(
     await lockUser(tx, actor.user.id);
     const currentGrant = await tx.get<Row>(
       `SELECT id FROM partner_module_grants
-        WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL`,
+        WHERE user_id = ? AND module = 'rooms'
+          AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL`,
       [actor.user.id],
     );
     if (currentGrant) {
@@ -204,12 +209,64 @@ export async function reviewRoomAccessRequest(
     const reviewedAt = new Date().toISOString();
     let grantId: string | null = null;
     if (decision === "approve") {
+      const requesterProfile = await tx.get<Row>(
+        tx.dialect === "postgres"
+          ? `SELECT id, email_verified_at FROM partner_profiles
+              WHERE id = ? AND active = 1 AND deleted_at IS NULL FOR UPDATE`
+          : `SELECT id FROM partner_profiles
+              WHERE id = ? AND active = 1 AND deleted_at IS NULL`,
+        [requesterUserId],
+      );
+      if (!requesterProfile) {
+        throw new RoomsDataError("not_found", "Access request requester not found.", 404);
+      }
+      if (tx.dialect === "postgres" && !requesterProfile.email_verified_at) {
+        throw new RoomsDataError(
+          UNVERIFIED_MODULE_GRANT_ERROR.code,
+          UNVERIFIED_MODULE_GRANT_ERROR.message,
+          UNVERIFIED_MODULE_GRANT_ERROR.status,
+        );
+      }
+      if (tx.dialect === "postgres") {
+        const roomsCatalog = await tx.get<Row>(
+          `SELECT module_key, route, status, access_policy
+             FROM partner_module_catalog
+            WHERE module_key = 'rooms'
+            FOR UPDATE`,
+        );
+        const catalogIsActive = roomsCatalog
+          && String(roomsCatalog.module_key) === "rooms"
+          && String(roomsCatalog.status) === "active"
+          && String(roomsCatalog.access_policy) === "private"
+          && moduleRouteMatchesRegistry("rooms", typeof roomsCatalog.route === "string" ? roomsCatalog.route : null);
+        if (!catalogIsActive) {
+          throw new RoomsDataError(
+            "module_not_active",
+            "Study Rooms is not available for private access.",
+            409,
+          );
+        }
+      }
       const grant = await tx.get<Row>(
         `SELECT id FROM partner_module_grants
-          WHERE user_id = ? AND module = 'rooms' AND ended_at IS NULL`,
+          WHERE user_id = ? AND module = 'rooms'
+            AND started_at <= CURRENT_TIMESTAMP AND ended_at IS NULL`,
         [requesterUserId],
       );
       if (!grant) {
+        const scheduledGrant = await tx.get<Row>(
+          `SELECT id FROM partner_module_grants
+            WHERE user_id = ? AND module = 'rooms'
+              AND started_at > CURRENT_TIMESTAMP AND ended_at IS NULL`,
+          [requesterUserId],
+        );
+        if (scheduledGrant) {
+          throw new RoomsDataError(
+            "grant_not_active",
+            "Study Rooms access is scheduled but not active yet.",
+            409,
+          );
+        }
         grantId = newId("mgt");
         await tx.run(
           `INSERT INTO partner_module_grants

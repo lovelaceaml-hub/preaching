@@ -2,6 +2,8 @@ import type {
   GlobalPartnerRole,
   ScopedPartnerRole,
 } from "./capabilities";
+import { moduleDecisionFor } from "../module-access";
+import { PartnerError, type PartnerActor } from "./types";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -18,7 +20,7 @@ export const AUTH_POLICY = Object.freeze({
   // not a credential, so it may wait until the member gets back to their mail.
   emailLinkTtlMs: 20 * MINUTE,
   emailVerificationTtlMs: 24 * HOUR,
-  minimumPasswordLength: 10,
+  minimumPasswordLength: 15,
   maximumPasswordLength: 128,
   // Anthony chose 60 minutes on July 31, 2026, accepting the trade-off: fewer
   // Face ID prompts during admin working sessions, at the cost of a longer
@@ -39,12 +41,44 @@ export const LV_ZION_SESSION_COOKIE_POLICY = Object.freeze({
   path: "/",
 });
 
+/**
+ * The support-mode credential is a separate cookie from the sign-in session.
+ * It is SameSite=Strict because it must never ride a cross-site navigation,
+ * and it is a `__Host-` cookie, so the browser also requires Secure and a
+ * host-only, path-"/" scope. Its value is an opaque token whose hash alone is
+ * stored; the token never appears in a URL, a body, browser storage, or a cache.
+ */
+export const LV_ZION_SUPPORT_SESSION_COOKIE_POLICY = Object.freeze({
+  name: "__Host-lv_zion_support",
+  httpOnly: true,
+  secure: true,
+  sameSite: "strict" as const,
+  path: "/",
+});
+
 // Accepted temporarily so the existing Preaching pilot can move to the
 // shared LV Zion session without signing everybody out at once.
 export const LEGACY_PREACHING_SESSION_COOKIE =
   "__Host-preaching_partner_session";
 
 export const PARTNER_SESSION_COOKIE_POLICY = LV_ZION_SESSION_COOKIE_POLICY;
+
+/**
+ * Central private-module authorization. The actor is server-derived. A
+ * decision record is mandatory for access. Legacy booleans remain response
+ * compatibility fields, never an authorization fallback.
+ */
+export function requireModuleAccess(actor: PartnerActor, moduleKey: string): void {
+  const decision = moduleDecisionFor(actor.moduleDecisions, moduleKey);
+  if (
+    !decision ||
+    decision.status !== "active" ||
+    !decision.canActivate ||
+    !decision.granted
+  ) {
+    throw new PartnerError("module_access_denied", "Module access is not available.", 403);
+  }
+}
 
 export interface SessionLifetimePolicy {
   idleTtlMs: number;
@@ -57,6 +91,11 @@ export const SESSION_LIFETIMES = Object.freeze({
   scopedLeader: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
   globalScheduler: Object.freeze({ idleTtlMs: 7 * DAY, absoluteTtlMs: 30 * DAY }),
   appAdmin: Object.freeze({ idleTtlMs: 12 * HOUR, absoluteTtlMs: 12 * HOUR }),
+  // Support mode is a separate credential with one absolute lifetime and no
+  // idle timeout at all, so idle and absolute are deliberately identical: use
+  // never extends it. Migration 047 pins the same 15 minutes as a CHECK
+  // constraint measured by the database clock.
+  supportSession: Object.freeze({ idleTtlMs: 15 * MINUTE, absoluteTtlMs: 15 * MINUTE }),
 });
 
 export function sessionLifetimeFor(
@@ -82,6 +121,7 @@ export interface RateLimitRule {
     | "pin_setup"
     | "pin_verify"
     | "email_link_request"
+    | "email_verification_resend"
     | "email_link_consume"
     | "password_verify"
     | "password_setup"
@@ -128,6 +168,8 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   // waiting for the first Sabbath somebody forgot their password.
   { operation: "email_link_request", dimension: "ip", maxAttempts: 60, windowMs: HOUR },
   { operation: "email_link_request", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
+  { operation: "email_verification_resend", dimension: "ip", maxAttempts: 60, windowMs: HOUR },
+  { operation: "email_verification_resend", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
   { operation: "email_link_consume", dimension: "ip", maxAttempts: 20, windowMs: 15 * MINUTE },
   // Same reasoning, and worse: this counts ATTEMPTS, not failures, and every
   // sign-in in the app now funnels through it. At 20 per 15 minutes the
@@ -162,10 +204,9 @@ export const AUTH_RATE_LIMITS: readonly RateLimitRule[] = Object.freeze([
   { operation: "legacy_admin", dimension: "ip", maxAttempts: 5, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "ip", maxAttempts: 30, windowMs: 15 * MINUTE },
   { operation: "legacy_signup", dimension: "subject", maxAttempts: 12, windowMs: 15 * MINUTE },
-  // Open sign-up. The IP ceiling is set for the real worst case — a Sabbath
-  // afternoon where much of the congregation signs up from the church Wi-Fi
-  // behind one NAT address — while the per-address ceiling stays tight.
-  { operation: "signup", dimension: "ip", maxAttempts: 30, windowMs: HOUR },
+  // Open sign-up uses the owner-approved five-attempt IP ceiling. The
+  // normalized-subject bucket below remains a separate five-attempt layer.
+  { operation: "signup", dimension: "ip", maxAttempts: 5, windowMs: HOUR },
   { operation: "signup", dimension: "subject", maxAttempts: 5, windowMs: HOUR },
 ]);
 

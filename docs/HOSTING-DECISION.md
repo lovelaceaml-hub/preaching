@@ -122,3 +122,28 @@ and [Supabase billing](https://supabase.com/docs/guides/platform/billing-on-supa
 - No new provider, paid plan, project, or domain is needed. The old Firebase
   project remains an intact rollback system and receives no production change
   before cutover authorization.
+
+## LV Zion App Section 1A hosting decision
+
+Decision date: August 28, 2026. Keep the existing Vercel plus Supabase architecture. Section 1A found no clear migration benefit that would justify changing providers, moving data, or adding a new deployment surface. This is a design contract only. It does not deploy, purchase, migrate, or change production.
+
+### Current provider facts
+
+The following official facts were checked on August 28, 2026:
+
+- Vercel Hobby is $0 per month and includes 1M edge requests, 100GB fast transfer, 4 CPU-hours, 360GB-hours of memory, and 1M function invocations. Hobby is for personal, non-commercial use and has no SLA.
+- Vercel Pro is $20 per month plus usage and includes cold-start prevention when the account needs that capability.
+- Supabase Free is $0 and includes a 500MB database. It does not include free automatic backups.
+- Supabase Pro is $25 per month and includes 8GB disk plus 7-day backups.
+
+Official sources: [Vercel pricing](https://vercel.com/pricing), [Vercel Hobby plan](https://vercel.com/docs/plans/hobby), [Vercel limits](https://vercel.com/docs/limits), and [Supabase pricing](https://supabase.com/pricing).
+
+### Backup and restore boundary
+
+The current repository-managed external encrypted backup remains the recovery path. The `church-data-backup` project runs the Mac backup, writes encrypted copies locally and to Anthony's mounted Google Drive, and covers the full database. The latest August 28, 2026 run completed 7 of 7 sources, verified 122 encrypted files on Google Drive, and delivered its receipt in one attempt. The recorded production receipt showed 516 tables, 9,367 rows, 82 skipped, 4,651,728 encrypted bytes, and 122 offsite files verified before the approved repair.
+
+A real restore rehearsal has passed in an isolated scratch schema. The durable record is `/Users/anthony/Projects/church-data-backup/docs/RESTORE-REHEARSAL.md`. The in-app Drive upload remains intentionally unused because a service account cannot create files in a personal My Drive without storage quota. No Section 1A work changes this backup boundary.
+
+### Change triggers
+
+Revisit hosting only after measured evidence shows that the current terms, cold-start behavior, bandwidth, function limits, database capacity, backup requirements, or organization use no longer fit. Any paid plan, provider migration, database move, or production deployment requires Anthony's explicit authorization.

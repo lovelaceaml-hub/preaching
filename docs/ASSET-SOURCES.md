@@ -37,3 +37,18 @@ frozen.
   icon set, font, template, or motion package beyond the existing Instrument
   Sans and Lucide system. Its direction-specific character comes from
   composition and material rules.
+
+## LV Zion App Section 1A asset decision
+
+Reviewed: August 28, 2026. No new photography, illustration, template, motion package, or external component was adopted for the three LV Zion directions. Current LV Zion is selected, while Service Ledger and Open Index remain rejected alternatives.
+
+| Asset or source | Decision | License or source note | Runtime note |
+| --- | --- | --- | --- |
+| Existing Lucide package | Retained for production; not a new candidate | Current official license checked August 28, 2026 at [lucide.dev/license](https://lucide.dev/license). Lucide is ISC, with listed Feather-derived icons under MIT. | Use the existing package only. No new icon dependency is added. |
+| Public Sans | Stitch-only working stand-in | Used by the approved Stitch design system for screen generation. It is not adopted into production. | Production remains Instrument Sans. No runtime font download. |
+| Photography | Not adopted | No real-person photo is needed for a fictional member or administrator direction. | No image request or image storage. |
+| Illustration | Not adopted | Neutral service hierarchy and text carry the direction. Church or cross imagery is outside the Section 1A boundary. | No illustration asset. |
+| Templates and components | Not adopted | Existing product primitives are sufficient; no new external component performs a needed job. | No new component bundle. |
+| Motion package | Not adopted | Only functional state feedback is needed and it must respect reduced motion. | No motion runtime dependency. |
+
+The six local HTML and PNG files under `docs/design/lv-zion-app` are design evidence, not production assets. The Service Ledger and Open Index packages preserve their Stitch screen IDs as rejected alternatives. Current LV Zion is a local repository-derived package that uses the existing design tokens and member-home structure. Generated evidence was audited for forbidden religious imagery and remote identity assets. The local HTML exports use neutral service symbols and fictional text initials, and all six PNGs were re-rendered from the corrected local exports. Production UI remains unchanged.

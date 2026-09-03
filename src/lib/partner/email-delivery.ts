@@ -16,6 +16,17 @@
  */
 
 export type EmailDeliveryOutcome = "sent" | "unconfigured" | "failed";
+export type EmailDeliveryDetailedOutcome =
+  | "sent"
+  | "unconfigured"
+  | "failed"
+  | "timeout"
+  | "network_error";
+
+export interface EmailDeliveryResult {
+  outcome: EmailDeliveryDetailedOutcome;
+  status: number | null;
+}
 
 type Provider =
   | { name: "resend"; apiKey: string; from: string }
@@ -58,8 +69,21 @@ export async function sendTransactionalEmail(message: {
   subject: string;
   text: string;
 }): Promise<EmailDeliveryOutcome> {
+  const result = await sendTransactionalEmailDetailed(message);
+  return result.outcome === "sent" ? "sent" : result.outcome === "unconfigured" ? "unconfigured" : "failed";
+}
+
+/**
+ * Provider status is retained only long enough for the outbox state machine to
+ * choose retry, failed, or unknown. The response body is never read or logged.
+ */
+export async function sendTransactionalEmailDetailed(message: {
+  to: string;
+  subject: string;
+  text: string;
+}): Promise<EmailDeliveryResult> {
   const target = provider();
-  if (!target) return "unconfigured";
+  if (!target) return { outcome: "unconfigured", status: null };
   const request: { url: string; headers: Record<string, string>; body: unknown } =
     target.name === "resend"
     ? {
@@ -102,14 +126,15 @@ export async function sendTransactionalEmail(message: {
         provider: target.name,
         status: response.status,
       });
-      return "failed";
+      return { outcome: "failed", status: response.status };
     }
-    return "sent";
+    return { outcome: "sent", status: response.status };
   } catch (error) {
+    const timeout = error instanceof Error && error.name === "TimeoutError";
     console.warn("partner_email_provider_unreachable", {
       provider: target.name,
       name: error instanceof Error ? error.name : "UnknownError",
     });
-    return "failed";
+    return { outcome: timeout ? "timeout" : "network_error", status: null };
   }
 }

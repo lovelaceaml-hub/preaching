@@ -60,6 +60,8 @@ import {
 import { deleteTextingPhone, recordTwilioWebhook } from "./texting";
 import { PartnerError } from "./types";
 import { requireRecoveryAuthority } from "./recovery-authority";
+import { acceptRecoveryLink } from "./recovery";
+import { withPassedTransactionContext } from "./account-authority";
 import { completeEnrollmentWithPassword } from "./enrollment";
 import { openSignup, setAccountPassword, signInWithPassword } from "./email-auth";
 import { hashSecret } from "./crypto";
@@ -338,13 +340,13 @@ describe.sequential("Postgres pilot workflow", () => {
       [ids.group],
     );
     await expect(
-      activateClaimedInvitation(sql, memberId, String(invitation.invitation.id)),
+      withPassedTransactionContext(sql, (tx) => activateClaimedInvitation(tx, memberId, String(invitation.invitation.id))),
     ).rejects.toMatchObject({ code: "not_found" });
     await sql.run(
       "UPDATE partner_groups SET archived_at = NULL WHERE id = ?",
       [ids.group],
     );
-    await activateClaimedInvitation(sql, memberId, String(invitation.invitation.id));
+    await withPassedTransactionContext(sql, (tx) => activateClaimedInvitation(tx, memberId, String(invitation.invitation.id)));
     await sql.run(
       `INSERT INTO partner_recovery_tokens
         (id, token_hash, target_user_id, issued_by_user_id,
@@ -361,14 +363,41 @@ describe.sequential("Postgres pilot workflow", () => {
       ],
     );
     await expect(
-      requireRecoveryAuthority(sql, "rcv_11111111111111111111111111111111"),
+      withPassedTransactionContext(sql, (tx) =>
+        requireRecoveryAuthority(tx, "rcv_11111111111111111111111111111111")),
     ).resolves.toMatchObject({ target_user_id: memberId });
+    const acceptanceToken = "recovery-scoped-acceptance-token-222222";
+    await sql.run(
+      `INSERT INTO partner_recovery_tokens
+        (id, token_hash, target_user_id, issued_by_user_id,
+         issued_under_scoped_appointment_id, reason, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "rcv_22222222222222222222222222222222",
+        Buffer.from(hashSecret(acceptanceToken), "hex"),
+        memberId,
+        ids.leader,
+        ids.scopedRole,
+        "Atomic recovery acceptance",
+        "2026-07-25T20:00:00.000Z",
+      ],
+    );
+    const acceptedRecovery = await acceptRecoveryLink(acceptanceToken);
+    expect(acceptedRecovery.enrollment).toMatchObject({
+      token: expect.any(String),
+      expiresAt: expect.any(String),
+    });
+    expect(await sql.get<Row>(
+      "SELECT consumed_at FROM partner_recovery_tokens WHERE id = ?",
+      ["rcv_22222222222222222222222222222222"],
+    )).toMatchObject({ consumed_at: expect.anything() });
     await sql.run(
       "UPDATE partner_scoped_role_appointments SET ended_at = ? WHERE id = ?",
       ["2026-07-25T19:15:00.000Z", ids.scopedRole],
     );
     await expect(
-      requireRecoveryAuthority(sql, "rcv_11111111111111111111111111111111"),
+      withPassedTransactionContext(sql, (tx) =>
+        requireRecoveryAuthority(tx, "rcv_11111111111111111111111111111111")),
     ).rejects.toMatchObject({ code: "recovery_unavailable" });
     await sql.run(
       "UPDATE partner_scoped_role_appointments SET ended_at = NULL WHERE id = ?",
@@ -672,6 +701,60 @@ describe.sequential("Postgres pilot workflow", () => {
       reason: "Would leave no administrator",
     })).rejects.toMatchObject({ code: "last_admin" });
 
+    const membershipBeforeToggle = await sql.get<Row>(
+      `SELECT active, lifecycle_state, lifecycle_version, account_revision, auth_generation
+         FROM partner_profiles WHERE id = ?`,
+      [memberId],
+    );
+    const toggleSession = await createSession(sql, memberId, "passkey", "wac_11111111111111111111111111111111");
+    const toggleSessionRow = await sql.get<Row>(
+      "SELECT id FROM partner_sessions WHERE token_hash = ?",
+      [hashSecret(toggleSession.token)],
+    );
+    expect(toggleSessionRow?.id).toBeTruthy();
+    await setMembershipActive(
+      steppedUpLeader,
+      accepted.membership.id,
+      false,
+      "Exact-once membership deactivation",
+    );
+    const membershipAfterDeactivate = await sql.get<Row>(
+      `SELECT active, lifecycle_state, lifecycle_version, account_revision, auth_generation
+         FROM partner_profiles WHERE id = ?`,
+      [memberId],
+    );
+    expect(membershipAfterDeactivate).toEqual({
+      active: 0,
+      lifecycle_state: "suspended",
+      lifecycle_version: Number(membershipBeforeToggle?.lifecycle_version) + 1,
+      account_revision: Number(membershipBeforeToggle?.account_revision) + 1,
+      auth_generation: Number(membershipBeforeToggle?.auth_generation) + 1,
+    });
+    expect(await sql.get<Row>(
+      "SELECT revoked_at FROM partner_sessions WHERE id = ?",
+      [toggleSessionRow?.id],
+    )).toMatchObject({ revoked_at: expect.anything() });
+
+    await setMembershipActive(
+      steppedUpLeader,
+      accepted.membership.id,
+      true,
+      "Exact-once membership restoration",
+      { ageGroupId: ids.ageGroup, groupId: ids.group },
+    );
+    const membershipAfterRestore = await sql.get<Row>(
+      `SELECT active, lifecycle_state, lifecycle_version, account_revision, auth_generation
+         FROM partner_profiles WHERE id = ?`,
+      [memberId],
+    );
+    expect(membershipAfterRestore).toEqual({
+      active: 1,
+      lifecycle_state: "operational",
+      lifecycle_version: Number(membershipAfterDeactivate?.lifecycle_version) + 1,
+      account_revision: Number(membershipAfterDeactivate?.account_revision) + 1,
+      auth_generation: Number(membershipAfterDeactivate?.auth_generation) + 1,
+    });
+
     const originalEncryptedPhone = Buffer.alloc(32, 7);
     await sql.run(
       `INSERT INTO partner_phone_identities
@@ -832,7 +915,7 @@ describe.sequential("Postgres pilot workflow", () => {
         Buffer.from("replacement-leader-public-key"),
       ],
     );
-    await activateClaimedInvitation(sql, replacementUserId, String(invitation.invitation.id));
+    await withPassedTransactionContext(sql, (tx) => activateClaimedInvitation(tx, replacementUserId, String(invitation.invitation.id)));
 
     const formerLeaderAppointment = await sql.get<Row>(
       "SELECT ended_at, replaced_by_id FROM partner_leader_appointments WHERE id = ?",
@@ -857,6 +940,148 @@ describe.sequential("Postgres pilot workflow", () => {
     expect(activeLeader).toMatchObject({ user_id: replacementUserId, role: "group_leader" });
     expect(formerMembership).toMatchObject({ role: "member", active: 1 });
     expect(replacementMembership).toMatchObject({ role: "group_leader", active: 1 });
+  }, 30_000);
+
+  it("locks distinct replacement principals and revokes each former leader exactly once", async () => {
+    const replacementAgeGroupId = "age_66666666666666666666666666666666";
+    const replacementGroupId = "grp_66666666666666666666666666666666";
+    const replacementUnitId = "unt_66666666666666666666666666666666";
+    const groupFormerId = "usr_66666666666666666666666666666666";
+    const unitFormerId = "usr_55555555555555555555555555555555";
+    const groupMembershipId = "mem_66666666666666666666666666666666";
+    const unitMembershipId = "mem_55555555555555555555555555555555";
+    const groupPlacementId = "plc_66666666666666666666666666666666";
+    const unitPlacementId = "plc_55555555555555555555555555555555";
+    const groupScopedRoleId = "sra_66666666666666666666666666666666";
+    const unitScopedRoleId = "sra_55555555555555555555555555555555";
+    const groupAppointmentId = "apt_66666666666666666666666666666666";
+    const unitAppointmentId = "apt_55555555555555555555555555555555";
+    await sql.run(
+      `INSERT INTO partner_profiles(id, display_name, created_at, updated_at)
+       VALUES (?, 'Distinct Group Former', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+              (?, 'Distinct Unit Former', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [groupFormerId, unitFormerId],
+    );
+    await sql.run(
+      `INSERT INTO partner_age_groups(id, name, sort_order, created_at, updated_at)
+       VALUES (?, 'Replacement Age Group', 44, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [replacementAgeGroupId],
+    );
+    await sql.run(
+      `INSERT INTO partner_groups(id, age_group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, 'Replacement Group', 44, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [replacementGroupId, replacementAgeGroupId],
+    );
+    await sql.run(
+      `INSERT INTO partner_units(id, age_group_id, group_id, name, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, 'Replacement Unit', 44, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT)`,
+      [replacementUnitId, replacementAgeGroupId, replacementGroupId],
+    );
+    await sql.run(
+      `INSERT INTO partner_memberships
+        (id, user_id, role, age_group_id, group_id, unit_id, active, started_at, created_by)
+       VALUES
+        (?, ?, 'group_leader', ?, ?, NULL, 1, CURRENT_TIMESTAMP::TEXT, ?),
+        (?, ?, 'unit_leader', ?, ?, ?, 1, CURRENT_TIMESTAMP::TEXT, ?)`,
+      [
+        groupMembershipId, groupFormerId, replacementAgeGroupId, replacementGroupId, ids.leader,
+        unitMembershipId, unitFormerId, replacementAgeGroupId, replacementGroupId, replacementUnitId, ids.leader,
+      ],
+    );
+    await sql.run(
+      `INSERT INTO partner_roster_placements
+        (id, user_id, age_group_id, group_id, unit_id, started_at, created_by_user_id)
+       VALUES
+        (?, ?, ?, ?, NULL, CURRENT_TIMESTAMP, ?),
+        (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)`,
+      [
+        groupPlacementId, groupFormerId, replacementAgeGroupId, replacementGroupId, ids.leader,
+        unitPlacementId, unitFormerId, replacementAgeGroupId, replacementGroupId, replacementUnitId, ids.leader,
+      ],
+    );
+    await sql.run(
+      `INSERT INTO partner_scoped_role_appointments
+        (id, user_id, roster_placement_id, role, age_group_id, group_id, unit_id,
+         started_at, appointed_by_user_id, appointment_reason)
+       VALUES
+        (?, ?, ?, 'group_leader', ?, ?, NULL, CURRENT_TIMESTAMP, ?, 'Distinct group former'),
+        (?, ?, ?, 'unit_leader', ?, ?, ?, CURRENT_TIMESTAMP, ?, 'Distinct unit former')`,
+      [
+        groupScopedRoleId, groupFormerId, groupPlacementId, replacementAgeGroupId, replacementGroupId, ids.leader,
+        unitScopedRoleId, unitFormerId, unitPlacementId, replacementAgeGroupId, replacementGroupId, replacementUnitId, ids.leader,
+      ],
+    );
+    await sql.run(
+      `INSERT INTO partner_leader_appointments
+        (id, membership_id, user_id, role, age_group_id, group_id, unit_id, started_at)
+       VALUES
+        (?, ?, ?, 'group_leader', ?, ?, NULL, CURRENT_TIMESTAMP::TEXT),
+        (?, ?, ?, 'unit_leader', ?, ?, ?, CURRENT_TIMESTAMP::TEXT)`,
+      [
+        groupAppointmentId, groupMembershipId, groupFormerId, replacementAgeGroupId, replacementGroupId,
+        unitAppointmentId, unitMembershipId, unitFormerId, replacementAgeGroupId, replacementGroupId, replacementUnitId,
+      ],
+    );
+    const groupSession = await createSession(sql, groupFormerId, "password");
+    const unitSession = await createSession(sql, unitFormerId, "password");
+    const groupSessionRow = await sql.get<Row>(
+      "SELECT id FROM partner_sessions WHERE token_hash = ?",
+      [hashSecret(groupSession.token)],
+    );
+    const unitSessionRow = await sql.get<Row>(
+      "SELECT id FROM partner_sessions WHERE token_hash = ?",
+      [hashSecret(unitSession.token)],
+    );
+    const adminSession = await createSession(sql, ids.leader, "password");
+    const admin = await actorFromSessionToken(adminSession.token);
+    if (!admin) throw new Error("Administrator session was not created.");
+    const invitation = await createInvitation(admin, {
+      recipientLabel: "Distinct Replacement Target",
+      recipientTitle: "brother",
+      role: "member",
+      ageGroupId: replacementAgeGroupId,
+      groupId: replacementGroupId,
+      unitId: replacementUnitId,
+      grantGroupLeader: true,
+      grantUnitLeader: true,
+      groupReplacementForAppointmentId: groupAppointmentId,
+      unitReplacementForAppointmentId: unitAppointmentId,
+      expiresInHours: 72,
+    });
+    const accepted = await acceptInvitation(invitation.token, {
+      displayName: "Distinct Replacement Target",
+    });
+    const target = await sql.get<Row>(
+      "SELECT user_id FROM partner_memberships WHERE id = ?",
+      [accepted.membership.id],
+    );
+    const targetUserId = String(target?.user_id);
+    const before = await sql.all<Row>(
+      `SELECT id, auth_generation, account_revision FROM partner_profiles
+        WHERE id IN (?, ?, ?) ORDER BY id`,
+      [groupFormerId, unitFormerId, targetUserId],
+    );
+    await withPassedTransactionContext(sql, (tx) =>
+      activateClaimedInvitation(tx, targetUserId, String(invitation.invitation.id)),
+    );
+    const after = await sql.all<Row>(
+      `SELECT id, auth_generation, account_revision, lifecycle_version FROM partner_profiles
+        WHERE id IN (?, ?, ?) ORDER BY id`,
+      [groupFormerId, unitFormerId, targetUserId],
+    );
+    const beforeById = new Map(before.map((row) => [String(row.id), row]));
+    const afterById = new Map(after.map((row) => [String(row.id), row]));
+    expect(Number(afterById.get(groupFormerId)?.auth_generation)).toBe(Number(beforeById.get(groupFormerId)?.auth_generation) + 1);
+    expect(Number(afterById.get(unitFormerId)?.auth_generation)).toBe(Number(beforeById.get(unitFormerId)?.auth_generation) + 1);
+    expect(Number(afterById.get(groupFormerId)?.account_revision)).toBe(Number(beforeById.get(groupFormerId)?.account_revision));
+    expect(Number(afterById.get(unitFormerId)?.account_revision)).toBe(Number(beforeById.get(unitFormerId)?.account_revision));
+    expect(Number(afterById.get(targetUserId)?.auth_generation)).toBe(Number(beforeById.get(targetUserId)?.auth_generation) + 1);
+    expect(Number(afterById.get(targetUserId)?.account_revision)).toBe(Number(beforeById.get(targetUserId)?.account_revision) + 1);
+    expect(Number(afterById.get(targetUserId)?.lifecycle_version)).toBe(2);
+    expect(await sql.get<Row>("SELECT revoked_at, revocation_reason_code FROM partner_sessions WHERE id = ?", [groupSessionRow?.id]))
+      .toMatchObject({ revocation_reason_code: "admin_revoked" });
+    expect(await sql.get<Row>("SELECT revoked_at, revocation_reason_code FROM partner_sessions WHERE id = ?", [unitSessionRow?.id]))
+      .toMatchObject({ revocation_reason_code: "admin_revoked" });
   }, 30_000);
 
   it("previews blockers, cascades empty children, and restores parents first", async () => {
@@ -958,6 +1183,10 @@ describe.sequential("Postgres pilot workflow", () => {
     await expect(
       setOrganizationArchived(admin, { type: "unit", id: unitId }, false),
     ).resolves.toMatchObject({ archived: false });
+    await sql.run(
+      "INSERT INTO partner_internal.legacy_inactive_compatibility(user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING",
+      [inactiveUserId],
+    );
     await expect(
       setMembershipActive(
         admin,
@@ -1173,22 +1402,24 @@ describe.sequential("Postgres pilot workflow", () => {
       requiresTypedName: true,
       name: "Unit A",
     });
-    // An hours-old session used to be refused here and sent to a passkey
-    // prompt. Simple sign-in keeps only the typed-name confirmation below.
-    await sql.run(
-      "UPDATE partner_sessions SET last_authenticated_at = ? WHERE id = ?",
-      ["2026-01-01T00:00:00.000Z", admin.sessionId],
+    const emptyUnitBeforeRetirement = await sql.get<Row>(
+      "SELECT name, archived_at, deleted_at FROM partner_units WHERE id = ?",
+      [emptyUnit.id],
     );
     await expect(deleteOrganization(admin, {
       type: "unit",
       id: emptyUnit.id,
       confirmName: "wrong",
-    })).rejects.toMatchObject({ code: "confirmation_mismatch" });
+    })).rejects.toMatchObject({ code: "permanent_deletion_retired", status: 410 });
     await expect(deleteOrganization(admin, {
       type: "unit",
       id: emptyUnit.id,
       confirmName: "Unit A",
-    })).resolves.toMatchObject({ deleted: true });
+    })).rejects.toMatchObject({ code: "permanent_deletion_retired", status: 410 });
+    expect(await sql.get<Row>(
+      "SELECT name, archived_at, deleted_at FROM partner_units WHERE id = ?",
+      [emptyUnit.id],
+    )).toEqual(emptyUnitBeforeRetirement);
 
     const leadershipGroup = created.groups[0];
     const leadershipUnit = leadershipGroup.units[0];
@@ -1222,6 +1453,7 @@ describe.sequential("Postgres pilot workflow", () => {
       },
       claim.enrollment.token,
     );
+    if (!setup.session) throw new Error("Invitation enrollment did not create a session.");
     const invitedAdmin = await actorFromSessionToken(setup.session.token);
     expect(invitedAdmin).toMatchObject({
       isAppAdmin: true,
@@ -1265,6 +1497,7 @@ describe.sequential("Postgres pilot workflow", () => {
       },
       overlappingClaim.enrollment.token,
     );
+    if (!overlappingSetup.session) throw new Error("Invitation enrollment did not create a session.");
     const overlappingActor = await actorFromSessionToken(overlappingSetup.session.token);
     expect(overlappingActor?.managedGroupIds).toContain(overlappingGroup.id);
     expect(overlappingActor?.managedUnitIds).toContain(overlappingUnit.id);
@@ -1341,15 +1574,19 @@ describe.sequential("Postgres pilot workflow", () => {
       canDelete: false,
       impact: { audits: 1 },
     });
+    const historicalAuditBeforeRetirement = await sql.get<Row>(
+      "SELECT after_json FROM partner_audit_events WHERE id = ?",
+      ["aud_88888888888888888888888888888888"],
+    );
     await expect(deleteOrganization(admin, {
       type: "unit",
       id: historicalUnitId,
       confirmName: "Historical Unit",
-    })).resolves.toMatchObject({ deleted: true });
+    })).rejects.toMatchObject({ code: "permanent_deletion_retired", status: 410 });
     expect(await sql.get<Row>(
       "SELECT after_json FROM partner_audit_events WHERE id = ?",
       ["aud_88888888888888888888888888888888"],
-    )).toMatchObject({ after_json: null });
+    )).toEqual(historicalAuditBeforeRetirement);
 
     const disposableInvitation = await createInvitation(admin, {
       recipientLabel: "Disposable Member",
@@ -1405,10 +1642,8 @@ describe.sequential("Postgres pilot workflow", () => {
       canDelete: false,
       impact: { audits: 1 },
     });
-    // The WebAuthn tables survive the simple sign-in change unreachable rather
-    // than dropped, so a historical credential row must still be cleaned up
-    // when the member is deleted. Written directly now that the module that
-    // used to write it is gone.
+    // Keep representative credential and session rows so the retired service
+    // can prove that it performs no read or mutation.
     const disposableCredentialId = "wac_99999999999999999999999999999999";
     await sql.run(
       `INSERT INTO partner_webauthn_credentials
@@ -1433,40 +1668,46 @@ describe.sequential("Postgres pilot workflow", () => {
       requiresTypedName: true,
       name: "Disposable Member",
     });
+    const disposableAuditBeforeRetirement = await sql.get<Row>(
+      "SELECT before_json, after_json FROM partner_audit_events WHERE id = ?",
+      ["aud_44444444444444444444444444444444"],
+    );
+    const disposableInvitationBeforeRetirement = await sql.get<Row>(
+      `SELECT recipient_label, recipient_title, intended_recipient_hash,
+              contact_ciphertext, masked_email, delivery_status
+         FROM partner_invitations WHERE id = ?`,
+      [disposableInvitation.invitation.id],
+    );
+    const disposableCredentialBeforeRetirement = await sql.get<Row>(
+      "SELECT id, credential_id, public_key FROM partner_webauthn_credentials WHERE user_id = ?",
+      [disposableUserId],
+    );
+    const disposableSessionsBeforeRetirement = await sql.all<Row>(
+      "SELECT id, revoked_at, credential_id FROM partner_sessions WHERE user_id = ?",
+      [disposableUserId],
+    );
     await expect(deleteMember(admin, {
       membershipId: disposableClaim.membership.id,
       confirmName: "Disposable Member",
-    })).resolves.toMatchObject({ deleted: true });
+    })).rejects.toMatchObject({ code: "permanent_deletion_retired", status: 410 });
     expect(await sql.get<Row>(
       "SELECT before_json, after_json FROM partner_audit_events WHERE id = ?",
       ["aud_44444444444444444444444444444444"],
-    )).toMatchObject({
-      before_json: null,
-      after_json: null,
-    });
+    )).toEqual(disposableAuditBeforeRetirement);
     expect(await sql.get<Row>(
       `SELECT recipient_label, recipient_title, intended_recipient_hash,
               contact_ciphertext, masked_email, delivery_status
          FROM partner_invitations WHERE id = ?`,
       [disposableInvitation.invitation.id],
-    )).toMatchObject({
-      recipient_label: "Deleted member",
-      recipient_title: null,
-      intended_recipient_hash: null,
-      contact_ciphertext: null,
-      masked_email: null,
-      delivery_status: "purged",
-    });
+    )).toEqual(disposableInvitationBeforeRetirement);
     expect(await sql.get<Row>(
-      "SELECT id FROM partner_webauthn_credentials WHERE user_id = ?",
+      "SELECT id, credential_id, public_key FROM partner_webauthn_credentials WHERE user_id = ?",
       [disposableUserId],
-    )).toBeUndefined();
+    )).toEqual(disposableCredentialBeforeRetirement);
     expect(await sql.all<Row>(
-      "SELECT revoked_at, credential_id FROM partner_sessions WHERE user_id = ?",
+      "SELECT id, revoked_at, credential_id FROM partner_sessions WHERE user_id = ?",
       [disposableUserId],
-    )).toEqual(expect.arrayContaining([
-      expect.objectContaining({ credential_id: null }),
-    ]));
+    )).toEqual(disposableSessionsBeforeRetirement);
 
     expect(await sql.get<Row>(
       "SELECT contacts_purge_after FROM partner_invitations WHERE id = ?",

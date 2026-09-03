@@ -1,3 +1,4 @@
+// Fixture provenance: fictional, synthetic Rooms preview data authored for this repository; no real member, unit, or booking identity.
 import type { RoomPurpose, RoomResourceType } from "@/lib/rooms/types";
 
 import type { RoomReservationView, RoomsSnapshotView } from "./RoomsApp";

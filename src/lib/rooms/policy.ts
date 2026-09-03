@@ -7,6 +7,8 @@ import {
 } from "./types";
 
 const MINUTES_PER_DAY = 24 * 60;
+export const START_MINUTES = Array.from({ length: 26 }, (_, index) => 10 * 60 + index * 30);
+export const END_MINUTES = Array.from({ length: 27 }, (_, index) => 10 * 60 + index * 30);
 
 export function parseRoomMinutes(value: unknown): number {
   if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return Number.NaN;
@@ -56,8 +58,80 @@ export function upcomingRoomDates(now = new Date()): string[] {
   return dates.sort();
 }
 
+type SlotWindow = {
+  start: string;
+  end: string;
+};
+
+export type SlotAvailabilityInput = {
+  roomId: string;
+  date: string;
+  startMinutes: number;
+  endMinutes: number;
+  now?: Date;
+  requireUpcoming?: boolean;
+  services?: SlotWindow[];
+  closures?: SlotWindow[];
+  bookings?: Array<{
+    date: string;
+    start: string;
+    end: string;
+    allocations: Array<{ unitId: string }>;
+  }>;
+};
+
 function overlaps(start: number, end: number, otherStart: number, otherEnd: number): boolean {
   return start < otherEnd && otherStart < end;
+}
+
+function parseBlockMinutes(block: SlotWindow): [number, number] {
+  return [parseRoomMinutes(block.start), parseRoomMinutes(block.end)];
+}
+
+export function slotAvailableFor(input: SlotAvailabilityInput): boolean {
+  const {
+    roomId,
+    date,
+    startMinutes,
+    endMinutes,
+    now = new Date(),
+    requireUpcoming = true,
+    services = [],
+    closures = [],
+    bookings = [],
+  } = input;
+  if (
+    !Number.isFinite(startMinutes)
+    || !Number.isFinite(endMinutes)
+    || startMinutes < 10 * 60
+    || endMinutes > 23 * 60
+    || startMinutes >= endMinutes
+    || endMinutes > MINUTES_PER_DAY
+    || startMinutes % 30 !== 0
+    || endMinutes % 30 !== 0
+  ) {
+    return false;
+  }
+  const weekday = roomIsoWeekday(date);
+  if (weekday !== 2 && weekday !== 6) return false;
+  if (requireUpcoming && !upcomingRoomDates(now).includes(date)) return false;
+  if (services.some((service) => {
+    const [start, end] = parseBlockMinutes(service);
+    return overlaps(startMinutes, endMinutes, start, end);
+  })) {
+    return false;
+  }
+  if (closures.some((closure) => {
+    const [start, end] = parseBlockMinutes(closure);
+    return overlaps(startMinutes, endMinutes, start, end);
+  })) {
+    return false;
+  }
+  return !bookings.some((booking) => (
+    booking.date === date
+    && booking.allocations.some((allocation) => allocation.unitId === roomId)
+    && overlaps(startMinutes, endMinutes, parseRoomMinutes(booking.start), parseRoomMinutes(booking.end))
+  ));
 }
 
 export function roomBookingError(
@@ -79,11 +153,14 @@ export function roomBookingError(
   if (requireUpcoming && !upcomingRoomDates(now).includes(date)) {
     return "Choose the upcoming Tuesday or Saturday.";
   }
-  const serviceBlocks = roomServiceBlocks(date).map((block) => [
-    parseRoomMinutes(block.start),
-    parseRoomMinutes(block.end),
-  ]);
-  if (serviceBlocks.some(([blockStart, blockEnd]) => overlaps(start, end, blockStart, blockEnd))) {
+  if (!slotAvailableFor({
+    roomId: "",
+    date,
+    startMinutes: start,
+    endMinutes: end,
+    requireUpcoming: false,
+    services: roomServiceBlocks(date),
+  })) {
     return "This time overlaps a service.";
   }
   return null;

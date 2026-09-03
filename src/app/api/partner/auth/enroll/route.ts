@@ -3,6 +3,7 @@ import { completeEnrollmentWithPassword } from "@/lib/partner/enrollment";
 import {
   bodyObject,
   clearPartnerEnrollmentCookie,
+  clearPartnerSessionCookie,
   enrollmentTokenFromRequest,
   json,
   partnerRoute,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/partner/http";
 import { enforceAuthRateLimit, recordAuthOutcome } from "@/lib/partner/rate-limit";
 import { PartnerError } from "@/lib/partner/types";
+import { schedulePartnerOutboxProcessing } from "@/lib/partner/outbox";
 
 export const dynamic = "force-dynamic";
 
@@ -26,15 +28,19 @@ export const POST = partnerRoute(async (request: NextRequest) => {
       input,
       enrollmentTokenFromRequest(request),
     );
+    schedulePartnerOutboxProcessing();
     await recordAuthOutcome(request, "password_setup", "enrollment_completed", {
       succeeded: true,
     });
-    const response = json({ authenticated: true }, 201);
-    setPartnerSessionCookie(
-      response,
-      result.session.token,
-      result.session.expiresAt,
-    );
+    const response = json({
+      authenticated: result.authenticated,
+      signInRequired: result.signInRequired,
+    }, 201);
+    if (result.session) {
+      setPartnerSessionCookie(response, result.session.token, result.session.expiresAt);
+    } else {
+      clearPartnerSessionCookie(response);
+    }
     clearPartnerEnrollmentCookie(response);
     return response;
   } catch (error) {

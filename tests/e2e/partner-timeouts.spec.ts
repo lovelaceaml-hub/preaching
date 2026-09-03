@@ -62,4 +62,27 @@ test.describe("bounded busy states", () => {
     });
     await expect(page.getByRole("button", { name: "Create account" })).toBeEnabled();
   });
+
+  test("makes exactly one /api/partner/me request on initial load of the signed-in shell", async ({ page }) => {
+    let meCount = 0;
+    await page.route("**/api/partner/me", async (route) => {
+      meCount += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          user: { displayName: "Jordan Member", username: "jordan_member" },
+          scopes: {
+            isAppAdmin: false,
+            managedGroupIds: [],
+            managedUnitIds: [],
+          },
+        }),
+      });
+    });
+
+    await page.goto("/partner");
+    await expect(page.locator("[data-design-ready]")).toBeVisible();
+    expect(meCount).toBe(1);
+  });
 });

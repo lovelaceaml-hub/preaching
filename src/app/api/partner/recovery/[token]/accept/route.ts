@@ -1,28 +1,18 @@
-import type { NextRequest } from "next/server";
-import {
-  json,
-  partnerRoute,
-  setPartnerEnrollmentCookie,
-} from "@/lib/partner/http";
-import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
-import { acceptRecoveryLink } from "@/lib/partner/recovery";
+import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  request: NextRequest,
-  context: { params: Promise<{ token: string }> },
-) {
-  const { token } = await context.params;
-  return partnerRoute(async (innerRequest) => {
-    await enforceAuthRateLimit(innerRequest, "recovery_accept");
-    const result = await acceptRecoveryLink(token);
-    const response = json({ enrollmentRequired: true });
-    setPartnerEnrollmentCookie(
-      response,
-      result.enrollment.token,
-      result.enrollment.expiresAt,
-    );
-    return response;
-  }, { write: true })(request);
+export async function POST() {
+  const response = NextResponse.json(
+    {
+      error: {
+        code: "recovery_unavailable",
+        message: "This recovery link is no longer available. Request a new link.",
+      },
+    },
+    { status: 410 },
+  );
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  response.headers.set("Pragma", "no-cache");
+  return response;
 }

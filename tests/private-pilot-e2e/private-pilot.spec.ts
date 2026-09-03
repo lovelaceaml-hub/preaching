@@ -108,7 +108,7 @@ test("opens the private pilot as Anthony administrator without sign-in", async (
     testInfo.project.name === "desktop-chromium",
   );
   await expect(page.getByRole("link", { name: "Organization settings" })).toBeVisible();
-  await page.goto("/partner/manage");
+  await page.goto("/manage?tab=organization");
   await expect(page.getByText("Silver Harbor", { exact: true })).toBeVisible();
   await expect(page.getByText("Copper Meadow", { exact: true })).toBeVisible();
   await expect(page.getByText("Quiet Summit", { exact: true })).toBeVisible();

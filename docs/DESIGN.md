@@ -339,3 +339,237 @@ caused nor fixed; see the Build log in the plan).
 contrast failures were found and fixed by this section: the home-page footer
 (`#6b716d` on warm paper, 4.42:1 → `#656b67`, 4.83:1) and the lobby display's two
 muted tokens (`--tv-soft` 4.24:1 → 5.12:1, `--tv-accent` 4.23:1 → 4.79:1).
+
+## LV Zion App Section 1A: privacy-safe design directions
+
+This is a clearly isolated Section 1A record. The Companion, Worship, Rooms, and
+Rooms unification design records above remain historical records and are not
+replaced, merged, or re-approved by this section.
+
+### Product foundation
+
+LV Zion App is a calm service utility for members and future administrators. The
+member first success is to understand account readiness and module access, then
+reach the next useful service action. The administrator start is to enter one
+platform-wide responsibility area and see account, access, and module work. The
+administrator entry remains a future server-authority-gated contract. No client
+direction grants access or implements later lifecycle work.
+
+The module contract is consistent across all three directions:
+
+| Area | Contract |
+| --- | --- |
+| Worship | Available in fictional September 2026 schedule data. |
+| Study Rooms | Read-only schedule. No booking or manage action is implied. |
+| Preaching | Coming soon. No route or content is implied. |
+| Administrator | Future server-authority-gated entry. |
+
+All names, schedule dates, assignments, and records in this package are fictional.
+The allowed fixture names are Jordan Sample, Casey Sample, and Avery Sample.
+Production authentication, module grants, schedule authority, audit history,
+Firebase synchronization, and real member data remain protected existing
+contracts.
+
+### Direction contracts
+
+| Direction | Silhouette and intent | Fixture and member priority |
+| --- | --- | --- |
+| Service Ledger | Linear service spine. Grounded, orderly, and reassuring. Rejected alternative. | Jordan Sample. Put the next duty first and give it one clear action. |
+| Open Index | Oversized numbered module directory with broad horizontal rules. Clear, spacious, and companionable. Rejected alternative. | Casey Sample. Make access legible before asking the member to choose a task, with one current-attention panel. |
+| Current LV Zion | Current two-column member home with a bordered header, hero statement, and stacked service cards. Familiar, warm, and direct. Selected direction. | Avery Sample. Keep account context, service statement, and the current module card order intact. |
+
+### Differing axes
+
+The directions are intentionally different on more than four axes while sharing
+the same content and privacy contract.
+
+| Axis | Service Ledger | Open Index | Current LV Zion |
+| --- | --- | --- | --- |
+| Information architecture | Linear time-ordered service spine | Numbered module directory with equal rows | Hero statement followed by stacked module cards in the current production order |
+| Navigation model | Quiet top bar and bottom navigation on phone, left rail on desktop | Directory-first navigation with broad rules and visible labels | LV Zion wordmark and account action in a bordered header with no new rail |
+| Density | Generous whitespace and one reading path | Spacious rows and broad separation | Airy two-column desktop and one-card flow on phone |
+| Primary emphasis | Next duty and its action button | One current-attention panel | Worship Duty leads while Preaching remains visibly Coming soon |
+| Administrator context | One short access explanation beside member work | Separate administrator entry card | Account context only; administrator work remains a future server-authority-gated area |
+| Responsive treatment | Single-column phone ledger expands to a centered desktop spine | Stacked phone index expands to a directory and right context rail | Current max-width shell uses a hero and card column on desktop, then one column on phone |
+
+### Common design system
+
+The private Stitch project is `6171600301694180482`, titled `LV Zion App:
+Privacy-Safe Design Directions`. It uses design system
+`assets/11942062911601571949`, warm paper background, slate text, restrained
+terracotta action color, evergreen status color, an 8px spacing base, and Public
+Sans as a Stitch-only stand-in. Production remains Instrument Sans, with no
+runtime font download. Production icons remain the existing Lucide package.
+
+Shared rules are borders and clear grouping before elevation, text labels beside
+icons, 44px preferred touch targets, visible keyboard focus, semantic reading
+order, WCAG 2.2 AA contrast, reduced-motion support, and no information conveyed
+only through color. No direction uses gradients, glass, metric grids, gamification,
+emoji, real-person photography, real member records, church or cross imagery, or
+an unexplained icon-only action.
+
+### Silhouette evidence and local paths
+
+Service Ledger and Open Index each retain one phone and one desktop Stitch screen,
+with a project-owned HTML export and re-rendered PNG for each screen. Current LV
+Zion is a repository-derived direction with phone and desktop HTML and PNG
+evidence based on the current production design language. The files are committed
+under `docs/design/lv-zion-app` when this section is integrated:
+
+- Service Ledger: [phone PNG](design/lv-zion-app/service-ledger/phone.png), [desktop PNG](design/lv-zion-app/service-ledger/desktop.png), [phone HTML](design/lv-zion-app/service-ledger/phone.html), [desktop HTML](design/lv-zion-app/service-ledger/desktop.html). Stitch screens: phone `5db8a8caf2ce413eafaf1fb3d9e46a28`, desktop `bab2d9016ae648b2b405ac449816ce8e`.
+- Open Index: [phone PNG](design/lv-zion-app/open-index/phone.png), [desktop PNG](design/lv-zion-app/open-index/desktop.png), [phone HTML](design/lv-zion-app/open-index/phone.html), [desktop HTML](design/lv-zion-app/open-index/desktop.html). Stitch screens: phone `f2e6d6c6a0f648e096bf931dce7a521c`, desktop `4992c71d962a4a36a9d81ba9a57a6402`.
+- Current LV Zion: [phone PNG](design/lv-zion-app/current-lv-zion/phone.png), [desktop PNG](design/lv-zion-app/current-lv-zion/desktop.png), [phone HTML](design/lv-zion-app/current-lv-zion/phone.html), [desktop HTML](design/lv-zion-app/current-lv-zion/desktop.html). Repository baseline: `d2b9a215c14622a01fca4907c738582d448a2cbc`; source files: `src/app/page.tsx`, `src/components/LvZionModuleNav.tsx`, and `src/app/globals.css`.
+
+The comparison board is [docs/design/lv-zion-app/index.html](design/lv-zion-app/index.html).
+The per-direction contracts are in each `direction.json` file. The Section 1A
+candidate manifest is [docs/design/lv-zion-app/DESIGN-CANDIDATES.json](design/lv-zion-app/DESIGN-CANDIDATES.json), separate from the existing Companion manifest.
+
+The first generated alternative exports were audited before local packaging. Some
+generated HTML named a Material Symbol associated with religious imagery, and one
+desktop export used a remote placeholder avatar image. The local HTML exports now
+use neutral service symbols, fictional text initials, and no remote identity asset.
+All six PNGs were re-rendered from the corrected HTML. Visual inspection found no
+church building, cross, religious symbol, real-person photo, or emoji in the
+corrected evidence.
+
+### Tradeoffs
+
+- Service Ledger offers the clearest next-duty sequence, but the linear spine can
+  make a growing module catalog feel longer.
+- Open Index makes access and module boundaries easiest to scan, but the current
+  attention panel competes with the directory for first focus.
+- Current LV Zion preserves the familiar member-home hierarchy and production
+  language, but future administrator responsibility work remains outside the
+  selected Section 1A surface.
+
+### Anti-goals
+
+Do not turn the member home into an analytics dashboard, expose a role based only
+on client state, imply that Study Rooms can be booked, expose Preaching before its
+route exists, add decorative church or cross imagery, introduce real names or
+records, or add a new external asset package. Do not silently alter the selected
+direction after Anthony's choice.
+
+### Approval status
+
+Approved direction: **Current LV Zion**, selected by Anthony on August 28, 2026.
+
+Anthony's exact feedback was: "I acutally dont really like any of those designs. I like how it currently is designed". Service Ledger and Open Index are rejected alternatives. All three direction records remain genuinely distinct, and the selected Current LV Zion evidence preserves the existing member-home hierarchy. Production UI remains unchanged.
+
+Section 1A is complete under Anthony's explicit independent-review waiver. The
+Section 1B prototype and frozen fidelity target are recorded below. Section 1B
+is complete under Anthony's explicit owner waiver, with no independent review
+approval claimed. Section 2 is ready for a fresh chat.
+
+## LV Zion App Section 1B: clickable prototype and frozen fidelity target
+
+This Section 1B contract expands the selected Current LV Zion direction into a
+static, runtime-neutral prototype. It does not change production UI, source app
+code, authentication, databases, Firebase, Vercel, or real data.
+
+### Target and approval
+
+- Stable target ID: `LV-ZION-CURRENT-1B-20260828`
+- Anthony approval date: August 28, 2026
+- Selected direction: Current LV Zion, preserving the bordered LV Zion header,
+  account context, hero statement, and Worship-first card order from Section 1A
+- Canonical viewports: phone `390 x 844` and desktop `1440 x 900`
+- Fidelity references: [approved manifest](design/lv-zion-app/fidelity/approved/manifest.json)
+- Fidelity configuration: [lv-zion-app-design-fidelity.config.mjs](../lv-zion-app-design-fidelity.config.mjs)
+
+The generated fidelity references are committed-ready artifacts under
+`docs/design/lv-zion-app/fidelity/approved`. The reference commit is
+`237996362b88a5ce4992a02260f1d83488fd29a1`.
+
+### Prototype paths and commands
+
+- Prototype entry: [index.html](design/lv-zion-app/prototype/index.html)
+- Dedicated checks: [prototype.spec.ts](design/lv-zion-app/prototype/prototype.spec.ts)
+- Playwright configuration: [playwright.lv-zion-prototype.config.ts](../playwright.lv-zion-prototype.config.ts)
+- Contract: `npm run design:lv-zion:contract`
+- Approval artifact generation: `npm run design:lv-zion:approve`
+- Fail-closed verification: `npm run design:lv-zion:verify`
+- Fidelity review: `npm run design:lv-zion:review`
+
+The prototype can be opened from the project root with the local static server
+on port 3022. The default member screen is
+`/docs/design/lv-zion-app/prototype/index.html?flow=member&screen=home`. The
+Administrator entry requires the explicit fictional server-authority-confirmed
+query state:
+`/docs/design/lv-zion-app/prototype/index.html?flow=admin&authority=confirmed&screen=entry`.
+
+### Journey contract
+
+The member journey starts with account context and the Avery Sample fixture,
+then follows the Worship Duty card to a service detail, confirmation, success,
+and return to the member home. Preaching remains visible as Coming soon, and
+Study Rooms remains read-only. All member schedule and account content uses
+fictional September 2026 data.
+
+The Administrator journey first shows a member-safe blocked state when the
+authority query is absent. With `authority=confirmed`, it enters a bounded
+Administrator area for account access and module work, then reaches a success
+state. The Administrator fixture contains no member names and does not grant
+access, change lifecycle, provide support, delete records, migrate data, or
+claim production authority.
+
+### State and accessibility contract
+
+The required state inventory is loading, empty, recoverable error, success,
+offline or network unavailable, keyboard access, visible focus, and reduced
+motion. Loading, empty, error, success, and offline states are reachable through
+the prototype query routes and covered by the dedicated Playwright checks on
+both canonical viewports. Error states expose a retry control that returns to
+the safe shell. Offline states preserve the last known fictional shell and
+explain that network data is unavailable.
+
+The prototype uses semantic landmarks, a skip link, labeled controls, 44px
+preferred touch targets, a visible focus ring, and a reduced-motion media rule
+plus an explicit motion data attribute. No state relies on color alone. No
+external asset or new icon dependency is introduced.
+
+### Pre-review verification facts
+
+Initial fidelity verification against the references frozen in commit
+`237996362b88a5ce4992a02260f1d83488fd29a1` found `member-home-phone` at
+`3.957%` different and
+`member-home-desktop` at `3.706%` different. The other eight cases were
+`0.000%`, and the Playwright suite passed `20/20`.
+
+The prototype-only correction aligned the member-home typography, spacing, card
+sizing, footer placement, and action icon treatment. Final verification passed
+all 10 cases: `member-home-phone` at `0.000%`, `member-home-desktop` at
+`0.026%`, and the other eight cases at `0.000%`.
+
+### Final review disposition
+
+The required external Haiku launch was blocked before execution because
+exporting the isolated about 950 KB review package to Claude lacked specific
+authorization. No review payload left the Mac. Anthony chose option 2 to waive
+the Haiku and independent Claude Opus 5 review gates and finish with Sol only.
+Haiku and Opus were not run, so no independent approval is claimed. Sol
+controller manual review passed with no actionable defect.
+
+Local contract, 20 of 20 Playwright tests, axe zero violations, keyboard,
+visible focus, reduced motion, fidelity results, protected path check, privacy
+scan, and diff check passed. Final fidelity values for the current prototype
+were verified against the references frozen in commit
+`237996362b88a5ce4992a02260f1d83488fd29a1`: `member-home-phone` `0.000%`,
+`member-home-desktop` `0.026%`, and the other eight cases `0.000%`. Section 1B
+is complete under Anthony's explicit owner waiver. Section 2 is ready for a
+fresh chat. No production UI, database, authentication, Firebase, Vercel,
+Companion, Worship, or Rooms target changed, and no deployment occurred.
+
+### Fidelity and reapproval rules
+
+Allowed deviations are limited to semantic accessibility markup, visible
+keyboard focus, reduced-motion behavior, and browser rendering differences
+that preserve the selected silhouette and interaction contract. No material
+visual deviation is allowed after freeze.
+
+A material change is any change to layout structure, navigation model, required
+state inventory, color roles, typography roles, or the signature service
+interaction. Any material change returns to Anthony for explicit reapproval.
+References must not be regenerated to conceal a mismatch. Section 1B is complete
+under Anthony's explicit owner waiver. No independent review approval is
+claimed. Any material change returns to Anthony for explicit reapproval.

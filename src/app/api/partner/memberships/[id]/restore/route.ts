@@ -1,21 +1,14 @@
 import type { NextRequest } from "next/server";
-import { bodyObject, json, partnerRoute, requireRouteActor } from "@/lib/partner/http";
-import { setMembershipActive } from "@/lib/partner/service";
+import { json, partnerCurrentSessionRoute } from "@/lib/partner/http";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  return partnerRoute(async (request, nullableActor) => {
-    const input = await bodyObject(request);
-    return json(
-      await setMembershipActive(
-        requireRouteActor(nullableActor),
-        id,
-        true,
-        input.reason,
-        input,
-      ),
-    );
-  }, { auth: true, write: true })(req);
+  await context.params;
+  return partnerCurrentSessionRoute(async () => json({
+    error: {
+      code: "membership_lifecycle_retired",
+      message: "Membership status changes are moving to the Administrator account workflow. No change was made.",
+    },
+  }, 410), { write: true })(req);
 }

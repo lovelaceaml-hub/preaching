@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: August 28, 2026
+Last reviewed: September 1, 2026
 
 One private, installable app with Worship Duty and Study Rooms available; the
 Preaching Companion release is parked for later.
@@ -9,14 +9,19 @@ Preaching Companion release is parked for later.
 
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
-  Production follows `main`; the Partner database is current through migration
-  `042` / schema `1042`. The server-enforced backup receipt gate is live. The
+  Production follows `main`; the last locally documented and verified production
+  database state is Partner migration `042` / schema `1042`, recorded in the
+  [August 28 production activation record](docs/HANDOFF.md#verified-production-activation).
+  Live schema was not queried in this documentation pass. The server-enforced backup
+  receipt gate is live. The
   approved August Entry repair applied 62 assignment changes in 2 verified
   batches, and the same revision re-run was an idempotent no-op. The human
   `2026 Entry` tab remains read-only.
   - [https://lvzion.vercel.app](https://lvzion.vercel.app) — the home page
   - [Worship Duty](https://lvzion.vercel.app/worship) — sign-in required to see the
     published schedule and your own duties
+  - [Members & access](https://lvzion.vercel.app/partner/manage) and [account](https://lvzion.vercel.app/partner/me): current production routes for authorized administrators and members
+  - Branch-only canonical `/manage` and repurposed `/me` routes are not live until a later release. Their legacy redirect behavior exists on this branch only, not in current production.
   - [Study Rooms](https://lvzion.vercel.app/rooms) — the redacted day board is public
     and read-only. Authenticated Rooms APIs require a Rooms grant; the established
     [Firebase scheduler](https://lvrooms.web.app) remains separately live while the
@@ -48,9 +53,38 @@ Preaching Companion release is parked for later.
   Production and redeploy. `isPublicDemoMode()` fails open, so the member surfaces, the
   front door and the join pages all close again in one move.
 - **Current contract:** [CURRENT-CONTRACT.md](docs/CURRENT-CONTRACT.md) is the compact
-  live-state reference. The active repair work and its evidence are in
-  [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md); read its Build log
-  before changing anything. The previous plans are history.
+  live-state reference. The active forward plan is
+  [PLAN-LV-ZION-APP.md](docs/PLAN-LV-ZION-APP.md); read its Build log before
+  changing anything. The completed August repair evidence remains in
+  [PLAN-2026-ENTRY-REPAIR.md](docs/PLAN-2026-ENTRY-REPAIR.md).
+- **Worship data authority:** the static [Firebase data inventory](docs/FIREBASE-DATA-INVENTORY.md)
+  and [operations runbook](docs/OPERATIONS-RUNBOOK.md) cover all 13 Firebase
+  resources, field-level Sheet precedence, manual correction, privacy, and
+  rollback. Inventory SHA-256 is
+  `4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`.
+  Counts are `not measured` and live metadata is `not queried`.
+- **Worship bridge status:** the [frozen sync contract](docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md)
+  is the only future wire authority. The sender source is `BRANCH ONLY` and
+  `DEFAULT OFF`; the receiver and cutover remain `PLANNED`. No deployment,
+  migration, enablement, or cutover is claimed by these documents.
+- **Forward app work:** Section 2's module catalog and access foundation is
+  complete on `codex/lv-zion-app` under Anthony's explicit Claude review waiver.
+  Section 3 is complete, fully verified, and review-complete locally after a final
+  independent Terra `PASS`. The third and final permitted Claude Opus review
+  returned `CHANGES_REQUIRED` with one P3 that was corrected; no Claude approval
+  is claimed. Commit `9d037c7` was pushed successfully to
+  `origin/codex/lv-zion-app`. Section 4A account services, including
+  authentication, Administrator, password, and outbox work, are committed at
+  `6f4a9b3`. On September 2, 2026 the Claude lane (Codex pool exhausted)
+  retired the legacy module-grants route to close the Section 4A first gate,
+  verified Section 4B.1 with a full transfer matrix suite and a real
+  PostgreSQL contention test, and added forward migration 046. All gates pass;
+  the independent review is pending Sol and Terra after September 7, 2026, so
+  Sections 4A and 4B.1 stay open. Section 4C1 added the Administrator
+  audit view and the canonical invitation routes, plus `tests/e2e/lv-zion-admin-accounts.spec.ts` with 14 journeys that pass on both phone and desktop under a full browser matrix. A production build fix now resolves the password blocklist asset from project root in this branch, while production on `main` was never affected. Section 4C is implemented and gate-verified, including the Administrator interface with the audit view, canonical invitation routes, and transfer screens, with independent review still pending. Helper routing uses Gemini 3.8 Flash for most UI and test units and Codex Spark for mechanical units, with Claude reviewing helper diffs, while nothing is deployed and production stays on `main`. See the
+  [active plan](docs/PLAN-LV-ZION-APP.md) and [handoff](docs/HANDOFF.md).
+  Production still follows `main` and remains unchanged; no deployment occurred.
+  Commit `9ee85f1` lands Rooms fail-closed repairs, and commit `18f72cd` lands the cumulative browser guard across all LV Zion Playwright configs and specs. On September 2, 2026 the branch gained Section 5A support-session security (migration 047), the Section 7 Firebase ingestion receiver (migration 048), the Section 8B client-safety unit, backend authoring routes with the authority transition ledger (migration 049), and the Administrator authoring screens with the schedule-authority surface, and the Section 9A.4 candidate manifest and release scans, each with a Claude controller review PASS and independent review pending; Section 5B support-mode interface landed on September 3, 2026 with both member browser journeys green. On September 3 Anthony reduced the review tier to one controller pass per unit, waived the pending independent reviews for release, and authorized the release train to proceed without owner pauses. Nothing is deployed yet.
 - **Receipt gate:** [Entry repair handoff](docs/PLAN-2026-ENTRY-REPAIR.md) records
     the reviewed server gate, production migration, live deployment, verified
     Mac receipt consumed by the approved repair, authenticated admin status
@@ -122,8 +156,11 @@ Preaching Companion release is parked for later.
   verified**, so the member can set a password and sign in with the normal form.
   The page and both APIs are open in the current production release. A confirmed
   request can be approved, and the invitation can be completed with a password.
-  Migration `028` was applied to production on August 7, 2026 (Section 5); production
-  schema now reads `1032` after the module-grants rollout.
+  Migration `028` was applied to production on August 7, 2026 (Section 5); the
+  dated August 7-8 rollout record read schema `1032` after the module-grants
+  rollout. The later [August 28 production activation record](docs/HANDOFF.md#verified-production-activation)
+  documents migration `042` / schema `1042` as the last locally documented and
+  verified state. Live schema was not queried in this documentation pass.
 - **Duty reminders are built and deliberately dark (August 7, 2026).** They go out by
   **email** through Brevo — the same sender as reset and verification mail — with SMS still
   working underneath for anyone who has verified a phone. Nothing can leave the
@@ -149,7 +186,11 @@ Preaching Companion release is parked for later.
   time with `npm run songs:export && npm run songs:rehearse` — that touches nothing
   live. **Migrations `029` and `030` are applied to production** (August 7, 2026;
   schema `1032`, verified object-by-object against a clean replay of all 33 migration
-  files). **One decision is Anthony's:** the
+  files). At that August 7 rollout, the recorded schema was `1032`; the later
+  [August 28 production activation record](docs/HANDOFF.md#verified-production-activation)
+  documents migration `042` / schema `1042` as the last locally documented and
+  verified state. Live schema was not queried in this documentation pass.
+  **One decision is Anthony's:** the
   imported history carries member names going back to January 2026, which is older than
   the app's own six-month retention rule — the function that would age those names out
   exists and is deliberately switched off, with both options written out in the setup
@@ -270,6 +311,9 @@ Worship references were settled at revision 2 and pass 9/9.
 - [UI Quality Report](docs/UI-QUALITY-REPORT.md) — automated evidence and human gates
 - [Partner Scheduling Plan](docs/PARTNER-SCHEDULING-PLAN.md) — launch gates and current status
 - [Troubleshooting](docs/TROUBLESHOOTING.md) — common member and operator problems
+- [Operations Runbook](docs/OPERATIONS-RUNBOOK.md): Worship authority, Sheet precedence, bridge boundary, and rollback
+- [Firebase Data Inventory](docs/FIREBASE-DATA-INVENTORY.md): static 13-resource authority ledger
+- [Worship Firebase Sync Contract](docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md): frozen future bridge wire contract
 - [Handoff](docs/HANDOFF.md) — verified state, remaining gates, and rollback
 - [Audit Remediation Report](docs/AUDIT-REMEDIATION-REPORT.md) — severity-ranked findings, corrections, and release decisions
 - [Worship Implementation Plan](docs/WORSHIP-IMPLEMENTATION-PLAN.md) — approved shared-app decisions, security, retention, and rollout gates
@@ -356,6 +400,7 @@ npx tsc --noEmit --incremental false
 npm test
 npm run migrate:legacy:check
 npm run migrate:partner:check
+npm run migrate:partner:manifest
 npm run migrate:partner:rehearse
 npm audit --omit=dev
 npm run build
@@ -393,8 +438,14 @@ Never commit `.env.local`, database connection strings, Twilio credentials, encr
 
 The production app runs on Vercel and stores live data in Supabase. `main` is the production branch, so a push can deploy publicly.
 
-The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by the checked-in Partner migrations through `041_rooms_day_of_tools.sql`. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. Production is current through Partner migration `041` / schema `1041`. The 18 tables added by Rooms migrations `039`–`041` have RLS enabled and no direct browser-role grants; only the ten approved resource feature tags were seeded, and all new workflow tables began empty. The Rooms domain still holds the 18 imported reservations, allocations, and audits; legacy free-text sign-ups remain preserved as history and are never converted into member identities.
+The complete branch install path starts with `migrations/legacy/000_base_schema.sql`, followed by the checked-in Partner migrations `000` through `044`, including `044_admin_account_lifecycle.sql`. `migrations/partner/045_account_transfers.sql` remains untracked branch work and is not a checked-in commit or production migration. Both runners are ordered, checksummed, and transactional; the Partner runner fails closed if the shared legacy base is absent. The 18 tables added by Rooms migrations `039` to `041` have RLS enabled and no direct browser-role grants; only the ten approved resource feature tags were seeded, and all new workflow tables began empty. The Rooms domain still holds the 18 imported reservations, allocations, and audits; legacy free-text sign-ups remain preserved as history and are never converted into member identities.
 
-For an approved isolated database or production window, run `npm run migrate:legacy` before `npm run migrate:partner`. On an existing Prime Time database, the legacy migration records and secures the existing base tables without replacing their rows. Run production migrations over the Supabase **session pooler on port `5432`** — the runner takes a session-level advisory lock that the transaction pooler on `6543` cannot hold.
+### Partner migration safety boundary
+
+Run `npm run migrate:partner:check`, `npm run migrate:partner:manifest`, and `npm run migrate:partner:rehearse` without `DATABASE_URL` or production environment markers. They load the checked-in files, validate their exact bytes and schema declarations, emit the versioned manifest, and rehearse against fresh in-memory PGlite. The rehearsal never opens a network connection.
+
+For an approved isolated database, run `npm run migrate:legacy` before `npm run migrate:partner` with a session connection on port `5432`. The runner requires an exact ordered checksum prefix, applies each pending file in its own transaction, and commits its ordered-ledger row in that same transaction. It refuses the transaction pooler on `6543`, known production databases under an isolated target, production aliases, and inherited authority flags.
+
+[Section 9B](docs/PLAN-LV-ZION-APP.md#section-9b-anthony-authorized-production-release) is the only production application procedure. The repository runner refuses `--target=production` before creating a Postgres client. Section 9B uses the exact signals `--target=production`, `--authority=section-9b`, and `--expected-manifest-sha256=<reviewed digest>` as its reviewed handoff record. No environment variable overrides this gate, and connection strings or passwords are never printed.
 
 The master location list is [src/data/locations-seed.json](src/data/locations-seed.json). Existing location data is preserved; leaders approve genuinely new member requests before those places become selectable.

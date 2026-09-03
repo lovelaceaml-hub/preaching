@@ -29,6 +29,7 @@ import {
   type SqlRunResult,
 } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
+import { actorFromSessionToken, createSession } from "@/lib/partner/service";
 
 import { CRITICAL_TABLES, collectCriticalBackup } from "./backup";
 import { confirmWorshipRoster, getWorshipSnapshot } from "./db";
@@ -538,7 +539,10 @@ describe("Section 2 — member linkage and the change-request round trip", () =>
     });
     const token = invitation.path.split("#").pop()!;
 
-    const result = await acceptWorshipInvitation(token, actorFor(MEMBER_ID), {});
+    const memberSession = await createSession(adapter(db), MEMBER_ID, "password");
+    const memberActor = await actorFromSessionToken(memberSession.token);
+    if (!memberActor) throw new Error("Member session was not created.");
+    const result = await acceptWorshipInvitation(token, memberActor, {});
     expect(result.authenticated).toBe(true);
 
     const linked = await db.query<{ user_id: string | null }>(

@@ -15,10 +15,10 @@ const instrumentSans = Instrument_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "LV Zion",
-    template: "%s · LV Zion",
+    default: "LV Zion App",
+    template: "%s · LV Zion App",
   },
-  applicationName: "LV Zion",
+  applicationName: "LV Zion App",
   description:
     "Schedules and ministry tools for LV Zion.",
   manifest: "/manifest.webmanifest",
@@ -35,16 +35,16 @@ export const metadata: Metadata = {
     ],
   },
   openGraph: {
-    title: "LV Zion",
+    title: "LV Zion App",
     description:
       "Schedules and ministry tools for LV Zion.",
-    siteName: "LV Zion",
+    siteName: "LV Zion App",
     locale: "en_US",
     type: "website",
   },
   appleWebApp: {
     capable: true,
-    title: "LV Zion",
+    title: "LV Zion App",
     statusBarStyle: "default",
   },
 };

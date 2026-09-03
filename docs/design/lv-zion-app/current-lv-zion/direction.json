@@ -1,0 +1,69 @@
+{
+  "contractVersion": "1A",
+  "section": "LV Zion App Section 1A",
+  "id": "current-lv-zion",
+  "name": "Current LV Zion",
+  "decision": "Selected direction",
+  "approvalDate": "2026-08-28",
+  "silhouette": "Current two-column member home with a bordered header, hero statement, and stacked service cards",
+  "experience": "Familiar, warm, and direct",
+  "memberPriority": "Keep the current member-home hierarchy intact: account context, service statement, then module cards.",
+  "fixture": {
+    "name": "Avery Sample",
+    "month": "September 2026",
+    "schedule": "Fictional September 2026 member preview",
+    "assignment": "Worship Duty",
+    "location": "Service desk"
+  },
+  "dataPolicy": {
+    "fictionalOnly": true,
+    "realDataProhibited": true,
+    "scheduleData": "Fictional September 2026 schedule data only",
+    "administratorAuthority": "Server-authority-gated future contract"
+  },
+  "moduleContract": {
+    "worship": "Available",
+    "studyRooms": "Read-only schedule",
+    "preaching": "Coming soon",
+    "administrator": "Server-authority-gated future contract"
+  },
+  "axes": {
+    "informationArchitecture": "Hero statement followed by stacked module cards in the current production order",
+    "navigationModel": "LV Zion wordmark and account action in a bordered header with no new rail",
+    "density": "Airy two-column desktop and one-card flow on phone",
+    "emphasis": "Worship Duty leads, Preaching stays visibly Coming soon, and Study Rooms remains third",
+    "adminContext": "Account context only; administrator work remains a future server-authority-gated area",
+    "responsiveTreatment": "Current max-width shell uses a hero and card column on desktop, then one column on phone"
+  },
+  "states": {
+    "loading": "Keep the wordmark, hero landmark, and module card slots while access data loads.",
+    "empty": "Keep the current shell and explain that no modules have been added yet.",
+    "recoverableError": "Keep visible account context and module labels, then offer a retry without clearing work.",
+    "success": "Confirm the selected module action in nearby text and preserve the current home hierarchy."
+  },
+  "accessibility": {
+    "standard": "WCAG 2.2 AA",
+    "touchTarget": "44px preferred minimum",
+    "focus": "Visible keyboard focus on the wordmark, account action, cards, and module actions",
+    "motion": "Respect prefers-reduced-motion"
+  },
+  "antiGoals": [
+    "No church or cross imagery",
+    "No real-person photo, real member record, emoji, gradient, glass, metric grid, or gamification"
+  ],
+  "evidence": {
+    "source": "Existing LV Zion production design language",
+    "repositoryBaseline": "d2b9a215c14622a01fca4907c738582d448a2cbc",
+    "sourceFiles": [
+      "src/app/page.tsx",
+      "src/components/LvZionModuleNav.tsx",
+      "src/app/globals.css"
+    ],
+    "localFiles": {
+      "phonePng": "current-lv-zion/phone.png",
+      "desktopPng": "current-lv-zion/desktop.png",
+      "phoneHtml": "current-lv-zion/phone.html",
+      "desktopHtml": "current-lv-zion/desktop.html"
+    }
+  }
+}

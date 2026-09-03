@@ -20,6 +20,12 @@ import styles from "@/components/worship/design/worship-directions.module.css";
 import { Feedback, ToolHeader } from "@/components/worship/WorshipToolChrome";
 import { partnerFetch } from "@/lib/partner/client-http";
 import {
+  buildWorshipStorageKey,
+  readWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+  writeWorshipStorage,
+} from "@/lib/worship/preview-storage";
+import {
   countedSongIds,
   totalDuration,
   type SongCatalogEntry,
@@ -182,6 +188,7 @@ export function WorshipNewSongPanel({
   localCanEdit = true,
   localCanAdminister = localCanEdit,
   onClose,
+  actorId = "anonymous",
 }: {
   initialSetlistId?: string | null;
   initialServiceId?: string | null;
@@ -189,6 +196,8 @@ export function WorshipNewSongPanel({
   localCanEdit?: boolean;
   localCanAdminister?: boolean;
   onClose: () => void;
+  /** The signed-in actor's id, when the caller has one. Scopes the browser-local draft key. */
+  actorId?: string;
 }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -228,9 +237,13 @@ export function WorshipNewSongPanel({
     setSnapshot(permitted);
     window.localStorage.setItem(PREVIEW_SONGS_KEY, JSON.stringify(permitted));
   }
-  const draftKey = useCallback((setlistId: string) => localOnly
-    ? `lvzion:worship-preview:songs-draft:v1:${setlistId}`
-    : `lvzion:worship:songs-draft:v1:${setlistId}`, [localOnly]);
+  // The new key format has no preview-versus-production distinction, so both
+  // cases now share one key per setlist for this actor.
+  const draftKey = useCallback((setlistId: string) => buildWorshipStorageKey({
+    actorId,
+    kind: "songs-draft",
+    id: setlistId,
+  }), [actorId]);
 
   // No setState before the first await, deliberately: `loading` starts true and
   // this is also the refresh called after every write, where `busy` is already
@@ -358,21 +371,20 @@ export function WorshipNewSongPanel({
     if (!open || typeof window === "undefined") return;
     let active = true;
     try {
-      const raw = window.localStorage.getItem(draftKey(open.id));
-      if (!raw) {
-        queueMicrotask(() => {
-          if (active) setRecoveredDraft(false);
-        });
-        return () => { active = false; };
-      }
-      const draft = JSON.parse(raw) as {
+      const draft = readWorshipStorage<{
         songs?: unknown;
         glorySong?: unknown;
         thanksSong?: unknown;
         notes?: unknown;
         worshipType?: unknown;
         baseVersion?: unknown;
-      };
+      }>(draftKey(open.id), Date.now(), WORSHIP_STORAGE_TTL_MS);
+      if (!draft) {
+        queueMicrotask(() => {
+          if (active) setRecoveredDraft(false);
+        });
+        return () => { active = false; };
+      }
       if (!Array.isArray(draft.songs) || draft.songs.some((song) => typeof song !== "string")) {
         return () => { active = false; };
       }
@@ -399,9 +411,10 @@ export function WorshipNewSongPanel({
 
   useEffect(() => {
     if (!open || !dirty || typeof window === "undefined") return;
-    window.localStorage.setItem(
+    writeWorshipStorage(
       draftKey(open.id),
-      JSON.stringify({ songs, glorySong, thanksSong, notes, worshipType, baseVersion: editBaseVersion }),
+      { songs, glorySong, thanksSong, notes, worshipType, baseVersion: editBaseVersion },
+      Date.now(),
     );
   }, [dirty, draftKey, editBaseVersion, glorySong, notes, open, songs, thanksSong, worshipType]);
 

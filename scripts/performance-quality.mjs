@@ -16,6 +16,8 @@ export const DEFAULT_PERFORMANCE_BUDGETS = Object.freeze({
   primaryDataP75Ms: 1500,
   initialJavaScriptWarningBytes: 300 * 1024,
   initialTransferWarningBytes: 2 * 1024 * 1024,
+  maxDuplicateInitialPrivateRequests: 0,
+  maxPrivateWaterfallDepth: 1,
   loadP95Ms: 1200,
   maxLoadSlowdownRatio: 2,
 });
@@ -72,6 +74,48 @@ function finite(value, field) {
   const number = Number(value);
   invariant(Number.isFinite(number) && number >= 0, `${field} must be a non-negative number.`);
   return number;
+}
+
+export function isPrivateRequestUrl(urlString, baseOrigin) {
+  try {
+    const url = new URL(urlString);
+    return url.origin === baseOrigin && /^\/api\/(partner|worship|rooms)\//.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+export function countDuplicateInitialPrivateRequests(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+  const counts = new Map();
+  let duplicates = 0;
+  for (const entry of entries) {
+    const key = `${entry?.method ?? ""} ${entry?.pathname ?? ""}${entry?.search ?? ""}`;
+    const nextCount = (counts.get(key) ?? 0) + 1;
+    counts.set(key, nextCount);
+    if (nextCount > 1) duplicates += 1;
+  }
+  return duplicates;
+}
+
+export function privateWaterfallDepth(entries) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+  const sorted = [...entries].sort((a, b) => a.startMs - b.startMs);
+  const depths = new Array(sorted.length).fill(1);
+  let maxDepth = 0;
+  for (let index = 0; index < sorted.length; index += 1) {
+    let finishedDepth = 0;
+    for (let prior = 0; prior < sorted.length; prior += 1) {
+      if (index === prior) continue;
+      if (sorted[prior].responseEndMs <= sorted[index].startMs) {
+        finishedDepth = Math.max(finishedDepth, depths[prior]);
+      }
+    }
+    const depth = finishedDepth > 0 ? 1 + finishedDepth : 1;
+    depths[index] = depth;
+    maxDepth = Math.max(maxDepth, depth);
+  }
+  return maxDepth;
 }
 
 function metricException(config, routeId, metric) {
@@ -289,6 +333,12 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
       initialTransferBytes: Math.max(
         ...measured.samples.map((sample) => finite(sample.initialTransferBytes, `${route.id}.initialTransferBytes`)),
       ),
+      duplicateInitialPrivateRequests: Math.max(
+        ...measured.samples.map((sample) => finite(sample.duplicateInitialPrivateRequests ?? 0, `${route.id}.duplicateInitialPrivateRequests`)),
+      ),
+      privateWaterfallDepth: Math.max(
+        ...measured.samples.map((sample) => finite(sample.privateWaterfallDepth ?? 0, `${route.id}.privateWaterfallDepth`)),
+      ),
       repeatVisit: {
         lcpP75Ms: percentile(
           measured.repeatSamples.map((sample) => finite(sample.lcpMs, `${route.id}.repeat.lcpMs`)),
@@ -348,6 +398,20 @@ export function evaluatePerformance(rawMeasurements, rawConfig) {
       config.budgets.initialTransferWarningBytes,
       "<=",
       metricException(config, route.id, "initialTransferBytes"),
+    );
+    checkResult(
+      checks,
+      route.id,
+      "duplicateInitialPrivateRequests",
+      summary.duplicateInitialPrivateRequests,
+      config.budgets.maxDuplicateInitialPrivateRequests,
+    );
+    checkResult(
+      checks,
+      route.id,
+      "privateWaterfallDepth",
+      summary.privateWaterfallDepth,
+      config.budgets.maxPrivateWaterfallDepth,
     );
     checkResult(checks, route.id, "repeatLcpP75Ms", summary.repeatVisit.lcpP75Ms, config.budgets.lcpP75Ms);
     checkResult(checks, route.id, "repeatInpP75Ms", summary.repeatVisit.inpP75Ms, config.budgets.inpP75Ms);
@@ -552,7 +616,7 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
     if (route.beforeNavigate) {
       await route.beforeNavigate({ page, sampleIndex, baseURL });
     }
-    const captureVisit = async () => {
+    const captureVisit = async ({ collectPrivateMetrics = false } = {}) => {
       const url = new URL(route.path, baseURL);
       url.searchParams.set("__performance_sample", String(sampleIndex));
       await page.goto(url.toString(), { waitUntil: "networkidle" });
@@ -570,13 +634,36 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
         await page.locator(route.primaryActionSelector).first().click();
         await page.waitForTimeout(250);
       }
-      return page.evaluate(({ primaryDataMs: measuredPrimaryData }) => {
+      const visit = await page.evaluate(
+        ({ primaryDataMs: measuredPrimaryData, collectPrivateMetrics }) => {
+          const isPrivateRequestUrl = (urlString, baseOrigin) => {
+            try {
+              const requestUrl = new URL(urlString);
+              return requestUrl.origin === baseOrigin && /^\/api\/(partner|worship|rooms)\//.test(requestUrl.pathname);
+            } catch {
+              return false;
+            }
+          };
         const navigation = performance.getEntriesByType("navigation")[0];
         const resources = performance.getEntriesByType("resource");
         const transfer = [navigation, ...resources].reduce(
           (sum, entry) => sum + Number(entry?.transferSize ?? 0),
           0,
         );
+        const privateResourceRequests = collectPrivateMetrics
+          ? resources
+              .filter((entry) => isPrivateRequestUrl(entry.name, location.origin))
+              .map((entry) => {
+                const requestUrl = new URL(entry.name);
+                return {
+                  method: "GET", // Resource Timing does not expose method, so record GET.
+                  pathname: requestUrl.pathname,
+                  search: requestUrl.search,
+                  startMs: entry.startTime,
+                  responseEndMs: entry.responseEnd,
+                };
+              })
+          : [];
         const scripts = resources
           .filter((entry) => entry.initiatorType === "script")
           .reduce((sum, entry) => sum + Number(entry.transferSize ?? 0), 0);
@@ -588,10 +675,18 @@ async function measureRoute(browser, baseURL, route, sampleIndex) {
           primaryDataMs: measuredPrimaryData,
           initialJavaScriptBytes: scripts,
           initialTransferBytes: transfer,
+          privateResourceRequests,
         };
-      }, { primaryDataMs });
+      }, { primaryDataMs, collectPrivateMetrics });
+      if (!collectPrivateMetrics) return visit;
+      const { privateResourceRequests = [], ...sample } = visit;
+      return {
+        ...sample,
+        duplicateInitialPrivateRequests: countDuplicateInitialPrivateRequests(privateResourceRequests),
+        privateWaterfallDepth: privateWaterfallDepth(privateResourceRequests),
+      };
     };
-    const first = await captureVisit();
+    const first = await captureVisit({ collectPrivateMetrics: true });
     const repeat = await captureVisit();
     return { first, repeat };
   } finally {

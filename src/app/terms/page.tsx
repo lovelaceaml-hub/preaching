@@ -10,7 +10,7 @@ export default function TermsPage() {
         <p>Reply <strong>STOP</strong> to opt out. You may also turn reminders off or delete your phone from your profile. Reply <strong>HELP</strong> for assistance instructions. Quiet hours are enforced from 8 PM to 8 AM in America/Los_Angeles except where carrier handling controls delivery.</p>
         <p>Text messages are a convenience, not the authoritative schedule. The published schedule inside Preaching Companion remains the source of truth. Delivery can be delayed or fail because of carrier or provider conditions.</p>
       </section>
-      <Link href="/partner/me" className="inline-flex min-h-11 items-center rounded-xl border border-[#cfc7bd] bg-white px-4 text-sm font-semibold">Back to your profile</Link>
+      <Link href="/me" className="inline-flex min-h-11 items-center rounded-xl border border-[#cfc7bd] bg-white px-4 text-sm font-semibold">Back to your account</Link>
     </main>
   );
 }

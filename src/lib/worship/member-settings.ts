@@ -1,5 +1,10 @@
 import { hashSecret, newId, newOpaqueToken } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
+import {
+  acquireUserAuthorityLock,
+  withPassedTransactionContext,
+  type PassedTransactionContext,
+} from "@/lib/partner/account-authority";
 import type { PartnerActor } from "@/lib/partner/types";
 
 import {
@@ -13,6 +18,28 @@ import { lasVegasLocalDateTimeToInstant } from "./service-calendar";
 import { incrementWorshipUsage } from "./administration";
 
 type Row = Record<string, unknown>;
+
+function transferInProgress(value: unknown): boolean {
+  return value === true || value === 1 || value === "1" || value === "true";
+}
+
+async function assertMemberSettingsMutationAllowed(
+  tx: PassedTransactionContext,
+  userId: string,
+): Promise<void> {
+  if (tx.dialect !== "postgres") return;
+  const profile = await tx.get<Row>(
+    "SELECT transfer_in_progress FROM partner_profiles WHERE id = ? FOR UPDATE",
+    [userId],
+  );
+  if (transferInProgress(profile?.transfer_in_progress)) {
+    throw new WorshipDataError(
+      "transfer_in_progress",
+      "Worship member changes are unavailable while an account transfer is in progress.",
+      409,
+    );
+  }
+}
 
 function truthy(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
@@ -74,9 +101,12 @@ export async function saveWorshipMemberPreferences(
   input: Record<string, unknown>,
   db: PartnerSql = getPartnerDb(),
 ): Promise<WorshipMemberPreferences> {
-  const current = await getWorshipMemberPreferences(actor, db);
+  return withPassedTransactionContext(db, async (tx) => {
+    await acquireUserAuthorityLock(tx, actor.user.id);
+    await assertMemberSettingsMutationAllowed(tx, actor.user.id);
+    const current = await getWorshipMemberPreferences(actor, tx);
   if (input.alertsEnabled === true) {
-    const organization = await db.get<Row>(
+    const organization = await tx.get<Row>(
       `SELECT alerts_enabled FROM worship_organization_settings WHERE id = 'organization'`,
     );
     if (organization && !truthy(organization.alerts_enabled)) {
@@ -126,7 +156,7 @@ export async function saveWorshipMemberPreferences(
     next.changeRequestUpdatesEnabled = false;
   }
   const updatedAt = new Date().toISOString();
-  await db.run(
+  await tx.run(
     `INSERT INTO worship_member_preferences
       (user_id, alerts_enabled, assignment_alerts_enabled,
        timed_reminders_enabled, change_request_updates_enabled,
@@ -154,31 +184,34 @@ export async function saveWorshipMemberPreferences(
       updatedAt,
     ],
   );
-  return {
+    return {
     ...next,
     calendarFeedActive: current.calendarFeedActive,
     updatedAt,
-  };
+    };
+  });
 }
 
 export async function createWorshipCalendarFeed(
   actor: PartnerActor,
   db: PartnerSql = getPartnerDb(),
 ) {
-  const organization = await db.get<Row>(
-    `SELECT calendar_enabled FROM worship_organization_settings WHERE id = 'organization'`,
-  );
-  if (organization && !truthy(organization.calendar_enabled)) {
-    throw new WorshipDataError(
-      "calendar_disabled",
-      "Worship calendar feeds are not enabled for the organization.",
-      409,
+  const token = await withPassedTransactionContext(db, async (tx) => {
+    await acquireUserAuthorityLock(tx, actor.user.id);
+    await assertMemberSettingsMutationAllowed(tx, actor.user.id);
+    const organization = await tx.get<Row>(
+      `SELECT calendar_enabled FROM worship_organization_settings WHERE id = 'organization'`,
     );
-  }
-  const token = newOpaqueToken();
-  const feedId = newId("wcal");
-  const now = new Date().toISOString();
-  await db.transaction(async (tx) => {
+    if (organization && !truthy(organization.calendar_enabled)) {
+      throw new WorshipDataError(
+        "calendar_disabled",
+        "Worship calendar feeds are not enabled for the organization.",
+        409,
+      );
+    }
+    const nextToken = newOpaqueToken();
+    const feedId = newId("wcal");
+    const now = new Date().toISOString();
     const prior = await tx.get<Row>(
       `SELECT id FROM worship_calendar_feeds
         WHERE user_id = ? AND revoked_at IS NULL FOR UPDATE`,
@@ -194,7 +227,7 @@ export async function createWorshipCalendarFeed(
       `INSERT INTO worship_calendar_feeds
         (id, user_id, token_hash, created_at)
        VALUES (?, ?, ?, ?)`,
-      [feedId, actor.user.id, hashSecret(token), now],
+      [feedId, actor.user.id, hashSecret(nextToken), now],
     );
     if (prior) {
       await tx.run(
@@ -203,20 +236,25 @@ export async function createWorshipCalendarFeed(
       );
     }
     await incrementWorshipUsage(tx, "calendar_setups");
+    return { token: nextToken, createdAt: now };
   });
-  return { path: `/api/worship/calendar-feed/${token}`, createdAt: now };
+  return { path: `/api/worship/calendar-feed/${token.token}`, createdAt: token.createdAt };
 }
 
 export async function revokeWorshipCalendarFeed(
   actor: PartnerActor,
   db: PartnerSql = getPartnerDb(),
 ) {
-  const result = await db.run(
-    `UPDATE worship_calendar_feeds
-        SET revoked_at = ?
-      WHERE user_id = ? AND revoked_at IS NULL`,
-    [new Date().toISOString(), actor.user.id],
-  );
+  const result = await withPassedTransactionContext(db, async (tx) => {
+    await acquireUserAuthorityLock(tx, actor.user.id);
+    await assertMemberSettingsMutationAllowed(tx, actor.user.id);
+    return tx.run(
+      `UPDATE worship_calendar_feeds
+          SET revoked_at = ?
+        WHERE user_id = ? AND revoked_at IS NULL`,
+      [new Date().toISOString(), actor.user.id],
+    );
+  });
   return { revoked: result.changes };
 }
 
