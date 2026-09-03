@@ -37,6 +37,11 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { newId } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 
+import {
+  WORSHIP_AUTHORITY_SCOPE,
+  type WorshipAuthoritativeSource,
+} from "./types";
+
 // ---------------------------------------------------------------------------
 // Contract constants. Every one of these is a number the frozen contract fixes.
 // ---------------------------------------------------------------------------
@@ -904,6 +909,24 @@ export async function receiveWorshipFirebaseSync(
         [payload.source],
       );
       const lastAdopted = Number(stateRow?.last_adopted_sequence ?? -1);
+      // Section 8B: after cutover the bridge is history, not authority. Once
+      // Vercel owns the schedule, adopting a Firebase snapshot would overwrite
+      // Vercel-authored services with an older picture of the same days, so
+      // the run is refused before dispatch. The refusal RETURNS rather than
+      // throws, because its ledger row is the evidence that the bridge is
+      // still sending and has to survive the commit.
+      const authorityRow = await tx.get<Row>(
+        `SELECT authoritative_source FROM worship_authority_state WHERE scope = ?`,
+        [WORSHIP_AUTHORITY_SCOPE],
+      );
+      const authoritativeSource = (
+        authorityRow?.authoritative_source === undefined || authorityRow?.authoritative_source === null
+          ? "firebase"
+          : String(authorityRow.authoritative_source)
+      ) as WorshipAuthoritativeSource;
+      if (authoritativeSource === "vercel") {
+        return await rejectForAuthority(tx, payload, bodySha256, keyId, dbNowMs, elapsed);
+      }
       const context: RunContext = {
         tx,
         payload,
@@ -930,6 +953,50 @@ export async function receiveWorshipFirebaseSync(
 
 function refusal(status: WorshipSyncStatus, code: string, durationMs: number): WorshipSyncResult {
   return { status, code, receipt: emptyReceipt(status, code, durationMs) };
+}
+
+/**
+ * The post-cutover refusal.
+ *
+ * The ledger row records the run under the outcome `rejected_authority`, so an
+ * operator reading the ledger can see exactly how long the bridge kept sending
+ * after the transition and with which sequences. The caller is told
+ * `authority_transferred`, which names the reason rather than the bookkeeping.
+ * Neither carries a member label: identifiers, hashes, counts, and timing only,
+ * exactly as the frozen contract's privacy section requires.
+ */
+async function rejectForAuthority(
+  tx: PartnerSql,
+  payload: WorshipSyncPayload,
+  bodySha256: string,
+  keyId: string,
+  dbNowMs: number,
+  elapsed: () => number,
+): Promise<WorshipSyncResult> {
+  const snapshot = payload.mode === "snapshot_part" ? payload : null;
+  await insertLedgerRow(tx, {
+    source: payload.source,
+    sourceSequence: payload.sourceSequence,
+    mode: payload.mode,
+    operation: payload.mode === "event" ? payload.operation : null,
+    bodySha256,
+    keyId,
+    status: 409,
+    code: "rejected_authority",
+    snapshotId: snapshot?.snapshotId ?? null,
+    partIndex: snapshot?.partIndex ?? null,
+    partCount: snapshot?.partCount ?? null,
+    partSha256: snapshot?.partSha256 ?? null,
+    fullSha256: snapshot?.fullSha256 ?? null,
+    serviceCount: snapshot?.services.length ?? null,
+    dbNowMs,
+    durationMs: elapsed(),
+  });
+  return {
+    status: 409,
+    code: "authority_transferred",
+    receipt: receiptFor(payload, bodySha256, keyId, 409, "authority_transferred", elapsed()),
+  };
 }
 
 function receiptFor(
@@ -1628,6 +1695,9 @@ export interface WorshipSyncStatusSnapshot {
   serviceCount: number;
   stagedPartCount: number;
   openUnresolvedCount: number;
+  /** Section 8B: which side owns the schedule right now, and at what revision. */
+  authoritativeSource: WorshipAuthoritativeSource;
+  authorityRevision: number;
 }
 
 /** Privacy-safe: counts, hashes, identifiers, and timing only. */
@@ -1650,6 +1720,11 @@ export async function getWorshipFirebaseSyncStatus(
       WHERE source = ? AND resolved_at IS NULL`,
     [source],
   );
+  const authority = await db.get<Row>(
+    `SELECT authoritative_source, authority_revision FROM worship_authority_state
+      WHERE scope = ?`,
+    [WORSHIP_AUTHORITY_SCOPE],
+  );
   return {
     source,
     lastAdoptedSequence: Number(state?.last_adopted_sequence ?? -1),
@@ -1662,5 +1737,12 @@ export async function getWorshipFirebaseSyncStatus(
     serviceCount: Number(state?.service_count ?? 0),
     stagedPartCount: Number(staged?.total ?? 0),
     openUnresolvedCount: Number(unresolved?.total ?? 0),
+    // Firebase until the authority row says otherwise, which is also the
+    // answer when the row has not been seeded yet.
+    authoritativeSource: (authority?.authoritative_source === undefined ||
+      authority?.authoritative_source === null
+      ? "firebase"
+      : String(authority.authoritative_source)) as WorshipAuthoritativeSource,
+    authorityRevision: Number(authority?.authority_revision ?? 0),
   };
 }

@@ -197,7 +197,14 @@ function stableKey(value: string, suffix: string): string {
   return `${base}_${suffix.replace(/[^a-z0-9]/g, "").slice(-12)}`;
 }
 
-function audit(
+/**
+ * Exported for Section 8B's authoring module, which writes the same
+ * worship_audit_events rows for service creation, edits, publication,
+ * cancellation, rollback, and authority moves. The name, the parameter shape,
+ * and every existing call site inside this file are unchanged; only the
+ * `export` keyword is new.
+ */
+export function audit(
   db: PartnerSql,
   input: {
     actorUserId: string;

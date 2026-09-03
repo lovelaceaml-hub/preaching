@@ -400,3 +400,16 @@ export class WorshipDataError extends Error {
     this.name = "WorshipDataError";
   }
 }
+
+/**
+ * Section 8B: which side owns the Worship schedule right now.
+ *
+ * Authority is a property of the whole schedule rather than of a department,
+ * so migration 049 pins worship_authority_state to this single scope. The
+ * constant lives here, not in authoring.ts, because the Firebase receiver in
+ * firebase-sync.ts reads the same row and must not import the authoring
+ * module that already imports it.
+ */
+export const WORSHIP_AUTHORITY_SCOPE = "lv_zion_worship";
+
+export type WorshipAuthoritativeSource = "firebase" | "vercel";

@@ -9,7 +9,11 @@ import { enforceAuthRateLimit } from "@/lib/partner/rate-limit";
 import { requireModuleAccess } from "@/lib/partner/auth-policy";
 import { PartnerError, type PartnerActor } from "@/lib/partner/types";
 
-import { isSongPlannerEnabled, isWorshipDisabled } from "./flags";
+import {
+  isSongPlannerEnabled,
+  isWorshipAuthoringEnabled,
+  isWorshipDisabled,
+} from "./flags";
 import { WorshipDataError } from "./types";
 
 export type WorshipHandler = (
@@ -107,5 +111,36 @@ export function songPlannerRoute(
   return async (request: NextRequest): Promise<NextResponse> => {
     if (!isSongPlannerEnabled()) return worshipDisabledResponse();
     return route(request);
+  };
+}
+
+function privateNoStore(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+/**
+ * Section 8B's Administrator authoring routes.
+ *
+ * The flag is checked HERE, before the route runs and therefore before any
+ * read, authorization lookup, or domain call: while the switch is off these
+ * paths are indistinguishable from paths that do not exist. That is the same
+ * lesson `songPlannerRoute` above records, applied to a surface that can write
+ * the schedule, so failing closed matters more rather than less.
+ *
+ * Every response, the 404 included, carries `Cache-Control: private, no-store`.
+ * Authoring answers describe one Administrator's view of a schedule mid-edit
+ * and must never sit in a shared or browser cache.
+ */
+export function worshipAuthoringRoute(
+  handler: WorshipHandler,
+  options: { write?: boolean } = {},
+) {
+  const route = worshipRoute(handler, options);
+  return async (request: NextRequest): Promise<NextResponse> => {
+    if (!isWorshipAuthoringEnabled()) {
+      return privateNoStore(worshipDisabledResponse());
+    }
+    return privateNoStore(await route(request));
   };
 }

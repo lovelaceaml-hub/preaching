@@ -112,6 +112,7 @@ export const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES = Object.freeze([
   "046_app_admin_quorum_transfer.sql",
   "047_admin_support_sessions.sql",
   "048_worship_firebase_sync.sql",
+  "049_worship_authority.sql",
 ] as const);
 const ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAME_SET: ReadonlySet<string> = new Set(
   ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES,
@@ -995,6 +996,16 @@ export const ACCOUNT_TRANSFER_REVIEWED_POLICY_ANCHORS: Readonly<Record<string, s
   // a revocable mapping row, and renaming a table to dodge a fail-closed
   // heuristic would trade an accurate name for a weaker classification.
   "048_worship_firebase_sync.sql": "bd316ba370b9b2f8ac1341dca1e40987abcc80fae7af46eace8e69dc75b015f0",
+  // 049 adds the Worship schedule authority row, its transition ledger, and a
+  // per-version snapshot of an authored service. Two columns name a profile:
+  // `worship_authority_transitions.actor_user_id` and
+  // `worship_service_revisions.actor_user_id`. Both sit on tables the
+  // migration makes append-only with their own BEFORE UPDATE OR DELETE
+  // triggers, so each is reviewed as immutable evidence and preserved rather
+  // than moved. `worship_authority_state` names no account at all: it holds a
+  // source, a revision, a counter, and two hashes, so a transfer has nothing
+  // there to touch.
+  "049_worship_authority.sql": "d43d7672d347b4307513506bc15c1f1e01b49d41e75e4733b6c234900483cb21",
 });
 
 export function buildAccountTransferInventory(
@@ -1160,9 +1171,9 @@ export const ACCOUNT_TRANSFER_EXPECTED_POLICY_FIXTURE = Object.freeze([
   { key: "027:terminal-email-auth-tokens", policyClass: "secret_terminal", action: "preserve_history" },
 ]);
 
-export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "1bfbb6c01b26109b8d675f0ef29a662385650156fb096aa2cf711b105368344a";
+export const ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST = "87bed9b0d1448e078ac78fd84eee69476129a396da0cecbf2f28e26c0752a5cd";
 
 // Updated only when the reviewed carrier-policy fixture changes. Serialization
 // includes every parsed carrier and every policy field, so a new carrier cannot
 // pass without an explicit migration filename and digest update.
-export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "07f4320bd171b30505ddf800157e34c22fdaf283e140ec51dc1e19ea92f1f85d";
+export const ACCOUNT_TRANSFER_INVENTORY_DIGEST = "f3215411bd3fb86a1412d73f65038ae203ccb2f81df331a59d4cc54c676d5dab";

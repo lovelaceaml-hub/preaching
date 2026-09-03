@@ -222,7 +222,7 @@ describe("account transfer inventory", () => {
     const inventory = buildAccountTransferInventory(sources, {
       reviewedMigrationFilenames: new Set(ACCOUNT_TRANSFER_REVIEWED_MIGRATION_FILENAMES),
     });
-    expect(inventory).toHaveLength(974);
+    expect(inventory).toHaveLength(980);
     expect(accountTransferInventoryDigest(inventory)).toBe(ACCOUNT_TRANSFER_INVENTORY_DIGEST);
   });
 
@@ -1054,7 +1054,7 @@ describe("account transfer inventory", () => {
   it("fails closed when a future migration adds an unreviewed carrier", async () => {
     const currentMigration = await readFile(migrationPath, "utf8");
     const futureMigration = {
-      filename: "049_future_identity.sql",
+      filename: "050_future_identity.sql",
       sql: "CREATE TABLE future_identity (user_id TEXT NOT NULL REFERENCES partner_profiles(id), identity_payload JSONB NOT NULL);",
     };
     expect(() => buildAccountTransferInventory([
@@ -1064,7 +1064,7 @@ describe("account transfer inventory", () => {
     expect(() => buildAccountTransferInventory([
       { filename: "045_account_transfers.sql", sql: currentMigration },
       futureMigration,
-    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "049_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
+    ], { reviewedMigrationFilenames: new Set(["045_account_transfers.sql", "050_future_identity.sql"]) })).toThrow(/unreviewed identity carriers/);
     expect(() => buildAccountTransferInventory([
       {
         filename: "045_account_transfers.sql",
@@ -1086,7 +1086,7 @@ CREATE TABLE future_identity (
   user_id TEXT NOT NULL REFERENCES partner_profiles(id),
   identity_payload JSONB NOT NULL
 );
-INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1049, CURRENT_TIMESTAMP);
+INSERT INTO partner_schema_migrations(version, applied_at) VALUES (1050, CURRENT_TIMESTAMP);
 COMMIT;
 `);
       await expect(loadAccountTransferInventory(directory)).rejects.toThrow(/manifest is not explicitly reviewed|unreviewed migration filenames/i);
@@ -1289,6 +1289,6 @@ COMMIT;
   });
 
   it("pins the current ordered manifest as the reviewed inventory boundary", () => {
-    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("1bfbb6c01b26109b8d675f0ef29a662385650156fb096aa2cf711b105368344a");
+    expect(ACCOUNT_TRANSFER_REVIEWED_MANIFEST_DIGEST).toBe("87bed9b0d1448e078ac78fd84eee69476129a396da0cecbf2f28e26c0752a5cd");
   });
 });

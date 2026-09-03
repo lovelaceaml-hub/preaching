@@ -429,9 +429,32 @@ beforeEach(async () => {
              worship_firebase_sync_snapshot_parts, worship_firebase_sync_unresolved_names,
              worship_firebase_sync_member_mappings, worship_firebase_sync_runs,
              worship_firebase_sync_state;
+    TRUNCATE worship_authority_transitions, worship_authority_state;
+    INSERT INTO worship_authority_state (scope, authoritative_source)
+    VALUES ('lv_zion_worship', 'firebase');
   `);
   await mapLabels(MEMBER_LABELS);
 });
+
+/**
+ * Section 8B: move the authority row without going through the service layer.
+ * The database guard insists a source change steps the revision by exactly
+ * one, so the current revision is read rather than assumed.
+ */
+async function setAuthoritativeSource(source: "firebase" | "vercel"): Promise<void> {
+  // A source change starts a new authority epoch, so the guard insists the
+  // revision steps by exactly one and the write fuse goes back to zero.
+  await db.query(
+    `UPDATE worship_authority_state
+        SET authoritative_source = $1,
+            authority_revision = authority_revision
+              + CASE WHEN authoritative_source = $1 THEN 0 ELSE 1 END,
+            vercel_write_count = 0,
+            first_vercel_write_at_ms = NULL
+      WHERE scope = 'lv_zion_worship'`,
+    [source],
+  );
+}
 
 // ---------------------------------------------------------------------------
 
@@ -1220,6 +1243,9 @@ describe("failure safety", () => {
       serviceCount: 2,
       stagedPartCount: 0,
       openUnresolvedCount: 0,
+      // Section 8B added these two. Firebase still owns the schedule.
+      authoritativeSource: "firebase",
+      authorityRevision: 0,
     });
     expect(JSON.stringify(status)).not.toContain("Avery");
   });
@@ -1286,5 +1312,80 @@ describe("the internal route", () => {
     } finally {
       delete process.env.LV_ZION_WORSHIP_SYNC_KEYS;
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Section 8B: the receiver after the authority moves to Vercel
+// ---------------------------------------------------------------------------
+
+describe("post-transition authority", () => {
+  it("refuses an event once Vercel owns the schedule, and touches nothing", async () => {
+    // Adopt one event while Firebase is still authoritative, so there is a
+    // projection and a sequence for the refusal to leave alone.
+    expect((await send(EVENT_UPSERT_VECTOR)).status).toBe(200);
+    expect(await lastAdoptedSequence()).toBe(42);
+    const projectionBefore = await projection();
+    const ledgerBefore = await ledgerRows();
+
+    await setAuthoritativeSource("vercel");
+
+    const result = await send(
+      eventBody({ sequence: 43, operation: "upsert", service: service({ id: "svc-after-cutover" }) }),
+    );
+    expect(result.status).toBe(409);
+    expect(result.code).toBe("authority_transferred");
+
+    // The projection and the sequence state are exactly as they were.
+    expect(await projection()).toEqual(projectionBefore);
+    expect(await lastAdoptedSequence()).toBe(42);
+
+    // The ledger gained exactly one row, and it names the refusal.
+    const ledgerAfter = await ledgerRows();
+    expect(ledgerAfter).toHaveLength(ledgerBefore.length + 1);
+    const refusal = ledgerAfter.at(-1);
+    expect(refusal?.status).toBe(409);
+    expect(refusal?.outcome).toBe("rejected_authority");
+    expect(refusal?.accepted).toBe(false);
+    expect(refusal?.repeated).toBe(false);
+    expect(refusal?.tombstone).toBe(false);
+  });
+
+  it("refuses a snapshot part without staging it", async () => {
+    await setAuthoritativeSource("vercel");
+    const [first] = snapshotBodies({
+      sequence: 60,
+      snapshotId: "snap-after-cutover",
+      parts: [[service({ id: "svc-p0" })], [service({ id: "svc-p1" })]],
+    });
+    const result = await send(first);
+    expect(result.status).toBe(409);
+    expect(result.code).toBe("authority_transferred");
+    expect(await stagedParts()).toEqual([]);
+    expect(await projection()).toHaveLength(0);
+    expect((await ledgerRows()).at(-1)?.outcome).toBe("rejected_authority");
+  });
+
+  it("resumes normally if the authority is rolled back to Firebase", async () => {
+    await setAuthoritativeSource("vercel");
+    expect((await send(EVENT_UPSERT_VECTOR)).status).toBe(409);
+    await setAuthoritativeSource("firebase");
+    expect((await send(EVENT_UPSERT_VECTOR)).status).toBe(200);
+    expect(await lastAdoptedSequence()).toBe(42);
+  });
+
+  it("reports the authoritative source and revision in the status snapshot", async () => {
+    const before = await getWorshipFirebaseSyncStatus(WORSHIP_SYNC_SOURCE, adapter(db));
+    expect(before.authoritativeSource).toBe("firebase");
+    expect(before.authorityRevision).toBe(0);
+
+    await setAuthoritativeSource("vercel");
+    const after = await getWorshipFirebaseSyncStatus(WORSHIP_SYNC_SOURCE, adapter(db));
+    expect(after.authoritativeSource).toBe("vercel");
+    expect(after.authorityRevision).toBe(1);
+    // The rest of the snapshot is unchanged by the authority move.
+    expect(after.lastAdoptedSequence).toBe(before.lastAdoptedSequence);
+    expect(after.stagedPartCount).toBe(before.stagedPartCount);
+    expect(after.openUnresolvedCount).toBe(before.openUnresolvedCount);
   });
 });

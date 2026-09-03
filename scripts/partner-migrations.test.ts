@@ -109,22 +109,22 @@ async function temporaryDirectory() {
 }
 
 describe("Partner migration loader and manifest", () => {
-  it("loads the current contiguous 000 through 048 set with historical exceptions", async () => {
+  it("loads the current contiguous 000 through 049 set with historical exceptions", async () => {
     const migrations = await loadPartnerMigrations();
     const manifest = buildPartnerMigrationManifest(migrations);
 
-    expect(migrations).toHaveLength(49);
+    expect(migrations).toHaveLength(50);
     expect(migrations.map((migration) => migration.ordinal)).toEqual(
-      Array.from({ length: 49 }, (_, ordinal) => ordinal),
+      Array.from({ length: 50 }, (_, ordinal) => ordinal),
     );
     expect(migrations[0]?.declaredSchemaVersion).toBeNull();
     expect(migrations[36]?.declaredSchemaVersion).toBeNull();
     expect(migrations.slice(1, 36).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
     expect(migrations.slice(37).every((migration) => migration.declaredSchemaVersion === 1000 + migration.ordinal)).toBe(true);
-    expect(migrations.at(-1)?.filename).toBe("048_worship_firebase_sync.sql");
-    expect(manifest.digest).toBe("1bfbb6c01b26109b8d675f0ef29a662385650156fb096aa2cf711b105368344a");
+    expect(migrations.at(-1)?.filename).toBe("049_worship_authority.sql");
+    expect(manifest.digest).toBe("87bed9b0d1448e078ac78fd84eee69476129a396da0cecbf2f28e26c0752a5cd");
     expect(migrations[0]?.checksum).toBe("a6e6f4e55314cc09fc639e7ff6419a90c2413872ad572443fcea9480a28efca1");
-    expect(migrations.at(-1)?.checksum).toBe("f8b7d366879c2c559c473bca173d6cf6027636982889a6f03ae44d9dc26934d0");
+    expect(migrations.at(-1)?.checksum).toBe("a9bdbbc587256304f1a4263e6117125171f976206f393404ad3c57fd2e2d3a34");
   });
 
   it("keeps the Firebase sync boundary server-only, append-only, and freeze-covered", async () => {
