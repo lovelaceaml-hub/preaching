@@ -1,3 +1,4 @@
+// test-only: the token below is a fictional fixture, not a credential.
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { decodePartnerFragmentToken } from "./fragment-token";

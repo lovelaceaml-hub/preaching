@@ -1,3 +1,4 @@
+// test-only: the service account and private key below are fictional fixtures, not credentials.
 import { describe, expect, it, vi } from "vitest";
 
 import {
