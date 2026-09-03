@@ -58,13 +58,20 @@ function moduleCardClasses(module: MemberHomeModule): {
   };
 }
 
-function ModuleCard({ module }: { module: MemberHomeModule }) {
+function ModuleCard({
+  module,
+  supportMode = false,
+}: {
+  module: MemberHomeModule;
+  supportMode?: boolean;
+}) {
   const classes = moduleCardClasses(module);
   const isMuted = module.accessState === "coming-soon"
     || module.accessState === "archived"
     || module.accessState === "unavailable"
     || module.accessState === "denied"
     || module.accessState === "informational-request";
+  const actionTarget = supportMode ? "/?view=module-access" : module.actionHref;
   const content = (
     <>
       <div className="flex items-start gap-3.5 sm:gap-5">
@@ -81,9 +88,9 @@ function ModuleCard({ module }: { module: MemberHomeModule }) {
       <p className="mt-[14px] max-w-[540px] text-sm leading-[1.55] text-[#606861] sm:mt-4">
         {module.description}
       </p>
-      {module.actionHref ? (
+      {actionTarget ? (
         <Link
-          href={module.actionHref}
+          href={actionTarget}
           className={`mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold sm:mt-[18px] sm:px-[18px] ${classes.action} ${classes.focus} focus-visible:outline-2 focus-visible:outline-offset-3`}
           data-module-action={module.key}
         >
@@ -116,9 +123,11 @@ function ModuleCard({ module }: { module: MemberHomeModule }) {
 export function LvZionMemberHome({
   model,
   publicDemo = false,
+  supportMode = false,
 }: {
   model: MemberHomeModel;
   publicDemo?: boolean;
+  supportMode?: boolean;
 }) {
   return (
     <main
@@ -199,8 +208,21 @@ export function LvZionMemberHome({
               </p>
             ) : null}
             {model.modules.map((module) => (
-              <ModuleCard key={module.key} module={module} />
+              <ModuleCard key={module.key} module={module} supportMode={supportMode} />
             ))}
+            {supportMode ? (
+              <Link
+                href="/?view=activity"
+                className="inline-flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-[#d7d0c5] bg-[#faf8f4] px-4 py-3 text-sm font-bold text-[#27343d] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#7f3929]"
+                data-activity-entry
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-[#347e72]" aria-hidden="true" />
+                  View member activity
+                </span>
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Link>
+            ) : null}
             {model.isAppAdmin ? (
               <Link
                 href="/manage"

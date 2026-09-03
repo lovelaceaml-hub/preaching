@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
 
-import { act } from "react";
+import { act, cloneElement, isValidElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -80,10 +80,19 @@ function snapshot(myReservations: RoomReservationView[], date = "2026-08-15"): R
 let container: HTMLDivElement;
 let root: Root | null = null;
 
+const noopSupportSession = () => Promise.resolve(null);
+
 function render(node: Parameters<Root["render"]>[0]): Promise<void> {
   return act(async () => {
     root = createRoot(container);
-    root.render(node);
+    let element = node;
+    if (isValidElement(element) && element.type === RoomsSchedulerApp) {
+      const props = element.props as Record<string, unknown>;
+      if (props.supportMode === undefined && props.checkSupportSession === undefined) {
+        element = cloneElement(element, { checkSupportSession: noopSupportSession } as never);
+      }
+    }
+    root.render(element);
   });
 }
 
@@ -940,4 +949,38 @@ test("a late date_closed response for a superseded date does not replace the new
   expect(container.textContent).toContain("Open Day");
   expect(container.textContent).not.toContain("Study Rooms are closed on this date.");
   expect(container.querySelector("[aria-label='Resource type']")).not.toBeNull();
+});
+
+test("activates support mode session when checkSupportSession returns active session", async () => {
+  const activeSession = {
+    session: {
+      id: "sup_test",
+      actorUserId: "usr_admin",
+      subjectUserId: "usr_test",
+      reason: "Testing support mode",
+      reasonCategory: "account_access" as const,
+      scopeKey: "default",
+      scope: ["rooms"],
+      startedAt: "2026-09-02T10:00:00.000Z",
+      expiresAt: "2026-09-02T10:15:00.000Z",
+    },
+    subject: {
+      userId: "usr_test",
+      displayName: "Grace L.",
+      memberTitle: "Sister",
+      accountStatusLabel: "Active",
+    },
+  };
+
+  await render(
+    <RoomsSchedulerApp
+      initialSnapshot={snapshot([])}
+      mode="member"
+      bookingEnabled
+      initialScreen="availability"
+      checkSupportSession={() => Promise.resolve(activeSession)}
+    />,
+  );
+  await settle();
+  expect(container.textContent).toContain("Read-only in support mode");
 });

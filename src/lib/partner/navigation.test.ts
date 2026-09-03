@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalAccountPath,
+  canonicalHomePath,
   canonicalManagementPath,
   canonicalSessionReturnPath,
   isPartnerPublicPath,
   isPathOrChild,
+  memberActivityHref,
+  moduleAccessHref,
   safePartnerReturnTo,
   signInPathFor,
   transferTabHref,
   validatedInvitationStatus,
+  validatedMemberView,
 } from "./navigation";
 
 describe("safe Partner return paths", () => {
@@ -249,5 +253,54 @@ describe("independent Administrator route boundaries", () => {
     expect(isPathOrChild("/members", "/me")).toBe(false);
     expect(isPathOrChild("/me", "/me")).toBe(true);
     expect(isPathOrChild("/me/settings", "/me")).toBe(true);
+  });
+});
+
+describe("support mode and member activity navigation", () => {
+  it("validates PII-free member section views", () => {
+    expect(validatedMemberView("module-access")).toBe("module-access");
+    expect(validatedMemberView("activity")).toBe("activity");
+    expect(validatedMemberView("unknown")).toBeNull();
+    expect(validatedMemberView("")).toBeNull();
+    expect(validatedMemberView(null)).toBeNull();
+    expect(validatedMemberView("name=Morgan")).toBeNull();
+  });
+
+  it("builds canonical account paths with validated views and drops arbitrary query", () => {
+    expect(canonicalAccountPath({ view: "activity", token: "secret" })).toBe("/me?view=activity");
+    expect(canonicalAccountPath({ view: "module-access", email: "drop@example.test" })).toBe("/me?view=module-access");
+    expect(canonicalAccountPath({ view: "other" })).toBe("/me");
+    expect(canonicalAccountPath({ setupUsername: "1", view: "activity" })).toBe("/me?setupUsername=1");
+  });
+
+  it("builds canonical home paths with validated views", () => {
+    expect(canonicalHomePath({ view: "module-access", pii: "drop" })).toBe("/?view=module-access");
+    expect(canonicalHomePath({ view: "activity" })).toBe("/?view=activity");
+    expect(canonicalHomePath({ view: "invalid" })).toBe("/");
+    expect(canonicalHomePath({})).toBe("/");
+  });
+
+  it("preserves support-mode and activity tabs with validated account id", () => {
+    const accountId = "usr_11111111111111111111111111111111";
+    expect(canonicalManagementPath({ tab: "support-mode", account: accountId }))
+      .toBe(`/manage?tab=support-mode&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "activity", account: accountId }))
+      .toBe(`/manage?tab=activity&account=${accountId}`);
+    expect(canonicalManagementPath({ tab: "support-mode", account: "invalid" }))
+      .toBe("/manage?tab=support-mode");
+  });
+
+  it("builds clean hrefs for activity and module access", () => {
+    expect(memberActivityHref("/me")).toBe("/me?view=activity");
+    expect(memberActivityHref()).toBe("/me?view=activity");
+    expect(moduleAccessHref("/")).toBe("/?view=module-access");
+    expect(moduleAccessHref()).toBe("/?view=module-access");
+  });
+
+  it("routes canonical home paths through safePartnerReturnTo", () => {
+    expect(safePartnerReturnTo("/?view=module-access")).toBe("/?view=module-access");
+    expect(safePartnerReturnTo("/?view=activity")).toBe("/?view=activity");
+    expect(safePartnerReturnTo("/me?view=activity")).toBe("/me?view=activity");
+    expect(safePartnerReturnTo("/?view=unknown")).toBe("/");
   });
 });

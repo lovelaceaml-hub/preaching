@@ -16,9 +16,10 @@ import {
   Tv,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
+import { fetchSupportSessionContext } from "@/lib/partner/support-mode-client";
 import { parseRoomMinutes, slotAvailableFor, START_MINUTES, END_MINUTES } from "@/lib/rooms/policy";
 import type {
   RoomActivityUpdate,
@@ -36,7 +37,7 @@ import styles from "./design/rooms-unified-prototype.module.css";
 /**
  * Section 5 day-of tools. The server decides whether they exist at all: the
  * projection route is behind the disabled `dayOfEnhancements` child flag, so a
- * `null` here — which is what the page passes when the flag is off — means the
+ * `null` here, which is what the page passes when the flag is off, means the
  * scheduler draws none of these controls.
  */
 export type RoomsDayOfView = {
@@ -116,7 +117,7 @@ export function publicRoomsSnapshot(projection: PublicProjection): RoomsSnapshot
 
 const RESOURCES: Array<{ id: RoomResourceType; label: string; detail: string; icon: typeof DoorOpen }> = [
   { id: "room", label: "Study rooms", detail: "Four numbered rooms", icon: DoorOpen },
-  { id: "whiteboard", label: "Whiteboards", detail: "1–3 Large · 4–5 Vertical · podiums", icon: ListChecks },
+  { id: "whiteboard", label: "Whiteboards", detail: "1-3 Large · 4-5 Vertical · podiums", icon: ListChecks },
   { id: "tv", label: "TVs", detail: "Three presentation screens", icon: Tv },
 ];
 
@@ -238,6 +239,8 @@ export function RoomsSchedulerApp({
   initialScreen = "availability",
   previewMode = false,
   initialDayOf = null,
+  supportMode: supportModeProp,
+  checkSupportSession = fetchSupportSessionContext,
 }: {
   initialSnapshot: RoomsSnapshotView;
   mode: RoomsSchedulerMode;
@@ -246,7 +249,23 @@ export function RoomsSchedulerApp({
   initialScreen?: RoomsSchedulerScreen;
   previewMode?: boolean;
   initialDayOf?: RoomsDayOfView | null;
+  supportMode?: boolean;
+  checkSupportSession?: typeof fetchSupportSessionContext;
 }) {
+  const [supportModeSessionActive, setSupportModeSessionActive] = useState(false);
+
+  useEffect(() => {
+    if (supportModeProp !== undefined) return;
+    let active = true;
+    void checkSupportSession().then((ctx) => {
+      if (active && ctx) setSupportModeSessionActive(true);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [checkSupportSession, supportModeProp]);
+
+  const supportMode = Boolean(supportModeProp || supportModeSessionActive);
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [dayOf, setDayOf] = useState<RoomsDayOfView | null>(initialDayOf);
   const [screen, setScreen] = useState<RoomsSchedulerScreen>(initialScreen);
@@ -268,8 +287,8 @@ export function RoomsSchedulerApp({
   const submittingAccess = useRef(false);
   const reservationsInFlight = useRef<Set<string>>(new Set());
   const [pendingReservationIds, setPendingReservationIds] = useState<string[]>([]);
-  // Day-of controls are guarded by their own key — a reservation id for the
-  // per-card tools, an offer id for a transfer response — so one saving control
+  // Day-of controls are guarded by their own key, a reservation id for the
+  // per-card tools, an offer id for a transfer response, so one saving control
   // never freezes an unrelated one.
   const dayOfInFlight = useRef<Set<string>>(new Set());
   const latestRequestedDateRef = useRef<string | null>(null);
@@ -402,6 +421,10 @@ export function RoomsSchedulerApp({
       setNotice("Access request submitted for coordinator review.");
       return;
     }
+    if (supportMode) {
+      setError("Read-only in support mode");
+      return;
+    }
     submittingAccess.current = true;
     setBusy(true);
     setError("");
@@ -442,6 +465,10 @@ export function RoomsSchedulerApp({
       setNotice("Reservation confirmed.");
       return;
     }
+    if (supportMode) {
+      setError("Read-only in support mode");
+      return;
+    }
     submittingReservation.current = true;
     setBusy(true);
     setError("");
@@ -480,6 +507,10 @@ export function RoomsSchedulerApp({
   async function reservationAction(id: string, action: "cancel" | "end", nextEnd?: string) {
     if (previewMode) {
       setNotice(action === "cancel" ? "Reservation cancelled and its time is open again." : "Reservation ended early and its released time is open again.");
+      return;
+    }
+    if (supportMode) {
+      setError("Read-only in support mode");
       return;
     }
     // Guarded per reservation, not globally: a member with several spans can
@@ -528,6 +559,10 @@ export function RoomsSchedulerApp({
     if (previewMode) {
       setNotice(successNotice);
       return true;
+    }
+    if (supportMode) {
+      setError("Read-only in support mode");
+      return false;
     }
     if (dayOfInFlight.current.has(key)) return false;
     dayOfInFlight.current.add(key);
@@ -591,7 +626,7 @@ export function RoomsSchedulerApp({
           },
         );
         if (!response.ok) {
-          // Say what the server actually said — "not your reservation" and
+          // Say what the server actually said: "not your reservation" and
           // "this reservation is no longer active" are different problems, and
           // a flat message left the member with no idea which one they hit.
           const detail = await response.json().catch(() => null) as
@@ -689,9 +724,9 @@ export function RoomsSchedulerApp({
 
   return (
     <div className={styles.canvas}>
-      <a className={styles.skipLink} href="#rooms-scheduler-main">Skip to Study Rooms</a>
       <div className={styles.shell} data-design-ready data-unified-mode={mode} data-unified-state={screen}>
         <header className={styles.header}>
+          <a className={styles.skipLink} href="#rooms-scheduler-main">Skip to Study Rooms</a>
           <Link href="/" className={styles.brand} aria-label="LV Zion home">
             <span className={styles.brandMark} aria-hidden="true"><DoorOpen /></span>
             <span><small>LV Zion</small><strong>Study Rooms</strong></span>
@@ -707,6 +742,7 @@ export function RoomsSchedulerApp({
           {accessMode ? <button type="button" aria-current={screen === "access-request" ? "page" : undefined} className={screen === "access-request" ? styles.navActive : ""} onClick={() => go("access-request")}><ShieldCheck aria-hidden="true" /> Request access</button> : null}
         </nav>
         <main id="rooms-scheduler-main" className={styles.main} tabIndex={-1}>
+          {supportMode ? <div style={{ margin: "16px 44px 0" }}><p className="rounded-xl border border-[#bcd8d1] bg-[#e5eee9] p-3 text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p></div> : null}
           {notice ? <div className={styles.notice} role="status" style={{ margin: "16px 44px 0" }}>{notice}</div> : null}
           {error ? <div className={styles.warning} role="alert" style={{ margin: "16px 44px 0" }}><Info aria-hidden="true" /><span>{error}</span></div> : null}
           {busy ? <div className={styles.notice} role="status" style={{ margin: "16px 44px 0" }}>Saving your Study Rooms change…</div> : null}
@@ -726,6 +762,7 @@ export function RoomsSchedulerApp({
             submit={submitAccess}
             go={() => go("availability")}
             busy={busy}
+            supportMode={supportMode}
           /> : null}
           {screen === "access-submitted" ? <Success
             eyebrow="REQUEST SENT"
@@ -770,11 +807,12 @@ export function RoomsSchedulerApp({
             confirm={submitReservation}
             back={() => go("details")}
             busy={busy}
+            supportMode={supportMode}
           /> : null}
           {screen === "success" ? <Success
             eyebrow="RESERVATION CONFIRMED"
             title="Your span is held."
-            body={`${assignedLabel} · ${dateLabel(snapshot.date)} · ${timeLabel(start)}–${timeLabel(end)}. Shared schedules show only abbreviated detail.`}
+            body={`${assignedLabel} · ${dateLabel(snapshot.date)} · ${timeLabel(start)}-${timeLabel(end)}. Shared schedules show only abbreviated detail.`}
             actionLabel="Open My Reservations"
             onAction={() => go("mine")}
             secondaryLabel="Done"
@@ -789,6 +827,7 @@ export function RoomsSchedulerApp({
             dayOf={dayOf}
             dayOfHandlers={dayOfHandlers}
             dayOfPendingKeys={pendingDayOfKeys}
+            supportMode={supportMode}
           /> : null}
           {screen === "error" ? <Success eyebrow="SCHEDULE UNAVAILABLE" title="The latest schedule could not be verified." body="No reservation was changed. Retry when your connection returns." actionLabel="Try again" onAction={() => void retryAvailability()} /> : null}
           {screen === "closed" ? <ClosedDate snapshot={snapshot} changeDate={changeDate} /> : null}
@@ -875,7 +914,7 @@ function Availability({
           return <button type="button" key={item.id} className={resource === item.id ? styles.tabActive : ""} aria-pressed={resource === item.id} onClick={() => setResource(item.id)}><span><Icon aria-hidden="true" /> {item.label}</span><small>{count} numbered units · {item.detail}</small></button>;
         })}
       </div>
-      <div className={styles.scheduleIntro}><div><strong>Full-day schedule</strong><span>10:00 AM–11:00 PM · scroll within the board</span></div><span className={styles.legend}><i className={styles.openSwatch} /> Open <i className={styles.reservedSwatch} /> Reserved</span></div>
+      <div className={styles.scheduleIntro}><div><strong>Full-day schedule</strong><span>10:00 AM-11:00 PM · scroll within the board</span></div><span className={styles.legend}><i className={styles.openSwatch} /> Open <i className={styles.reservedSwatch} /> Reserved</span></div>
       <div className={styles.timeline} style={timelineStyle} role="region" aria-label={`${currentResource.label} full-day schedule`}>
         <div className={styles.timelineHeader}><span>Time</span>{resourceUnits.map((unit) => <span key={unit.id}>{unit.label}{unitFeatureSummary(unit) ? ` · ${unitFeatureSummary(unit)}` : ""}</span>)}</div>
         {START_MINUTES.map((slotMinutes) => {
@@ -883,8 +922,8 @@ function Availability({
           const service = snapshot.services?.find((block) => minutes(block.start) === slotMinutes);
           const closure = snapshot.closures?.find((block) => minutes(block.start) === slotMinutes);
           return <div className={styles.timelineRowGroup} key={slot}>
-            {service ? <div className={styles.serviceBand}><span>{service.label} · unavailable</span><small>{timeLabel(service.start)}–{timeLabel(service.end)}</small></div> : null}
-            {closure ? <div className={styles.serviceBand}><span>{closure.label}</span><small>{timeLabel(closure.start)}–{timeLabel(closure.end)}</small></div> : null}
+            {service ? <div className={styles.serviceBand}><span>{service.label} · unavailable</span><small>{timeLabel(service.start)}-{timeLabel(service.end)}</small></div> : null}
+            {closure ? <div className={styles.serviceBand}><span>{closure.label}</span><small>{timeLabel(closure.start)}-{timeLabel(closure.end)}</small></div> : null}
             <div className={styles.timelineRow}>
               <time dateTime={`${snapshot.date}T${slot}:00`}>{timeLabel(slot)}</time>
               {resourceUnits.map((unit) => {
@@ -911,8 +950,8 @@ function Availability({
   );
 }
 
-function AccessRequest({ reason, setReason, submit, go, busy }: { reason: string; setReason: (value: string) => void; submit: () => void; go: () => void; busy: boolean }) {
-  return <section className={styles.contentNarrow} aria-labelledby="rooms-access-title"><p className={styles.kicker}>ROOMS ACCESS · SIGNED IN</p><h1 id="rooms-access-title">Request access before you reserve.</h1><p className={styles.lede}>A coordinator reviews the request. You do not need to re-enter your name or email.</p><div className={styles.formCard}><label>Why do you need Study Rooms access?<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} placeholder="Optional context for the coordinator" /></label><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Keep names, phone numbers, and private study details out of this note.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={go}><ArrowLeft aria-hidden="true" /> Back to availability</button><button type="button" className={styles.primaryButton} onClick={submit} disabled={busy}>Submit request <ArrowRight aria-hidden="true" /></button></div></div></section>;
+function AccessRequest({ reason, setReason, submit, go, busy, supportMode = false }: { reason: string; setReason: (value: string) => void; submit: () => void; go: () => void; busy: boolean; supportMode?: boolean }) {
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-access-title"><p className={styles.kicker}>ROOMS ACCESS · SIGNED IN</p><h1 id="rooms-access-title">Request access before you reserve.</h1><p className={styles.lede}>A coordinator reviews the request. You do not need to re-enter your name or email.</p><div className={styles.formCard}><label>Why do you need Study Rooms access?<textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} placeholder="Optional context for the coordinator" /></label><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Keep names, phone numbers, and private study details out of this note.</span></div>{supportMode ? <p className="mt-2 text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p> : null}<div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={go}><ArrowLeft aria-hidden="true" /> Back to availability</button><button type="button" className={styles.primaryButton} onClick={submit} disabled={busy || supportMode}>Submit request <ArrowRight aria-hidden="true" /></button></div></div></section>;
 }
 
 function Ending({ snapshot, resource, start, end, validEnds, setEnd, next, back }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; validEnds: string[]; setEnd: (value: string) => void; next: () => void; back: () => void }) {
@@ -920,12 +959,12 @@ function Ending({ snapshot, resource, start, end, validEnds, setEnd, next, back 
 }
 
 function Details({ snapshot, resource, start, end, purpose, setPurpose, purposeDetails, setPurposeDetails, preferredUnitId, setPreferredUnitId, availableUnits, next, back }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; purpose: Exclude<RoomPurpose, "blocked">; setPurpose: (value: Exclude<RoomPurpose, "blocked">) => void; purposeDetails: string; setPurposeDetails: (value: string) => void; preferredUnitId: string; setPreferredUnitId: (value: string) => void; availableUnits: RoomUnit[]; next: () => void; back: () => void }) {
-  return <section className={styles.contentNarrow} aria-labelledby="rooms-details-title"><p className={styles.kicker}>{dateLabel(snapshot.date)} · {resourceLabel(resource)} · {timeLabel(start)}–{timeLabel(end)}</p><h1 id="rooms-details-title">Tell us what this is for.</h1><p className={styles.lede}>Purpose is abbreviated on shared boards. Authorized coordinators can see details when needed.</p><div className={styles.formCard}><fieldset><legend>Purpose</legend><div className={styles.choiceGrid}>{PURPOSES.map((item) => <button type="button" key={item.id} className={purpose === item.id ? styles.choiceActive : styles.choiceButton} aria-pressed={purpose === item.id} onClick={() => setPurpose(item.id)}><strong>{item.label}</strong><small>{item.id === "contact" ? "Highest priority category" : "Shared as a safe label"}</small></button>)}</div></fieldset>{purpose === "other" ? <label>Briefly describe the purpose<textarea value={purposeDetails} onChange={(event) => setPurposeDetails(event.target.value)} maxLength={240} required /></label> : null}<label>Optional numbered unit preference<select aria-label="Preferred numbered unit" value={preferredUnitId} onChange={(event) => setPreferredUnitId(event.target.value)}><option value="">Any available</option>{availableUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.label}{unitFeatureSummary(unit) ? ` · ${unitFeatureSummary(unit)}` : ""}</option>)}</select></label><div className={styles.notice}><Info aria-hidden="true" /><span>Only units open for the complete {timeLabel(start)}–{timeLabel(end)} window are offered. The server will not silently substitute a selected unit.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back</button><button type="button" className={styles.primaryButton} onClick={next} disabled={!availableUnits.length}>Review reservation <ArrowRight aria-hidden="true" /></button></div></div></section>;
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-details-title"><p className={styles.kicker}>{dateLabel(snapshot.date)} · {resourceLabel(resource)} · {timeLabel(start)}-{timeLabel(end)}</p><h1 id="rooms-details-title">Tell us what this is for.</h1><p className={styles.lede}>Purpose is abbreviated on shared boards. Authorized coordinators can see details when needed.</p><div className={styles.formCard}><fieldset><legend>Purpose</legend><div className={styles.choiceGrid}>{PURPOSES.map((item) => <button type="button" key={item.id} className={purpose === item.id ? styles.choiceActive : styles.choiceButton} aria-pressed={purpose === item.id} onClick={() => setPurpose(item.id)}><strong>{item.label}</strong><small>{item.id === "contact" ? "Highest priority category" : "Shared as a safe label"}</small></button>)}</div></fieldset>{purpose === "other" ? <label>Briefly describe the purpose<textarea value={purposeDetails} onChange={(event) => setPurposeDetails(event.target.value)} maxLength={240} required /></label> : null}<label>Optional numbered unit preference<select aria-label="Preferred numbered unit" value={preferredUnitId} onChange={(event) => setPreferredUnitId(event.target.value)}><option value="">Any available</option>{availableUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.label}{unitFeatureSummary(unit) ? ` · ${unitFeatureSummary(unit)}` : ""}</option>)}</select></label><div className={styles.notice}><Info aria-hidden="true" /><span>Only units open for the complete {timeLabel(start)}-{timeLabel(end)} window are offered. The server will not silently substitute a selected unit.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back</button><button type="button" className={styles.primaryButton} onClick={next} disabled={!availableUnits.length}>Review reservation <ArrowRight aria-hidden="true" /></button></div></div></section>;
 }
 
-function Confirmation({ snapshot, resource, start, end, purpose, preferredUnitId, availableUnits, confirm, back, busy }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; purpose: Exclude<RoomPurpose, "blocked">; preferredUnitId: string; availableUnits: RoomUnit[]; confirm: () => void; back: () => void; busy: boolean }) {
+function Confirmation({ snapshot, resource, start, end, purpose, preferredUnitId, availableUnits, confirm, back, busy, supportMode = false }: { snapshot: RoomsSnapshotView; resource: RoomResourceType; start: string; end: string; purpose: Exclude<RoomPurpose, "blocked">; preferredUnitId: string; availableUnits: RoomUnit[]; confirm: () => void; back: () => void; busy: boolean; supportMode?: boolean }) {
   const preferredLabel = preferredUnitId ? availableUnits.find((unit) => unit.id === preferredUnitId)?.label ?? "Preferred unit" : "Any available numbered unit";
-  return <section className={styles.contentNarrow} aria-labelledby="rooms-confirm-title"><p className={styles.kicker}>CHECK THE SPAN · NOTHING HIDDEN</p><h1 id="rooms-confirm-title">Is this right?</h1><div className={styles.formCard}><div className={styles.confirmSummary}><span><small>Resource</small><strong>{resourceLabel(resource)}</strong></span><span><small>When</small><strong>{dateLabel(snapshot.date)} · {timeLabel(start)}–{timeLabel(end)}</strong></span><span><small>Numbered unit</small><strong>{preferredLabel}</strong></span><span><small>Purpose</small><strong>{purposeLabel(purpose)}</strong></span></div><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Shared schedules abbreviate your name and purpose. The exact unit is confirmed by the server.</span></div><div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Edit details</button><button type="button" className={styles.primaryButton} onClick={confirm} disabled={busy} aria-busy={busy || undefined}>Confirm reservation <Check aria-hidden="true" /></button></div></div></section>;
+  return <section className={styles.contentNarrow} aria-labelledby="rooms-confirm-title"><p className={styles.kicker}>CHECK THE SPAN · NOTHING HIDDEN</p><h1 id="rooms-confirm-title">Is this right?</h1><div className={styles.formCard}><div className={styles.confirmSummary}><span><small>Resource</small><strong>{resourceLabel(resource)}</strong></span><span><small>When</small><strong>{dateLabel(snapshot.date)} · {timeLabel(start)}-{timeLabel(end)}</strong></span><span><small>Numbered unit</small><strong>{preferredLabel}</strong></span><span><small>Purpose</small><strong>{purposeLabel(purpose)}</strong></span></div><div className={styles.notice}><ShieldCheck aria-hidden="true" /><span>Shared schedules abbreviate your name and purpose. The exact unit is confirmed by the server.</span></div>{supportMode ? <p className="mt-2 text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p> : null}<div className={styles.formFoot}><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Edit details</button><button type="button" className={styles.primaryButton} onClick={confirm} disabled={busy || supportMode} aria-busy={busy || undefined}>Confirm reservation <Check aria-hidden="true" /></button></div></div></section>;
 }
 
 function Success({ eyebrow, title, body, actionLabel, onAction, secondaryLabel, onSecondary }: { eyebrow: string; title: string; body: string; actionLabel: string; onAction: () => void; secondaryLabel?: string; onSecondary?: () => void }) {
@@ -938,7 +977,7 @@ function Success({ eyebrow, title, body, actionLabel, onAction, secondaryLabel, 
  * them, so showing only the first one hid a real booking together with the only
  * controls that could cancel or shorten it.
  */
-function MyReservations({ snapshot, empty, action, pendingIds, back, dayOf, dayOfHandlers, dayOfPendingKeys }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; pendingIds: string[]; back: () => void; dayOf: RoomsDayOfView | null; dayOfHandlers: DayOfHandlers; dayOfPendingKeys: string[] }) {
+function MyReservations({ snapshot, empty, action, pendingIds, back, dayOf, dayOfHandlers, dayOfPendingKeys, supportMode = false }: { snapshot: RoomsSnapshotView; empty: boolean; action: (id: string, action: "cancel" | "end", end?: string) => Promise<void>; pendingIds: string[]; back: () => void; dayOf: RoomsDayOfView | null; dayOfHandlers: DayOfHandlers; dayOfPendingKeys: string[]; supportMode?: boolean }) {
   const reservations = orderedReservations(snapshot.myReservations);
   const history = snapshot.recentHistory ?? [];
   const activity: RoomActivityUpdate[] = snapshot.recentActivity ?? [];
@@ -958,8 +997,8 @@ function MyReservations({ snapshot, empty, action, pendingIds, back, dayOf, dayO
     const dayOfState = actionable
       ? dayOf?.reservations.find((item) => item.reservationId === reservation.id) ?? null
       : null;
-    return <article className={styles.reservationCard} key={reservation.id} data-reservation-id={reservation.id}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status === "pending_legacy" ? "Legacy request" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{unitLabel}</h2><p>{timeLabel(reservation.start)}–{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small>{actionable ? <div className={styles.cardActions}><button type="button" className={styles.dangerButton} disabled={saving} aria-busy={saving || undefined} aria-label={`Cancel ${spanName}`} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label={`New ending for ${spanName}`} disabled={saving} defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div> : null}{dayOfState ? <DayOfTools state={dayOfState} spanName={spanName} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} leadOptions={dayOf?.reminderLeadOptions ?? []} defaultLead={dayOf?.defaultReminderLeadMinutes ?? 30} /> : null}</article>;
-  })}</div><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: primary.date, start: primary.start, end: primary.end, resourceLabel: primary.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(primary.purpose), occurredAt: primary.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: primary.date, start: primary.start, end: primary.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: primary.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}{dayOf ? <TransferInbox offers={dayOf.transferOffers.open} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} /> : null}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}–${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
+    return <article className={styles.reservationCard} key={reservation.id} data-reservation-id={reservation.id}><div className={styles.cardTop}><span className={styles.badge}>{reservation.status === "confirmed" ? "Upcoming" : reservation.status === "pending_legacy" ? "Legacy request" : reservation.status}</span><span>{dateLabel(reservation.date)}</span></div><h2>{unitLabel}</h2><p>{timeLabel(reservation.start)}-{timeLabel(reservation.end)} · {purposeLabel(reservation.purpose)}</p><small>Shared boards use abbreviated names and safe purpose labels.</small>{actionable ? <div className={styles.cardActions}>{supportMode ? <p className="text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p> : null}<button type="button" className={styles.dangerButton} disabled={saving || supportMode} aria-busy={saving || undefined} aria-label={`Cancel ${spanName}`} onClick={() => void action(reservation.id, "cancel")}>Cancel</button>{earlyEndOptions.length ? <label className={styles.secondaryButton}>End early<select aria-label={`New ending for ${spanName}`} disabled={saving || supportMode} defaultValue="" onChange={(event) => { if (event.target.value) void action(reservation.id, "end", event.target.value); }}><option value="">Choose time</option>{earlyEndOptions.map((value) => <option key={value} value={value}>{timeLabel(value)}</option>)}</select></label> : null}</div> : null}{dayOfState ? <DayOfTools state={dayOfState} spanName={spanName} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} leadOptions={dayOf?.reminderLeadOptions ?? []} defaultLead={dayOf?.defaultReminderLeadMinutes ?? 30} supportMode={supportMode} /> : null}</article>;
+  })}</div><article className={styles.activityCard}><div className={styles.cardTop}><span className={styles.badgeMuted}>Recent updates</span><span>{activity.length || 2} items</span></div><ul>{(activity.length ? activity : [{ id: "activity-confirmed", kind: "created", date: primary.date, start: primary.start, end: primary.end, resourceLabel: primary.allocations[0]?.label ?? "Study Rooms resource", purpose: purposeLabel(primary.purpose), occurredAt: primary.createdAt } as RoomActivityUpdate, { id: "activity-private", kind: "completed", date: primary.date, start: primary.start, end: primary.end, resourceLabel: "Shared schedule", purpose: "Purpose kept private", occurredAt: primary.createdAt } as RoomActivityUpdate]).slice(0, 2).map((item) => <li key={item.id}><Clock3 aria-hidden="true" /><span><strong>{item.kind === "cancelled" ? "Reservation cancelled" : item.kind === "ended_early" ? "Reservation ended early" : item.kind === "created" ? "Reservation confirmed" : "Reservation update"}</strong><small>{item.resourceLabel} · {dateLabel(item.date, false)} · {item.purpose}</small></span></li>)}</ul></article></div>}{dayOf ? <TransferInbox offers={dayOf.transferOffers.open} handlers={dayOfHandlers} pendingKeys={dayOfPendingKeys} /> : null}<details className={styles.history}><summary><History aria-hidden="true" /> Recent 90-day history <ChevronDown aria-hidden="true" /></summary>{history.length ? history.map((item) => <div className={styles.historyRows} key={item.id}><span>{dateLabel(item.date, false)}</span><strong>{item.allocations[0]?.label ?? "Study Rooms resource"}</strong><span>{item.status === "cancelled" ? "Cancelled" : item.endedEarlyAt ? "Ended early" : `${timeLabel(item.start)}-${timeLabel(item.end)}`}</span></div>) : <div className={styles.historyRows}><span>No recent history</span><strong>Study Rooms</strong><span>Your completed and cancelled reservations will appear here.</span></div>}</details><button type="button" className={styles.linkButton} onClick={back}><ArrowLeft aria-hidden="true" /> Back to availability</button></section>;
 }
 
 /** Each handler resolves to whether the change actually landed on the server. */
@@ -988,6 +1027,7 @@ function DayOfTools({
   pendingKeys,
   leadOptions,
   defaultLead,
+  supportMode = false,
 }: {
   state: RoomDayOfReservationState;
   spanName: string;
@@ -995,6 +1035,7 @@ function DayOfTools({
   pendingKeys: string[];
   leadOptions: number[];
   defaultLead: number;
+  supportMode?: boolean;
 }) {
   const [includePurpose, setIncludePurpose] = useState(false);
   const [reportText, setReportText] = useState("");
@@ -1008,19 +1049,20 @@ function DayOfTools({
   const offer = state.transferOffer;
 
   return <div className={styles.cardActions} data-day-of-for={state.reservationId}>
+    {supportMode ? <p className="text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p> : null}
     {state.checkedInAt
       ? <span className={styles.badgeMuted} data-checked-in="true">Checked in</span>
       : <button
         type="button"
         className={styles.secondaryButton}
-        disabled={saving || !state.checkInAvailable}
+        disabled={saving || supportMode || !state.checkInAvailable}
         aria-label={`I'm here for ${spanName}`}
         onClick={() => void handlers.checkIn(state.reservationId)}
       >I&rsquo;m here</button>}
     <button
       type="button"
       className={styles.secondaryButton}
-      disabled={saving || !state.extension.available}
+      disabled={saving || supportMode || !state.extension.available}
       aria-describedby={state.extension.reason ? `rooms-extend-why-${state.reservationId}` : undefined}
       aria-label={`Extend ${spanName} by 30 minutes`}
       onClick={() => void handlers.extend(state.reservationId, state.version)}
@@ -1038,7 +1080,7 @@ function DayOfTools({
         type="checkbox"
         checked={reminderOn}
         aria-label={`Remind me before ${spanName}`}
-        disabled={saving}
+        disabled={saving || supportMode}
         onChange={(event) => void handlers.setReminder(
           state.reservationId,
           event.target.checked,
@@ -1049,7 +1091,7 @@ function DayOfTools({
       <select
         aria-label={`Reminder lead time for ${spanName}`}
         value={String(reminderLead)}
-        disabled={saving || !reminderOn}
+        disabled={saving || supportMode || !reminderOn}
         onChange={(event) => void handlers.setReminder(
           state.reservationId,
           true,
@@ -1086,14 +1128,14 @@ function DayOfTools({
       ? <button
         type="button"
         className={styles.secondaryButton}
-        disabled={pendingKeys.includes(offer.id)}
+        disabled={pendingKeys.includes(offer.id) || supportMode}
         aria-label={`Withdraw the transfer offer for ${spanName}`}
         onClick={() => void handlers.revokeTransfer(offer.id)}
       >Withdraw transfer</button>
       : <button
         type="button"
         className={styles.secondaryButton}
-        disabled={saving}
+        disabled={saving || supportMode}
         aria-label={`Offer ${spanName} to another approved member`}
         onClick={() => void handlers.offerTransfer(state.reservationId, state.version)}
       >Offer transfer</button>}
@@ -1120,11 +1162,11 @@ function DayOfTools({
       <button
         type="button"
         className={styles.primaryButton}
-        disabled={reporting || reportText.trim().length < 10 || !state.unitId}
+        disabled={reporting || supportMode || reportText.trim().length < 10 || !state.unitId}
         onClick={() => {
           if (!state.unitId) return;
           // Clear and collapse ONLY when the server accepted it. A rejected
-          // report — a phone number the screen caught, say — keeps every word
+          // report, a phone number the screen caught, say, keeps every word
           // the member typed so they can edit it instead of rewriting it.
           void handlers.reportIssue(state.unitId, state.reservationId, reportText.trim())
             .then((sent) => {
@@ -1140,8 +1182,8 @@ function DayOfTools({
 
 /**
  * Transfers other members have offered. Each row carries the window, resource,
- * safe purpose label, and the offering member's abbreviated name — the same
- * detail a signed-in shared board already shows, and nothing more.
+ * safe purpose label, and the offering member's abbreviated name (the same
+ * detail a signed-in shared board already shows, and nothing more).
  */
 function TransferInbox({
   offers,
@@ -1158,7 +1200,7 @@ function TransferInbox({
     {offers.map((offer) => <div className={styles.historyRows} key={offer.id} data-transfer-offer-id={offer.id}>
       <span>{dateLabel(offer.date, false)}</span>
       <strong>{offer.unitLabel}</strong>
-      <span>{timeLabel(offer.start)}–{timeLabel(offer.end)} · {offer.purposeLabel} · from {offer.offeredByPublicName}</span>
+      <span>{timeLabel(offer.start)}-{timeLabel(offer.end)} · {offer.purposeLabel} · from {offer.offeredByPublicName}</span>
       <button
         type="button"
         className={styles.primaryButton}

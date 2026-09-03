@@ -1,12 +1,14 @@
 import { cookies } from "next/headers";
 
 import { LvZionMemberHome } from "@/components/LvZionMemberHome";
+import { MemberActivityFacadeView, MemberModuleAccessFacadeView } from "@/components/MemberActivityPanel";
 import {
   buildMemberHomeModel,
   isMemberHomeFixtureAllowed,
   memberHomeFixtureState,
   type MemberHomeActor,
 } from "@/lib/lv-zion-member-home";
+import { validatedMemberView } from "@/lib/partner/navigation";
 import {
   DEFAULT_MODULE_CATALOG,
   deriveModuleAccessDecisions,
@@ -98,8 +100,21 @@ export default async function HomePage({
   searchParams?: HomeSearchParams;
 }) {
   const params = searchParams ? await searchParams : {};
+  const view = validatedMemberView(firstParam(params.view) ?? null);
+
+  if (view === "module-access") {
+    return <MemberModuleAccessFacadeView backHref="/" />;
+  }
+  if (view === "activity") {
+    return <MemberActivityFacadeView backHref="/" />;
+  }
+
+  const cookieStore = await cookies();
+  const supportToken = cookieStore.get("__Host-lvzion-support-token")?.value;
+  const isSupportMode = Boolean(supportToken) || firstParam(params.supportMode) === "true";
+
   const fixture = testFixtureModel(params);
-  if (fixture) return <LvZionMemberHome model={fixture} />;
+  if (fixture) return <LvZionMemberHome model={fixture} supportMode={isSupportMode} />;
 
   const publicDemo = isPublicDemoMode();
   const studyRoomsEnabled = isStudyRoomsEnabled();
@@ -108,11 +123,11 @@ export default async function HomePage({
       <LvZionMemberHome
         model={buildMemberHomeModel({ publicDemo: true, studyRoomsEnabled })}
         publicDemo
+        supportMode={isSupportMode}
       />
     );
   }
 
-  const cookieStore = await cookies();
   const token =
     cookieStore.get(PARTNER_SESSION_COOKIE)?.value ||
     cookieStore.get(PARTNER_LEGACY_SESSION_COOKIE)?.value;
@@ -147,6 +162,7 @@ export default async function HomePage({
         state,
         studyRoomsEnabled,
       })}
+      supportMode={isSupportMode}
     />
   );
 }

@@ -1,5 +1,38 @@
-import { partnerFetch } from "@/lib/partner/client-http";
-import type { AgeGroupRecord, ArchivePreview, InviteRecord, ManagementCoreSnapshot, ManagementLegacySnapshot, ManagementSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
+import { partnerFetch, PartnerHttpError } from "@/lib/partner/client-http";
+import type {
+  AdminAccountRecord,
+  AgeGroupRecord,
+  ArchivePreview,
+  InviteRecord,
+  ManagementCoreSnapshot,
+  ManagementLegacySnapshot,
+  ManagementSnapshot,
+  MemberRecord,
+  MemberTitle,
+  PartnerManagementClient,
+  SupportReasonCategory,
+  SupportSessionDto,
+  SupportSubjectSummary,
+} from "./types";
+import {
+  calculateSupportTimeRemaining,
+  exitSupportModeSession,
+  fetchSupportMemberActivity,
+  fetchSupportModuleAccess,
+  fetchSupportSessionContext,
+  mapSupportMemberActivityItem,
+  mapSupportSessionContextDto,
+} from "@/lib/partner/support-mode-client";
+
+export {
+  calculateSupportTimeRemaining,
+  exitSupportModeSession,
+  fetchSupportMemberActivity,
+  fetchSupportModuleAccess,
+  fetchSupportSessionContext,
+  mapSupportMemberActivityItem,
+  mapSupportSessionContextDto,
+};
 
 type Row = Record<string, unknown>;
 type ManagementSession = {
@@ -272,3 +305,112 @@ export {
   type TransferPreviewViewModel,
   type TransferReversalPreviewViewModel,
 } from "./AccountTransferPanel";
+
+export function mapSupportStartError(error: unknown): string {
+  if (error instanceof PartnerHttpError) {
+    if (error.status === 404) {
+      return "Support mode is unavailable. The feature flag is turned off or this account was not found.";
+    }
+    if (error.status === 403) {
+      if (error.code === "support_target_administrator") {
+        return "Support mode cannot be opened for an administrator.";
+      }
+      return "You do not have permission to open support mode for this account.";
+    }
+    if (error.status === 409) {
+      if (error.code === "stale_account") {
+        return "The account changed. Refresh before trying again.";
+      }
+      if (error.code === "support_session_already_active") {
+        return "End the open support session before starting another.";
+      }
+      if (error.code === "support_target_suspended" || error.code === "support_target_deactivated") {
+        return "Support mode is not available for suspended or deactivated accounts.";
+      }
+      return "This support session could not be started due to a conflicting account state.";
+    }
+    if (error.status === 429) {
+      if (error.code === "support_session_cooldown") {
+        return "Please wait before starting another support session for this account.";
+      }
+      if (error.code === "support_session_rate_limit") {
+        return "Support mode creation limit reached (maximum 5 sessions per 24 hours). Try again later.";
+      }
+      return "Too many requests. Please wait a moment before trying again.";
+    }
+    if (error.status === 400) {
+      if (error.code === "support_target_self") {
+        return "Support mode is for another member's account.";
+      }
+      return error.message || "Please check the input and try again.";
+    }
+    return error.message || "Support mode could not be started.";
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return "Support mode could not be started.";
+}
+
+export async function startSupportModeSession({
+  accountId,
+  expectedTargetRevision,
+  reason,
+  category,
+  request = partnerFetch,
+}: {
+  accountId: string;
+  expectedTargetRevision: number;
+  reason: string;
+  category: SupportReasonCategory;
+  request?: typeof partnerFetch;
+}): Promise<{ session: SupportSessionDto; subject: SupportSubjectSummary }> {
+  try {
+    return await request<{ session: SupportSessionDto; subject: SupportSubjectSummary }>(
+      "/api/partner/admin/support-sessions/start",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          accountId,
+          expectedTargetRevision,
+          reason,
+          reasonCategory: category,
+        }),
+      },
+      { fallbackMessage: "Support mode could not be started." },
+    );
+  } catch (error) {
+    throw new Error(mapSupportStartError(error));
+  }
+}
+
+
+export async function searchDirectoryAccounts(
+  query: string,
+  request: typeof partnerFetch = partnerFetch,
+): Promise<readonly AdminAccountRecord[]> {
+  const result = await request<{ accounts: readonly AdminAccountRecord[] }>(
+    "/api/partner/admin/accounts/search",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    },
+    { fallbackMessage: "Account search could not be completed." },
+  );
+  return result.accounts ?? [];
+}
+
+export async function fetchAdminAccountDetail(
+  accountId: string,
+  request: typeof partnerFetch = partnerFetch,
+): Promise<AdminAccountRecord> {
+  return request<AdminAccountRecord>(
+    `/api/partner/admin/accounts/${encodeURIComponent(accountId)}`,
+    { method: "GET" },
+    { fallbackMessage: "Account details could not be loaded." },
+  );
+}

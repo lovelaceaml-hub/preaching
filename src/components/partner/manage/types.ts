@@ -397,3 +397,58 @@ export type AccountTransferReversalApplyResultDto = Readonly<{
   transferId: string;
   state: "reversed";
 }>;
+
+export type SupportReasonCategory =
+  | "account_access"
+  | "module_access"
+  | "member_journey"
+  | "other";
+
+export interface SupportSubjectSummary {
+  readonly userId: string;
+  readonly displayName: string;
+  readonly memberTitle: string | null;
+  readonly accountStatusLabel: string;
+  readonly coordinatorCapabilityStripped?: boolean;
+}
+
+export interface SupportSessionDto {
+  readonly id: string;
+  readonly actorUserId: string;
+  readonly subjectUserId: string;
+  readonly reason: string;
+  readonly reasonCategory: SupportReasonCategory;
+  readonly scopeKey: string;
+  readonly scope: readonly string[];
+  readonly startedAt: string;
+  readonly expiresAt: string;
+  readonly lastUsedAt?: string | null;
+  readonly terminatedAt?: string | null;
+  readonly terminationReason?: string | null;
+}
+
+export interface SupportSessionContextDto {
+  readonly session: SupportSessionDto;
+  readonly subject: SupportSubjectSummary;
+  readonly scope?: readonly string[];
+  readonly allowlist?: readonly unknown[];
+}
+
+export interface SupportModuleAccessItem {
+  readonly moduleKey: string;
+  readonly displayName: string;
+  readonly status: string;
+  readonly available: boolean;
+  readonly explanation: string;
+}
+
+export interface SupportMemberActivityItem {
+  readonly id: string;
+  readonly actorDisplayName: string;
+  readonly reasonCategory: string;
+  readonly reason: string;
+  readonly startedAt: string;
+  readonly expiresAt: string;
+  readonly endedAt: string | null;
+  readonly endedReason: string | null;
+}

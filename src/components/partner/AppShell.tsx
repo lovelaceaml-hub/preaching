@@ -14,14 +14,17 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PartnerHttpError, partnerFetch } from "@/lib/partner/client-http";
 import {
   canonicalSessionReturnPath,
   isPartnerPublicPath,
   signInPathFor,
 } from "@/lib/partner/navigation";
+import { useSupportSession } from "@/components/AppFrame";
 import { SupportButton } from "./SupportButton";
+import { SupportModeActiveBanner } from "./manage/SupportModePanel";
+import { exitSupportModeSession, fetchSupportSessionContext, type SupportSessionContextDto } from "@/lib/partner/support-mode-client";
 
 type SessionSummary = {
   user: { displayName: string; compactDisplayName?: string; username?: string | null; memberTitle?: "pastor" | "elder" | "missionary" | "deacon" | "brother" | "sister" | null };
@@ -73,9 +76,16 @@ function PrivateSessionFrame({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function PartnerAppShell({ children }: { children: React.ReactNode }) {
+export function PartnerAppShell({
+  children,
+  checkSupportSession = fetchSupportSessionContext,
+}: {
+  children: React.ReactNode;
+  checkSupportSession?: typeof fetchSupportSessionContext;
+}) {
   const pathname = usePathname();
   const router = useRouter();
+  const supportContext = useSupportSession();
   const isAdminWorkspace = pathname === "/manage";
   const isAccountWorkspace = pathname === "/me";
   const [session, setSession] = useState<SessionSummary | null | undefined>(undefined);
@@ -120,6 +130,34 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     return () => controller.abort();
   }, [pathname, privatePilotSessionReady, publicRoute, router, sessionAttempt]);
 
+  const [localSupportSession, setLocalSupportSession] = useState<SupportSessionContextDto | null>(null);
+  const supportContextRef = useRef(supportContext);
+  useEffect(() => {
+    supportContextRef.current = supportContext;
+  }, [supportContext]);
+  const supportSession = supportContext ? supportContext.supportSession : localSupportSession;
+
+  useEffect(() => {
+    if (!session) return;
+    let unmounted = false;
+    void checkSupportSession().then((ctx) => {
+      if (!unmounted) {
+        setLocalSupportSession(ctx);
+        supportContextRef.current?.setSupportSession(ctx);
+      }
+    }).catch(() => undefined);
+    return () => {
+      unmounted = true;
+    };
+  }, [checkSupportSession, pathname, session]);
+
+  async function handleExitSupport() {
+    await exitSupportModeSession();
+    setLocalSupportSession(null);
+    supportContextRef.current?.setSupportSession(null);
+    router.refresh();
+  }
+
   useEffect(() => {
     if (companionRouteBlocked) router.replace("/");
   }, [companionRouteBlocked, router]);
@@ -128,11 +166,20 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     if (isAdminWorkspace || isAccountWorkspace) {
       return (
         <PrivateSessionFrame>
+          {supportSession && (
+            <SupportModeActiveBanner
+              actorDisplayName="Administrator"
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExitSupport}
+            />
+          )}
           <h1 className="sr-only">{isAdminWorkspace ? "Administrator workspace" : "Your account"}</h1>
           <div className="text-center" role="status" aria-live="polite">
             <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
             <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">
-              Checking your secure sign-in…
+              Checking your secure sign-in...
             </p>
             <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
           </div>
@@ -141,10 +188,21 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     }
     return (
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        {supportSession && (
+          <div className="fixed top-0 inset-x-0 z-50">
+            <SupportModeActiveBanner
+              actorDisplayName="Administrator"
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExitSupport}
+            />
+          </div>
+        )}
         <div className="text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
           <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">
-            Checking your secure sign-in…
+            Checking your secure sign-in...
           </p>
           <p className="mt-1 text-xs text-[var(--pp-ink-muted)]">This should take only a few seconds.</p>
         </div>
@@ -157,6 +215,15 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     if (isAdminWorkspace || isAccountWorkspace) {
       return (
         <PrivateSessionFrame>
+          {supportSession && (
+            <SupportModeActiveBanner
+              actorDisplayName="Administrator"
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExitSupport}
+            />
+          )}
           <section className="w-full max-w-md rounded-[24px] border border-[var(--pp-line)] bg-[var(--pp-paper)] p-6 text-center shadow-sm">
             <h1 className="text-xl font-semibold">{isAdminWorkspace ? "Administrator workspace did not open" : "Account did not open"}</h1>
             <p role="alert" className="mt-3 text-sm leading-6 text-[var(--pp-ink-muted)]">{sessionError}</p>
@@ -171,6 +238,17 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
     }
     return (
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        {supportSession && (
+          <div className="fixed top-0 inset-x-0 z-50">
+            <SupportModeActiveBanner
+              actorDisplayName="Administrator"
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExitSupport}
+            />
+          </div>
+        )}
         <section className="w-full max-w-md rounded-[24px] border border-[var(--pp-line)] bg-[var(--pp-paper)] p-6 text-center shadow-sm">
           <h1 className="text-xl font-semibold">Schedule did not open</h1>
           <p role="alert" className="mt-3 text-sm leading-6 text-[var(--pp-ink-muted)]">{sessionError}</p>
@@ -188,9 +266,20 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   if (companionRouteBlocked) {
     return (
       <div className="grid min-h-dvh place-items-center bg-[var(--pp-canvas)] px-5">
+        {supportSession && (
+          <div className="fixed top-0 inset-x-0 z-50">
+            <SupportModeActiveBanner
+              actorDisplayName="Administrator"
+              subjectDisplayName={supportSession.subject.displayName}
+              reason={supportSession.session.reason}
+              expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+              onExit={handleExitSupport}
+            />
+          </div>
+        )}
         <div className="text-center" role="status" aria-live="polite">
           <LoaderCircle className="mx-auto size-7 animate-spin text-[var(--pp-accent-deep)]" aria-hidden="true" />
-          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your schedule…</p>
+          <p className="mt-4 text-sm font-semibold text-[var(--pp-ink-muted)]">Opening your schedule...</p>
         </div>
       </div>
     );
@@ -209,19 +298,6 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
   const showCompanion = companionEnabled && !isAccountWorkspace;
   const compactUserName = session?.user.displayName ?? "";
 
-  /**
-   * Somebody who is not signed in, on a page reachable without signing in: the
-   * front door, the sign-in screen, or a page they opened from a link in their
-   * own inbox.
-   *
-   * They were being handed the member application's furniture — a header
-   * reading "Preaching Companion · Assignment to follow-up", an Organization
-   * settings control, a sidebar, and a five-tab bottom bar of Today, Schedule,
-   * Contacts, Places, Me. Every one of those tabs needs a session, so the first
-   * page a stranger ever sees offered five links that bounce straight back to
-   * sign-in. Give them the frame that matches what they can actually do:
-   * the church's name, and the page they came for.
-   */
   const strangerView = publicRoute && !session;
 
   return (
@@ -232,6 +308,15 @@ export function PartnerAppShell({ children }: { children: React.ReactNode }) {
       >
         Skip to main content
       </a>
+      {supportSession && (
+        <SupportModeActiveBanner
+          actorDisplayName={session ? session.user.displayName : "Administrator"}
+          subjectDisplayName={supportSession.subject.displayName}
+          reason={supportSession.session.reason}
+          expiresAt={{ iso: supportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+          onExit={handleExitSupport}
+        />
+      )}
       {!isAdminWorkspace && <header className="sticky top-0 z-40 border-b border-[var(--pp-line)] bg-[color-mix(in_srgb,var(--pp-paper)_95%,transparent)] backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between px-5 lg:px-8">
           <Link href={strangerView || !showCompanion ? "/" : "/partner"} className="flex min-h-12 items-center gap-3 rounded-xl">

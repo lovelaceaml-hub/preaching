@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { PartnerHttpError } from "@/lib/partner/client-http";
 import { accessExplanation, accessTabHref, adminAccountDirectoryPath, adminAccountSearchPayload, isRecoveryEligible, issueAdminRecoveryAndRefresh, mergeAdminAccountPages, previewAdminModuleMutation, recoveryTargetForAccount, saveAdminModuleAccessAndRefresh } from "./MembersAccessPanel";
 import { accountDetailHref, accountRecoveryHref, adminAccountDetailPath, adminAccountLifecyclePayload, adminAccountSearchPayload as directorySearchPayload, mergeAdminAccountPages as mergeDirectoryPages, mutateAdminAccountLifecycleAndRefresh } from "./AccountDirectoryPanel";
 import { adminAuditPath, auditActionLabel, auditDetailFields, auditTabHref, mergeAuditPages, validatedAuditAccountId, validatedAuditAction } from "./AuditPanel";
@@ -43,6 +44,14 @@ import {
   transferPreviewPayload,
   transferReversalApplyPayload,
   transferReversalPreviewPayload,
+  calculateSupportTimeRemaining,
+  mapSupportStartError,
+  mapSupportMemberActivityItem,
+  startSupportModeSession,
+  exitSupportModeSession,
+  fetchSupportSessionContext,
+  fetchSupportMemberActivity,
+  fetchSupportModuleAccess,
 } from "./client";
 import { ManagementApp } from "./ManagementApp";
 import { Modal } from "./ui";
@@ -1423,5 +1432,115 @@ describe("Account Transfer Client Helpers", () => {
     if (fail.kind === "saved_refresh_failed") {
       expect(fail.message).toBe("Network disconnect");
     }
+  });
+
+  describe("support mode helpers and client calls", () => {
+    it("maps start errors to clear messages without em dashes or en dashes", () => {
+      expect(mapSupportStartError(new PartnerHttpError("Not found", "not_found", 404))).toBe(
+        "Support mode is unavailable. The feature flag is turned off or this account was not found.",
+      );
+      expect(mapSupportStartError(new PartnerHttpError("Forbidden", "forbidden", 403))).toBe(
+        "You do not have permission to open support mode for this account.",
+      );
+      expect(mapSupportStartError(new PartnerHttpError("Conflict", "support_session_already_active", 409))).toBe(
+        "End the open support session before starting another.",
+      );
+      expect(mapSupportStartError(new PartnerHttpError("Rate limited", "support_session_rate_limit", 429))).toBe(
+        "Support mode creation limit reached (maximum 5 sessions per 24 hours). Try again later.",
+      );
+      expect(mapSupportStartError(new PartnerHttpError("Reason is required", "bad_request", 400))).toBe(
+        "Reason is required",
+      );
+    });
+
+    it("calculates support time remaining strictly from server ISO timestamp", () => {
+      const nowMs = 1700000000000;
+      const futureIso = new Date(nowMs + 90000).toISOString(); // 90 seconds
+      const remaining = calculateSupportTimeRemaining(futureIso, nowMs);
+      expect(remaining.isExpired).toBe(false);
+      expect(remaining.label).toBe("2 minutes remaining");
+
+      const pastIso = new Date(nowMs - 5000).toISOString();
+      const expired = calculateSupportTimeRemaining(pastIso, nowMs);
+      expect(expired.isExpired).toBe(true);
+      expect(expired.label).toBe("Session expired");
+    });
+
+    it("maps support activity DTO correctly", () => {
+      const entry = mapSupportMemberActivityItem({
+        id: "act_1",
+        actorDisplayName: "Elder Admin",
+        reasonCategory: "account_access",
+        reason: "Login help",
+        startedAt: "2026-09-02T10:00:00.000Z",
+        expiresAt: "2026-09-02T10:15:00.000Z",
+        endedAt: "2026-09-02T10:15:00.000Z",
+        endedReason: "completed",
+      });
+      expect(entry.administratorDisplayName).toBe("Elder Admin");
+      expect(entry.reason).toBe("Login help");
+      expect(entry.status).toBe("ended");
+      expect(entry.startedAt.iso).toBe("2026-09-02T10:00:00.000Z");
+    });
+
+    it("invokes start, exit, context, activity, and module access endpoints correctly", async () => {
+      const fakeRequest = vi.fn().mockImplementation((path: string) => {
+        if (path === "/api/partner/admin/support-sessions/start") {
+          return Promise.resolve({
+            session: {
+              id: "sup_1",
+              actorUserId: "admin_1",
+              subjectUserId: "sub_1",
+              reason: "Help",
+              reasonCategory: "account_access",
+              startedAt: "2026-09-02T10:00:00.000Z",
+              expiresAt: "2026-09-02T10:15:00.000Z",
+            },
+            subject: { accountId: "sub_1", displayName: "Jordan Member" },
+          });
+        }
+        if (path === "/api/partner/admin/support-sessions/exit") {
+          return Promise.resolve();
+        }
+        if (path === "/api/partner/admin/support-sessions/context") {
+          return Promise.resolve({
+            session: { id: "sup_1", expiresAt: "2026-09-02T10:15:00.000Z" },
+            subject: { accountId: "sub_1", displayName: "Jordan Member" },
+          });
+        }
+        if (path === "/api/partner/admin/support-sessions/activity") {
+          return Promise.resolve({ activity: [] });
+        }
+        if (path === "/api/partner/admin/support-sessions/module-access") {
+          return Promise.resolve({ modules: [] });
+        }
+        return Promise.reject(new Error(`Unexpected path: ${path}`));
+      });
+
+      const started = await startSupportModeSession({
+        accountId: "sub_1",
+        expectedTargetRevision: 1,
+        category: "account_access",
+        reason: "Assisting member",
+        request: fakeRequest as never,
+      });
+      expect(started.session.id).toBe("sup_1");
+
+      await exitSupportModeSession(fakeRequest as never);
+      expect(fakeRequest).toHaveBeenCalledWith(
+        "/api/partner/admin/support-sessions/exit",
+        { method: "POST" },
+        expect.any(Object),
+      );
+
+      const context = await fetchSupportSessionContext(fakeRequest as never);
+      expect(context?.session.id).toBe("sup_1");
+
+      const activity = await fetchSupportMemberActivity(fakeRequest as never);
+      expect(activity).toEqual([]);
+
+      const modules = await fetchSupportModuleAccess(fakeRequest as never);
+      expect(modules).toEqual([]);
+    });
   });
 });

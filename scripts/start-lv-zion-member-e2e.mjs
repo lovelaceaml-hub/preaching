@@ -171,6 +171,8 @@ const FICTIONAL_CHILD_ENVIRONMENT = Object.freeze({
 
 export const MEMBER_PLAYWRIGHT_CONFIG = path.join(PROJECT_ROOT, "playwright.lv-zion-member.config.ts");
 export const MEMBER_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-member-home.spec.ts");
+export const SUPPORT_MODE_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e/lv-zion-support-mode.spec.ts");
+export const MEMBER_PLAYWRIGHT_SPECS = Object.freeze([MEMBER_PLAYWRIGHT_SPEC, SUPPORT_MODE_PLAYWRIGHT_SPEC]);
 export const DEFAULT_PLAYWRIGHT_CONFIG = path.join(PROJECT_ROOT, "playwright.config.ts");
 export const DEFAULT_PLAYWRIGHT_SPEC = path.join(PROJECT_ROOT, "tests/e2e");
 export const PROTOTYPE_PLAYWRIGHT_CONFIG = path.join(PROJECT_ROOT, "playwright.lv-zion-prototype.config.ts");
@@ -396,6 +398,18 @@ export function createMemberE2EChildEnvironment(
   sanitized.PREACHING_PRIVATE_PILOT_AUTO_ADMIN = "false";
   sanitized.PREACHING_COMPANION_ENABLED = "false";
   sanitized.PREACHING_COMPANION_PILOT_AGE_GROUP_ID = "";
+  // The member-home and support-mode specs test the real /worship and /rooms
+  // routes while signed out. `.env.local` sets LV_ZION_PUBLIC_DEMO=false for
+  // normal dev/start, but __NEXT_PROCESSED_ENV below makes Next skip project
+  // .env files for this child, so without an explicit value here
+  // `isPublicDemoMode()` defaults true and the proxy 307s /rooms and /worship
+  // to their read-only /demo/* pages before the real page (and its
+  // /api/partner/me call) ever renders. `playwrightWebServerEnvironment` in
+  // lv-zion-playwright-config-helper.ts already declares "false" as this
+  // spec's intended environment; this launcher bypasses that webServer block
+  // entirely, so the flag has to be forced here too, alongside the sibling
+  // flags above.
+  sanitized.LV_ZION_PUBLIC_DEMO = "false";
   // @next/env treats this internal marker as an already-processed child
   // environment. Next 16 therefore skips project .env files for build/start.
   sanitized.__NEXT_PROCESSED_ENV = "true";
@@ -1051,7 +1065,8 @@ function assertReadinessMarker(root, readyFile, nonce) {
 }
 
 export function playwrightCommand(configPath, specPath) {
-  return ["test", `--config=${configPath}`, specPath, "--workers=1"];
+  const specPaths = Array.isArray(specPath) ? specPath : [specPath];
+  return ["test", `--config=${configPath}`, ...specPaths, "--workers=1"];
 }
 
 function assertOneWorkerArgument(argumentsList) {
@@ -1068,7 +1083,7 @@ export async function runLVZionE2ELauncher({
   temporaryPrefix = "lv-zion-member-e2e",
   databaseFile = "member-home.sqlite",
   configPath = MEMBER_PLAYWRIGHT_CONFIG,
-  specPath = MEMBER_PLAYWRIGHT_SPEC,
+  specPath = MEMBER_PLAYWRIGHT_SPECS,
   playwrightArguments = playwrightCommand(configPath, specPath),
   projectRoot = PROJECT_ROOT,
   mode = "run",

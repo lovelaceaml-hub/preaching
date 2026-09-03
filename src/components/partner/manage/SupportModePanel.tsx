@@ -3,6 +3,9 @@
 import { Clock3, Info, LoaderCircle, ShieldCheck, UserRound } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { buttonPrimary, buttonSecondary, Feedback, fieldClass } from "./ui";
+import type { SupportReasonCategory } from "./types";
+
+export type { SupportReasonCategory };
 
 /**
  * A timestamp carries its source timezone so the component never silently
@@ -20,10 +23,6 @@ export interface SupportMemberSummary {
   accountStatusLabel?: string;
 }
 
-// The built-in values keep the common contract discoverable while the open
-// string branch lets a backend provide another bounded category vocabulary.
-export type SupportReasonCategory = "account_access" | "module_access" | "member_journey" | "other" | (string & {});
-
 export interface SupportReasonOption {
   value: SupportReasonCategory;
   label: string;
@@ -32,11 +31,23 @@ export interface SupportReasonOption {
 export interface SupportModeStartInput {
   category: SupportReasonCategory;
   reason: string;
+  accountId?: string;
+  expectedTargetRevision?: number;
+}
+
+export interface DirectoryAccountOption {
+  id: string;
+  displayName: string;
+  placementLabel?: string;
+  accountStatusLabel?: string;
+  accountRevision: number;
 }
 
 export interface SupportModePanelProps {
-  member: SupportMemberSummary;
-  scope: readonly string[];
+  member?: SupportMemberSummary | null;
+  accountId?: string;
+  expectedTargetRevision?: number;
+  scope?: readonly string[];
   categories?: readonly SupportReasonOption[];
   initialCategory?: SupportReasonCategory;
   initialReason?: string;
@@ -44,6 +55,7 @@ export interface SupportModePanelProps {
   busy?: boolean;
   error?: string | null;
   onStart: (input: SupportModeStartInput) => void | Promise<void>;
+  onSearchAccount?: (query: string) => Promise<readonly DirectoryAccountOption[]>;
   titleLevel?: "h1" | "h2";
 }
 
@@ -84,6 +96,28 @@ function initialsFor(name: string, supplied?: string) {
     .toUpperCase() || "M";
 }
 
+export function calculateSupportTimeRemaining(expiresAtIso: string, nowMs: number = Date.now()): {
+  secondsRemaining: number;
+  minutesRemaining: number;
+  isExpired: boolean;
+  label: string;
+} {
+  const expiryMs = new Date(expiresAtIso).getTime();
+  if (Number.isNaN(expiryMs)) {
+    return { secondsRemaining: 0, minutesRemaining: 0, isExpired: true, label: "Session expired" };
+  }
+  const diffMs = expiryMs - nowMs;
+  if (diffMs <= 0) {
+    return { secondsRemaining: 0, minutesRemaining: 0, isExpired: true, label: "Session expired" };
+  }
+  const secondsRemaining = Math.floor(diffMs / 1000);
+  const minutesRemaining = Math.ceil(secondsRemaining / 60);
+  const label = minutesRemaining <= 1
+    ? "Less than 1 minute remaining"
+    : `${minutesRemaining} minutes remaining`;
+  return { secondsRemaining, minutesRemaining, isExpired: false, label };
+}
+
 export function formatSupportDateTime(timestamp: SupportTimestamp) {
   const date = new Date(timestamp.iso);
   if (Number.isNaN(date.getTime())) return `${timestamp.iso} (${timestamp.timeZone})`;
@@ -104,7 +138,9 @@ export function formatSupportDateTime(timestamp: SupportTimestamp) {
 }
 
 export function SupportModePanel({
-  member,
+  member = null,
+  accountId = undefined,
+  expectedTargetRevision = undefined,
   scope = DEFAULT_SCOPE,
   categories = DEFAULT_CATEGORIES,
   initialCategory = categories[0]?.value ?? "other",
@@ -113,26 +149,76 @@ export function SupportModePanel({
   busy = false,
   error = null,
   onStart,
+  onSearchAccount,
   titleLevel = "h2",
 }: SupportModePanelProps) {
   const categoryId = useId();
   const reasonId = useId();
   const helpId = useId();
   const errorId = useId();
+  const searchId = useId();
   const startingCategory = categories.some((option) => option.value === initialCategory)
     ? initialCategory
     : categories[0]?.value ?? "other";
   const [category, setCategory] = useState<SupportReasonCategory>(startingCategory);
   const [reason, setReason] = useState(initialReason.slice(0, SUPPORT_REASON_MAX_LENGTH));
+  const [selectedMember, setSelectedMember] = useState<SupportMemberSummary | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>(undefined);
+  const [selectedRevision, setSelectedRevision] = useState<number | undefined>(undefined);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<readonly DirectoryAccountOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+
+  const activeMember = selectedMember ?? member;
+  const activeAccountId = selectedAccountId ?? accountId;
+  const activeRevision = selectedRevision ?? expectedTargetRevision;
+  const hasMember = Boolean(activeMember?.displayName && activeMember.displayName !== "No member selected")
+    || Boolean(activeAccountId);
   const trimmedReason = reason.trim();
   const reasonTooShort = trimmedReason.length < SUPPORT_REASON_MIN_LENGTH;
-  const actionDisabled = disabled || busy || reasonTooShort || !member.displayName.trim();
+  const actionDisabled = disabled || busy || reasonTooShort || !hasMember;
   const PageTitle = titleLevel === "h1" ? "h1" : "h2";
+
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!searchQuery.trim() || !onSearchAccount || searching) return;
+    setSearching(true);
+    setSearchError("");
+    try {
+      const results = await onSearchAccount(searchQuery.trim());
+      setSearchResults(results);
+      if (results.length === 0) {
+        setSearchError("No matching accounts found.");
+      }
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : "Account search failed.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function handleSelectAccount(account: DirectoryAccountOption) {
+    setSelectedMember({
+      displayName: account.displayName,
+      placementLabel: account.placementLabel,
+      accountStatusLabel: account.accountStatusLabel,
+    });
+    setSelectedAccountId(account.id);
+    setSelectedRevision(account.accountRevision);
+    setSearchResults([]);
+    setSearchQuery("");
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (actionDisabled) return;
-    void onStart({ category, reason: trimmedReason });
+    void onStart({
+      category,
+      reason: trimmedReason,
+      accountId: activeAccountId,
+      expectedTargetRevision: activeRevision,
+    });
   }
 
   return (
@@ -140,7 +226,7 @@ export function SupportModePanel({
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="max-w-2xl">
           <p className="admin-eyebrow">Administrator support</p>
-          <PageTitle id={`${categoryId}-title`} className="mt-2 text-2xl font-bold tracking-[-0.03em] text-[#27343d]">Start read-only support</PageTitle>
+          <PageTitle id={`${categoryId}-title`} className="mt-2 text-2xl font-bold tracking-[-0.03em] text-[#27343d]">Support Mode</PageTitle>
           <p className="mt-2 text-base leading-7 text-[#606861]">
             Open a short support session for this member. The member remains the subject, and no account, credential, or schedule change is available.
           </p>
@@ -151,19 +237,85 @@ export function SupportModePanel({
         </span>
       </div>
 
-      <div className="mt-5 rounded-[20px] border border-[#d7d0c5] bg-[#f4f1eb] p-4" aria-label="Member identity summary">
-        <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#f3e3dc] text-sm font-extrabold text-[#7f3929]">
-            {initialsFor(member.displayName, member.initials)}
-          </span>
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#606861]">Member</p>
-            <p className="mt-1 break-words text-base font-bold text-[#27343d]">{member.displayName}</p>
-            {member.placementLabel && <p className="mt-1 break-words text-sm leading-6 text-[#606861]">{member.placementLabel}</p>}
-            {member.accountStatusLabel && <p className="mt-1 break-words text-sm leading-6 text-[#606861]">{member.accountStatusLabel}</p>}
+      {hasMember && activeMember ? (
+        <div className="mt-5 rounded-[20px] border border-[#d7d0c5] bg-[#f4f1eb] p-4" aria-label="Member identity summary">
+          <div className="flex min-w-0 items-start gap-3">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[#f3e3dc] text-sm font-extrabold text-[#7f3929]">
+              {initialsFor(activeMember.displayName, activeMember.initials)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold uppercase tracking-[0.08em] text-[#606861]">Member</p>
+              <p className="mt-1 break-words text-base font-bold text-[#27343d]">{activeMember.displayName}</p>
+              {activeMember.placementLabel && <p className="mt-1 break-words text-sm leading-6 text-[#606861]">{activeMember.placementLabel}</p>}
+              {activeMember.accountStatusLabel && <p className="mt-1 break-words text-sm leading-6 text-[#606861]">{activeMember.accountStatusLabel}</p>}
+            </div>
+            {onSearchAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMember(null);
+                  setSelectedAccountId(undefined);
+                  setSelectedRevision(undefined);
+                }}
+                className="text-xs font-bold text-[#7f3929] underline underline-offset-4"
+              >
+                Change member
+              </button>
+            )}
           </div>
         </div>
-      </div>
+      ) : onSearchAccount ? (
+        <div className="mt-5 rounded-[20px] border border-[#d7d0c5] bg-[#f4f1eb] p-4">
+          <form onSubmit={handleSearch} className="space-y-3">
+            <label htmlFor={searchId} className="block text-sm font-bold text-[#374558]">
+              Choose member from directory
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={searchId}
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search by display name or email"
+                className={`${fieldClass} min-h-11 flex-1 text-base`}
+              />
+              <button
+                type="submit"
+                disabled={searching || !searchQuery.trim()}
+                className={`${buttonSecondary} shrink-0`}
+              >
+                {searching ? "Searching..." : "Search"}
+              </button>
+            </div>
+            {searchError && <p role="alert" className="text-sm font-semibold text-[#862f22]">{searchError}</p>}
+          </form>
+          {searchResults.length > 0 && (
+            <ul className="mt-3 divide-y divide-[#d7d0c5] rounded-xl border border-[#d7d0c5] bg-white" aria-label="Directory search results">
+              {searchResults.map((account) => (
+                <li key={account.id} className="p-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#27343d]">{account.displayName}</p>
+                      {account.placementLabel && <p className="text-xs text-[#606861]">{account.placementLabel}</p>}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAccount(account)}
+                      className={`${buttonPrimary} text-xs`}
+                    >
+                      Select
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <div className="mt-5 rounded-[20px] border border-[#d7d0c5] bg-[#f4f1eb] p-4">
+          <p className="text-sm font-semibold text-[#606861]">No member selected for support mode.</p>
+        </div>
+      )}
 
       <div className="mt-5 rounded-[20px] border border-[#e2c8bd] bg-[#fff8f4] p-4" aria-labelledby={`${categoryId}-scope-title`}>
         <div className="flex items-start gap-3">
@@ -171,7 +323,7 @@ export function SupportModePanel({
           <div className="min-w-0">
             <h3 id={`${categoryId}-scope-title`} className="text-sm font-bold text-[#7f3929]">Exact support scope</h3>
             <p className="mt-1 text-sm leading-6 text-[#606861]">This session is read only and expires after 15 minutes. It cannot open credentials, make changes, export data, or open Administrator tools.</p>
-            <ul className="mt-3 grid gap-2 text-sm leading-6 text-[#4f5954] sm:grid-cols-2">
+            <ul className="mt-3 grid gap-2 text-sm leading-6 text-[#4f5961] sm:grid-cols-2">
               {scope.map((item) => <li key={item} className="flex min-w-0 items-start gap-2"><span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-[#c9856b]" /><span className="break-words">{item}</span></li>)}
             </ul>
           </div>
@@ -232,9 +384,10 @@ export function SupportModeActiveBanner({
   const titleId = useId();
   const detailId = useId();
   const expirationLabel = formatSupportDateTime(expiresAt);
+  const remaining = calculateSupportTimeRemaining(expiresAt.iso);
 
   return (
-    <aside className="w-full border-b border-[#d7d0c5] bg-[#fff8f4] px-4 py-3 text-[#27343d] shadow-[0_1px_4px_rgb(39_52_61_/_6%)] sm:px-6" role="region" aria-labelledby={titleId} aria-describedby={detailId} data-support-mode-banner>
+    <aside className="w-full border-b border-[#d7d0c5] bg-[#fff8f4] px-4 py-3 text-[#27343d] shadow-[0_1px_4px_rgb(39_52_61_/_6%)] sm:px-6" role="region" aria-label="Support mode active" aria-describedby={detailId} data-support-mode-banner>
       <div className="mx-auto flex max-w-6xl flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[#f3e3dc] text-[#8f5844]" aria-hidden="true"><ShieldCheck className="size-5" /></span>
@@ -249,6 +402,7 @@ export function SupportModeActiveBanner({
             <dl className="mt-2 grid gap-x-5 gap-y-1 text-sm leading-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,auto)]">
               <div className="min-w-0"><dt className="inline font-bold text-[#606861]">Reason: </dt><dd className="inline break-words">{reason.trim() || "No reason recorded"}</dd></div>
               <div className="min-w-0"><dt className="inline font-bold text-[#606861]">Expires: </dt><dd className="inline break-words tabular-nums">{expirationLabel}</dd></div>
+              <div className="min-w-0"><dt className="inline font-bold text-[#606861]">Time remaining: </dt><dd className="inline break-words tabular-nums">{remaining.label}</dd></div>
             </dl>
           </div>
         </div>

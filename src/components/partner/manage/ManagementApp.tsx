@@ -14,13 +14,23 @@ import { InvitationsPanel, type InvitationPreset } from "./InvitationsPanel";
 import { MemberActivityPanel, type MemberActivityEntry } from "@/components/MemberActivityPanel";
 import { MembersAccessPanel } from "./MembersAccessPanel";
 import { OverviewPanel } from "./OverviewPanel";
-import { SupportModeActiveBanner, SupportModePanel, type SupportMemberSummary, type SupportModeStartInput } from "./SupportModePanel";
+import { SupportModeActiveBanner, SupportModePanel, type DirectoryAccountOption, type SupportMemberSummary, type SupportModeStartInput } from "./SupportModePanel";
 import { StructurePanel, type ArchiveTarget, type EditStructureTarget, type LeaderTarget } from "./StructurePanel";
 import { SupportPanel } from "./SupportPanel";
 import { SystemStatusPanel, type SystemStatusData } from "./SystemStatusPanel";
-import { beginManagementLoad, partnerManagementClient, saveMemberChanges } from "./client";
+import {
+  beginManagementLoad,
+  exitSupportModeSession,
+  fetchAdminAccountDetail,
+  fetchSupportMemberActivity,
+  fetchSupportSessionContext,
+  partnerManagementClient,
+  saveMemberChanges,
+  searchDirectoryAccounts,
+  startSupportModeSession,
+} from "./client";
 import { buttonPrimary, buttonSecondary, Feedback, fieldClass, LoadingWorkspace, Modal } from "./ui";
-import type { ManagementSnapshot, MemberRecord, MemberTitle, PartnerManagementClient } from "./types";
+import type { ManagementSnapshot, MemberRecord, MemberTitle, PartnerManagementClient, SupportSessionContextDto } from "./types";
 import { generatedGroupNames, generatedUnitNames } from "@/lib/partner/organization-names";
 
 type Tab = "overview" | "accounts" | "apps" | "system-status" | "support-mode" | "activity" | "invitations" | "access" | "audit" | "organization" | "worship" | "support" | "transfer";
@@ -85,11 +95,6 @@ const PREVIEW_SUPPORT_MEMBER: SupportMemberSummary = {
   initials: "HQ",
   placementLabel: "Young Adults · North Circle · Unit A",
   accountStatusLabel: "Active account",
-};
-
-const ADMIN_SUPPORT_PLACEHOLDER: SupportMemberSummary = {
-  displayName: "No member selected",
-  accountStatusLabel: "Support mode is not enabled on this route.",
 };
 
 const ADMIN_SUPPORT_SCOPE = [
@@ -164,6 +169,59 @@ export function ManagementApp({
   const [refreshing, setRefreshing] = useState(false);
   const [previewSupportActive, setPreviewSupportActive] = useState(false);
   const [previewSupportReason, setPreviewSupportReason] = useState("");
+
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [activeSupportSession, setActiveSupportSession] = useState<SupportSessionContextDto | null>(null);
+  const [realActivity, setRealActivity] = useState<readonly MemberActivityEntry[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [selectedDirectoryMember, setSelectedDirectoryMember] = useState<SupportMemberSummary | null>(null);
+  const [selectedAccountId, setSelectedAccountId] = useState<string | undefined>(undefined);
+  const [selectedRevision, setSelectedRevision] = useState<number | undefined>(undefined);
+
+  const accountQuery = searchParams.get("account");
+
+  useEffect(() => {
+    if (!preview && accountQuery) {
+      void fetchAdminAccountDetail(accountQuery).then((acc) => {
+        setSelectedDirectoryMember({
+          displayName: acc.displayName,
+          placementLabel: acc.placement ? `${acc.placement.ageGroupName} / ${acc.placement.groupName} / ${acc.placement.unitName}` : undefined,
+          accountStatusLabel: acc.effectiveState,
+        });
+        setSelectedAccountId(acc.id);
+        setSelectedRevision(acc.accountRevision);
+      }).catch(() => undefined);
+    }
+  }, [preview, accountQuery]);
+
+  useEffect(() => {
+    if (!preview) {
+      void fetchSupportSessionContext().then((ctx) => {
+        setActiveSupportSession(ctx);
+      }).catch(() => undefined);
+    }
+  }, [preview]);
+
+  useEffect(() => {
+    if (!preview && requestedTab === "activity") {
+      let active = true;
+      fetchSupportMemberActivity()
+        .then((entries) => {
+          if (active) setRealActivity(entries);
+        })
+        .catch((err) => {
+          if (active) setActivityError(err instanceof Error ? err.message : "Support activity could not be loaded.");
+        })
+        .finally(() => {
+          if (active) setActivityLoading(false);
+        });
+      return () => {
+        active = false;
+      };
+    }
+  }, [preview, requestedTab]);
 
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
@@ -245,10 +303,67 @@ export function ManagementApp({
       }, ...PREVIEW_ACTIVITY]
     : PREVIEW_ACTIVITY;
 
-  function handleSupportStart({ reason }: SupportModeStartInput) {
-    if (!preview) return;
-    setPreviewSupportReason(reason);
-    setPreviewSupportActive(true);
+  async function handleSupportStart(input: SupportModeStartInput) {
+    if (preview) {
+      setPreviewSupportReason(input.reason);
+      setPreviewSupportActive(true);
+      return;
+    }
+    const targetAccountId = input.accountId || selectedAccountId || (accountQuery && accountQuery.startsWith("usr_") ? accountQuery : undefined);
+    if (!targetAccountId) {
+      setSupportError("Please choose a member from the directory before starting support mode.");
+      return;
+    }
+    const targetRevision = input.expectedTargetRevision ?? selectedRevision ?? 0;
+    setSupportBusy(true);
+    setSupportError(null);
+    try {
+      await startSupportModeSession({
+        accountId: targetAccountId,
+        expectedTargetRevision: targetRevision,
+        reason: input.reason,
+        category: input.category,
+      });
+      router.push("/");
+    } catch (err) {
+      setSupportError(err instanceof Error ? err.message : "Support mode could not be started.");
+    } finally {
+      setSupportBusy(false);
+    }
+  }
+
+  async function handleSupportExit() {
+    if (preview) {
+      setPreviewSupportActive(false);
+      return;
+    }
+    try {
+      await exitSupportModeSession();
+      setActiveSupportSession(null);
+      router.refresh();
+    } catch (err) {
+      setFeedback({ kind: "error", text: err instanceof Error ? err.message : "Support mode could not be closed." });
+    }
+  }
+
+  async function handleSearchAccount(query: string): Promise<readonly DirectoryAccountOption[]> {
+    if (preview) {
+      return [{
+        id: "usr_preview_member",
+        displayName: PREVIEW_SUPPORT_MEMBER.displayName,
+        placementLabel: PREVIEW_SUPPORT_MEMBER.placementLabel,
+        accountStatusLabel: PREVIEW_SUPPORT_MEMBER.accountStatusLabel,
+        accountRevision: 1,
+      }];
+    }
+    const accounts = await searchDirectoryAccounts(query);
+    return accounts.map((acc) => ({
+      id: acc.id,
+      displayName: acc.displayName,
+      placementLabel: acc.placement ? `${acc.placement.ageGroupName} / ${acc.placement.groupName} / ${acc.placement.unitName}` : undefined,
+      accountStatusLabel: acc.effectiveState,
+      accountRevision: acc.accountRevision,
+    }));
   }
 
   async function refreshAfterSave(successText: string) {
@@ -320,14 +435,52 @@ export function ManagementApp({
       {!preview && legacyLoading && tab !== "accounts" && tab !== "access" && tab !== "invitations" && <p className="mb-4 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-950">Legacy roster data is still loading. Accounts, Access, and Invitations are already available from authoritative account services.</p>}
       {!preview && snapshot.legacyDataUnavailable && tab !== "accounts" && tab !== "access" && tab !== "invitations" && <p className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">Some legacy roster data is unavailable. Accounts, Access, and Invitations remain available from their authoritative account services.</p>}
       {preview && previewSupportActive && <SupportModeActiveBanner actorDisplayName={snapshot.viewer.name} subjectDisplayName={PREVIEW_SUPPORT_MEMBER.displayName} reason={previewSupportReason} expiresAt={PREVIEW_SUPPORT_EXPIRY} onExit={() => setPreviewSupportActive(false)} />}
+      {!preview && activeSupportSession && activeSupportSession.session && activeSupportSession.subject && (
+        <SupportModeActiveBanner
+          actorDisplayName={snapshot.viewer.name}
+          subjectDisplayName={activeSupportSession.subject.displayName}
+          reason={activeSupportSession.session.reason}
+          expiresAt={{ iso: activeSupportSession.session.expiresAt, timeZone: "America/Los_Angeles" }}
+          onExit={handleSupportExit}
+        />
+      )}
       {feedback && <Feedback kind={feedback.kind} onDismiss={() => setFeedback(null)}><span>{feedback.text}</span>{refreshFailureText && <button type="button" disabled={refreshing} onClick={() => void retryRefresh()} className="ml-3 inline-flex min-h-9 items-center rounded-xl border border-current px-3 text-xs font-bold disabled:opacity-50">{refreshing ? "Refreshing…" : "Retry refresh"}</button>}</Feedback>}
 
       {tab === "overview" && (legacyReady ? <OverviewPanel snapshot={snapshot} basePath={basePath} preview={preview} /> : <LegacyDataStatePanel subject="Overview" unavailable={snapshot.legacyDataUnavailable} onRetry={() => { void load().catch(() => undefined); }} />)}
       {tab === "accounts" && <AccountDirectoryPanel basePath={basePath} viewerRole={snapshot.viewer.role} preview={preview} />}
       {tab === "apps" && <AppsPanel apps={preview ? PREVIEW_APPS : []} titleLevel="h1" />}
       {tab === "system-status" && <SystemStatusPanel status={preview ? PREVIEW_SYSTEM_STATUS : null} titleLevel="h1" />}
-      {tab === "support-mode" && <SupportModePanel member={preview ? PREVIEW_SUPPORT_MEMBER : ADMIN_SUPPORT_PLACEHOLDER} scope={ADMIN_SUPPORT_SCOPE} disabled={!preview} onStart={handleSupportStart} titleLevel="h1" />}
-      {tab === "activity" && <MemberActivityPanel entries={preview ? previewActivity : []} memberDisplayName={preview ? PREVIEW_SUPPORT_MEMBER.displayName : undefined} titleLevel="h1" />}
+      {tab === "support-mode" && (
+        <SupportModePanel
+          member={preview ? PREVIEW_SUPPORT_MEMBER : (selectedDirectoryMember ?? null)}
+          accountId={preview ? undefined : selectedAccountId}
+          expectedTargetRevision={preview ? undefined : selectedRevision}
+          scope={ADMIN_SUPPORT_SCOPE}
+          disabled={false}
+          busy={supportBusy}
+          error={supportError}
+          onStart={handleSupportStart}
+          onSearchAccount={handleSearchAccount}
+          titleLevel="h1"
+        />
+      )}
+      {tab === "activity" && (
+        <MemberActivityPanel
+          entries={preview ? previewActivity : realActivity}
+          memberDisplayName={preview ? PREVIEW_SUPPORT_MEMBER.displayName : (activeSupportSession?.subject.displayName ?? selectedDirectoryMember?.displayName)}
+          loading={activityLoading}
+          error={activityError}
+          onRetry={() => {
+            setActivityLoading(true);
+            setActivityError(null);
+            void fetchSupportMemberActivity()
+              .then((entries) => setRealActivity(entries))
+              .catch((err) => setActivityError(err instanceof Error ? err.message : "Support activity could not be loaded."))
+              .finally(() => setActivityLoading(false));
+          }}
+          titleLevel="h1"
+        />
+      )}
       {tab === "organization" && (legacyReady ? <StructurePanel ageGroups={snapshot.ageGroups} selectedAgeGroupId={selectedAgeGroupId} viewerRole={snapshot.viewer.role} viewerGroupId={snapshot.viewer.groupId} onSelectAgeGroup={setSelectedAgeGroupId} onAdd={(kind, context) => {
         const ageGroup = snapshot.ageGroups.find((item) => item.id === context?.ageGroupId);
         const group = ageGroup?.groups.find((item) => item.id === context?.groupId);

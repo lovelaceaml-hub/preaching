@@ -65,7 +65,7 @@ export function canonicalManagementPath(searchParams: RouteSearchParams = new UR
       : requestedTab;
   if (!normalizedTab || !ADMINISTRATOR_TABS.includes(normalizedTab as (typeof ADMINISTRATOR_TABS)[number])) return "/manage";
   const account = firstSearchParam(searchParams, "account");
-  const accountState = (normalizedTab === "accounts" || normalizedTab === "access" || normalizedTab === "audit") && account && OPAQUE_ACCOUNT_ID.test(account)
+  const accountState = (normalizedTab === "accounts" || normalizedTab === "access" || normalizedTab === "audit" || normalizedTab === "support-mode" || normalizedTab === "activity") && account && OPAQUE_ACCOUNT_ID.test(account)
     ? `&account=${encodeURIComponent(account)}`
     : "";
   const action = firstSearchParam(searchParams, "action");
@@ -102,16 +102,48 @@ export function transferTabHref(
   return `${basePath}?${params.toString()}`;
 }
 
+export const MEMBER_SECTION_VIEWS = ["module-access", "activity"] as const;
+export type MemberSectionView = (typeof MEMBER_SECTION_VIEWS)[number];
+
+export function validatedMemberView(value: string | null): MemberSectionView | null {
+  return value && MEMBER_SECTION_VIEWS.includes(value as MemberSectionView)
+    ? (value as MemberSectionView)
+    : null;
+}
 
 export function validatedInvitationStatus(value: string | null): string | null {
   return value && INVITATION_STATUS_FILTER.test(value) ? value : null;
 }
 
-/** Account setup is the only query state allowed on the canonical account page. */
+/** Account setup, module-access explanation, and member activity are the only query states allowed on the canonical account page. */
 export function canonicalAccountPath(searchParams: RouteSearchParams = new URLSearchParams()): string {
-  return firstSearchParam(searchParams, "setupUsername") === "1"
-    ? "/me?setupUsername=1"
-    : "/me";
+  if (firstSearchParam(searchParams, "setupUsername") === "1") {
+    return "/me?setupUsername=1";
+  }
+  const view = validatedMemberView(firstSearchParam(searchParams, "view"));
+  if (view) {
+    return `/me?view=${encodeURIComponent(view)}`;
+  }
+  return "/me";
+}
+
+/** Module-access explanation and member activity are the only query states allowed on the canonical home page. */
+export function canonicalHomePath(searchParams: RouteSearchParams = new URLSearchParams()): string {
+  const view = validatedMemberView(firstSearchParam(searchParams, "view"));
+  if (view) {
+    return `/?view=${encodeURIComponent(view)}`;
+  }
+  return "/";
+}
+
+export function memberActivityHref(basePath: string = "/me"): string {
+  const cleanBase = basePath.split("?")[0] || "/me";
+  return `${cleanBase}?view=activity`;
+}
+
+export function moduleAccessHref(basePath: string = "/"): string {
+  const cleanBase = basePath.split("?")[0] || "/";
+  return `${cleanBase}${cleanBase.endsWith("/") ? "" : "/"}?view=module-access`;
 }
 
 export function isPartnerPublicPath(pathname: string): boolean {
@@ -139,7 +171,7 @@ export function canonicalSessionReturnPath(pathname: string, search = ""): strin
  *
  * Bare `/partner` is deliberately NOT allowed: the Preaching Companion module
  * is closed (`PREACHING_COMPANION_ENABLED` unset), so `/partner` answers 404,
- * landing a fresh sign-in there is a dead end. Deeper `/partner/…` pages stay
+ * landing a fresh sign-in there is a dead end. Deeper `/partner/...` pages stay
  * allowed because account pages such as `/partner/me` live there. `/rooms` is
  * allowed so "Sign in to book" can hand back to the schedule the person was
  * looking at.
@@ -152,7 +184,9 @@ export function safePartnerReturnTo(value: string | null | undefined): string {
       ? canonicalManagementPath(parsed.searchParams)
       : parsed.pathname === "/partner/me" || parsed.pathname === "/me"
         ? canonicalAccountPath(parsed.searchParams)
-        : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+        : parsed.pathname === "/"
+          ? canonicalHomePath(parsed.searchParams)
+          : `${parsed.pathname}${parsed.search}${parsed.hash}`;
     const isPrivateAppPath =
       parsed.origin === "http://partner.local" &&
       (
