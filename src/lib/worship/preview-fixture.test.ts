@@ -2,14 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const ORIGINAL_OVERRIDE = process.env.LV_ZION_PREVIEW_REFERENCE_DATE;
 
-function todayInLasVegas(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
+// Kept in sync with PINNED_REFERENCE_DATE in preview-fixture.ts: the fixture
+// is pinned rather than clock-driven, so its default output never changes.
+const PINNED_REFERENCE_DATE = "2026-08-10";
+const PINNED_TUESDAY_SERVICE_DATE = "2026-08-11";
+const PINNED_SATURDAY_SERVICE_DATE = "2026-08-15";
 
 async function loadFixtureWithReferenceDate(referenceDate?: string) {
   vi.resetModules();
@@ -31,19 +28,28 @@ describe("Worship preview fixture dates", () => {
     vi.resetModules();
   });
 
-  it("never yields a service date before today", async () => {
+  it("defaults to the pinned reference date, not the real clock", async () => {
     const fixture = await loadFixtureWithReferenceDate();
-    const today = todayInLasVegas();
-    const allServiceDates = [
-      ...fixture.worshipPreviewWorkspace.services.map((service) => service.serviceDate),
-      ...fixture.worshipPreviewSnapshot.services.map((service) => service.serviceDate),
-    ];
-    for (const serviceDate of allServiceDates) {
-      expect(serviceDate >= today).toBe(true);
-    }
+
+    expect(fixture.worshipPreviewReferenceDate()).toBe(PINNED_REFERENCE_DATE);
+    expect(
+      fixture.worshipPreviewWorkspace.services.map((service) => service.serviceDate),
+    ).toEqual([
+      PINNED_TUESDAY_SERVICE_DATE,
+      PINNED_SATURDAY_SERVICE_DATE,
+      PINNED_SATURDAY_SERVICE_DATE,
+      PINNED_SATURDAY_SERVICE_DATE,
+    ]);
+    expect(
+      fixture.worshipPreviewSnapshot.services.map((service) => service.serviceDate),
+    ).toEqual([
+      PINNED_SATURDAY_SERVICE_DATE,
+      PINNED_TUESDAY_SERVICE_DATE,
+      PINNED_SATURDAY_SERVICE_DATE,
+    ]);
   });
 
-  it("keeps the Tuesday-then-Saturday pattern and spacing relative to today", async () => {
+  it("keeps the Tuesday-then-Saturday pattern and spacing for the default (pinned) date", async () => {
     const fixture = await loadFixtureWithReferenceDate();
     const workspaceDates = fixture.worshipPreviewWorkspace.services.map(
       (service) => service.serviceDate,
@@ -84,9 +90,9 @@ describe("Worship preview fixture dates", () => {
     ).toEqual(first.worshipPreviewWorkspace.services.map((service) => service.serviceDate));
   });
 
-  it("falls back to today's date when the override is not a YYYY-MM-DD string", async () => {
+  it("falls back to the pinned reference date when the override is not a YYYY-MM-DD string", async () => {
     const fixture = await loadFixtureWithReferenceDate("not-a-date");
 
-    expect(fixture.worshipPreviewReferenceDate()).toBe(todayInLasVegas());
+    expect(fixture.worshipPreviewReferenceDate()).toBe(PINNED_REFERENCE_DATE);
   });
 });

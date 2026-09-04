@@ -1250,6 +1250,66 @@ export async function replaceWorshipCompatibleRolePairs(
   return { departmentId, pairs: uniquePairs };
 }
 
+/**
+ * The literal INSERT and audit row behind department creation, factored out
+ * so the canonical Sheet import can create a department inside its own
+ * already-open transaction using the department id already committed in the
+ * Sheet's protected metadata, rather than the fresh id this function's public
+ * caller mints for an admin-authored create. Takes `tx` directly rather than
+ * opening its own transaction: `PartnerSql`'s transaction handle has no
+ * `.begin` of its own (postgres.js gives a transaction-scoped `sql` only
+ * `.savepoint`), so nesting a second `db.transaction()` call inside one that
+ * is already open fails outright rather than deadlocking or savepointing.
+ * `ON CONFLICT (id) DO NOTHING` is a no-op for the public path's fresh
+ * `newId()` value; it only matters for a concurrent Sheet import racing to
+ * create the same missing department, where it lets the loser skip its own
+ * audit row for a department it did not actually create.
+ */
+async function insertWorshipDepartmentRow(
+  tx: PartnerSql,
+  actor: PartnerActor,
+  input: {
+    id: string;
+    name: string;
+    slug: string;
+    sortOrder: number;
+    auditAfter?: Record<string, unknown>;
+  },
+) {
+  const now = new Date().toISOString();
+  const inserted = await tx.run(
+    `INSERT INTO worship_departments
+      (id, name, slug, sort_order, default_assignment_mode,
+       auto_assign_strategy, roster_revision, created_by_user_id,
+       created_at, updated_at)
+     VALUES (?, ?, ?, ?, 'manual', 'balanced', 1, ?, ?, ?)
+     ON CONFLICT (id) DO NOTHING`,
+    [input.id, input.name, input.slug, input.sortOrder, actor.user.id, now, now],
+  );
+  if (inserted.changes > 0) {
+    await audit(tx, {
+      actorUserId: actor.user.id,
+      departmentId: input.id,
+      action: "department_created",
+      resourceType: "department",
+      resourceId: input.id,
+      after: input.auditAfter ?? {
+        name: input.name,
+        slug: input.slug,
+        sortOrder: input.sortOrder,
+        defaultAssignmentMode: "manual",
+      },
+    });
+  }
+  return {
+    id: input.id,
+    name: input.name,
+    slug: input.slug,
+    sortOrder: input.sortOrder,
+    archivedAt: null,
+  };
+}
+
 export async function createWorshipDepartment(
   actor: PartnerActor,
   input: Record<string, unknown>,
@@ -1264,26 +1324,9 @@ export async function createWorshipDepartment(
       ? 0
       : integer(input.sortOrder, "Sort order", -10_000, 10_000);
   const departmentId = newId("wdep");
-  const now = new Date().toISOString();
-  await db.transaction(async (tx) => {
-    await tx.run(
-      `INSERT INTO worship_departments
-        (id, name, slug, sort_order, default_assignment_mode,
-         auto_assign_strategy, roster_revision, created_by_user_id,
-         created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'manual', 'balanced', 1, ?, ?, ?)`,
-      [departmentId, name, slug, sortOrder, actor.user.id, now, now],
-    );
-    await audit(tx, {
-      actorUserId: actor.user.id,
-      departmentId,
-      action: "department_created",
-      resourceType: "department",
-      resourceId: departmentId,
-      after: { name, slug, sortOrder, defaultAssignmentMode: "manual" },
-    });
-  });
-  return { id: departmentId, name, slug, sortOrder, archivedAt: null };
+  return db.transaction((tx) =>
+    insertWorshipDepartmentRow(tx, actor, { id: departmentId, name, slug, sortOrder }),
+  );
 }
 
 export async function updateWorshipDepartment(
@@ -1441,6 +1484,85 @@ export async function previewWorshipDutyRoleColumn(
   };
 }
 
+/**
+ * The literal INSERT and audit row behind duty-role creation, factored out so
+ * the canonical Sheet import can create a role inside its own already-open
+ * transaction using the role_id, department_id, and Sheet column already
+ * committed in the Sheet's protected metadata, never a fresh
+ * `gateway.createRoleColumn` allocation, which this import scenario cannot
+ * use: that call refuses outright ("This role already has a Sheet column")
+ * whenever `role_id` is already present in `_LVZION_META`, which by
+ * definition it always is for a role the import can see at all. Takes `tx`
+ * directly rather than opening its own transaction, for the same reason
+ * `insertWorshipDepartmentRow` does. `ON CONFLICT (id) DO NOTHING` is a no-op
+ * for the public path's fresh `newId()` value; it only matters for a
+ * concurrent Sheet import racing to create the same missing role.
+ */
+async function insertWorshipDutyRoleRow(
+  tx: PartnerSql,
+  actor: PartnerActor,
+  input: {
+    id: string;
+    departmentId: string;
+    name: string;
+    sheetColumnKey: string;
+    sheetHeader: string;
+    positionsPerService: number;
+    isPresider: boolean;
+    sortOrder: number;
+    auditAfter?: Record<string, unknown>;
+  },
+) {
+  const now = new Date().toISOString();
+  const inserted = await tx.run(
+    `INSERT INTO worship_duty_roles
+      (id, department_id, name, stable_key, sheet_column_key, sheet_header,
+       positions_per_service, is_presider, sort_order, created_by_user_id,
+       created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      input.id,
+      input.departmentId,
+      input.name,
+      stableKey(input.name, input.id),
+      input.sheetColumnKey,
+      input.sheetHeader,
+      input.positionsPerService,
+      input.isPresider,
+      input.sortOrder,
+      actor.user.id,
+      now,
+      now,
+    ],
+  );
+  if (inserted.changes > 0) {
+    await audit(tx, {
+      actorUserId: actor.user.id,
+      departmentId: input.departmentId,
+      action: "duty_role_created",
+      resourceType: "duty_role",
+      resourceId: input.id,
+      after: input.auditAfter ?? {
+        name: input.name,
+        sheetColumnKey: input.sheetColumnKey,
+        positionsPerService: input.positionsPerService,
+        isPresider: input.isPresider,
+        sortOrder: input.sortOrder,
+      },
+    });
+  }
+  return {
+    id: input.id,
+    departmentId: input.departmentId,
+    name: input.name,
+    sheetColumnKey: input.sheetColumnKey,
+    positionsPerService: input.positionsPerService,
+    isPresider: input.isPresider,
+    sortOrder: input.sortOrder,
+  };
+}
+
 export async function createWorshipDutyRole(
   actor: PartnerActor,
   input: Record<string, unknown>,
@@ -1489,45 +1611,20 @@ export async function createWorshipDutyRole(
     );
   }
   const sheetColumnKey = roleId;
-  const now = new Date().toISOString();
+  let record: Awaited<ReturnType<typeof insertWorshipDutyRoleRow>>;
   try {
-    await db.transaction(async (tx) => {
-      await tx.run(
-        `INSERT INTO worship_duty_roles
-          (id, department_id, name, stable_key, sheet_column_key, sheet_header,
-           positions_per_service, is_presider, sort_order, created_by_user_id,
-           created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          roleId,
-          departmentId,
-          name,
-          stableKey(name, roleId),
-          sheetColumnKey,
-          name,
-          positionsPerService,
-          isPresider,
-          sortOrder,
-          actor.user.id,
-          now,
-          now,
-        ],
-      );
-      await audit(tx, {
-        actorUserId: actor.user.id,
+    record = await db.transaction((tx) =>
+      insertWorshipDutyRoleRow(tx, actor, {
+        id: roleId,
         departmentId,
-        action: "duty_role_created",
-        resourceType: "duty_role",
-        resourceId: roleId,
-        after: {
-          name,
-          sheetColumnKey,
-          positionsPerService,
-          isPresider,
-          sortOrder,
-        },
-      });
-    });
+        name,
+        sheetColumnKey,
+        sheetHeader: name,
+        positionsPerService,
+        isPresider,
+        sortOrder,
+      }),
+    );
   } catch {
     throw new WorshipDataError(
       "role_metadata_save_failed",
@@ -1535,16 +1632,7 @@ export async function createWorshipDutyRole(
       503,
     );
   }
-  return {
-    id: roleId,
-    departmentId,
-    name,
-    sheetColumnKey,
-    sheetColumnLabel: column,
-    positionsPerService,
-    isPresider,
-    sortOrder,
-  };
+  return { ...record, sheetColumnLabel: column };
 }
 
 export async function updateWorshipDutyRole(
@@ -2003,13 +2091,53 @@ interface CanonicalSheetServiceImport {
   name: string;
 }
 
+interface CanonicalSheetDepartmentToCreate {
+  id: string;
+  name: string;
+  slug: string;
+  sortOrder: number;
+}
+
+interface CanonicalSheetRoleToCreate {
+  roleId: string;
+  departmentId: string;
+  name: string;
+  sheetColumnKey: string;
+  sheetHeader: string;
+}
+
 interface CanonicalSheetImportPlan {
   revision: string;
   services: CanonicalSheetServiceImport[];
   assignments: CanonicalSheetAssignmentImport[];
   departmentIds: string[];
+  departmentsToCreate: CanonicalSheetDepartmentToCreate[];
+  rolesToCreate: CanonicalSheetRoleToCreate[];
   removedServiceIds: string[];
   errors: Array<{ code: string; rowKey?: string; message: string }>;
+}
+
+/**
+ * Mirrors the `sheet_column_key` CHECK on `worship_duty_roles`. The Sheet
+ * metadata's own stable-ID rule (sheet-sync.ts) is looser (it allows hyphens
+ * and up to 127 characters), so a role_id that is well-formed by that rule
+ * could still violate this table's stricter one. Checked before an insert is
+ * attempted so a bad value becomes a plan error instead of a raw constraint
+ * violation surfacing mid-transaction.
+ */
+const SHEET_COLUMN_KEY_PATTERN = /^[a-z][a-z0-9_]{1,63}$/;
+
+/**
+ * The Sheet's protected `_LVZION_META` tab never records a department's
+ * display name, only a role's column_label and display_name. So a department
+ * discovered only because an orphaned role points at it has no recoverable
+ * name: whatever name it had lived solely in the Postgres row that is now
+ * missing. This label makes that gap visible (and stays under the app's own
+ * validators) rather than guessing at a name the import cannot actually know;
+ * renaming it is one `updateWorshipDepartment` call away.
+ */
+function placeholderDepartmentName(departmentId: string): string {
+  return `Imported department ${departmentId.slice(-12)}`;
 }
 
 const IMPORT_SERVICE_SLOTS = new Set([
@@ -2049,27 +2177,103 @@ async function buildCanonicalSheetImportPlan(
   const errors: CanonicalSheetImportPlan["errors"] = [];
   const activeMappings = snapshot.roles.filter((role) => role.status === "active");
   const roleIds = activeMappings.map((role) => role.roleId);
+  // Not filtered by archived_at: an archived role must still count as
+  // "exists", so it keeps failing role_mapping_mismatch below exactly as
+  // before instead of being mistaken for a role the import can create.
   const roles = roleIds.length
     ? await db.all<Row>(
-        `SELECT id, department_id, positions_per_service
+        `SELECT id, department_id, positions_per_service, archived_at
            FROM worship_duty_roles
-          WHERE id = ANY(?::TEXT[]) AND archived_at IS NULL`,
+          WHERE id = ANY(?::TEXT[])`,
         [roleIds],
       )
     : [];
   const roleById = new Map(roles.map((role) => [String(role.id), role]));
+  const rolesToCreate: CanonicalSheetRoleToCreate[] = [];
   for (const mapping of activeMappings) {
     const role = roleById.get(mapping.roleId);
-    if (!role || String(role.department_id) !== mapping.departmentId) {
-      errors.push({
-        code: "role_mapping_mismatch",
-        message: `Role ${mapping.displayName} does not match the protected app metadata.`,
-      });
+    if (role) {
+      if (role.archived_at || String(role.department_id) !== mapping.departmentId) {
+        errors.push({
+          code: "role_mapping_mismatch",
+          message: `Role ${mapping.displayName} does not match the protected app metadata.`,
+        });
+      }
+      continue;
     }
+    // No Postgres row has ever existed for this role_id. Every field the
+    // insert needs is already present and already validated by
+    // parseRoleMetadata (role_id, department_id, the stable column mapping)
+    // or read live off the Sheet header (the display name): the same
+    // identity buildCanonicalSheetImportPlan already keys role matching on,
+    // just extended to cover "not found yet" instead of only "found and
+    // mismatched". Validate what the insert itself requires before trusting
+    // it, so a malformed value becomes a plan error rather than a raw
+    // constraint violation mid-transaction.
+    let name: string;
+    try {
+      name = text(mapping.header, "Role name", 2, 80);
+    } catch {
+      errors.push({
+        code: "role_create_invalid",
+        message: `Role ${mapping.displayName} has too short a column header to create automatically.`,
+      });
+      continue;
+    }
+    if (!SHEET_COLUMN_KEY_PATTERN.test(mapping.columnKey)) {
+      errors.push({
+        code: "role_create_invalid",
+        message: `Role ${mapping.displayName} has a stable ID that cannot become a Sheet column key.`,
+      });
+      continue;
+    }
+    try {
+      stableKey(name, mapping.roleId);
+    } catch {
+      errors.push({
+        code: "role_create_invalid",
+        message: `Role ${mapping.displayName} has no letters or numbers to build a stable key from.`,
+      });
+      continue;
+    }
+    rolesToCreate.push({
+      roleId: mapping.roleId,
+      departmentId: mapping.departmentId,
+      name,
+      sheetColumnKey: mapping.columnKey,
+      sheetHeader: name,
+    });
+    // Let every check below treat this role as already present, with the
+    // same defaults createWorshipDutyRole uses when its own inputs are
+    // unspecified (positionsPerService 1).
+    roleById.set(mapping.roleId, {
+      id: mapping.roleId,
+      department_id: mapping.departmentId,
+      positions_per_service: 1,
+      archived_at: null,
+    });
   }
   const departmentIds = [
     ...new Set(activeMappings.map((role) => role.departmentId)),
   ];
+  // Every EXISTING role's department_id already satisfies a foreign key
+  // against worship_departments, so only a role in rolesToCreate can name a
+  // department with no Postgres row at all.
+  const existingDepartments = departmentIds.length
+    ? await db.all<Row>(
+        `SELECT id FROM worship_departments WHERE id = ANY(?::TEXT[])`,
+        [departmentIds],
+      )
+    : [];
+  const existingDepartmentIds = new Set(
+    existingDepartments.map((department) => String(department.id)),
+  );
+  const departmentsToCreate: CanonicalSheetDepartmentToCreate[] = departmentIds
+    .filter((departmentId) => !existingDepartmentIds.has(departmentId))
+    .map((departmentId) => {
+      const name = placeholderDepartmentName(departmentId);
+      return { id: departmentId, name, slug: slugify(name), sortOrder: 0 };
+    });
   const rosterRows = departmentIds.length
     ? await db.all<Row>(
         `SELECT id, department_id, display_name
@@ -2239,6 +2443,8 @@ async function buildCanonicalSheetImportPlan(
     services,
     assignments,
     departmentIds,
+    departmentsToCreate,
+    rolesToCreate,
     removedServiceIds,
     errors,
   };
@@ -2263,6 +2469,8 @@ export async function previewCanonicalWorshipSheetImport(
     serviceCount: plan.services.length,
     assignmentCount: plan.assignments.length,
     departmentCount: plan.departmentIds.length,
+    departmentsToCreateCount: plan.departmentsToCreate.length,
+    rolesToCreateCount: plan.rolesToCreate.length,
     removedServiceCount: plan.removedServiceIds.length,
     errors: plan.errors,
     canApply: plan.errors.length === 0,
@@ -2334,6 +2542,46 @@ export async function applyCanonicalWorshipSheetImport(
         "An unpublished app edit appeared. Preview the import again.",
         409,
       );
+    }
+    // Departments before roles: worship_duty_roles.department_id is a foreign
+    // key, and both must exist before the batch and assignment inserts below
+    // reference them. Every id here comes from the Sheet's protected
+    // metadata, already validated in buildCanonicalSheetImportPlan. This
+    // never mutates an existing row, only inserts one that was missing.
+    for (const department of plan.departmentsToCreate) {
+      await insertWorshipDepartmentRow(tx, actor, {
+        id: department.id,
+        name: department.name,
+        slug: department.slug,
+        sortOrder: department.sortOrder,
+        auditAfter: {
+          name: department.name,
+          slug: department.slug,
+          sortOrder: department.sortOrder,
+          defaultAssignmentMode: "manual",
+          source: "canonical_sheet_import",
+        },
+      });
+    }
+    for (const role of plan.rolesToCreate) {
+      await insertWorshipDutyRoleRow(tx, actor, {
+        id: role.roleId,
+        departmentId: role.departmentId,
+        name: role.name,
+        sheetColumnKey: role.sheetColumnKey,
+        sheetHeader: role.sheetHeader,
+        positionsPerService: 1,
+        isPresider: false,
+        sortOrder: 0,
+        auditAfter: {
+          name: role.name,
+          sheetColumnKey: role.sheetColumnKey,
+          positionsPerService: 1,
+          isPresider: false,
+          sortOrder: 0,
+          source: "canonical_sheet_import",
+        },
+      });
     }
     for (const service of plan.services) {
       await tx.run(
@@ -2522,6 +2770,8 @@ export async function applyCanonicalWorshipSheetImport(
         serviceCount: plan.services.length,
         assignmentCount: plan.assignments.length,
         departmentCount: plan.departmentIds.length,
+        departmentsCreated: plan.departmentsToCreate.map((department) => department.id),
+        rolesCreated: plan.rolesToCreate.map((role) => role.roleId),
         removedServiceIds: plan.removedServiceIds,
       },
     });
@@ -2530,6 +2780,8 @@ export async function applyCanonicalWorshipSheetImport(
       observedRevision: plan.revision,
       serviceCount: plan.services.length,
       assignmentCount: plan.assignments.length,
+      departmentsCreatedCount: plan.departmentsToCreate.length,
+      rolesCreatedCount: plan.rolesToCreate.length,
       removedServiceCount: plan.removedServiceIds.length,
     };
   });

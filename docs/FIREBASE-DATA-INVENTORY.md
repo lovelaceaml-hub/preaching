@@ -90,9 +90,15 @@ dual-write. Evidence: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.m
   Evidence: `/Users/anthony/Projects/worship-duty-app/firestore.rules:L4-L10`;
   `/Users/anthony/Projects/worship-duty-app/functions/public-schedule.js:L15-L38`;
   `/Users/anthony/Projects/worship-duty-app/functions/index.js:L263-L279`.
-- **Bridge, cutover, and rollback:** Later Section 7 and Section 8 work is
-  planned to send a validated one-way schedule projection to Vercel. The
-  bridge service-field allowlist is locked to `date`, `time`,
+- **Bridge, cutover, and rollback:** Section 7 and Section 8 now send a
+  validated one-way schedule projection to Vercel. The reviewed sender
+  functions were deployed to the `lv-zion-duties` Firebase project on
+  2026-09-03 and run on a 15 minute schedule, and the Section 7 receiver
+  accepted a full test snapshot with a 202 response the same day. Adoption
+  is pending: the accepted snapshot carries unresolved member-name mappings
+  that require manual reconciliation before adoption, so the live Firebase
+  schedule remains authoritative and unchanged. The bridge service-field
+  allowlist is locked to `date`, `time`,
   `serviceLabel` mapped from Firebase `service`, `worshipLabel` mapped from
   Firebase `worship`, `assignments`, and `choirSong`. The required source
   identity and timestamp fields are `id`, `source`, `sourceSequence`,
@@ -108,6 +114,7 @@ dual-write. Evidence: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.m
   unresolved identity mappings remain manual-review items. Evidence:
   `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L960-L969`;
   `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L940-L944`;
+  `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L1946,L1948,L1950-L1952`;
   `/Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md:L55-L75,L77-L127`;
   `/Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md:L143-L168`;
   `/Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md:L35-L39`.
@@ -650,13 +657,19 @@ The bounded `functions/index.js` exports the existing schedule-write trigger,
 hourly duty reminder, request-created and request-resolved triggers, public ICS
 function, public schedule function, and two-hour scheduled Sheet sync. It also
 contains the separate `onVercelScheduleWrite` and `worshipVercelReconcile`
-sender exports. Sender implementation status is `BRANCH ONLY`, based on those
-source definitions at `L359-L400`. The source's explicit gate is `DEFAULT OFF`.
-These statuses record source presence and the documented gate only; they do not
-prove deployment, effective enablement, invocation, delivery, or runtime state,
-which were not queried. The existing schedule-write trigger is a protected
-legacy function and is not a bridge deploy target. Evidence:
-`/Users/anthony/Projects/worship-duty-app/functions/index.js:L105-L350,L359-L400`.
+sender exports. Sender implementation status is `CURRENT PRODUCTION`: the
+reviewed functions were deployed to the `lv-zion-duties` Firebase project on
+2026-09-03, the deployed configuration shows `LV_ZION_WORSHIP_SYNC_ENABLED`
+as `true`, and the sender runs on a 15 minute schedule. The sender's source
+still lives only on branch `codex/lv-zion-sync` in the Worship Duty
+repository, not on `main`, and that branch has advanced past the deployed
+artifact; this inventory does not assert that the deployed artifact and the
+current branch tip are identical. These are repository-documented deployment
+and configuration facts, not a live Firebase query, which this inventory does
+not perform. The existing schedule-write trigger is a protected legacy
+function and is not a bridge deploy target. Evidence:
+`/Users/anthony/Projects/worship-duty-app/functions/index.js:L105-L350,L359-L400`;
+`/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L1740,L1946,L1952`.
 
 The two-hour Sheet job preserves fields the Sheet does not mention and uses a
 bulk writer. The hourly reminder job uses `sent` markers and loads token
@@ -684,13 +697,13 @@ recorded here.
 | --- | --- | --- |
 | Section 6B | Static Firebase inventory and operator orientation | This document only. No live query, Firebase write, source edit, or production action. |
 | Section 6A | Administrator operations UI and data clarity | Later owner. Before Section 7, it must show `unknown` or `not configured` for sync, mapping, and correction freshness and make no Firebase calls. |
-| Section 7 | Vercel receiver, migration `047_worship_firebase_sync.sql`, run ledger, staging, mappings, reconciliation, last-good adoption | `PLANNED`. It must authenticate bounded raw bodies, require explicit mappings, use set-based SQL, and never create an account or grant automatically. |
-| Section 8 | Firebase sender and transition safeguards | `BRANCH ONLY` sender source is present in the Worship Duty repository at `/Users/anthony/Projects/worship-duty-app/functions/index.js:L359-L400`; sender deployment, enablement, runtime, transition, and release verification remain `PLANNED`. It may add only the reviewed sender functions, preserve `onScheduleWrite`, separate Signal handling, and remain default disabled until release gates pass. |
-| Section 8B | Vercel Worship authoring, migration `048_worship_authority.sql`, source authority ledger, and transition | `PLANNED`. Firebase remains authoritative until final-sync parity is reviewed. |
-| Section 9A | Cumulative readiness, privacy-safe parity, manifest, backup and restore evidence | `PLANNED`. Its readiness result is defined by the active plan and is not asserted by this inventory. |
+| Section 7 | Vercel receiver, migration `048_worship_firebase_sync.sql`, run ledger, staging, mappings, reconciliation, last-good adoption | `CURRENT PRODUCTION` for deployment: migration `048_worship_firebase_sync.sql` applied in production release 1 on 2026-09-03, and the receiver accepted a full test snapshot from the Section 8 sender with a 202 response the same day. Adoption remains outstanding: the accepted snapshot carries unresolved member-name mappings, so the live schedule is unchanged. Section 7B, inserted after this section, owns the reconciliation-queue resolution surface that adoption needs. |
+| Section 8 | Firebase sender and transition safeguards | `CURRENT PRODUCTION` for deployment, enablement, and runtime: the reviewed sender functions were deployed to `lv-zion-duties` on 2026-09-03 and are enabled on a 15 minute schedule, per the Worship Duty repository source at `/Users/anthony/Projects/worship-duty-app/functions/index.js:L359-L400`. Authority transition and final release verification remain `PLANNED`. It added only the reviewed sender functions, preserved `onScheduleWrite`, kept Signal handling separate, and remains subject to the reviewed deploy boundary. |
+| Section 8B | Vercel Worship authoring, migration `049_worship_authority.sql`, source authority ledger, and transition | `CURRENT PRODUCTION` for the authoring code and migration: `049_worship_authority.sql` applied in production release 1 on 2026-09-03, shipped with `LV_ZION_WORSHIP_AUTHORING_ENABLED` set to `false`. Authority transition remains `PLANNED`; Firebase remains authoritative until final-sync parity is reviewed. |
+| Section 9A | Cumulative readiness, privacy-safe parity, manifest, backup and restore evidence | Delivered as scattered tooling units and a full-tree gate pass; Section 9A never declared its own `READY_NOT_RELEASED` state. Production release 1 shipped on 2026-09-03 (migrations 043 through 049) under the owner's August 30, 2026 release authorization, and production release 2 followed the same day. This inventory asserts only that both releases shipped, not that Section 9A's own readiness criteria were formally satisfied. |
 | Section 10 | Final mapping, freeze, final projection, authority switch, authoring smoke, exact redirects, immediate rollback checks, bridge disablement | `PLANNED` and owner-authorized only after written parity, reconciliation, backup, and review gates. |
 
-Evidence: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L778-L810,L910-L944,L971-L998,L1021-L1048,L1060-L1088,L1131-L1243,L1325-L1398`.
+Evidence: `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L778-L810,L910-L944,L971-L998,L1021-L1048,L1060-L1088,L1131-L1243,L1325-L1398,L1740-L1743,L1946-L1957`.
 
 ## Open questions and later evidence requirements
 
@@ -708,13 +721,18 @@ static repository evidence only:
   fields. No additional Firebase-only override contract exists in this
   static inventory. Any future exception is `unknown` until a separately
   documented field-level authority contract authorizes it.
-- Runtime confirmation of whether the `BRANCH ONLY` Section 8 sender source has
-  been deployed, enabled, invoked, or delivered, and whether any `PLANNED`
-  Section 7, Section 8, or Section 8B receiver, migration, ledger, or authority
-  transition exists. Those sections own future implementation and verification.
-  Evidence for sender source presence: `/Users/anthony/Projects/worship-duty-app/functions/index.js:L359-L400`;
-  planned sender scope and deployment boundary:
-  `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L1023-L1048`.
+- The Section 8 sender has been deployed, enabled, and invoked: it is
+  `CURRENT PRODUCTION` in `lv-zion-duties` on a 15 minute schedule, and its
+  test snapshot was accepted by the Section 7 receiver with a 202 response on
+  2026-09-03. Delivery is not yet fully adopted: the accepted snapshot carries
+  unresolved member-name mappings, so the receiver has not adopted it as the
+  live projection. Section 7B, inserted after Section 7, owns the
+  reconciliation-queue resolution surface that adoption needs. The Section 8B
+  authority transition (`LV_ZION_WORSHIP_AUTHORING_ENABLED`) remains off and
+  `PLANNED`. Evidence for sender source presence:
+  `/Users/anthony/Projects/worship-duty-app/functions/index.js:L359-L400`;
+  deployment, enablement, and receiver acceptance:
+  `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md:L1740,L1946,L1948,L1950-L1952,L1957`.
 - Runtime confirmation of current PWA caches, installed clients, scheduled
   jobs, or Signal delivery state. Those values were not queried.
 

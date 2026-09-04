@@ -105,6 +105,14 @@ function failureCode(error: unknown): { outcome: RoomNotificationDeliveryOutcome
  * Create the in-app record and queue its push, inside the caller's override
  * transaction. Returns the notification id so the caller can attempt delivery
  * after the commit.
+ *
+ * No advisory account-transfer check runs here on purpose. Every caller that
+ * matters already checked this recipient earlier in the same request (the
+ * reservation owner through `lockedReservation`, or the named party through
+ * `requireRoomsApprovedMember` or an explicit check before this call runs),
+ * except `deliverDueRoomReminders`, which calls this inside a bounded batch
+ * loop and is its own documented exception. Adding a second check here would
+ * only duplicate that work or add a query to that one hot loop.
  */
 export async function recordRoomNotification(
   db: PartnerSql,

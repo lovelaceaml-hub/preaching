@@ -63,11 +63,17 @@ const ids = {
   other: "usr_rooms_other",
   limited: "usr_rooms_limited",
   requester: "usr_rooms_requester",
+  // Section 4B.2: a fictional member whose profile is put mid-transfer for
+  // the advisory-check test below. Kept separate from the members other
+  // tests use, so flipping `transfer_in_progress` on and off never touches
+  // their state.
+  transferring: "usr_rooms_transferring",
   sessionAdmin: "ses_rooms_admin",
   sessionMember: "ses_rooms_member",
   sessionOther: "ses_rooms_other",
   sessionLimited: "ses_rooms_limited",
   sessionRequester: "ses_rooms_requester",
+  sessionTransferring: "ses_rooms_transferring",
 };
 
 function actor(userId: string, displayName: string, sessionId: string, admin = false): PartnerActor {
@@ -101,6 +107,7 @@ const member = actor(ids.member, "Brother Anthony Smith", ids.sessionMember);
 const other = actor(ids.other, "Sister Other Member", ids.sessionOther);
 const limited = actor(ids.limited, "Limited Member", ids.sessionLimited);
 const requester = actor(ids.requester, "Requesting Member", ids.sessionRequester);
+const transferring = actor(ids.transferring, "Transferring Member", ids.sessionTransferring);
 
 const roomsFeatureEnvNames = [
   "STUDY_ROOMS_ENABLED",
@@ -144,6 +151,7 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         member_title TEXT,
         active INTEGER NOT NULL DEFAULT 1,
         deleted_at TIMESTAMPTZ,
+        transfer_in_progress BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -191,7 +199,8 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         ('${ids.member}', 'Brother Anthony Smith', 'brother', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
         ('${ids.other}', 'Sister Other Member', 'sister', CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
         ('${ids.limited}', 'Limited Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
-        ('${ids.requester}', 'Requesting Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
+        ('${ids.requester}', 'Requesting Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT),
+        ('${ids.transferring}', 'Transferring Member', NULL, CURRENT_TIMESTAMP::TEXT, CURRENT_TIMESTAMP::TEXT);
       INSERT INTO partner_global_role_appointments(id, user_id, role, started_at)
       VALUES ('gra_rooms_admin', '${ids.admin}', 'app_admin', '2026-01-01T00:00:00Z');
       INSERT INTO partner_memberships(id, user_id)
@@ -199,7 +208,8 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         ('mem_rooms_member', '${ids.member}'),
         ('mem_rooms_other', '${ids.other}'),
         ('mem_rooms_limited', '${ids.limited}'),
-        ('mem_rooms_requester', '${ids.requester}');
+        ('mem_rooms_requester', '${ids.requester}'),
+        ('mem_rooms_transferring', '${ids.transferring}');
       INSERT INTO partner_webauthn_credentials(id, user_id)
       VALUES ('cred_rooms_admin', '${ids.admin}');
       INSERT INTO partner_sessions(id, user_id, last_authenticated_at, authentication_method)
@@ -208,7 +218,8 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
         ('${ids.sessionMember}', '${ids.member}', '2026-07-31T19:00:00Z', 'passkey'),
         ('${ids.sessionOther}', '${ids.other}', '2026-07-31T19:00:00Z', 'passkey'),
         ('${ids.sessionLimited}', '${ids.limited}', '2026-07-31T19:00:00Z', 'passkey'),
-        ('${ids.sessionRequester}', '${ids.requester}', '2026-07-31T19:00:00Z', 'passkey');
+        ('${ids.sessionRequester}', '${ids.requester}', '2026-07-31T19:00:00Z', 'passkey'),
+        ('${ids.sessionTransferring}', '${ids.transferring}', '2026-07-31T19:00:00Z', 'passkey');
     `);
     await database.exec(await readFile(
       join(process.cwd(), "migrations/partner/026_study_rooms.sql"),
@@ -679,5 +690,53 @@ describe.sequential("Study Rooms PostgreSQL service", () => {
       resourceType: "room",
       purpose: "meeting",
     }, sql)).rejects.toMatchObject({ code: "schedule_blocked", status: 409 });
+  });
+
+  // Section 4B.2: the database trigger from migration 045 already refuses any
+  // write naming a frozen `partner_profiles` row. This proves the Rooms-side
+  // advisory check in front of it: a write naming a frozen profile fails with
+  // Rooms' own named error, never the trigger's raw exception, and the exact
+  // same write succeeds once the profile is no longer mid-transfer.
+  it("refuses a write naming a frozen profile with a named error, and succeeds once unfrozen", async () => {
+    const input = {
+      date: "2026-08-04",
+      start: "10:00",
+      end: "10:30",
+      resourceType: "room",
+      purpose: "meeting",
+    };
+    await sql.run(
+      "UPDATE partner_profiles SET transfer_in_progress = TRUE WHERE id = ?",
+      [ids.transferring],
+    );
+
+    // `createRoomReservation` writes a brand-new row through
+    // `insertReservation`, so this exercises that helper's owner check.
+    await expect(createRoomReservation(transferring, input, sql))
+      .rejects.toMatchObject({ code: "transfer_in_progress", status: 409 });
+
+    await sql.run(
+      "UPDATE partner_profiles SET transfer_in_progress = FALSE WHERE id = ?",
+      [ids.transferring],
+    );
+    const created = await createRoomReservation(transferring, input, sql);
+    expect(created).toMatchObject({ status: "confirmed" });
+
+    // Freezing the same member again after the reservation exists must also
+    // stop a write against the row that already names them, exercising
+    // `lockedReservation`'s owner check rather than the insert path above.
+    await sql.run(
+      "UPDATE partner_profiles SET transfer_in_progress = TRUE WHERE id = ?",
+      [ids.transferring],
+    );
+    await expect(cancelRoomReservation(transferring, created.id, {}, sql))
+      .rejects.toMatchObject({ code: "transfer_in_progress", status: 409 });
+
+    await sql.run(
+      "UPDATE partner_profiles SET transfer_in_progress = FALSE WHERE id = ?",
+      [ids.transferring],
+    );
+    await expect(cancelRoomReservation(transferring, created.id, {}, sql))
+      .resolves.toMatchObject({ status: "cancelled" });
   });
 });

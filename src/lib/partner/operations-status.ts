@@ -13,7 +13,7 @@ import type {
 import { getWorshipFirebaseSyncStatus } from "@/lib/worship/firebase-sync";
 
 export const REVIEWED_INVENTORY_DIGEST =
-  "4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c";
+  "7570e9e0ad5a30238ae4959539e70c170d4fa478b2a719767fab7113931a74cb";
 
 export const NAMED_LV_ZION_FLAGS = [
   "LV_ZION_ACCOUNT_TRANSFER_ENABLED",

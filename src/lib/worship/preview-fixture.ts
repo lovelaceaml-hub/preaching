@@ -4,22 +4,22 @@ import type {
 } from "@/components/worship/WorshipTimelineApp";
 import type { WorshipAppSnapshot } from "@/lib/worship/types";
 
-const WORSHIP_PREVIEW_TIMEZONE = "America/Los_Angeles";
 const REFERENCE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TUESDAY = 2;
 // Original fixture spacing: the Tuesday service fell on 2026-08-11 and the
 // Saturday services fell on 2026-08-15, four days later. Keep that gap so the
 // weekday pattern (Tuesday, then the following Saturday) is unchanged.
 const DAYS_FROM_TUESDAY_TO_SATURDAY = 4;
-
-function formatDateInTimezone(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
+// The design-fidelity reference screenshots under
+// tests/worship-design-fidelity/approved/ are static images captured once,
+// but this fixture used to derive its service dates from the real clock
+// (`new Date()`), so the rendered Tuesday and Saturday walked forward every
+// week while the approved images stood still. Pinning the default reference
+// date reproduces the exact Tuesday 2026-08-11 and Saturday 2026-08-15 the
+// approved images show, so the preview surface renders the same pixels
+// today, next month, and next year. `LV_ZION_PREVIEW_REFERENCE_DATE` still
+// lets a test move the clock on purpose (see preview-fixture.test.ts).
+const PINNED_REFERENCE_DATE = "2026-08-10";
 
 function parseDateOnly(value: string): Date {
   const [year, month, day] = value.split("-").map(Number);
@@ -40,15 +40,16 @@ function nextWeekdayOnOrAfter(reference: string, targetDayOfWeek: number): strin
 /**
  * Resolves the reference date the Worship preview fixture builds its service
  * dates from. Reads the optional `LV_ZION_PREVIEW_REFERENCE_DATE` (YYYY-MM-DD)
- * environment override so tests can pin a deterministic date; otherwise
- * returns today's date in the app's timezone (America/Los_Angeles).
+ * environment override so a test can move the clock on purpose; otherwise
+ * returns the pinned reference date so the preview renders the same service
+ * dates regardless of when it is loaded.
  */
 export function worshipPreviewReferenceDate(): string {
   const override = process.env.LV_ZION_PREVIEW_REFERENCE_DATE;
   if (override && REFERENCE_DATE_PATTERN.test(override)) {
     return override;
   }
-  return formatDateInTimezone(new Date(), WORSHIP_PREVIEW_TIMEZONE);
+  return PINNED_REFERENCE_DATE;
 }
 
 const referenceDate = worshipPreviewReferenceDate();

@@ -81,6 +81,35 @@ export function requireRoomsModule(actor: PartnerActor): void {
 }
 
 /**
+ * Section 4B's database trigger (migration 045,
+ * `partner_internal.account_transfer_source_write_guard()`) is the real
+ * guarantee: it refuses any write to a row naming a profile with
+ * `transfer_in_progress = TRUE`, no matter what calls it. This is only the
+ * advisory read in front of it, matching the check every partner write path
+ * already runs (see `src/lib/partner/calendar-feed.ts`), so a write naming a
+ * frozen profile fails with Rooms' own named error instead of a raw
+ * PostgreSQL `P0001` exception. A race between this read and the write is
+ * fine: the trigger still fails closed either way.
+ */
+export async function requireNoAccountTransferInProgress(
+  db: PartnerSql,
+  userId: string,
+): Promise<void> {
+  if (db.dialect !== "postgres") return;
+  const profile = await db.get<Row>(
+    "SELECT transfer_in_progress FROM partner_profiles WHERE id = ?",
+    [userId],
+  );
+  if (truthy(profile?.transfer_in_progress)) {
+    throw new RoomsDataError(
+      "transfer_in_progress",
+      "Study Rooms changes are unavailable while an account transfer is in progress.",
+      409,
+    );
+  }
+}
+
+/**
  * Rooms approval is a database fact, never a session claim. Both the override
  * engine and the Section 5 transfer path derive it from the live module grant so
  * a stale or forged session can never stand in for it.
@@ -90,7 +119,7 @@ export async function requireRoomsApprovedMember(
   userId: string,
 ): Promise<string> {
   const row = await db.get<Row>(
-    `SELECT profile.display_name
+    `SELECT profile.display_name, profile.transfer_in_progress
        FROM partner_profiles profile
       WHERE profile.id = ? AND profile.active = 1 AND profile.deleted_at IS NULL
         AND EXISTS (
@@ -107,6 +136,13 @@ export async function requireRoomsApprovedMember(
       "member_not_approved",
       "That member is not approved for Study Rooms.",
       404,
+    );
+  }
+  if (truthy(row.transfer_in_progress)) {
+    throw new RoomsDataError(
+      "transfer_in_progress",
+      "Study Rooms changes are unavailable while an account transfer is in progress.",
+      409,
     );
   }
   return String(row.display_name);
@@ -432,18 +468,36 @@ export async function activeRoomUnits(db: PartnerSql) {
   }));
 }
 
+/**
+ * Every mutator that locks a reservation is about to write a row that still
+ * names its owner, so the account-transfer trigger checks that owner
+ * regardless of which columns actually change. The owner's `transfer_in_progress`
+ * rides along on this same query (a plain LEFT JOIN, locked with
+ * `FOR UPDATE OF reservation` so the advisory read never takes a row lock on
+ * `partner_profiles`) instead of a second round trip.
+ */
 export async function lockedReservation(db: PartnerSql, reservationId: string): Promise<Row> {
   const row = await db.get<Row>(
     `SELECT reservation.*,
             to_char(reservation.booking_date, 'YYYY-MM-DD') AS booking_date_text,
             to_char(reservation.starts_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS start_time,
             to_char(reservation.ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS end_time,
-            to_char(reservation.original_ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS original_end_time
+            to_char(reservation.original_ends_at AT TIME ZONE 'America/Los_Angeles', 'HH24:MI') AS original_end_time,
+            owner_profile.transfer_in_progress AS owner_transfer_in_progress
        FROM rooms_reservations reservation
-      WHERE reservation.id = ? FOR UPDATE`,
+       LEFT JOIN partner_profiles owner_profile ON owner_profile.id = reservation.owner_user_id
+      WHERE reservation.id = ?
+      FOR UPDATE OF reservation`,
     [reservationId],
   );
   if (!row) throw new RoomsDataError("not_found", "Reservation not found.", 404);
+  if (truthy(row.owner_transfer_in_progress)) {
+    throw new RoomsDataError(
+      "transfer_in_progress",
+      "Study Rooms changes are unavailable while an account transfer is in progress.",
+      409,
+    );
+  }
   return row;
 }
 
@@ -466,6 +520,11 @@ export async function insertReservation(
     privateNote?: string;
   },
 ): Promise<void> {
+  // A coordinator reservation with no member account (`ownerUserId: null`) has
+  // no profile to be mid-transfer, so only a real owner needs the check.
+  if (input.ownerUserId) {
+    await requireNoAccountTransferInProgress(db, input.ownerUserId);
+  }
   await db.run(
     `INSERT INTO rooms_reservations
       (id, owner_user_id, display_name_snapshot, booking_date,

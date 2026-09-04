@@ -315,9 +315,15 @@ describe.sequential("support session security foundation", () => {
         (id, owner_user_id, display_name_snapshot, booking_date, starts_at, ends_at,
          original_ends_at, requested_resource_types, purpose, status, source)
       VALUES
-        ('rsv_support_one', '${memberId}', 'Fictional Member One', CURRENT_DATE + 1,
-         CURRENT_TIMESTAMP + INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '1 day 1 hour',
-         CURRENT_TIMESTAMP + INTERVAL '1 day 1 hour', ARRAY['room'], 'study-member', 'confirmed', 'member');
+        ('rsv_support_one', '${memberId}', 'Fictional Member One',
+         (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Los_Angeles')::DATE + 1)),
+         ((((CURRENT_TIMESTAMP AT TIME ZONE 'America/Los_Angeles')::DATE + 1) + TIME '10:00')
+            AT TIME ZONE 'America/Los_Angeles'),
+         ((((CURRENT_TIMESTAMP AT TIME ZONE 'America/Los_Angeles')::DATE + 1) + TIME '11:00')
+            AT TIME ZONE 'America/Los_Angeles'),
+         ((((CURRENT_TIMESTAMP AT TIME ZONE 'America/Los_Angeles')::DATE + 1) + TIME '11:00')
+            AT TIME ZONE 'America/Los_Angeles'),
+         ARRAY['room'], 'study-member', 'confirmed', 'member');
     `);
     setPartnerDbForTests(new PGlitePartnerSql(database, database));
   }, 60_000);

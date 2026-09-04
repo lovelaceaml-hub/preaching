@@ -26,7 +26,7 @@ import {
   setModuleGrant,
   updateModuleCatalogEntry,
 } from "./service";
-import { openSignup } from "./email-auth";
+import { openSignup } from "./account-password";
 import { PARTNER_SESSION_COOKIE } from "./http";
 import { assertNonProductionTestDatabase } from "./test-database-guard";
 import { UNVERIFIED_MODULE_GRANT_ERROR } from "./types";

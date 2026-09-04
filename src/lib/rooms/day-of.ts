@@ -12,6 +12,7 @@ import {
   ensureScheduleIsOpen,
   iso,
   lockedReservation,
+  requireNoAccountTransferInProgress,
   requireRoomsApprovedMember,
   requireRoomsModule,
   scheduleDayLock,
@@ -533,6 +534,10 @@ export async function setRoomReminderPreference(
     if (String(row.status) !== "confirmed") {
       throw new RoomsDataError("not_active", "This reservation is no longer active.", 409);
     }
+    // This reads the reservation directly rather than through
+    // `lockedReservation`, so the owner (the actor, per `requireOwner` above)
+    // is checked here instead.
+    await requireNoAccountTransferInProgress(tx, actor.user.id);
     const remindAt = new Date(tsz(row.starts_at).getTime() - leadMinutes * 60 * 1000);
     const existing = await tx.get<Row>(
       `SELECT id FROM rooms_reservation_reminders
@@ -583,6 +588,14 @@ export async function setRoomReminderPreference(
  * the per-reminder transaction with the reservation row locked. Delivery is
  * attempted after the commit and a failure is recorded, never raised — a
  * reminder that could not be sent must not disturb anything.
+ *
+ * No advisory account-transfer check runs in this loop, deliberately: it
+ * would be one more query per due reminder in a batch of up to `limit`
+ * (default 100, max 500) against the shared `max: 1` pool. A frozen owner's
+ * reminder still cannot write: the migration 045 trigger refuses that
+ * iteration's insert exactly as it did before this change, with the same raw
+ * exception this task otherwise replaces. That is pre-existing behavior this
+ * task leaves alone rather than papering over with a partial fix.
  */
 export async function deliverDueRoomReminders(
   db: PartnerSql = getPartnerDb(),
@@ -771,6 +784,7 @@ export async function buildRoomCalendarExport(
     "END:VCALENDAR",
   ];
   await db.transaction(async (tx) => {
+    await requireNoAccountTransferInProgress(tx, actor.user.id);
     await tx.run(
       `INSERT INTO rooms_calendar_exports (id, reservation_id, user_id, include_purpose)
        VALUES (?, ?, ?, ?)`,
@@ -983,6 +997,11 @@ export async function revokeRoomReservationTransfer(
       throw new RoomsDataError("already_resolved", "That transfer offer is closed.", 409, {
         state: String(offer.state),
       });
+    }
+    // The recipient, not the actor revoking their own offer, is the party
+    // this update names that nothing else here has checked.
+    if (offer.offered_to_user_id) {
+      await requireNoAccountTransferInProgress(tx, String(offer.offered_to_user_id));
     }
     await tx.run(
       `UPDATE rooms_reservation_transfers
@@ -1307,6 +1326,7 @@ export async function reportRoomResourceIssue(
         );
       }
     }
+    await requireNoAccountTransferInProgress(tx, actor.user.id);
     const id = newId("riss");
     await tx.run(
       `INSERT INTO rooms_resource_issue_reports
@@ -1369,6 +1389,9 @@ export async function acknowledgeRoomResourceIssue(
     if (String(report.status) !== "open") {
       return { id: reportId, status: "acknowledged" as const, changed: false, reporterUserId: null };
     }
+    // The reporter, not the coordinator acknowledging it, is who this row
+    // still names.
+    await requireNoAccountTransferInProgress(tx, String(report.reported_by_user_id));
     await tx.run(
       `UPDATE rooms_resource_issue_reports
           SET status = 'acknowledged', acknowledged_by_user_id = ?,

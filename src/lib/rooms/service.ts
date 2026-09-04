@@ -28,6 +28,7 @@ import {
   iso,
   lockedReservation,
   parseResourceTypes,
+  requireNoAccountTransferInProgress,
   requireRoomsModule,
   scheduleDayLock,
   stringArray,
@@ -942,10 +943,17 @@ export async function appointRoomCoordinator(
   const reason = text(input.reason, "Appointment reason", 500, false) || null;
   return db.transaction(async (tx) => {
     const profile = await tx.get<Row>(
-      "SELECT id, display_name FROM partner_profiles WHERE id = ? AND active = 1",
+      "SELECT id, display_name, transfer_in_progress FROM partner_profiles WHERE id = ? AND active = 1",
       [userId],
     );
     if (!profile) throw new RoomsDataError("account_not_found", "The selected LV Zion account is not active.", 404);
+    if (truthy(profile.transfer_in_progress)) {
+      throw new RoomsDataError(
+        "transfer_in_progress",
+        "Study Rooms changes are unavailable while an account transfer is in progress.",
+        409,
+      );
+    }
     const existing = await tx.get<Row>(
       "SELECT id FROM rooms_coordinator_appointments WHERE user_id = ? AND ended_at IS NULL FOR UPDATE",
       [userId],
@@ -988,6 +996,7 @@ export async function endRoomCoordinatorAppointment(
     );
     if (!appointment) throw new RoomsDataError("not_found", "Room Coordinator appointment not found.", 404);
     if (appointment.ended_at) return { id: appointmentId, ended: true };
+    await requireNoAccountTransferInProgress(tx, String(appointment.user_id));
     await tx.run(
       `UPDATE rooms_coordinator_appointments
           SET ended_at = CURRENT_TIMESTAMP, ended_by_user_id = ?, ending_reason = ?

@@ -15,6 +15,7 @@ import {
   insertReservation,
   iso,
   lockedReservation,
+  requireNoAccountTransferInProgress,
   requireRoomsApprovedMember,
   requireRoomsModule,
   scheduleDayLock,
@@ -112,6 +113,26 @@ function assertNoBenefit(
     throw new RoomsDataError("self_review_forbidden", message, 403, {
       benefit: conflicted.label,
     });
+  }
+}
+
+/**
+ * The same party list `assertNoBenefit` already gathers for a decision is
+ * exactly who the decision's rows still name, changed or not, so it is who
+ * the account-transfer trigger checks too. Running the advisory read over it
+ * here turns that blanket refusal into a named error before the write, for
+ * whichever of these parties it actually concerns. Sequential, not
+ * `Promise.all`: the shared pool holds one connection.
+ */
+async function assertPartiesNotTransferLocked(
+  db: PartnerSql,
+  parties: { label: string; userId: string | null | undefined }[],
+): Promise<void> {
+  const checked = new Set<string>();
+  for (const party of parties) {
+    if (!party.userId || checked.has(party.userId)) continue;
+    checked.add(party.userId);
+    await requireNoAccountTransferInProgress(db, party.userId);
   }
 }
 
@@ -430,6 +451,11 @@ export async function submitRoomOverrideRequest(
     requesterUserId = requestedForUserId;
     onBehalfOf = true;
   }
+  // The on-behalf-of branch above already checked `requestedForUserId`
+  // through `requireRoomsApprovedMember`; this also covers the plain
+  // self-request case, where `requesterUserId` is the actor and nothing
+  // else has checked it yet.
+  await requireNoAccountTransferInProgress(db, requesterUserId);
 
   await assertNotSuspended(db, actor.user.id, "Your");
   if (onBehalfOf) await assertNotSuspended(db, requesterUserId, "That member’s");
@@ -794,15 +820,21 @@ export async function decideRoomOverrideRequest(
     await advisoryLock(tx, `rooms-capacity:${date}:${resourceType}`);
 
     const targetOwnerUserId = target.owner_user_id ? String(target.owner_user_id) : null;
+    const decisionParties = [
+      { label: "requester", userId: requesterUserId },
+      { label: "submitter", userId: submittedByUserId },
+      { label: "displaced_owner", userId: targetOwnerUserId },
+    ];
     assertNoBenefit(
       actor.user.id,
-      [
-        { label: "requester", userId: requesterUserId },
-        { label: "submitter", userId: submittedByUserId },
-        { label: "displaced_owner", userId: targetOwnerUserId },
-      ],
+      decisionParties,
       "A coordinator cannot decide an override they would benefit from.",
     );
+    // The declined branch below never re-locks the reservation, so
+    // `targetOwnerUserId` is checked again here, but this decision's other
+    // writes (the decision row, the request row) still name the requester and
+    // submitter regardless of outcome.
+    await assertPartiesNotTransferLocked(tx, decisionParties);
     await assertNoCompetingInterest(tx, actor.user.id, requestId);
 
     if (Number(target.version) !== Number(request.target_reservation_version)) {
@@ -1573,6 +1605,13 @@ export async function respondToRoomReplacementOffer(
 
     const requesterUserId = String(request.requester_user_id);
     const requesterDisplayName = await requireRoomsApprovedMember(tx, requesterUserId);
+    // The final `rooms_override_requests` update below still carries
+    // `submitted_by_user_id`, unchanged, whenever a coordinator filed this
+    // request for the requester, so that party needs the same check.
+    const submittedByUserId = String(request.submitted_by_user_id ?? "");
+    if (submittedByUserId && submittedByUserId !== requesterUserId) {
+      await requireNoAccountTransferInProgress(tx, submittedByUserId);
+    }
     const requestPurpose = String(request.corrected_purpose ?? request.purpose) as RoomPurpose;
     const assignment = await assignUnit(
       tx,
@@ -1730,18 +1769,22 @@ export async function reclassifyRoomOverridePriority(
       `SELECT owner_user_id, starts_at FROM rooms_reservations WHERE id = ?`,
       [String(request.target_reservation_id)],
     );
+    const reclassifyParties = [
+      { label: "requester", userId: String(request.requester_user_id) },
+      { label: "submitter", userId: String(request.submitted_by_user_id) },
+      {
+        label: "displaced_owner",
+        userId: target?.owner_user_id ? String(target.owner_user_id) : null,
+      },
+    ];
     assertNoBenefit(
       actor.user.id,
-      [
-        { label: "requester", userId: String(request.requester_user_id) },
-        { label: "submitter", userId: String(request.submitted_by_user_id) },
-        {
-          label: "displaced_owner",
-          userId: target?.owner_user_id ? String(target.owner_user_id) : null,
-        },
-      ],
+      reclassifyParties,
       "A coordinator cannot reclassify an override they would benefit from.",
     );
+    // The request row this decides still names the requester and submitter,
+    // unchanged, in the update below.
+    await assertPartiesNotTransferLocked(tx, reclassifyParties);
     if (target && tsz(target.starts_at).getTime() <= Date.now()) {
       throw new RoomsDataError(
         "override_window_closed",
@@ -1948,20 +1991,25 @@ export async function decideRoomOverrideAppeal(
       `SELECT owner_user_id FROM rooms_reservations WHERE id = ?`,
       [String(decision.target_reservation_id)],
     );
+    const appealParties = [
+      { label: "requester", userId: String(request.requester_user_id) },
+      { label: "submitter", userId: String(request.submitted_by_user_id) },
+      { label: "displaced_owner", userId: displacedUserId },
+      {
+        label: "target_owner",
+        userId: protectedOwner?.owner_user_id ? String(protectedOwner.owner_user_id) : null,
+      },
+      { label: "appellant", userId: String(appeal.appellant_user_id) },
+    ];
     assertNoBenefit(
       actor.user.id,
-      [
-        { label: "requester", userId: String(request.requester_user_id) },
-        { label: "submitter", userId: String(request.submitted_by_user_id) },
-        { label: "displaced_owner", userId: displacedUserId },
-        {
-          label: "target_owner",
-          userId: protectedOwner?.owner_user_id ? String(protectedOwner.owner_user_id) : null,
-        },
-        { label: "appellant", userId: String(appeal.appellant_user_id) },
-      ],
+      appealParties,
       "An administrator cannot decide an appeal they would benefit from.",
     );
+    // Covers every branch below: uphold and a blocked reversal still update
+    // the appeal row, which still names the appellant, and a real reversal
+    // also rewrites the winner and target reservations.
+    await assertPartiesNotTransferLocked(tx, appealParties);
 
     const notificationIds: string[] = [];
     const finish = async (
@@ -2112,6 +2160,7 @@ export async function suspendRoomOverridePrivileges(
   }
   return db.transaction(async (tx) => {
     await advisoryLock(tx, `rooms-override-suspension:${userId}`);
+    await requireNoAccountTransferInProgress(tx, userId);
     // Close out anything that already ran its course, so a past suspension can
     // never block a new one.
     await closeElapsedSuspensions(tx, userId);
@@ -2167,6 +2216,7 @@ export async function liftRoomOverrideSuspension(
     );
     if (!suspension) throw new RoomsDataError("not_found", "Suspension not found.", 404);
     if (suspension.lifted_at || suspension.expired_at) return { id: suspensionId, lifted: true };
+    await requireNoAccountTransferInProgress(tx, String(suspension.user_id));
     await tx.run(
       `UPDATE rooms_override_suspensions
           SET lifted_at = CURRENT_TIMESTAMP, lifted_by_user_id = ?, lifting_reason = ?,
@@ -2245,6 +2295,9 @@ export async function recordOverrideRestorationHold(
     [input.reservationId],
   );
   const expiresAt = roomsRestorationExpiry(startsAt, now);
+  // The displaced member owed this hold is not the cancelling actor this
+  // runs on behalf of, and is not checked anywhere else in this transaction.
+  await requireNoAccountTransferInProgress(tx, String(decision.displaced_user_id));
   const holdId = newId("rhld");
   await tx.run(
     `INSERT INTO rooms_restoration_holds

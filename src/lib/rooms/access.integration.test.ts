@@ -98,6 +98,7 @@ describe.sequential("Study Rooms access requests", () => {
         id TEXT PRIMARY KEY, display_name TEXT NOT NULL, member_title TEXT,
         email_verified_at TIMESTAMPTZ,
         active INTEGER NOT NULL DEFAULT 1, deleted_at TIMESTAMPTZ,
+        transfer_in_progress BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       CREATE TABLE partner_global_role_appointments (

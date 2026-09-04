@@ -286,6 +286,7 @@ describe.sequential("Study Rooms day-of reservation tools", () => {
         member_title TEXT,
         active INTEGER NOT NULL DEFAULT 1,
         deleted_at TIMESTAMPTZ,
+        transfer_in_progress BOOLEAN NOT NULL DEFAULT FALSE,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );

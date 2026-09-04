@@ -63,7 +63,7 @@ import { requireRecoveryAuthority } from "./recovery-authority";
 import { acceptRecoveryLink } from "./recovery";
 import { withPassedTransactionContext } from "./account-authority";
 import { completeEnrollmentWithPassword } from "./enrollment";
-import { openSignup, setAccountPassword, signInWithPassword } from "./email-auth";
+import { openSignup, setAccountPassword, signInWithPassword } from "./account-password";
 import { hashSecret } from "./crypto";
 import {
   completeAssignmentReport,
@@ -1227,12 +1227,17 @@ describe.sequential("Postgres pilot workflow", () => {
       [secondUserId],
     );
     await setUsername(firstActor, "same.name.first");
-    await setUsername(
-      { ...firstActor, user: { ...firstActor.user, id: secondUserId } },
-      "same.name.second",
-    );
+    const secondSession = await createSession(sql, secondUserId);
+    const secondActor = await actorFromSessionToken(secondSession.token);
+    if (!secondActor) throw new Error("Second account session was not created.");
+    await setUsername(secondActor, "same.name.second");
+    // The canonical setAccountPassword revalidates the caller's own current
+    // session (session id and user id must match), unlike the retired
+    // email-auth.ts copy this test used to call, so the second account needs
+    // a real session of its own rather than a first-account actor with a
+    // swapped user id.
     await setAccountPassword(
-      { ...firstActor, user: { ...firstActor.user, id: secondUserId, username: "same.name.second" } },
+      secondActor,
       { password: "second account phrase", confirmPassword: "second account phrase" },
     );
 

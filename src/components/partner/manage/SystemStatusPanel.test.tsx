@@ -17,7 +17,7 @@ const SAMPLE_STATUS: SystemStatusData = {
   unresolvedMappings: "not measured",
   fieldCorrections: "not measured",
   scheduleAuthority: "firebase",
-  inventoryDigest: "4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c",
+  inventoryDigest: "7570e9e0ad5a30238ae4959539e70c170d4fa478b2a719767fab7113931a74cb",
   schemaVersion: 1049,
   migrationCount: 50,
   featureFlags: {
@@ -75,7 +75,7 @@ describe("SystemStatusPanel", () => {
     expect(text).toContain("Migration count");
     expect(text).toContain("50 migrations");
     expect(text).toContain("Inventory digest");
-    expect(text).toContain("4fa17c519a3243ce...");
+    expect(text).toContain("7570e9e0ad5a3023...");
     expect(text).toContain("Feature flags");
     expect(text).toContain("LV_ZION_ACCOUNT_TRANSFER_ENABLED");
     expect(text).toContain("On");
