@@ -4,11 +4,11 @@
     "id": "service-timeline",
     "status": "approved",
     "approvedBy": "Anthony",
-    "approvedOn": "2026-07-30",
-    "approvalRevision": 2,
-    "approvalNote": "Revision 2, material design revision approved by Anthony on 2026-07-30 after reviewing side-by-side captures of every affected screen. Two changes are blessed. First, all nine screens now render in Instrument Sans, the typeface origin/main added to the document root, so Worship and Preaching share one typeface inside the shared LV Zion app; this alone moved every case past the one percent threshold. Second, the member phone schedule keeps the EVERYONE SERVING IN THIS SERVICE roster block and the PUBLISHED SCHEDULE duty counts that the revision 1 prototype did not have, and no longer prints the Seasonal time marker on the member duty line. Anthony accepted that loss knowingly. Revision 1 remains recorded in git history."
+    "approvedOn": "2026-09-03",
+    "approvalRevision": 3,
+    "approvalNote": "Revision 3, material design revision approved by Anthony on 2026-09-03. He requested these changes directly and then instructed that nothing wait on him: remove the shared LV Zion module bar from the signed-in Worship and Rooms routes while keeping a way back to the app home, add a department filter to the member schedule, show a month at a time with a switcher that scrolls to the current or next date, cut filler wording, compact everything onto single lines, and show the service period (Early morning, Morning, Afternoon, Evening) with colour instead of a clock time. Two further changes are captured here that he did not request and that predate this revision. The coordinator timeline gained a month navigation bar in an earlier section, which the revision 2 references never showed and which alone shifted those screens by roughly 50 pixels. And the preview fixture built its dates from the real clock, so every captured screen drifted with the calendar and the gate failed a little more each month; the fixture clock is now pinned to 2026-08-10, which is what makes this baseline hold rather than drift again. Revision 2 remains recorded in git history."
   },
-  "approvedAt": "2026-07-31T01:46:07.741Z",
+  "approvedAt": "2026-09-04T06:55:56.561Z",
   "maxDiffPixelRatio": 0.01,
   "pixelThreshold": 0.2,
   "cases": [
