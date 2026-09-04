@@ -41,6 +41,7 @@ import {
   type WorshipPublishedService,
   type WorshipScheduleAssignment,
 } from "@/lib/worship/types";
+import { sortWorshipDepartments } from "@/lib/worship/worship-department-order";
 
 type Destination = "schedule" | "duties" | "songs" | "more";
 
@@ -420,9 +421,17 @@ export function MemberWorshipDutyApp({
     });
   }
 
-  const departmentOrder = useMemo(
-    () => new Map(snapshot.departments.map((department, index) => [department.id, index])),
+  // Sorted here, in the browser, to the Sheet's own department order: see
+  // worship-department-order.ts for why this lives in code instead of a
+  // `sort_order` migration.
+  const orderedDepartments = useMemo(
+    () => sortWorshipDepartments(snapshot.departments),
     [snapshot.departments],
+  );
+
+  const departmentOrder = useMemo(
+    () => new Map(orderedDepartments.map((department, index) => [department.id, index])),
+    [orderedDepartments],
   );
 
   const activeScheduleMonth = useMemo(
@@ -572,7 +581,7 @@ export function MemberWorshipDutyApp({
                 >
                   All departments
                 </button>
-                {snapshot.departments.map((department) => {
+                {orderedDepartments.map((department) => {
                   const isSelected = selectedDepartmentIds.has(department.id);
                   return (
                     <button
