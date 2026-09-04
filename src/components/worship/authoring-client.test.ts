@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { PartnerHttpError } from "@/lib/partner/client-http";
+import {
+  buildWorshipStorageKey,
+  clearWorshipStorageForActor,
+  readWorshipStorage,
+  writeWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+} from "@/lib/worship/preview-storage";
 
 import {
   buildCancelServiceRequest,
@@ -13,11 +22,14 @@ import {
   buildRollbackAuthorityRequest,
   buildRollbackServiceRequest,
   buildTransitionToVercelRequest,
+  buildWorshipAuthoringDraftId,
   buildWorshipIdempotencyKey,
   createAttemptTracker,
   createRequestIdGuard,
   describeWorshipAuthoringError,
+  evaluateWorshipAuthoringDraft,
   evidenceAgeLabel,
+  hasWorshipAuthoringDraftChanges,
   isWorshipAuthorityStatusResponse,
   isWorshipAuthoringUnavailableError,
   isWorshipServiceDetailResponse,
@@ -35,7 +47,10 @@ import {
   worshipAuthoringErrorCode,
   worshipAuthoringErrorMessage,
   worshipMutationReducer,
+  WORSHIP_AUTHORING_DRAFT_KIND,
   WORSHIP_AUTHORING_NOT_ENABLED_MESSAGE,
+  type WorshipAuthoringDraftEnvelope,
+  type WorshipAuthoringDraftFields,
   type WorshipServiceFormInput,
 } from "./authoring-client";
 
@@ -436,5 +451,220 @@ describe("response shape guards", () => {
     expect(isWorshipServiceDetailResponse({})).toBe(false);
     expect(isWorshipServiceDetailResponse({ service: {} })).toBe(false);
     expect(isWorshipServiceDetailResponse(undefined)).toBe(false);
+  });
+});
+
+describe("offline authoring drafts (Section 8B's recorded open residual)", () => {
+  function draftFields(overrides: Partial<WorshipAuthoringDraftFields> = {}): WorshipAuthoringDraftFields {
+    return {
+      kind: "regular",
+      regularSlot: "saturday_afternoon",
+      serviceDate: "2026-09-05",
+      name: "Sabbath service",
+      localStartTime: "14:00",
+      durationMinutes: "90",
+      choirSong: "",
+      reason: "",
+      ...overrides,
+    };
+  }
+
+  describe("buildWorshipAuthoringDraftId", () => {
+    it("scopes to the exact service id and never collides across two services", () => {
+      const idA = buildWorshipAuthoringDraftId("service-a");
+      const idB = buildWorshipAuthoringDraftId("service-b");
+      expect(idA).not.toBe(idB);
+      // Never resolves to the bare "-" sentinel `buildWorshipStorageKey` uses
+      // when no `id` is passed -- the shape every other "assignment-draft"
+      // caller in this codebase uses today (a department-wide, not
+      // per-service, recovery draft). That is what keeps an authoring draft
+      // from colliding with that unrelated draft under the same kind.
+      expect(idA).not.toBe("-");
+    });
+  });
+
+  describe("per-service draft scoping (buildWorshipStorageKey)", () => {
+    it("gives two services being edited in one session distinct storage keys", () => {
+      const keyA = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      const keyB = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-b"),
+      });
+      expect(keyA).not.toBe(keyB);
+    });
+
+    it("never collides with the unrelated department-wide assignment-draft key that shares its kind", () => {
+      // WorshipTimelineApp's own schedule-assignment recovery draft uses this
+      // same "assignment-draft" kind, scoped by department with no `id`
+      // (resolving to "-"). An authoring draft's id is always
+      // "authoring:<serviceId>", which can never equal "-", so the two never
+      // share a key regardless of department.
+      const scheduleAssignmentDraftKey = buildWorshipStorageKey({
+        actorId: "admin-1",
+        departmentId: "worship-team",
+        kind: "assignment-draft",
+      });
+      const authoringDraftKey = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      expect(authoringDraftKey).not.toBe(scheduleAssignmentDraftKey);
+    });
+
+    it("keeps two actors' drafts for the same service apart", () => {
+      const keyAdminOne = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      const keyAdminTwo = buildWorshipStorageKey({
+        actorId: "admin-2",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      expect(keyAdminOne).not.toBe(keyAdminTwo);
+    });
+  });
+
+  describe("hasWorshipAuthoringDraftChanges", () => {
+    it("is false for an untouched form and true once a field diverges from the service's saved values", () => {
+      const baseline = draftFields();
+      expect(hasWorshipAuthoringDraftChanges(draftFields(), baseline)).toBe(false);
+      expect(hasWorshipAuthoringDraftChanges(draftFields({ name: "Edited label" }), baseline)).toBe(true);
+      expect(hasWorshipAuthoringDraftChanges(draftFields({ reason: "Swapped presider" }), baseline)).toBe(true);
+    });
+  });
+
+  describe("evaluateWorshipAuthoringDraft (the expected-revision staleness contract)", () => {
+    it("reports no draft when nothing was stored", () => {
+      expect(evaluateWorshipAuthoringDraft(null, 3)).toEqual({ status: "none" });
+    });
+
+    it("is fresh, and carries the fields, only when captured at the service's current revision", () => {
+      const envelope: WorshipAuthoringDraftEnvelope = { baseRevision: 3, fields: draftFields({ name: "In progress" }) };
+      expect(evaluateWorshipAuthoringDraft(envelope, 3)).toEqual({
+        status: "fresh",
+        fields: envelope.fields,
+      });
+    });
+
+    it("is stale, and withholds the fields, once the service has moved to a different revision", () => {
+      // Any other revision means the service was edited elsewhere, published,
+      // cancelled, or rolled back since the draft was written. The "stale"
+      // branch of the return type carries no `fields` at all, so a caller
+      // cannot read draft field values out of it even by mistake -- the type
+      // itself is what makes "never applied silently" hold, not just caller
+      // discipline.
+      const envelope: WorshipAuthoringDraftEnvelope = { baseRevision: 3, fields: draftFields({ name: "Stale edit" }) };
+      const staleBecauseNewer = evaluateWorshipAuthoringDraft(envelope, 4);
+      const staleBecauseRolledBack = evaluateWorshipAuthoringDraft(envelope, 2);
+      expect(staleBecauseNewer).toEqual({ status: "stale" });
+      expect(staleBecauseRolledBack).toEqual({ status: "stale" });
+      expect("fields" in staleBecauseNewer).toBe(false);
+    });
+  });
+
+  describe("authoring drafts through the real storage layer", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+    });
+
+    it("round-trips a draft envelope, keeps it off a second service, and keeps the TTL guarantee", () => {
+      const keyForServiceA = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      const keyForServiceB = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-b"),
+      });
+      const envelope: WorshipAuthoringDraftEnvelope = {
+        baseRevision: 3,
+        fields: draftFields({ name: "Draft for service A only" }),
+      };
+      const savedAt = 1_000_000;
+      writeWorshipStorage(keyForServiceA, envelope, savedAt);
+
+      // Service A's draft is readable and unchanged...
+      const readBack = readWorshipStorage<WorshipAuthoringDraftEnvelope>(
+        keyForServiceA,
+        savedAt + 1_000,
+        WORSHIP_STORAGE_TTL_MS,
+      );
+      expect(readBack).toEqual(envelope);
+      // ...but never surfaces under service B's own key: opening a second
+      // service in the same session finds nothing, not service A's draft.
+      expect(
+        readWorshipStorage<WorshipAuthoringDraftEnvelope>(keyForServiceB, savedAt + 1_000, WORSHIP_STORAGE_TTL_MS),
+      ).toBeNull();
+
+      // The existing TTL guarantee holds for this envelope shape exactly as
+      // it does for every other Worship v2 key.
+      const expired = readWorshipStorage<WorshipAuthoringDraftEnvelope>(
+        keyForServiceA,
+        savedAt + WORSHIP_STORAGE_TTL_MS + 1,
+        WORSHIP_STORAGE_TTL_MS,
+      );
+      expect(expired).toBeNull();
+      expect(window.localStorage.getItem(keyForServiceA)).toBeNull();
+    });
+
+    it("is swept by the existing logout/account-switch clear along with every other Worship v2 key", () => {
+      const key = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      const otherActorKey = buildWorshipStorageKey({
+        actorId: "admin-2",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      writeWorshipStorage<WorshipAuthoringDraftEnvelope>(
+        key,
+        { baseRevision: 1, fields: draftFields() },
+        Date.now(),
+      );
+      writeWorshipStorage<WorshipAuthoringDraftEnvelope>(
+        otherActorKey,
+        { baseRevision: 1, fields: draftFields() },
+        Date.now(),
+      );
+
+      clearWorshipStorageForActor("admin-1");
+
+      expect(window.localStorage.getItem(key)).toBeNull();
+      // Never touches the other actor's draft -- clearing on logout or
+      // account switch is still scoped to the one actor who logged out.
+      expect(window.localStorage.getItem(otherActorKey)).not.toBeNull();
+    });
+
+    it("never stores a credential, session, or push token: only revision and the plain-language form fields", () => {
+      const envelope: WorshipAuthoringDraftEnvelope = {
+        baseRevision: 3,
+        fields: draftFields({ name: "Draft for service A only" }),
+      };
+      const key = buildWorshipStorageKey({
+        actorId: "admin-1",
+        kind: WORSHIP_AUTHORING_DRAFT_KIND,
+        id: buildWorshipAuthoringDraftId("service-a"),
+      });
+      writeWorshipStorage(key, envelope, Date.now());
+
+      const raw = window.localStorage.getItem(key);
+      expect(raw).not.toBeNull();
+      expect(Object.keys(JSON.parse(raw as string).value)).toEqual(["baseRevision", "fields"]);
+      expect(Object.keys(JSON.parse(raw as string).value.fields).sort()).toEqual(
+        Object.keys(draftFields()).sort(),
+      );
+    });
   });
 });

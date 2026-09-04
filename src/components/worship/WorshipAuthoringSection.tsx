@@ -13,7 +13,7 @@ import {
   Send,
   ShieldCheck,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import styles from "@/components/worship/design/worship-directions.module.css";
 import type {
@@ -33,10 +33,13 @@ import {
   buildRollbackAuthorityRequest,
   buildRollbackServiceRequest,
   buildTransitionToVercelRequest,
+  buildWorshipAuthoringDraftId,
   buildWorshipIdempotencyKey,
   createAttemptTracker,
   createRequestIdGuard,
+  evaluateWorshipAuthoringDraft,
   evidenceAgeLabel,
+  hasWorshipAuthoringDraftChanges,
   initialWorshipMutationState,
   isWorshipAuthorityStatusResponse,
   isWorshipAuthoringUnavailableError,
@@ -51,9 +54,13 @@ import {
   worshipAuthoringErrorCode,
   worshipAuthoringErrorMessage,
   worshipMutationReducer,
+  WORSHIP_AUTHORING_DRAFT_KIND,
   WORSHIP_AUTHORING_NOT_ENABLED_MESSAGE,
   WORSHIP_AUTHORING_UNEXPECTED_SHAPE_MESSAGE,
   WORSHIP_REGULAR_SLOTS,
+  type WorshipAuthoringDraftEnvelope,
+  type WorshipAuthoringDraftFields,
+  type WorshipAuthoringDraftRecovery,
   type WorshipAuthorityStatusResponse,
   type WorshipAuthorityTransitionResponse,
   type WorshipRegularSlot,
@@ -64,6 +71,18 @@ import {
   type WorshipServicesListResponse,
 } from "@/components/worship/authoring-client";
 import { WorshipConfirmDialog } from "@/components/worship/WorshipConfirmDialog";
+import {
+  getWorshipRecoveryBanner,
+  INITIAL_WORSHIP_SAVE_STATE,
+  worshipSaveReducer,
+  type WorshipSaveState,
+} from "@/components/worship/worship-save-state";
+import {
+  buildWorshipStorageKey,
+  readWorshipStorage,
+  writeWorshipStorage,
+  WORSHIP_STORAGE_TTL_MS,
+} from "@/lib/worship/preview-storage";
 
 const fieldsetStyle = { border: 0, margin: 0, padding: 0 } as const;
 
@@ -109,8 +128,18 @@ function timestampLabel(ms: number | null): string {
  */
 export function WorshipAuthoringSection({
   authoringEnabled,
+  actorId,
 }: {
   authoringEnabled: boolean;
+  /**
+   * The signed-in Administrator's id, used only to scope this session's
+   * browser-local edit drafts (see `EditServiceForm`) to that actor. Not yet
+   * threaded in from `WorshipAdminPanel` -- until a caller passes it, the
+   * per-service draft recovery feature stays inert (no read, no write),
+   * which matches today's behavior rather than writing to an unscoped
+   * bucket.
+   */
+  actorId?: string;
 }) {
   const [load, setLoad] = useState<LoadState>(
     authoringEnabled ? { kind: "loading" } : { kind: "unavailable" },
@@ -260,6 +289,7 @@ export function WorshipAuthoringSection({
         <ServiceDetailCard
           key={selectedServiceId}
           serviceId={selectedServiceId}
+          actorId={actorId}
           authoritativeSource={authority.authority.authoritativeSource}
           onClose={() => setSelectedServiceId(null)}
           onListRefresh={() => void loadAll()}
@@ -455,11 +485,13 @@ type DetailLoadState =
 
 function ServiceDetailCard({
   serviceId,
+  actorId,
   authoritativeSource,
   onClose,
   onListRefresh,
 }: {
   serviceId: string;
+  actorId?: string;
   authoritativeSource: "firebase" | "vercel";
   onClose: () => void;
   onListRefresh: () => void;
@@ -536,6 +568,7 @@ function ServiceDetailCard({
       {detailLoad.kind === "ready" ? (
         <ServiceDetailBody
           detail={detailLoad.detail}
+          actorId={actorId}
           authoritativeSource={authoritativeSource}
           onMutated={applyMutationResult}
         />
@@ -546,10 +579,12 @@ function ServiceDetailCard({
 
 function ServiceDetailBody({
   detail,
+  actorId,
   authoritativeSource,
   onMutated,
 }: {
   detail: WorshipServiceDetailResponse;
+  actorId?: string;
   authoritativeSource: "firebase" | "vercel";
   onMutated: (service: WorshipAuthoredService) => void;
 }) {
@@ -582,7 +617,7 @@ function ServiceDetailBody({
         </p>
       ) : null}
       {!bridgeReadOnly && !cancelled ? (
-        <EditServiceForm service={service} onMutated={onMutated} />
+        <EditServiceForm service={service} actorId={actorId} onMutated={onMutated} />
       ) : null}
       {!bridgeReadOnly && !cancelled ? (
         <PublishAndCancelActions
@@ -623,27 +658,118 @@ function ServiceDetailBody({
 
 function EditServiceForm({
   service,
+  actorId,
   onMutated,
 }: {
   service: WorshipAuthoredService;
+  /** See `WorshipAuthoringSection`'s `actorId` doc: undefined keeps the draft feature inert. */
+  actorId?: string;
   onMutated: (service: WorshipAuthoredService) => void;
 }) {
-  const [kind, setKind] = useState<WorshipServiceKind>(service.serviceSlot === "special" ? "special" : "regular");
+  const baselineFields: WorshipAuthoringDraftFields = {
+    kind: service.serviceSlot === "special" ? "special" : "regular",
+    regularSlot: (service.serviceSlot === "special" ? WORSHIP_REGULAR_SLOTS[2] : service.serviceSlot) as WorshipRegularSlot,
+    serviceDate: service.serviceDate,
+    name: service.name,
+    localStartTime: service.localStartTime,
+    durationMinutes: String(service.durationMinutes),
+    choirSong: service.choirSong ?? "",
+    reason: "",
+  };
+  // Undefined only until a caller threads a real actor id in (see the doc
+  // comment above); this keeps the draft feature a no-op rather than reading
+  // or writing an unscoped bucket in the meantime.
+  const draftKey = actorId
+    ? buildWorshipStorageKey({ actorId, kind: WORSHIP_AUTHORING_DRAFT_KIND, id: buildWorshipAuthoringDraftId(service.id) })
+    : null;
+  // Lazy initializer, not useMemo: `readWorshipStorage`'s `Date.now()` call
+  // is not pure, and this recovery decision must run exactly once, at
+  // mount, before the field states below choose their initial values -- a
+  // second service's EditServiceForm gets its own mount (this component has
+  // no serviceId-independent identity), so this never re-reads across
+  // services.
+  const [draftRecovery] = useState<WorshipAuthoringDraftRecovery>(() => {
+    if (!draftKey) return { status: "none" };
+    const stored = readWorshipStorage<WorshipAuthoringDraftEnvelope>(draftKey, Date.now(), WORSHIP_STORAGE_TTL_MS);
+    return evaluateWorshipAuthoringDraft(stored, service.version);
+  });
+  // A draft captured against a revision this service has since moved past
+  // (edited elsewhere, published, or rolled back) must never be applied --
+  // discarded here, at mount, before anything reads it into form state.
+  const [staleDraftDiscarded] = useState(() => {
+    if (draftKey && draftRecovery.status === "stale" && typeof window !== "undefined") {
+      window.localStorage.removeItem(draftKey);
+      return true;
+    }
+    return false;
+  });
+  const recoveredFields = draftRecovery.status === "fresh" ? draftRecovery.fields : null;
+
+  const [kind, setKind] = useState<WorshipServiceKind>(recoveredFields?.kind ?? baselineFields.kind);
   const [regularSlot, setRegularSlot] = useState<WorshipRegularSlot>(
-    (service.serviceSlot === "special" ? WORSHIP_REGULAR_SLOTS[2] : service.serviceSlot) as WorshipRegularSlot,
+    recoveredFields?.regularSlot ?? baselineFields.regularSlot,
   );
-  const [serviceDate, setServiceDate] = useState(service.serviceDate);
-  const [name, setName] = useState(service.name);
-  const [localStartTime, setLocalStartTime] = useState(service.localStartTime);
-  const [durationMinutes, setDurationMinutes] = useState(String(service.durationMinutes));
-  const [choirSong, setChoirSong] = useState(service.choirSong ?? "");
-  const [reason, setReason] = useState("");
+  const [serviceDate, setServiceDate] = useState(recoveredFields?.serviceDate ?? baselineFields.serviceDate);
+  const [name, setName] = useState(recoveredFields?.name ?? baselineFields.name);
+  const [localStartTime, setLocalStartTime] = useState(
+    recoveredFields?.localStartTime ?? baselineFields.localStartTime,
+  );
+  const [durationMinutes, setDurationMinutes] = useState(
+    recoveredFields?.durationMinutes ?? baselineFields.durationMinutes,
+  );
+  const [choirSong, setChoirSong] = useState(recoveredFields?.choirSong ?? baselineFields.choirSong);
+  const [reason, setReason] = useState(recoveredFields?.reason ?? baselineFields.reason);
   const [errors, setErrors] = useState<WorshipServiceFormErrors>({});
   const [state, dispatch] = useReducer(
     worshipMutationReducer<WorshipServiceMutationResponse>,
     initialWorshipMutationState,
   );
   const trackerRef = useRef(createAttemptTracker());
+  const [saveState, setSaveState] = useState<WorshipSaveState>(() => ({
+    ...INITIAL_WORSHIP_SAVE_STATE,
+    hasLocalDraft: recoveredFields !== null,
+  }));
+
+  const currentFields: WorshipAuthoringDraftFields = useMemo(
+    () => ({ kind, regularSlot, serviceDate, name, localStartTime, durationMinutes, choirSong, reason }),
+    [kind, regularSlot, serviceDate, name, localStartTime, durationMinutes, choirSong, reason],
+  );
+  const hasLocalDraft = Boolean(draftKey) && hasWorshipAuthoringDraftChanges(currentFields, baselineFields);
+  const effectiveSaveState: WorshipSaveState = {
+    ...saveState,
+    hasLocalDraft: hasLocalDraft || saveState.hasLocalDraft,
+  };
+  const recoveryBanner = getWorshipRecoveryBanner(effectiveSaveState);
+
+  // Keeps this service's own draft current as the Administrator types, and
+  // removes it the moment the form matches the server again -- an untouched
+  // form, or one restored back to its saved values, never leaves a draft
+  // behind for `evaluateWorshipAuthoringDraft` to reconsider next time.
+  useEffect(() => {
+    if (!draftKey || typeof window === "undefined") return;
+    if (hasLocalDraft) {
+      writeWorshipStorage<WorshipAuthoringDraftEnvelope>(
+        draftKey,
+        { baseRevision: service.version, fields: currentFields },
+        Date.now(),
+      );
+    } else {
+      window.localStorage.removeItem(draftKey);
+    }
+  }, [draftKey, hasLocalDraft, currentFields, service.version]);
+
+  function discardDraft() {
+    if (draftKey && typeof window !== "undefined") window.localStorage.removeItem(draftKey);
+    setKind(baselineFields.kind);
+    setRegularSlot(baselineFields.regularSlot);
+    setServiceDate(baselineFields.serviceDate);
+    setName(baselineFields.name);
+    setLocalStartTime(baselineFields.localStartTime);
+    setDurationMinutes(baselineFields.durationMinutes);
+    setChoirSong(baselineFields.choirSong);
+    setReason(baselineFields.reason);
+    setSaveState((current) => worshipSaveReducer(current, { type: "DISCARD_DRAFT" }));
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -656,6 +782,7 @@ function EditServiceForm({
     }
     setErrors({});
     dispatch({ type: "start" });
+    setSaveState((current) => worshipSaveReducer(current, { type: "START_SAVE" }));
     const payload = { serviceId: service.id, expectedRevision: service.version, fields: result.fields, reason: result.reason };
     const { fingerprint, attempt } = trackerRef.current.next(payload);
     const key = buildWorshipIdempotencyKey("worship_service_edit", service.id, fingerprint, attempt);
@@ -667,6 +794,13 @@ function EditServiceForm({
       trackerRef.current.settle();
       setReason("");
       dispatch({ type: "resolve", result: response });
+      // The server confirmed this revision, so the local draft that led up
+      // to it is now redundant -- cleared explicitly rather than left for
+      // the effect above to notice, matching WorshipTimelineApp's save path.
+      if (draftKey && typeof window !== "undefined") window.localStorage.removeItem(draftKey);
+      setSaveState((current) =>
+        worshipSaveReducer(current, { type: "SAVE_SUCCESS", serverRevision: String(response.service.version) }),
+      );
       onMutated(response.service);
     } catch (error) {
       dispatch({
@@ -674,11 +808,34 @@ function EditServiceForm({
         code: worshipAuthoringErrorCode(error),
         message: worshipAuthoringErrorMessage(error),
       });
+      setSaveState((current) =>
+        worshipSaveReducer(current, {
+          type: "SAVE_FAILURE",
+          error: worshipAuthoringErrorMessage(error),
+          isOffline: typeof navigator !== "undefined" && !navigator.onLine,
+        }),
+      );
     }
   }
 
   return (
     <form className={styles.toolForm} onSubmit={(event) => void submit(event)}>
+      {staleDraftDiscarded ? (
+        <p className={styles.securityNote} role="status">
+          A local draft of this service from an earlier revision was found and discarded because the service has
+          changed since it was written.
+        </p>
+      ) : null}
+      {recoveryBanner ? (
+        <p role="status" className={styles.securityNote}>
+          <strong>{recoveryBanner.headline}</strong> {recoveryBanner.explanation}
+          {recoveryBanner.canDiscard ? (
+            <button type="button" onClick={discardDraft}>
+              Discard local draft
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <fieldset style={fieldsetStyle}>
         <legend>Edit this service</legend>
         <label className={styles.radioChoice}>

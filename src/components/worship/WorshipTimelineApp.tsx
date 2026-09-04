@@ -2705,6 +2705,7 @@ export function WorshipTimelineApp({
               departments={snapshot.departments}
               dutyRoles={snapshot.dutyRoles}
               authoringEnabled={authoringEnabled}
+              actorId={snapshot.capabilities.userId}
               onClose={() => setActivePanel(null)}
             />
           ) : role === "coordinator" &&

@@ -30,6 +30,7 @@ import type {
   WorshipAuthorityTransitionResult,
   WorshipServiceSlotValue,
 } from "@/lib/worship/authoring";
+import type { WorshipStorageKind } from "@/lib/worship/preview-storage";
 
 // ---------------------------------------------------------------------------
 // Small mirrors of server-side constants.
@@ -211,6 +212,88 @@ export function validateAuthorityEvidenceHash(value: string | null): string | nu
     return "The current snapshot hash is not available yet. Reload the status and try again.";
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Offline edit drafts, scoped to one service.
+//
+// Section 8B's recorded open residual: an Administrator's in-progress edit
+// to one service must survive a reload or a dropped connection without
+// leaking into, or being overwritten by, a different service's draft, and
+// must never be silently replayed onto a service that has moved on (edited
+// elsewhere, published, cancelled, or rolled back) since the draft was
+// written.
+//
+// The storage itself is `buildWorshipStorageKey` / `writeWorshipStorage` /
+// `readWorshipStorage` from `@/lib/worship/preview-storage` (actor-scoped,
+// TTL-bound, cleared on logout and account switch) -- this file adds no new
+// storage mechanism. `WORSHIP_AUTHORING_DRAFT_KIND` reuses the existing
+// "assignment-draft" kind rather than a new one (`WorshipStorageKind` is a
+// closed union owned by that module); every authoring draft's `id` is built
+// through `buildWorshipAuthoringDraftId`, which prefixes the service id with
+// "authoring:" so it can never equal the bare "-" that a kind-only key (no
+// `id` passed) resolves to -- the shape every non-authoring "assignment-draft"
+// caller in this codebase uses today. That prefix, plus the real service id,
+// is what keeps two services' drafts from colliding with each other or with
+// the schedule-assignment draft this same kind already carries.
+// ---------------------------------------------------------------------------
+
+export const WORSHIP_AUTHORING_DRAFT_KIND: WorshipStorageKind = "assignment-draft";
+
+/** Builds the per-service `id` segment of an authoring draft's storage key. See above for why the prefix matters. */
+export function buildWorshipAuthoringDraftId(serviceId: string): string {
+  return `authoring:${serviceId}`;
+}
+
+/**
+ * The form fields an authoring draft remembers. Deliberately the same shape
+ * `validateWorshipServiceForm` already validates, so a recovered draft is
+ * replayed through the exact same validation path as a fresh edit.
+ */
+export type WorshipAuthoringDraftFields = WorshipServiceFormInput;
+
+export interface WorshipAuthoringDraftEnvelope {
+  /** The service revision this draft's fields were captured against. */
+  baseRevision: number;
+  fields: WorshipAuthoringDraftFields;
+}
+
+export type WorshipAuthoringDraftRecovery =
+  | { status: "none" }
+  | { status: "fresh"; fields: WorshipAuthoringDraftFields }
+  | { status: "stale" };
+
+/**
+ * Decides whether a recovered draft is safe to apply. A draft is "fresh"
+ * only when it was captured at the exact revision the server holds right
+ * now; any other revision means the service changed elsewhere since the
+ * draft was written, so it is "stale" and the caller must not apply its
+ * fields -- discard it, or surface it without applying it.
+ */
+export function evaluateWorshipAuthoringDraft(
+  stored: WorshipAuthoringDraftEnvelope | null,
+  currentRevision: number,
+): WorshipAuthoringDraftRecovery {
+  if (!stored) return { status: "none" };
+  if (stored.baseRevision !== currentRevision) return { status: "stale" };
+  return { status: "fresh", fields: stored.fields };
+}
+
+/** True once the fields differ from the service's own saved values, so an untouched form never writes a draft. */
+export function hasWorshipAuthoringDraftChanges(
+  fields: WorshipAuthoringDraftFields,
+  baseline: WorshipAuthoringDraftFields,
+): boolean {
+  return (
+    fields.kind !== baseline.kind ||
+    fields.regularSlot !== baseline.regularSlot ||
+    fields.serviceDate !== baseline.serviceDate ||
+    fields.name !== baseline.name ||
+    fields.localStartTime !== baseline.localStartTime ||
+    fields.durationMinutes !== baseline.durationMinutes ||
+    fields.choirSong !== baseline.choirSong ||
+    fields.reason !== baseline.reason
+  );
 }
 
 // ---------------------------------------------------------------------------

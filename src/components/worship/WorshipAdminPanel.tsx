@@ -220,10 +220,14 @@ export function WorshipAdminPanel({
   dutyRoles,
   onClose,
   authoringEnabled = false,
+  actorId,
 }: {
   departments: WorshipDepartment[];
   dutyRoles: WorshipDutyRole[];
   onClose: () => void;
+  /** Scopes an authoring draft to this administrator. Without it the draft
+      stays inert rather than falling back to an unscoped bucket. */
+  actorId?: string;
   /** Section 8B: off until the server turns it on. Firebase remains the schedule authority until then. */
   authoringEnabled?: boolean;
 }) {
@@ -1572,7 +1576,7 @@ export function WorshipAdminPanel({
           ) : null}
         </section>
 
-        <WorshipAuthoringSection authoringEnabled={authoringEnabled} />
+        <WorshipAuthoringSection authoringEnabled={authoringEnabled} actorId={actorId} />
 
         <section className={`${styles.toolCard} ${styles.fullWidthCard}`}>
           <h3>Firebase name reconciliation</h3>
