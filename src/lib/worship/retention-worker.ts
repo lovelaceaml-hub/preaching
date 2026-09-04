@@ -2,6 +2,9 @@ import { keyedDoNotContactPhoneHash } from "@/lib/partner/dnc";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import { decryptMinistryPayload } from "@/lib/partner/ministry-crypto";
 
+import { WORSHIP_SYNC_SOURCE } from "./firebase-sync";
+import { matchWorshipFirebaseNamesToRosterAsSystem } from "./reconciliation";
+
 type Row = Record<string, unknown>;
 
 const DEFAULT_DATABASE_BUDGET_BYTES = 500 * 1024 * 1024;
@@ -70,6 +73,9 @@ export interface LvZionMaintenanceResult {
   worshipServicesPurged: number;
   worshipUsageRowsPurged: number;
   worshipUsageVisitorRowsPurged: number;
+  worshipFirebaseNamesMatched: number;
+  worshipFirebaseNamesAlreadyMapped: number;
+  worshipFirebaseNamesUnmatched: number;
   contactWarningsCreated: number;
   contactJobsClaimed: number;
   contactJobsPrepared: number;
@@ -87,6 +93,9 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
       worshipServicesPurged: 0,
       worshipUsageRowsPurged: 0,
       worshipUsageVisitorRowsPurged: 0,
+      worshipFirebaseNamesMatched: 0,
+      worshipFirebaseNamesAlreadyMapped: 0,
+      worshipFirebaseNamesUnmatched: 0,
       contactWarningsCreated: 0,
       contactJobsClaimed: 0,
       contactJobsPrepared: 0,
@@ -106,6 +115,29 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
   const worshipUsageVisitors = await db.get<Row>(
     "SELECT worship_prune_usage_daily_visitors() AS count",
   );
+  // Run here, not in firebase-sync.ts's ingestion path: migration 048 records
+  // as a design decision that a mapping is created by an Administrator and
+  // never by the receiver. This job runs later and separately from the
+  // receiver, so matching here closes the queue without anyone opening the
+  // Administrator screen while still honoring that boundary. Guarded on its
+  // own so a matching failure never takes down the rest of this job.
+  let worshipFirebaseNamesMatched = 0;
+  let worshipFirebaseNamesAlreadyMapped = 0;
+  let worshipFirebaseNamesUnmatched = 0;
+  try {
+    const nameMatch = await matchWorshipFirebaseNamesToRosterAsSystem(
+      WORSHIP_SYNC_SOURCE,
+      db,
+    );
+    worshipFirebaseNamesMatched = nameMatch.matched;
+    worshipFirebaseNamesAlreadyMapped = nameMatch.alreadyMapped;
+    worshipFirebaseNamesUnmatched = nameMatch.unmatched;
+  } catch (error) {
+    console.error("lv_zion_maintenance_firebase_name_match_failed", {
+      name: error instanceof Error ? error.name : "UnknownError",
+    });
+  }
+
   const warnings = await db.get<Row>(
     "SELECT partner_prepare_contact_retention_notices() AS count",
   );
@@ -142,6 +174,9 @@ export async function runLvZionMaintenance(): Promise<LvZionMaintenanceResult> {
     worshipServicesPurged: Number(worship?.count ?? 0),
     worshipUsageRowsPurged: Number(worshipUsage?.count ?? 0),
     worshipUsageVisitorRowsPurged: Number(worshipUsageVisitors?.count ?? 0),
+    worshipFirebaseNamesMatched,
+    worshipFirebaseNamesAlreadyMapped,
+    worshipFirebaseNamesUnmatched,
     contactWarningsCreated: Number(warnings?.count ?? 0),
     contactJobsClaimed: contactJobs.claimed,
     contactJobsPrepared: contactJobs.prepared,

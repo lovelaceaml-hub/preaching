@@ -31,9 +31,12 @@ import {
 } from "./firebase-sync";
 import {
   getWorshipFirebaseReconciliation,
+  matchWorshipFirebaseNamesToRoster,
+  matchWorshipFirebaseNamesToRosterAsSystem,
   resolveWorshipFirebaseMapping,
   revokeWorshipFirebaseMapping,
 } from "./reconciliation";
+import { runLvZionMaintenance } from "./retention-worker";
 import { archiveWorshipDepartment } from "./service";
 
 // ---------------------------------------------------------------------------
@@ -781,5 +784,369 @@ describe("worship firebase reconciliation", () => {
     expect(postRes.headers.get("Cache-Control")).toBe("private, no-store");
     const postBody = await postRes.json();
     expect(postBody.error.code).toBe("forbidden");
+  });
+
+  it("16. matches a queued label to an active roster entry, creating one mapping, one audit row, and marking the queue row resolved", async () => {
+    await seedQueueRow("Audio Operator Alpha");
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(1);
+    expect(result.alreadyMapped).toBe(0);
+    expect(result.unmatched).toBe(0);
+    expect(result.unmatchedLabels).toEqual([]);
+    expect(result.openUnresolvedCount).toBe(0);
+
+    const mappingRows = await db.query<{
+      id: string;
+      department_id: string;
+      roster_entry_id: string;
+    }>(
+      `SELECT id, department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Audio Operator Alpha"],
+    );
+    expect(mappingRows.rows).toHaveLength(1);
+    const mapping = mappingRows.rows[0]!;
+    expect(mapping.department_id).toBe(DEPT_AUDIO_ID);
+    expect(mapping.roster_entry_id).toBe(ROSTER_AUDIO_1);
+
+    const queueRow = await db.query<{
+      resolved_at: string | null;
+      resolved_mapping_id: string | null;
+    }>(
+      `SELECT resolved_at, resolved_mapping_id FROM worship_firebase_sync_unresolved_names
+        WHERE member_label = $1`,
+      ["Audio Operator Alpha"],
+    );
+    expect(queueRow.rows[0]?.resolved_at).toBeTruthy();
+    expect(queueRow.rows[0]?.resolved_mapping_id).toBe(mapping.id);
+
+    const auditRows = await db.query<{
+      actor_user_id: string;
+      department_id: string;
+      action: string;
+      resource_type: string;
+      reason: string;
+    }>(`SELECT * FROM worship_audit_events WHERE resource_id = $1`, [mapping.id]);
+    expect(auditRows.rows).toHaveLength(1);
+    expect(auditRows.rows[0]?.actor_user_id).toBe(ADMIN_ID);
+    expect(auditRows.rows[0]?.department_id).toBe(DEPT_AUDIO_ID);
+    expect(auditRows.rows[0]?.action).toBe("worship_firebase_mapping_resolved");
+    expect(auditRows.rows[0]?.resource_type).toBe("worship_firebase_sync_member_mapping");
+    expect(auditRows.rows[0]?.reason).toMatch(/matched automatically/i);
+  });
+
+  it("17. matches deterministically when the same name is on two departments' rosters, and proves it by running the batch twice against the same fixtures", async () => {
+    const dupAudioId = newId("ros");
+    const dupHospId = newId("ros");
+    await db.exec(`
+      INSERT INTO worship_roster_entries (id, department_id, display_name, active, created_by_user_id)
+      VALUES ('${dupAudioId}', '${DEPT_AUDIO_ID}', 'Fictional Duplicate Name', TRUE, '${ADMIN_ID}'),
+             ('${dupHospId}', '${DEPT_HOSP_ID}', 'Fictional Duplicate Name', TRUE, '${ADMIN_ID}');
+    `);
+
+    await seedQueueRow("Fictional Duplicate Name");
+    const first = await matchWorshipFirebaseNamesToRoster(admin());
+    expect(first.matched).toBe(1);
+    expect(first.unmatched).toBe(0);
+
+    const firstLive = await db.query<{ id: string; department_id: string; roster_entry_id: string }>(
+      `SELECT id, department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Fictional Duplicate Name"],
+    );
+    expect(firstLive.rows).toHaveLength(1);
+    // DEPT_AUDIO_ID has the lower sort_order, so it wins the tie over DEPT_HOSP_ID.
+    expect(firstLive.rows[0]?.department_id).toBe(DEPT_AUDIO_ID);
+    expect(firstLive.rows[0]?.roster_entry_id).toBe(dupAudioId);
+
+    // Revoke and reopen the queue row, then rerun the batch against the exact
+    // same department and roster fixtures.
+    await revokeWorshipFirebaseMapping(admin(), {
+      mappingId: firstLive.rows[0]!.id,
+      reason: "Rerun determinism check",
+    });
+
+    const second = await matchWorshipFirebaseNamesToRoster(admin());
+    expect(second.matched).toBe(1);
+
+    const secondLive = await db.query<{ department_id: string; roster_entry_id: string }>(
+      `SELECT department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Fictional Duplicate Name"],
+    );
+    expect(secondLive.rows).toHaveLength(1);
+    expect(secondLive.rows[0]?.department_id).toBe(DEPT_AUDIO_ID);
+    expect(secondLive.rows[0]?.roster_entry_id).toBe(dupAudioId);
+  });
+
+  it("18. matches case-insensitively and ignores surrounding whitespace", async () => {
+    await seedQueueRow("  AUDIO OPERATOR ALPHA  ");
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(1);
+    expect(result.unmatched).toBe(0);
+
+    const mappingRows = await db.query<{
+      department_id: string;
+      roster_entry_id: string;
+      member_label: string;
+    }>(
+      `SELECT department_id, roster_entry_id, member_label FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE],
+    );
+    expect(mappingRows.rows).toHaveLength(1);
+    expect(mappingRows.rows[0]?.department_id).toBe(DEPT_AUDIO_ID);
+    expect(mappingRows.rows[0]?.roster_entry_id).toBe(ROSTER_AUDIO_1);
+    // The mapping keeps the label exactly as Firebase sent it; only the
+    // roster lookup itself folds case and trims.
+    expect(mappingRows.rows[0]?.member_label).toBe("  AUDIO OPERATOR ALPHA  ");
+  });
+
+  it("19. leaves a label with no roster match open and returns it in unmatchedLabels", async () => {
+    await seedQueueRow("Fictional No Match");
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(0);
+    expect(result.alreadyMapped).toBe(0);
+    expect(result.unmatched).toBe(1);
+    expect(result.unmatchedLabels).toEqual(["Fictional No Match"]);
+    expect(result.openUnresolvedCount).toBe(1);
+
+    const queueRow = await db.query<{ resolved_at: string | null }>(
+      `SELECT resolved_at FROM worship_firebase_sync_unresolved_names WHERE member_label = $1`,
+      ["Fictional No Match"],
+    );
+    expect(queueRow.rows[0]?.resolved_at).toBeNull();
+  });
+
+  it("20. skips a label that already has a live mapping, writing no second mapping and no second audit row", async () => {
+    await seedQueueRow(LABEL_ALPHA);
+    const existing = await resolveWorshipFirebaseMapping(admin(), {
+      memberLabel: LABEL_ALPHA,
+      departmentId: DEPT_AUDIO_ID,
+      rosterEntryId: ROSTER_AUDIO_1,
+      reason: "Existing live mapping before an automatic batch",
+    });
+
+    // Reopen the queue row directly: this is the edge case the live-mapping
+    // check exists to guard, an open queue row for a label that already has
+    // a live mapping.
+    await db.query(
+      `UPDATE worship_firebase_sync_unresolved_names
+          SET resolved_at = NULL, resolved_mapping_id = NULL
+        WHERE member_label = $1`,
+      [LABEL_ALPHA],
+    );
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(0);
+    expect(result.alreadyMapped).toBe(1);
+    expect(result.unmatched).toBe(0);
+    expect(result.unmatchedLabels).toEqual([]);
+
+    const mappingCount = await db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2`,
+      [WORSHIP_SYNC_SOURCE, LABEL_ALPHA],
+    );
+    expect(mappingCount.rows[0]?.count).toBe(1);
+
+    const auditCount = await db.query<{ count: number }>(
+      `SELECT count(*)::int AS count FROM worship_audit_events WHERE resource_id = $1`,
+      [existing.mapping.id],
+    );
+    expect(auditCount.rows[0]?.count).toBe(1);
+  });
+
+  it("21. does not match an inactive roster entry, an archived roster entry, or an active roster entry in an archived department", async () => {
+    const inactiveId = newId("ros");
+    const archivedRosterId = newId("ros");
+    const archivedDeptId = newId("dept");
+    const activeInArchivedDeptId = newId("ros");
+
+    await db.exec(`
+      INSERT INTO worship_roster_entries (id, department_id, display_name, active, created_by_user_id)
+      VALUES ('${inactiveId}', '${DEPT_AUDIO_ID}', 'Fictional Inactive Entry', FALSE, '${ADMIN_ID}'),
+             ('${archivedRosterId}', '${DEPT_AUDIO_ID}', 'Fictional Archived Entry', FALSE, '${ADMIN_ID}');
+
+      UPDATE worship_roster_entries
+         SET archived_at = CURRENT_TIMESTAMP, archived_by_user_id = '${ADMIN_ID}'
+       WHERE id = '${archivedRosterId}';
+
+      INSERT INTO worship_departments (id, name, slug, sort_order, created_by_user_id)
+      VALUES ('${archivedDeptId}', 'Fictional Archived Department', 'fictional-archived-department', 9, '${ADMIN_ID}');
+
+      INSERT INTO worship_roster_entries (id, department_id, display_name, active, created_by_user_id)
+      VALUES ('${activeInArchivedDeptId}', '${archivedDeptId}', 'Fictional Entry In Archived Department', TRUE, '${ADMIN_ID}');
+    `);
+    await archiveWorshipDepartment(admin(), archivedDeptId);
+
+    await seedQueueRow("Fictional Inactive Entry");
+    await seedQueueRow("Fictional Archived Entry");
+    await seedQueueRow("Fictional Entry In Archived Department");
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(0);
+    expect(result.alreadyMapped).toBe(0);
+    expect(result.unmatched).toBe(3);
+    expect([...result.unmatchedLabels].sort()).toEqual([
+      "Fictional Archived Entry",
+      "Fictional Entry In Archived Department",
+      "Fictional Inactive Entry",
+    ]);
+  });
+
+  it("22. refuses a non-administrator actor with forbidden 403", async () => {
+    await seedQueueRow(LABEL_ALPHA);
+
+    await expect(
+      matchWorshipFirebaseNamesToRoster(member()),
+    ).rejects.toMatchObject({
+      code: "forbidden",
+      status: 403,
+    });
+  });
+
+  it("23. drives openUnresolvedCount to zero when every queued label matches", async () => {
+    await seedQueueRow("Audio Operator Alpha");
+    await seedQueueRow("Sound Tech Beta");
+    await seedQueueRow("Greeter Alpha");
+    await seedQueueRow("Host Beta");
+
+    const result = await matchWorshipFirebaseNamesToRoster(admin());
+
+    expect(result.matched).toBe(4);
+    expect(result.alreadyMapped).toBe(0);
+    expect(result.unmatched).toBe(0);
+    expect(result.unmatchedLabels).toEqual([]);
+    expect(result.openUnresolvedCount).toBe(0);
+
+    const status = await getWorshipFirebaseSyncStatus(WORSHIP_SYNC_SOURCE, adapter(db));
+    expect(status.openUnresolvedCount).toBe(0);
+  });
+
+  it("24. system variant matches a queued label with no actor, writing an audit row whose actor_user_id is null", async () => {
+    await seedQueueRow("Audio Operator Alpha");
+
+    const result = await matchWorshipFirebaseNamesToRosterAsSystem(
+      WORSHIP_SYNC_SOURCE,
+      adapter(db),
+    );
+
+    expect(result.matched).toBe(1);
+    expect(result.alreadyMapped).toBe(0);
+    expect(result.unmatched).toBe(0);
+    expect(result.openUnresolvedCount).toBe(0);
+
+    const mappingRows = await db.query<{ id: string; department_id: string; roster_entry_id: string }>(
+      `SELECT id, department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Audio Operator Alpha"],
+    );
+    expect(mappingRows.rows).toHaveLength(1);
+    const mapping = mappingRows.rows[0]!;
+    expect(mapping.department_id).toBe(DEPT_AUDIO_ID);
+    expect(mapping.roster_entry_id).toBe(ROSTER_AUDIO_1);
+
+    const auditRows = await db.query<{
+      actor_user_id: string | null;
+      action: string;
+      reason: string;
+    }>(`SELECT * FROM worship_audit_events WHERE resource_id = $1`, [mapping.id]);
+    expect(auditRows.rows).toHaveLength(1);
+    expect(auditRows.rows[0]?.actor_user_id).toBeNull();
+    expect(auditRows.rows[0]?.action).toBe("worship_firebase_mapping_resolved");
+    expect(auditRows.rows[0]?.reason).toMatch(/scheduled maintenance job/i);
+  });
+
+  it("25. system variant refuses nothing on capability grounds, that is, it works without an actor at all", async () => {
+    // No admin(), no member(), no PartnerActor of any kind: the call below
+    // only ever names a source string and a db handle, which is the whole
+    // point of a variant the cron route can call while authorized only by
+    // CRON_SECRET.
+    await seedQueueRow("Greeter Alpha");
+
+    const result = await matchWorshipFirebaseNamesToRosterAsSystem(WORSHIP_SYNC_SOURCE);
+
+    expect(result.matched).toBe(1);
+    expect(result.unmatched).toBe(0);
+    expect(result.openUnresolvedCount).toBe(0);
+  });
+
+  it("26. administrator and system variants produce the same mapping for the same fixture, proving the shared helper really is shared", async () => {
+    await seedQueueRow("Sound Tech Beta");
+
+    const adminResult = await matchWorshipFirebaseNamesToRoster(admin());
+    expect(adminResult.matched).toBe(1);
+
+    const adminMapping = await db.query<{ id: string; department_id: string; roster_entry_id: string }>(
+      `SELECT id, department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Sound Tech Beta"],
+    );
+    expect(adminMapping.rows).toHaveLength(1);
+
+    // Revoke and reopen the queue row, then resolve the same label through
+    // the system variant instead.
+    await revokeWorshipFirebaseMapping(admin(), {
+      mappingId: adminMapping.rows[0]!.id,
+      reason: "Comparing administrator and system matching for the same fixture",
+    });
+
+    const systemResult = await matchWorshipFirebaseNamesToRosterAsSystem(
+      WORSHIP_SYNC_SOURCE,
+      adapter(db),
+    );
+    expect(systemResult.matched).toBe(1);
+
+    const systemMapping = await db.query<{ department_id: string; roster_entry_id: string }>(
+      `SELECT department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Sound Tech Beta"],
+    );
+    expect(systemMapping.rows).toHaveLength(1);
+    expect(systemMapping.rows[0]?.department_id).toBe(adminMapping.rows[0]?.department_id);
+    expect(systemMapping.rows[0]?.roster_entry_id).toBe(adminMapping.rows[0]?.roster_entry_id);
+  });
+
+  it("27. runLvZionMaintenance() reports the matched count and leaves the rest of its result intact", async () => {
+    await seedQueueRow("Host Beta");
+
+    const result = await runLvZionMaintenance();
+
+    expect(result.skipped).toBe(false);
+    expect(result.worshipFirebaseNamesMatched).toBe(1);
+    expect(result.worshipFirebaseNamesAlreadyMapped).toBe(0);
+    expect(result.worshipFirebaseNamesUnmatched).toBe(0);
+
+    // The rest of the maintenance result is untouched by the new step: every
+    // other counter still resolves to a plain number and the snapshot and
+    // cleanup fields keep their existing shape.
+    expect(typeof result.worshipServicesPurged).toBe("number");
+    expect(typeof result.worshipUsageRowsPurged).toBe("number");
+    expect(typeof result.worshipUsageVisitorRowsPurged).toBe("number");
+    expect(typeof result.contactWarningsCreated).toBe("number");
+    expect(typeof result.contactJobsClaimed).toBe("number");
+    expect(typeof result.contactJobsPrepared).toBe("number");
+    expect(typeof result.contactJobsFailed).toBe("number");
+    expect(typeof result.contactsErased).toBe("number");
+    expect(result.usageSnapshotId === null || typeof result.usageSnapshotId === "number").toBe(true);
+    expect(typeof result.cleanup).toBe("object");
+
+    const mappingRows = await db.query<{ department_id: string; roster_entry_id: string }>(
+      `SELECT department_id, roster_entry_id FROM worship_firebase_sync_member_mappings
+        WHERE source = $1 AND member_label = $2 AND revoked_at IS NULL`,
+      [WORSHIP_SYNC_SOURCE, "Host Beta"],
+    );
+    expect(mappingRows.rows).toHaveLength(1);
+    expect(mappingRows.rows[0]?.department_id).toBe(DEPT_HOSP_ID);
+    expect(mappingRows.rows[0]?.roster_entry_id).toBe(ROSTER_HOSP_2);
   });
 });

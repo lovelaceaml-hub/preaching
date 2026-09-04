@@ -103,6 +103,14 @@ export interface RevokeWorshipFirebaseMappingResult {
   openUnresolvedCount: number;
 }
 
+export interface MatchWorshipFirebaseNamesToRosterResult {
+  matched: number;
+  alreadyMapped: number;
+  unmatched: number;
+  unmatchedLabels: string[];
+  openUnresolvedCount: number;
+}
+
 // ---------------------------------------------------------------------------
 // getWorshipFirebaseReconciliation
 // ---------------------------------------------------------------------------
@@ -527,4 +535,184 @@ export async function revokeWorshipFirebaseMapping(
       openUnresolvedCount: Number(countRow?.total ?? 0),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// matchWorshipFirebaseNamesToRoster
+// ---------------------------------------------------------------------------
+
+/**
+ * Firebase's member labels are the congregation's own official member names,
+ * not free text an Administrator has to interpret. A name that exactly
+ * matches an active roster entry, in any department, is that person: the
+ * department and roster entry recorded on the mapping row are provenance for
+ * the audit trail, not a functional join, because the only functional read of
+ * this table (firebase-sync.ts) is a plain existence check keyed on the label
+ * alone. One person can sit on several departments' rosters at once, so more
+ * than one candidate match is not a conflict; the tie is broken the same way
+ * every run so a rerun over the same fixtures lands on the same mapping.
+ *
+ * Shared by matchWorshipFirebaseNamesToRoster (the Administrator button) and
+ * matchWorshipFirebaseNamesToRosterAsSystem (the nightly maintenance job) so
+ * the two callers cannot drift onto different matching rules. actorUserId is
+ * null for the system caller: worship_audit_events allows that, and the
+ * scheduled job is not a person to attribute the write to.
+ */
+async function matchNamesToRoster(
+  source: string,
+  tx: PartnerSql,
+  actorUserId: string | null,
+  describeMatch: (memberLabel: string, candidateCount: number) => string,
+): Promise<MatchWorshipFirebaseNamesToRosterResult> {
+  const queueRows = await tx.all<Row>(
+    `SELECT id, member_label
+       FROM worship_firebase_sync_unresolved_names
+      WHERE source = ? AND resolved_at IS NULL
+      ORDER BY member_label ASC, id ASC`,
+    [source],
+  );
+
+  let matched = 0;
+  let alreadyMapped = 0;
+  const unmatchedLabels: string[] = [];
+
+  // One connection: each label's lookup, live-mapping check, and (when it
+  // matches) its two writes all run in sequence, never fanned out.
+  for (const queueRow of queueRows) {
+    const memberLabel = String(queueRow.member_label);
+
+    const liveMappingRow = await tx.get<Row>(
+      `SELECT 1 AS present
+         FROM worship_firebase_sync_member_mappings
+        WHERE source = ? AND member_label = ? AND revoked_at IS NULL LIMIT 1`,
+      [source, memberLabel],
+    );
+    if (liveMappingRow) {
+      alreadyMapped += 1;
+      continue;
+    }
+
+    // Trimmed, case-folded equality only: these labels come from a
+    // spreadsheet, so casing and padding drift, but nothing looser than
+    // that is a safe automatic match.
+    const rosterMatches = await tx.all<Row>(
+      `SELECT r.id AS roster_entry_id, r.department_id, d.name AS department_name
+         FROM worship_roster_entries r
+         JOIN worship_departments d ON d.id = r.department_id
+        WHERE r.active = TRUE AND r.archived_at IS NULL AND d.archived_at IS NULL
+          AND TRIM(LOWER(r.display_name)) = TRIM(LOWER(?))
+        ORDER BY d.sort_order ASC, d.name ASC, r.id ASC`,
+      [memberLabel],
+    );
+
+    if (rosterMatches.length === 0) {
+      unmatchedLabels.push(memberLabel);
+      continue;
+    }
+
+    const chosen = rosterMatches[0]!;
+    const chosenDepartmentId = String(chosen.department_id);
+    const chosenRosterEntryId = String(chosen.roster_entry_id);
+
+    const mappingId = newId("wfm");
+    await tx.run(
+      `INSERT INTO worship_firebase_sync_member_mappings
+         (id, source, department_id, member_label, roster_entry_id)
+       VALUES (?, ?, ?, ?, ?)`,
+      [mappingId, source, chosenDepartmentId, memberLabel, chosenRosterEntryId],
+    );
+
+    await tx.run(
+      `UPDATE worship_firebase_sync_unresolved_names
+          SET resolved_at = CURRENT_TIMESTAMP,
+              resolved_mapping_id = ?
+        WHERE id = ?`,
+      [mappingId, queueRow.id],
+    );
+
+    await recordWorshipAuditEvent(
+      {
+        id: newId("waud"),
+        actorUserId,
+        departmentId: chosenDepartmentId,
+        action: "worship_firebase_mapping_resolved",
+        resourceType: "worship_firebase_sync_member_mapping",
+        resourceId: mappingId,
+        before: null,
+        after: {
+          source,
+          memberLabel,
+          departmentId: chosenDepartmentId,
+          rosterEntryId: chosenRosterEntryId,
+        },
+        reason: describeMatch(memberLabel, rosterMatches.length),
+        createdAt: new Date().toISOString(),
+      },
+      tx,
+    );
+
+    matched += 1;
+  }
+
+  const countRow = await tx.get<Row>(
+    `SELECT COUNT(*)::INT AS total
+       FROM worship_firebase_sync_unresolved_names
+      WHERE source = ? AND resolved_at IS NULL`,
+    [source],
+  );
+
+  return {
+    matched,
+    alreadyMapped,
+    unmatched: unmatchedLabels.length,
+    unmatchedLabels,
+    openUnresolvedCount: Number(countRow?.total ?? 0),
+  };
+}
+
+function describeAdminMatch(memberLabel: string, candidateCount: number): string {
+  return `Matched automatically by name against ${candidateCount} active roster entr${
+    candidateCount === 1 ? "y" : "ies"
+  } named "${memberLabel}".`;
+}
+
+function describeSystemMatch(memberLabel: string, candidateCount: number): string {
+  return `Matched automatically by the scheduled maintenance job, with no human actor, against ${candidateCount} active roster entr${
+    candidateCount === 1 ? "y" : "ies"
+  } named "${memberLabel}".`;
+}
+
+export async function matchWorshipFirebaseNamesToRoster(
+  actor: PartnerActor,
+  source: string = WORSHIP_SYNC_SOURCE,
+  db: PartnerSql = getPartnerDb(),
+): Promise<MatchWorshipFirebaseNamesToRosterResult> {
+  const capabilities = await getWorshipCapabilities(actor.user.id, db);
+  requireWorshipAdmin(capabilities);
+
+  return db.transaction((tx) =>
+    matchNamesToRoster(source, tx, actor.user.id, describeAdminMatch),
+  );
+}
+
+/**
+ * Same matching as matchWorshipFirebaseNamesToRoster, for the scheduled
+ * maintenance job rather than the Administrator screen. It takes no actor and
+ * performs no requireWorshipAdmin check: its only caller is the internal cron
+ * route, which is already authorized by CRON_SECRET before this runs.
+ *
+ * This lives in the maintenance job, not in firebase-sync.ts's ingestion path,
+ * because migration 048 records as a design decision that a mapping is
+ * created by an Administrator and never by the receiver. The maintenance job
+ * is a separate, later step, not the receiver itself, so running the same
+ * matching here closes the queue automatically without a person opening the
+ * screen while still honoring that boundary.
+ */
+export async function matchWorshipFirebaseNamesToRosterAsSystem(
+  source: string = WORSHIP_SYNC_SOURCE,
+  db: PartnerSql = getPartnerDb(),
+): Promise<MatchWorshipFirebaseNamesToRosterResult> {
+  return db.transaction((tx) =>
+    matchNamesToRoster(source, tx, null, describeSystemMatch),
+  );
 }

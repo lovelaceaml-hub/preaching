@@ -203,6 +203,14 @@ type FirebaseMappingsResponse = {
   mappings: FirebaseMapping[];
 };
 
+type FirebaseMatchAllResult = {
+  matched: number;
+  alreadyMapped: number;
+  unmatched: number;
+  unmatchedLabels: string[];
+  openUnresolvedCount: number;
+};
+
 function dateInput(value: Date): string {
   return lasVegasDate(value);
 }
@@ -798,6 +806,27 @@ export function WorshipAdminPanel({
       item.memberLabel.toLowerCase().includes(query),
     );
   }, [firebaseMappingsData, nameFilter]);
+
+  async function matchFirebaseNamesToRoster() {
+    begin("Matching names to the roster...");
+    try {
+      const result = await partnerFetch<FirebaseMatchAllResult>(
+        "/api/worship/administration/firebase-mappings",
+        { method: "POST", body: JSON.stringify({ action: "match_all" }) },
+      );
+      setMessage(
+        `${result.matched} matched, ${result.alreadyMapped} already mapped, ${result.unmatched} found no roster entry.`,
+      );
+      const updated = await partnerFetch<FirebaseMappingsResponse>(
+        "/api/worship/administration/firebase-mappings",
+      );
+      setFirebaseMappingsData(updated);
+    } catch (reason) {
+      fail(reason, "Names could not be matched to the roster.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function loadFirebaseMappings() {
     begin("Loading unresolved Firebase names...");
@@ -1553,6 +1582,15 @@ export function WorshipAdminPanel({
             adopted, and this screen never creates an account, a module grant,
             or a roster entry.
           </p>
+          <button
+            type="button"
+            className={styles.primaryButton}
+            disabled={busy}
+            onClick={() => void matchFirebaseNamesToRoster()}
+          >
+            <CheckCircle2 aria-hidden="true" />
+            Match names to the roster
+          </button>
           <button
             type="button"
             disabled={busy}

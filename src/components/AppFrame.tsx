@@ -93,17 +93,15 @@ export function AppFrame({
 
   const isLobbyDisplay = pathname === "/rooms/tv" || pathname === "/demo/rooms/tv";
 
+  // Signed-in Worship and Rooms use dedicated internal navigation rather than
+  // the shared switcher. The module bar remains on /partner and public demo routes.
   const hasModuleNavigation =
     !isLobbyDisplay &&
     !isPartnerPublicPath(pathname) &&
     (
       pathname.startsWith("/demo/") ||
       pathname === "/partner" ||
-      pathname.startsWith("/partner/") ||
-      pathname === "/rooms" ||
-      pathname.startsWith("/rooms/") ||
-      pathname === "/worship" ||
-      pathname.startsWith("/worship/")
+      pathname.startsWith("/partner/")
     );
 
   const showsAccessNotice = publicDemo && pathname.startsWith("/demo/") && !isLobbyDisplay;

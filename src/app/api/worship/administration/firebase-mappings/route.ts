@@ -4,6 +4,7 @@ import { bodyObject, json } from "@/lib/partner/http";
 import { worshipRoute, type WorshipHandler } from "@/lib/worship/http";
 import {
   getWorshipFirebaseReconciliation,
+  matchWorshipFirebaseNamesToRoster,
   resolveWorshipFirebaseMapping,
   revokeWorshipFirebaseMapping,
   type ResolveWorshipFirebaseMappingInput,
@@ -37,6 +38,9 @@ export const POST = reconciliationRoute(
   async (request, actor) => {
     const body = await bodyObject(request);
     const action = typeof body.action === "string" ? body.action : "";
+    if (action === "match_all") {
+      return json(await matchWorshipFirebaseNamesToRoster(actor));
+    }
     if (action === "resolve") {
       return json(
         await resolveWorshipFirebaseMapping(
@@ -55,7 +59,7 @@ export const POST = reconciliationRoute(
     }
     throw new WorshipDataError(
       "invalid_request",
-      "Choose resolve or revoke.",
+      "Choose match_all, resolve, or revoke.",
       400,
     );
   },
