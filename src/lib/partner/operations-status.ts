@@ -5,9 +5,12 @@ import type {
   AppStatusRecord,
   FirebaseInventoryRow,
   FlagStatus,
+  SafeCount,
   ScheduleAuthority,
   SystemStatusData,
+  SystemStatusFreshness,
 } from "@/components/partner/manage/types";
+import { getWorshipFirebaseSyncStatus } from "@/lib/worship/firebase-sync";
 
 export const REVIEWED_INVENTORY_DIGEST =
   "4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c";
@@ -280,27 +283,58 @@ export async function getSafeOperationsStatus(): Promise<SystemStatusData> {
   const inventoryDigest = await getFirebaseInventoryDigest();
   const featureFlags = getSafeFeatureFlags();
 
-  // Plan reference: docs/PLAN-LV-ZION-APP.md line 964 (Worship transition authority matrix:
-  // "Firebase Firestore is the materialized schedule authority during transition.") and
-  // lines 1082 and 1088 (Section 8B transitions authority from firebase to vercel only after
-  // cutover verification).
-  const scheduleAuthority: ScheduleAuthority = "firebase";
+  // Section 7 made the Worship Firebase to Vercel bridge's runtime ledger the
+  // source of truth for this panel. getWorshipFirebaseSyncStatus reads the
+  // ledger sequentially (the partner Postgres pool maximum is 1, so every
+  // read here is a plain await, never Promise.all) and returns only counts,
+  // hashes, identifiers, and timings, never a member name or secret. When the
+  // ledger has recorded an adopted sync we report the real freshness, count,
+  // and authority; when a value has no ledger source yet (field-level
+  // corrections) or the read itself fails (tables not migrated, database
+  // unreachable), we keep the same honest placeholders this function always
+  // used rather than invent a number, and the panel still renders.
+  let scheduleAuthority: ScheduleAuthority = "firebase";
+  let lastUpdated: string | null = "Not configured";
+  let freshness: SystemStatusFreshness = "unknown";
+  let syncFreshness: SystemStatusFreshness = "unknown";
+  let mappingFreshness: SystemStatusFreshness = "not-configured";
+  let unresolvedMappings: SafeCount = "not measured";
+  let syncStatusError: string | null = null;
+
+  try {
+    const syncStatus = await getWorshipFirebaseSyncStatus();
+    scheduleAuthority = syncStatus.authoritativeSource;
+    unresolvedMappings = syncStatus.openUnresolvedCount;
+    mappingFreshness = "current";
+    if (syncStatus.lastAdoptedAtMs !== null) {
+      lastUpdated = new Date(syncStatus.lastAdoptedAtMs).toISOString();
+      freshness = "current";
+      syncFreshness = "current";
+    }
+  } catch (error) {
+    syncStatusError =
+      error instanceof Error
+        ? error.message
+        : "Worship Firebase sync ledger is unavailable.";
+  }
 
   return {
     source: `LV Zion App server (schema version ${schemaVersion}, ${migrationCount} migrations)`,
-    lastUpdated: "Not configured",
-    freshness: "unknown",
-    syncFreshness: "unknown",
-    mappingFreshness: "not-configured",
+    lastUpdated,
+    freshness,
+    syncFreshness,
+    mappingFreshness,
+    // Field-level corrections have no ledger table yet, so this stays the
+    // honest placeholder rather than a guessed count.
     correctionFreshness: "not-configured",
-    unresolvedMappings: "not measured",
+    unresolvedMappings,
     fieldCorrections: "not measured",
     scheduleAuthority,
     inventoryDigest,
     schemaVersion,
     migrationCount,
     featureFlags,
-    error: null,
+    error: syncStatusError,
   };
 }
 
