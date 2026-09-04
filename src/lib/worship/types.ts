@@ -17,7 +17,7 @@ export type WorshipServiceSlot = (typeof WORSHIP_SERVICE_SLOTS)[number];
 /**
  * What a service slot is called in front of the congregation.
  *
- * The public schedule printed the raw column value — `saturday_morning` — on
+ * The public schedule printed the raw column value (`saturday_morning`) on
  * the one page anybody in the church can open. Nobody had seen it because
  * public demo mode redirected that page from August 1 until the go-live flip.
  * The card already carries the full date and time above this, so the label only
@@ -33,6 +33,50 @@ export const WORSHIP_SERVICE_SLOT_LABELS: Record<WorshipServiceSlot, string> = {
 
 export function worshipSlotLabel(slot: string): string {
   return WORSHIP_SERVICE_SLOT_LABELS[slot as WorshipServiceSlot] ?? slot;
+}
+
+/**
+ * Time-of-day period a member actually recognizes, shown instead of a raw
+ * clock time on schedule summary rows.
+ *
+ * The slot alone cannot be trusted to imply this: songs.ts records that of
+ * eighteen historical Third Day (tuesday) setlists, thirteen ran Evening, two
+ * Afternoon, two Morning, and one Early morning. Deriving the period from the
+ * service's own start time instead handles that spread, the "special" slot
+ * (which has no meaningful time-of-day default), and the Feast season
+ * retiming in service-calendar.ts.
+ */
+export const WORSHIP_PERIOD_NAMES = [
+  "Early morning",
+  "Morning",
+  "Afternoon",
+  "Evening",
+] as const;
+export type WorshipPeriodName = (typeof WORSHIP_PERIOD_NAMES)[number];
+
+/**
+ * Minute-of-day boundaries between the four periods.
+ *
+ * Chosen so both service-calendar.ts schedules land on the intended name:
+ * NORMAL_TIMES (09:00 / 15:00 / 20:00) and SEASONAL_TIMES (10:00 / 14:30 /
+ * 19:30) both need 09:00 and 10:00 to read Morning, 14:30 and 15:00 to read
+ * Afternoon, and 19:30 and 20:00 to read Evening. Early morning is left for
+ * anything earlier than a normal Morning service, such as a sunrise special
+ * service.
+ */
+export const WORSHIP_PERIOD_BOUNDARY_MINUTES = {
+  morningStartsAt: 8 * 60,
+  afternoonStartsAt: 12 * 60,
+  eveningStartsAt: 17 * 60,
+} as const;
+
+export function worshipPeriodForStartTime(localStartTime: string): WorshipPeriodName {
+  const [hoursPart = "0", minutesPart = "0"] = localStartTime.split(":");
+  const minuteOfDay = Number(hoursPart) * 60 + Number(minutesPart);
+  if (minuteOfDay < WORSHIP_PERIOD_BOUNDARY_MINUTES.morningStartsAt) return "Early morning";
+  if (minuteOfDay < WORSHIP_PERIOD_BOUNDARY_MINUTES.afternoonStartsAt) return "Morning";
+  if (minuteOfDay < WORSHIP_PERIOD_BOUNDARY_MINUTES.eveningStartsAt) return "Afternoon";
+  return "Evening";
 }
 
 export const WORSHIP_SERVICE_STATES = [

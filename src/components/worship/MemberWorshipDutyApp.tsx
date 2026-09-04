@@ -34,10 +34,12 @@ import {
   scheduleMonthKey,
 } from "@/lib/worship/schedule-months";
 import { fetchSupportSessionContext } from "@/lib/partner/support-mode-client";
-import type {
-  WorshipAppSnapshot,
-  WorshipPublishedService,
-  WorshipScheduleAssignment,
+import {
+  worshipPeriodForStartTime,
+  type WorshipAppSnapshot,
+  type WorshipPeriodName,
+  type WorshipPublishedService,
+  type WorshipScheduleAssignment,
 } from "@/lib/worship/types";
 
 type Destination = "schedule" | "duties" | "songs" | "more";
@@ -57,6 +59,28 @@ function todayInLasVegas(): string {
   }).format(new Date());
 }
 
+/**
+ * "Now" in the same `YYYY-MM-DDTHH:MM:SS` shape as worshipServiceChronologyKey,
+ * so a service counts as past once its start time is actually behind us
+ * rather than merely on an earlier date. hourCycle "h23" is deliberate:
+ * Intl's default hour12 formatting can render midnight as "24" instead of
+ * "00", which would break the lexicographic comparison at exactly midnight.
+ */
+function nowChronologyKeyInLasVegas(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const lookup = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${lookup.year}-${lookup.month}-${lookup.day}T${lookup.hour}:${lookup.minute}:${lookup.second}`;
+}
+
 function serviceDate(value: string, options: Intl.DateTimeFormatOptions): string {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
@@ -70,12 +94,38 @@ function displayTime(value: string): string {
   return `${hour % 12 || 12}:${minutes} ${hour >= 12 ? "PM" : "AM"}`;
 }
 
+/** A past-duty history line is a dense list already in neutral text; the
+ * period name reads fine unstyled next to the role and department name. */
 function serviceLabel(service: WorshipPublishedService): string {
   return `${serviceDate(service.serviceDate, {
     weekday: "short",
     month: "short",
     day: "numeric",
-  })} · ${displayTime(service.localStartTime)}`;
+  })} · ${worshipPeriodForStartTime(service.localStartTime)}`;
+}
+
+/**
+ * Distinguishable-by-color badge for the four periods, built only from this
+ * app's existing semantic hues (navy, gold, green, maroon) at low opacity so
+ * the tint stays legible on the cream card backgrounds. The period name is
+ * always the text content, so color is reinforcement, never the only signal.
+ */
+const WORSHIP_PERIOD_BADGE_STYLES: Record<WorshipPeriodName, string> = {
+  "Early morning": "border-[#243746]/30 bg-[#243746]/10 text-[#243746]",
+  Morning: "border-[#8a6430]/30 bg-[#8a6430]/10 text-[#8a6430]",
+  Afternoon: "border-[#315b48]/30 bg-[#315b48]/10 text-[#315b48]",
+  Evening: "border-[#6f2638]/30 bg-[#6f2638]/10 text-[#6f2638]",
+};
+
+function ServicePeriodBadge({ localStartTime }: { localStartTime: string }) {
+  const period = worshipPeriodForStartTime(localStartTime);
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${WORSHIP_PERIOD_BADGE_STYLES[period]}`}
+    >
+      {period}
+    </span>
+  );
 }
 
 function MonthSwitcher({
@@ -171,6 +221,7 @@ export function MemberWorshipDutyApp({
   const supportMode = Boolean(supportModeProp || supportModeSessionActive);
   const revisionRef = useRef<string | null>(null);
   const today = todayInLasVegas();
+  const nowChronologyKey = nowChronologyKeyInLasVegas();
   const [songPlannerServiceId, setSongPlannerServiceId] = useState<string | null>(null);
   const canOpenSongs = !supportMode && songPlannerAvailable && Boolean(songAccess?.canView);
   const effectiveCanManage = !supportMode && canManage;
@@ -178,25 +229,25 @@ export function MemberWorshipDutyApp({
   const upcomingServices = useMemo(
     () =>
       snapshot.services
-        .filter((service) => service.serviceDate >= today)
+        .filter((service) => worshipServiceChronologyKey(service) >= nowChronologyKey)
         .toSorted((left, right) =>
           worshipServiceChronologyKey(left).localeCompare(
             worshipServiceChronologyKey(right),
           ),
         ),
-    [snapshot.services, today],
+    [snapshot.services, nowChronologyKey],
   );
 
   const pastServices = useMemo(
     () =>
       snapshot.services
-        .filter((service) => service.serviceDate < today)
+        .filter((service) => worshipServiceChronologyKey(service) < nowChronologyKey)
         .toSorted((left, right) =>
           worshipServiceChronologyKey(left).localeCompare(
             worshipServiceChronologyKey(right),
           ),
         ),
-    [snapshot.services, today],
+    [snapshot.services, nowChronologyKey],
   );
 
   const ownUpcoming = useMemo(
@@ -552,6 +603,7 @@ export function MemberWorshipDutyApp({
                   const isUpcomingTarget = service.id === firstUpcomingServiceIdInActiveMonth;
                   const ownServiceDuties = service.assignments.filter((assignment) => assignment.isOwnDuty);
                   const isServing = ownServiceDuties.length > 0;
+                  const isServicePast = worshipServiceChronologyKey(service) < nowChronologyKey;
 
                   const rawServiceDepartments = [...new Map(
                     service.assignments.map((assignment) => [
@@ -616,7 +668,7 @@ export function MemberWorshipDutyApp({
                           <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#5e6670]">{service.name}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="shrink-0 text-xs text-[#777067]">{displayTime(service.localStartTime)}</span>
+                          <ServicePeriodBadge localStartTime={service.localStartTime} />
                           <span
                             className="inline-flex items-center gap-1 text-xs font-semibold text-[#8a6430]"
                             aria-label={`${service.assignments.length} assignments`}
@@ -655,10 +707,13 @@ export function MemberWorshipDutyApp({
                         <div className="mt-3 space-y-1.5">
                           {filteredDepartments.map((department) => {
                             const relevant = department.assignments.some((assignment) => assignment.isOwnDuty);
+                            // Everything stays visible while the service is still upcoming;
+                            // once it has passed, only the member's own department stays open.
+                            const departmentOpen = relevant || !isServicePast;
                             return (
                               <details
                                 key={department.id}
-                                open={relevant}
+                                open={departmentOpen}
                                 className="group rounded-xl border border-[#ddd3c5] bg-[#fffdf8]"
                               >
                                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">
@@ -733,7 +788,7 @@ export function MemberWorshipDutyApp({
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <span className="text-xs text-[#777067]">{displayTime(service.localStartTime)}</span>
+                        <ServicePeriodBadge localStartTime={service.localStartTime} />
                         <ListChecks className="size-4 text-[#8a6430]" aria-hidden="true" />
                       </div>
                     </button>
