@@ -61,7 +61,10 @@ const performanceQualityConfig = {
   },
   coldStart: {
     strategy: "provider-monitoring",
-    evidence: "Pending: attach the dated protected-preview provider chart and measured p95 before this gate can run.",
+    measuredOn: "2026-09-03",
+    evidenceFile: "docs/performance/cold-start-2026-09-03.md",
+    evidence: "Release 1 deployment dpl_5Cy1ynYnp6cz1j7f5RhxUteF2fHj first-hit samples on /api/partner/me: 177 ms, 207 ms, 1043 ms; /worship 282 ms (three samples, coordinator curl timing; a fuller provider chart remains to be attached).",
+    observedP95Ms: 1043,
     maxMs: 1500,
   },
   approvedExceptions: [],

@@ -142,7 +142,7 @@ export default async function WorshipPage({
     <SignedInWorshipDutyApp
       snapshot={snapshot}
       displayName={actor.user.displayName}
-      sharedChrome
+      sharedChrome={false}
       unavailable={unavailable}
       workspaceUnavailable={workspaceUnavailable}
       initialWorkspace={workspace}

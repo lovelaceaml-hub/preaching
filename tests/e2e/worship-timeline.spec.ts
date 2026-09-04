@@ -287,7 +287,7 @@ test("uses one recoverable, mutation-isolated Songs preview workspace", async ({
   });
   await page.goto("/worship-preview?role=coordinator&screen=schedule&live=1&admin=1");
   await openWorkspaceTool(page, "Songs");
-  await expect(page.getByRole("heading", { name: "Plan, run, and learn from every service." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Songs" })).toBeVisible();
   await page.getByLabel("Service").selectOption("2030-08-10_afternoon");
   await page.getByRole("button", { name: "Add Sample Closing Song to the plan" }).click();
   await page.getByLabel("Note for the worship team").fill("Media begins the track after the welcome.");

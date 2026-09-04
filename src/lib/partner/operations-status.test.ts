@@ -51,12 +51,24 @@ describe("operations status DTO and apps status", () => {
       join(__dirname, "operations-status.ts"),
       "utf8",
     );
-    expect(moduleSource).not.toMatch(/\bfrom\s+["'][^"']*firebase/i);
-    expect(moduleSource).not.toMatch(/\bimport\s+["'][^"']*firebase/i);
+    // The guard is about the Firebase SDK and the network, not about the word
+    // "firebase" appearing in a path. This module now reads the bridge ledger
+    // through @/lib/worship/firebase-sync, which is a PostgreSQL reader that
+    // imports node:crypto and the partner database helpers and nothing else.
+    // Matching any path containing "firebase" would forbid that honest read.
+    expect(moduleSource).not.toMatch(/\bfrom\s+["'](?:firebase|@firebase|firebase-admin)/i);
+    expect(moduleSource).not.toMatch(/\bimport\s+["'](?:firebase|@firebase|firebase-admin)/i);
     expect(moduleSource).not.toMatch(/\bfetch\s*\(/);
+
+    const ledgerSource = readFileSync(
+      join(__dirname, "..", "worship", "firebase-sync.ts"),
+      "utf8",
+    );
+    expect(ledgerSource).not.toMatch(/\bfrom\s+["'](?:firebase|@firebase|firebase-admin)/i);
+    expect(ledgerSource).not.toMatch(/\bfetch\s*\(/);
   });
 
-  it("reports every Worship value as unknown or not configured", async () => {
+  it("degrades to unknown and not configured when the bridge ledger cannot be read", async () => {
     const status = await getSafeOperationsStatus();
 
     expect(status.freshness).toBe("unknown");

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  ArrowLeft,
+  ArrowRight,
   Bell,
   CalendarDays,
   CheckCircle2,
@@ -14,6 +16,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -25,6 +28,11 @@ import { WorshipNotificationControl } from "@/components/worship/WorshipNotifica
 import memberStyles from "@/components/worship/design/worship-member.module.css";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
+import {
+  groupServicesByMonth,
+  initialScheduleMonthKey,
+  scheduleMonthKey,
+} from "@/lib/worship/schedule-months";
 import { fetchSupportSessionContext } from "@/lib/partner/support-mode-client";
 import type {
   WorshipAppSnapshot,
@@ -68,6 +76,53 @@ function serviceLabel(service: WorshipPublishedService): string {
     month: "short",
     day: "numeric",
   })} · ${displayTime(service.localStartTime)}`;
+}
+
+function MonthSwitcher({
+  months,
+  selectedMonthKey,
+  onSelectMonth,
+  label = "Schedule months",
+}: {
+  months: Array<{ key: string; label: string }>;
+  selectedMonthKey: string;
+  onSelectMonth: (monthKey: string) => void;
+  label?: string;
+}) {
+  const selectedMonthIndex = months.findIndex((month) => month.key === selectedMonthKey);
+  const previousMonth = months[selectedMonthIndex - 1];
+  const selectedMonth = months[selectedMonthIndex] ?? months[0];
+  const nextMonth = months[selectedMonthIndex + 1];
+
+  if (!selectedMonth) return null;
+
+  return (
+    <nav className="flex min-h-11 items-center justify-between gap-2 border-y border-[#dfd2bf] py-2" aria-label={label}>
+      <button
+        type="button"
+        disabled={!previousMonth}
+        onClick={() => previousMonth && onSelectMonth(previousMonth.key)}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold uppercase tracking-wider text-[#243746] disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+        <span>Previous</span>
+      </button>
+      <p aria-live="polite" className="m-0 text-center">
+        <strong className="block text-base font-semibold tracking-tight text-[#243746] sm:text-lg">
+          {selectedMonth.label}
+        </strong>
+      </p>
+      <button
+        type="button"
+        disabled={!nextMonth}
+        onClick={() => nextMonth && onSelectMonth(nextMonth.key)}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold uppercase tracking-wider text-[#243746] disabled:cursor-not-allowed disabled:opacity-35"
+      >
+        <span>Next</span>
+        <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+      </button>
+    </nav>
+  );
 }
 
 export function MemberWorshipDutyApp({
@@ -119,6 +174,7 @@ export function MemberWorshipDutyApp({
   const [songPlannerServiceId, setSongPlannerServiceId] = useState<string | null>(null);
   const canOpenSongs = !supportMode && songPlannerAvailable && Boolean(songAccess?.canView);
   const effectiveCanManage = !supportMode && canManage;
+
   const upcomingServices = useMemo(
     () =>
       snapshot.services
@@ -130,6 +186,7 @@ export function MemberWorshipDutyApp({
         ),
     [snapshot.services, today],
   );
+
   const pastServices = useMemo(
     () =>
       snapshot.services
@@ -141,6 +198,7 @@ export function MemberWorshipDutyApp({
         ),
     [snapshot.services, today],
   );
+
   const ownUpcoming = useMemo(
     () =>
       upcomingServices.flatMap((service) =>
@@ -150,6 +208,7 @@ export function MemberWorshipDutyApp({
       ),
     [upcomingServices],
   );
+
   const ownPast = useMemo(
     () =>
       pastServices
@@ -161,36 +220,107 @@ export function MemberWorshipDutyApp({
         .reverse(),
     [pastServices],
   );
+
+  const scheduleMonths = useMemo(
+    () => groupServicesByMonth(snapshot.services),
+    [snapshot.services],
+  );
+
+  const dutiesMonths = useMemo(
+    () => groupServicesByMonth(ownUpcoming.map((item) => item.service)),
+    [ownUpcoming],
+  );
+
+  const [scheduleMonthKeyOverride, setScheduleMonthKeyOverride] = useState<string | null>(null);
+  const [dutiesMonthKeyOverride, setDutiesMonthKeyOverride] = useState<string | null>(null);
+
+  const defaultScheduleMonthKey = useMemo(
+    () => initialScheduleMonthKey(scheduleMonths.map((month) => month.key)),
+    [scheduleMonths],
+  );
+  const selectedScheduleMonthKey =
+    scheduleMonthKeyOverride && scheduleMonths.some((month) => month.key === scheduleMonthKeyOverride)
+      ? scheduleMonthKeyOverride
+      : defaultScheduleMonthKey;
+
+  const defaultDutiesMonthKey = useMemo(
+    () => initialScheduleMonthKey(dutiesMonths.map((month) => month.key)),
+    [dutiesMonths],
+  );
+  const selectedDutiesMonthKey =
+    dutiesMonthKeyOverride && dutiesMonths.some((month) => month.key === dutiesMonthKeyOverride)
+      ? dutiesMonthKeyOverride
+      : defaultDutiesMonthKey;
+
+  const [selectedDepartmentIds, setSelectedDepartmentIds] = useState<Set<string>>(
+    () => new Set(snapshot.departments.map((dept) => dept.id)),
+  );
+
   const [destination, setDestination] = useState<Destination>(
     connected && ownUpcoming.length ? "duties" : "schedule",
   );
-  const [selectedServiceId, setSelectedServiceId] = useState(
-    upcomingServices[0]?.id ?? snapshot.services.at(-1)?.id ?? "",
-  );
+
   const [detail, setDetail] = useState<{
     service: WorshipPublishedService;
     assignment: WorshipScheduleAssignment;
   } | null>(null);
+
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [availabilityOpen, setAvailabilityOpen] = useState(false);
-  const selectedService =
-    upcomingServices.find((service) => service.id === selectedServiceId) ??
-    upcomingServices[0] ??
-    null;
+
+  const userHasScrolledScheduleRef = useRef(false);
+  const userHasScrolledDutiesRef = useRef(false);
+  const upcomingScheduleTargetRef = useRef<HTMLDivElement | null>(null);
+  const upcomingDutyTargetRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    const saved = window.sessionStorage.getItem("lvzion:worship:selected-service");
-    if (saved && upcomingServices.some((service) => service.id === saved)) {
-      const timer = window.setTimeout(() => setSelectedServiceId(saved), 0);
-      return () => window.clearTimeout(timer);
-    }
-  }, [upcomingServices]);
+    const handleInteraction = () => {
+      userHasScrolledScheduleRef.current = true;
+      userHasScrolledDutiesRef.current = true;
+    };
+    window.addEventListener("wheel", handleInteraction, { passive: true });
+    window.addEventListener("touchmove", handleInteraction, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", handleInteraction);
+      window.removeEventListener("touchmove", handleInteraction);
+    };
+  }, []);
+
+  const currentMonthKey = scheduleMonthKey(today);
 
   useEffect(() => {
-    if (selectedServiceId) {
-      window.sessionStorage.setItem("lvzion:worship:selected-service", selectedServiceId);
-    }
-  }, [selectedServiceId]);
+    if (destination !== "schedule") return;
+    if (userHasScrolledScheduleRef.current) return;
+    if (selectedScheduleMonthKey !== currentMonthKey) return;
+    const target = upcomingScheduleTargetRef.current;
+    if (!target) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    target.scrollIntoView({
+      block: "start",
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }, [destination, selectedScheduleMonthKey, currentMonthKey]);
+
+  useEffect(() => {
+    if (destination !== "duties") return;
+    if (userHasScrolledDutiesRef.current) return;
+    if (selectedDutiesMonthKey !== currentMonthKey) return;
+    const target = upcomingDutyTargetRef.current;
+    if (!target) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    target.scrollIntoView({
+      block: "start",
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }, [destination, selectedDutiesMonthKey, currentMonthKey]);
 
   useEffect(() => {
     if (testMode) return;
@@ -239,41 +369,74 @@ export function MemberWorshipDutyApp({
     });
   }
 
-  const selectedOwn =
-    selectedService?.assignments.filter((assignment) => assignment.isOwnDuty) ?? [];
-  const nextLaterDuty = ownUpcoming.find(
-    ({ service }) =>
-      selectedService &&
-      worshipServiceChronologyKey(service) >
-        worshipServiceChronologyKey(selectedService),
+  const departmentOrder = useMemo(
+    () => new Map(snapshot.departments.map((department, index) => [department.id, index])),
+    [snapshot.departments],
   );
-  const departmentOrder = new Map(
-    snapshot.departments.map((department, index) => [department.id, index]),
+
+  const activeScheduleMonth = useMemo(
+    () => scheduleMonths.find((month) => month.key === selectedScheduleMonthKey) ?? scheduleMonths[0],
+    [scheduleMonths, selectedScheduleMonthKey],
   );
-  const departments = selectedService
-    ? [...new Map(
-        selectedService.assignments.map((assignment) => [
-          assignment.departmentId,
-          {
-            id: assignment.departmentId,
-            name: assignment.departmentName,
-            assignments: selectedService.assignments.filter(
-              (candidate) => candidate.departmentId === assignment.departmentId,
-            ),
-          },
-        ]),
-      ).values()].sort(
-        (left, right) => {
-          const leftRelevant = left.assignments.some((assignment) => assignment.isOwnDuty);
-          const rightRelevant = right.assignments.some((assignment) => assignment.isOwnDuty);
-          if (leftRelevant !== rightRelevant) return leftRelevant ? -1 : 1;
-          return (
-            (departmentOrder.get(left.id) ?? 999) -
-            (departmentOrder.get(right.id) ?? 999)
-          );
-        },
-      )
-    : [];
+
+  const scheduleMonthServices = useMemo(
+    () =>
+      activeScheduleMonth
+        ? [...activeScheduleMonth.services].toSorted((left, right) =>
+            worshipServiceChronologyKey(left).localeCompare(worshipServiceChronologyKey(right)),
+          )
+        : [],
+    [activeScheduleMonth],
+  );
+
+  const firstUpcomingServiceIdInActiveMonth = useMemo(() => {
+    const upcomingInMonth = scheduleMonthServices.filter((service) => service.serviceDate >= today);
+    return upcomingInMonth[0]?.id ?? null;
+  }, [scheduleMonthServices, today]);
+
+  const activeDutiesMonth = useMemo(
+    () => dutiesMonths.find((month) => month.key === selectedDutiesMonthKey) ?? dutiesMonths[0],
+    [dutiesMonths, selectedDutiesMonthKey],
+  );
+
+  const dutiesInActiveMonth = useMemo(() => {
+    if (!activeDutiesMonth) return [];
+    return ownUpcoming
+      .filter((item) => scheduleMonthKey(item.service.serviceDate) === activeDutiesMonth.key)
+      .toSorted((left, right) =>
+        worshipServiceChronologyKey(left.service).localeCompare(
+          worshipServiceChronologyKey(right.service),
+        ),
+      );
+  }, [activeDutiesMonth, ownUpcoming]);
+
+  const firstUpcomingDutyAssignmentIdInActiveMonth = useMemo(() => {
+    const upcomingInMonth = dutiesInActiveMonth.filter((item) => item.service.serviceDate >= today);
+    return upcomingInMonth[0]?.assignment.id ?? null;
+  }, [dutiesInActiveMonth, today]);
+
+  function toggleDepartment(deptId: string) {
+    setSelectedDepartmentIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(deptId)) {
+        next.delete(deptId);
+      } else {
+        next.add(deptId);
+      }
+      return next;
+    });
+  }
+
+  function toggleAllDepartments() {
+    setSelectedDepartmentIds((prev) => {
+      if (prev.size === snapshot.departments.length) {
+        return new Set();
+      }
+      return new Set(snapshot.departments.map((dept) => dept.id));
+    });
+  }
+
+  const allDepartmentsSelected = selectedDepartmentIds.size === snapshot.departments.length;
 
   return (
     <div className={`${memberStyles.memberRoot} min-h-dvh bg-[#f5efe4] text-[#202b36] ${sharedChrome ? "pt-16" : ""}`}>
@@ -292,146 +455,340 @@ export function MemberWorshipDutyApp({
           }} className="underline">Reset preview data</button>
         </div>
       ) : null}
-      <header className="border-b border-[#d8cdbc] bg-[#fffaf1]/95 px-4 py-4 backdrop-blur">
+      <header className="border-b border-[#d8cdbc] bg-[#fffaf1]/95 px-4 py-3 backdrop-blur">
         <a href="#worship-member-content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:px-4 focus:py-3">
           Skip to Worship Duty
         </a>
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#8a6430]">LV Zion</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#6f2638]">Worship Duty</h1>
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <Link
+              href="/"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold text-[#6f2638] hover:underline"
+              aria-label="Back to LV Zion home"
+            >
+              <ArrowLeft className="size-4 shrink-0" aria-hidden="true" />
+              <span>LV Zion</span>
+            </Link>
+            <h1 className="shrink-0 whitespace-nowrap text-lg font-semibold tracking-tight text-[#6f2638] sm:text-2xl">
+              Worship Duty
+            </h1>
           </div>
-          <div className="flex items-center gap-2 rounded-full border border-[#d8cdbc] bg-white px-3 py-2 text-sm font-semibold">
-            <UserRound className="size-4" aria-hidden="true" />
-            <span className="max-w-40 truncate">{displayName}</span>
+          <div className="flex min-h-11 min-w-0 shrink items-center gap-2 rounded-full border border-[#d8cdbc] bg-white px-3 py-1.5 text-sm font-semibold">
+            <UserRound className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">{displayName}</span>
           </div>
         </div>
       </header>
 
-      <main id="worship-member-content" data-design-ready className="mx-auto max-w-3xl px-4 pb-28 pt-5 sm:px-6">
+      <main id="worship-member-content" data-design-ready className="mx-auto max-w-3xl px-4 pb-28 pt-4 sm:px-6">
         {unavailable ? (
           <p role="alert" className="rounded-2xl border border-[#d6a89d] bg-[#fff5f1] p-4 text-sm font-medium text-[#782f2b]">
             The secure schedule is temporarily unavailable. Nothing was changed.
           </p>
         ) : null}
         {connected && !ownUpcoming.length ? (
-          <p role="status" className="mb-5 rounded-2xl border border-[#b9cfbd] bg-[#eef7ee] p-4 text-sm font-medium text-[#315b48]">
+          <p role="status" className="mb-4 rounded-2xl border border-[#b9cfbd] bg-[#eef7ee] p-4 text-sm font-medium text-[#315b48]">
             Your Worship Duty account is connected. Your coordinator has not published an assignment for you yet.
           </p>
         ) : null}
 
         {destination === "schedule" ? (
-          <div className="space-y-5">
-            <section className="rounded-[28px] border border-[#dfd2bf] bg-[#fffaf1] p-5 shadow-[0_12px_35px_rgba(68,49,28,0.08)] sm:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                  <p className="text-sm font-semibold text-[#8a6430]">Next church service</p>
-                  <h2 className="mt-1 text-3xl font-semibold tracking-tight text-[#243746]">
-                    {selectedService ? serviceDate(selectedService.serviceDate, { weekday: "long", month: "long", day: "numeric" }) : "No service published"}
-                  </h2>
-                  {selectedService ? <p className="mt-2 text-base text-[#5e6670]">{selectedService.name} · {displayTime(selectedService.localStartTime)}</p> : null}
-                </div>
-                {selectedOwn.length ? (
-                  <span className="inline-flex items-center gap-2 rounded-full bg-[#e7efe7] px-3 py-2 text-sm font-semibold text-[#315b48]">
-                    <CheckCircle2 className="size-4" aria-hidden="true" />You are serving
-                  </span>
-                ) : null}
-              </div>
-              {!selectedOwn.length && nextLaterDuty ? (
-                <button type="button" onClick={() => { setDestination("duties"); openDuty(nextLaterDuty.service, nextLaterDuty.assignment); }} className="mt-5 w-full rounded-2xl border border-[#dfc89e] bg-[#fff4d8] px-4 py-3 text-left text-sm text-[#624817]">
-                  Your next duty is later: <strong>{serviceLabel(nextLaterDuty.service)} · {nextLaterDuty.assignment.roleName}</strong>
-                </button>
-              ) : null}
-              {upcomingServices.length > 1 ? (
-                <label className="mt-5 block text-sm font-semibold text-[#4d5660]">
-                  View another service
-                  <select value={selectedService?.id ?? ""} onChange={(event) => setSelectedServiceId(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-[#d8cdbc] bg-white px-3 text-base">
-                    {upcomingServices.map((service) => <option key={service.id} value={service.id}>{serviceLabel(service)} · {service.name}</option>)}
-                  </select>
-                </label>
-              ) : null}
-            </section>
+          <div className="space-y-4">
+            {scheduleMonths.length > 1 ? (
+              <MonthSwitcher
+                months={scheduleMonths}
+                selectedMonthKey={selectedScheduleMonthKey}
+                onSelectMonth={setScheduleMonthKeyOverride}
+                label="Schedule months"
+              />
+            ) : null}
 
-            {selectedService ? (
-              <section className="rounded-[24px] border border-[#dfd2bf] bg-white/80 p-4 sm:p-6">
-                <div className="flex items-center justify-between gap-4">
-                  <div><p className="text-sm font-semibold text-[#8a6430]">Service team</p><h2 className="mt-1 text-xl font-semibold">{selectedService.assignments.length} published assignments</h2></div>
-                  <UsersRound className="size-6 text-[#6f2638]" aria-hidden="true" />
-                </div>
-                {selectedOwn.length ? (
-                  <div className="mt-4 space-y-2">
-                    {selectedOwn.map((assignment) => (
-                      <button key={assignment.id} type="button" onClick={() => openDuty(selectedService, assignment)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-[#6f2638] px-4 py-3 text-left text-white">
-                        <span><small className="block text-white/75">Your duty</small><strong>{assignment.roleName}</strong></span>
-                        <span className="text-sm">View details</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-                <div className="mt-5 space-y-2">
-                  {departments.map((department) => {
-                    const relevant = department.assignments.some((assignment) => assignment.isOwnDuty);
-                    return (
-                      <details key={department.id} open={relevant} className="group rounded-2xl border border-[#ddd3c5] bg-[#fffdf8]">
-                        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-semibold">
-                          <span>{department.name} <small className="ml-1 font-normal text-[#74706a]">{department.assignments.length}</small></span>
-                          <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-                        </summary>
-                        <div className="border-t border-[#e8dfd3] px-4 py-2">
-                          {department.assignments.map((assignment) => (
-                            <div key={assignment.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 border-b border-[#eee7dc] py-3 text-sm last:border-0">
-                              <strong>{assignment.roleName}</strong>
-                              <span className={assignment.isOwnDuty ? "font-semibold text-[#6f2638]" : "text-[#4f5961]"}>{assignment.memberDisplayName}{assignment.isOwnDuty ? " · You" : ""}</span>
-                            </div>
+            {snapshot.departments.length > 0 ? (
+              <div
+                className="flex items-center gap-1.5 overflow-x-auto py-1 [-webkit-overflow-scrolling:touch]"
+                role="group"
+                aria-label="Filter by department"
+              >
+                <button
+                  type="button"
+                  onClick={toggleAllDepartments}
+                  aria-pressed={allDepartmentsSelected}
+                  className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-3 text-xs font-semibold transition-colors ${
+                    allDepartmentsSelected
+                      ? "bg-[#243746] text-white"
+                      : "border border-[#d8cdbc] bg-white text-[#4f5961] hover:bg-[#f5efe4]"
+                  }`}
+                >
+                  All departments
+                </button>
+                {snapshot.departments.map((department) => {
+                  const isSelected = selectedDepartmentIds.has(department.id);
+                  return (
+                    <button
+                      key={department.id}
+                      type="button"
+                      onClick={() => toggleDepartment(department.id)}
+                      aria-pressed={isSelected}
+                      className={`inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-3 text-xs font-semibold transition-colors ${
+                        isSelected
+                          ? "bg-[#6f2638] text-white"
+                          : "border border-[#d8cdbc] bg-white text-[#4f5961] hover:bg-[#f5efe4]"
+                      }`}
+                    >
+                      {department.name}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {scheduleMonthServices.length === 0 ? (
+              <p className="rounded-2xl border border-[#dfd2bf] bg-white/80 p-4 text-sm text-[#5e6670]">
+                No services published for this month.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {scheduleMonthServices.map((service) => {
+                  const isUpcomingTarget = service.id === firstUpcomingServiceIdInActiveMonth;
+                  const ownServiceDuties = service.assignments.filter((assignment) => assignment.isOwnDuty);
+                  const isServing = ownServiceDuties.length > 0;
+
+                  const rawServiceDepartments = [...new Map(
+                    service.assignments.map((assignment) => [
+                      assignment.departmentId,
+                      {
+                        id: assignment.departmentId,
+                        name: assignment.departmentName,
+                        assignments: service.assignments.filter(
+                          (candidate) => candidate.departmentId === assignment.departmentId,
+                        ),
+                      },
+                    ]),
+                  ).values()];
+
+                  const filteredDepartments = rawServiceDepartments
+                    .map((dept) => {
+                      const isDeptSelected = selectedDepartmentIds.has(dept.id);
+                      if (isDeptSelected) {
+                        return dept;
+                      }
+                      const ownAssignmentsInDept = dept.assignments.filter((assignment) => assignment.isOwnDuty);
+                      if (ownAssignmentsInDept.length > 0) {
+                        return {
+                          ...dept,
+                          assignments: ownAssignmentsInDept,
+                        };
+                      }
+                      return null;
+                    })
+                    .filter((dept): dept is NonNullable<typeof dept> => dept !== null)
+                    .sort((left, right) => {
+                      const leftRelevant = left.assignments.some((assignment) => assignment.isOwnDuty);
+                      const rightRelevant = right.assignments.some((assignment) => assignment.isOwnDuty);
+                      if (leftRelevant !== rightRelevant) return leftRelevant ? -1 : 1;
+                      return (
+                        (departmentOrder.get(left.id) ?? 999) -
+                        (departmentOrder.get(right.id) ?? 999)
+                      );
+                    });
+
+                  const hasVisibleBody = ownServiceDuties.length > 0 || filteredDepartments.length > 0;
+
+                  return (
+                    <section
+                      key={service.id}
+                      ref={isUpcomingTarget ? upcomingScheduleTargetRef : undefined}
+                      className="rounded-2xl border border-[#dfd2bf] bg-white/80 p-4 shadow-sm"
+                    >
+                      <div
+                        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
+                          hasVisibleBody ? "border-b border-[#dfd2bf] pb-3" : ""
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-auto items-baseline gap-x-2">
+                          <h2 className="shrink-0 text-base font-semibold text-[#243746]">
+                            {serviceDate(service.serviceDate, {
+                              weekday: "short",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </h2>
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-[#5e6670]">{service.name}</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="shrink-0 text-xs text-[#777067]">{displayTime(service.localStartTime)}</span>
+                          <span
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#8a6430]"
+                            aria-label={`${service.assignments.length} assignments`}
+                          >
+                            <UsersRound className="size-3.5 shrink-0" aria-hidden="true" />
+                            {service.assignments.length}
+                          </span>
+                          {isServing ? (
+                            <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#e7efe7] px-3 py-1 text-xs font-semibold text-[#315b48]">
+                              <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                              <span>Serving</span>
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {ownServiceDuties.length > 0 ? (
+                        <div className="mt-3 space-y-1.5">
+                          {ownServiceDuties.map((assignment) => (
+                            <button
+                              key={assignment.id}
+                              type="button"
+                              onClick={() => openDuty(service, assignment)}
+                              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-[#6f2638] px-3.5 py-2 text-left text-white"
+                            >
+                              <span className="truncate text-sm font-semibold">
+                                Your duty: {assignment.roleName}
+                              </span>
+                              <span className="shrink-0 text-xs text-white/80">View details</span>
+                            </button>
                           ))}
                         </div>
-                      </details>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : null}
+                      ) : null}
+
+                      {filteredDepartments.length > 0 ? (
+                        <div className="mt-3 space-y-1.5">
+                          {filteredDepartments.map((department) => {
+                            const relevant = department.assignments.some((assignment) => assignment.isOwnDuty);
+                            return (
+                              <details
+                                key={department.id}
+                                open={relevant}
+                                className="group rounded-xl border border-[#ddd3c5] bg-[#fffdf8]"
+                              >
+                                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold">
+                                  <span>
+                                    {department.name}{" "}
+                                    <small className="ml-1 font-normal text-[#74706a]">
+                                      {department.assignments.length}
+                                    </small>
+                                  </span>
+                                  <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+                                </summary>
+                                <div className="border-t border-[#e8dfd3] px-3 py-1">
+                                  {department.assignments.map((assignment) => (
+                                    <div
+                                      key={assignment.id}
+                                      className="flex min-h-11 items-center justify-between gap-3 border-b border-[#eee7dc] py-1 text-sm last:border-0"
+                                    >
+                                      <strong className="truncate font-medium">{assignment.roleName}</strong>
+                                      <span className={`shrink-0 text-right ${assignment.isOwnDuty ? "font-semibold text-[#6f2638]" : "text-[#4f5961]"}`}>
+                                        {assignment.memberDisplayName}{assignment.isOwnDuty ? " · You" : ""}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </details>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
           </div>
         ) : null}
 
         {destination === "duties" ? (
-          <div className="space-y-5">
-            <section><p className="text-sm font-semibold text-[#8a6430]">Personal schedule</p><h2 className="mt-1 text-3xl font-semibold">My Duties</h2><p className="mt-2 text-sm text-[#5e6670]">Alerts and calendar status · manage in More</p></section>
-            {ownUpcoming.length ? ownUpcoming.map(({ service, assignment }) => (
-              <button key={assignment.id} type="button" onClick={() => openDuty(service, assignment)} className="flex w-full items-center gap-4 rounded-[22px] border border-[#dfd2bf] bg-[#fffaf1] p-4 text-left shadow-sm">
-                <span className="grid min-w-14 place-items-center rounded-2xl bg-[#243746] px-2 py-3 text-white"><small>{serviceDate(service.serviceDate, { month: "short" }).toUpperCase()}</small><strong className="text-xl">{serviceDate(service.serviceDate, { day: "numeric" })}</strong></span>
-                <span className="min-w-0 flex-1"><small className="text-[#777067]">{service.name} · {displayTime(service.localStartTime)}</small><strong className="mt-1 block text-lg text-[#6f2638]">{assignment.roleName}</strong><span className="text-sm text-[#5e6670]">{assignment.departmentName}</span></span>
-                <ListChecks className="size-5 shrink-0 text-[#8a6430]" aria-hidden="true" />
-              </button>
-            )) : <p className="rounded-2xl border border-[#dfd2bf] bg-white/80 p-5">You have no upcoming published duties.</p>}
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold tracking-tight text-[#243746]">My Duties</h2>
+
+            {dutiesMonths.length > 1 ? (
+              <MonthSwitcher
+                months={dutiesMonths}
+                selectedMonthKey={selectedDutiesMonthKey}
+                onSelectMonth={setDutiesMonthKeyOverride}
+                label="Duty months"
+              />
+            ) : null}
+
+            {dutiesInActiveMonth.length ? (
+              <div className="space-y-2">
+                {dutiesInActiveMonth.map(({ service, assignment }) => {
+                  const isUpcomingTarget = assignment.id === firstUpcomingDutyAssignmentIdInActiveMonth;
+                  return (
+                    <button
+                      key={assignment.id}
+                      ref={isUpcomingTarget ? upcomingDutyTargetRef : undefined}
+                      type="button"
+                      onClick={() => openDuty(service, assignment)}
+                      className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[#dfd2bf] bg-[#fffaf1] px-3.5 py-2 text-left shadow-sm hover:bg-white"
+                    >
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-[#8a6430]">
+                          {serviceDate(service.serviceDate, { month: "short", day: "numeric" })}
+                        </span>
+                        <strong className="truncate text-sm font-semibold text-[#6f2638]">
+                          {assignment.roleName}
+                        </strong>
+                        <span className="hidden truncate text-xs text-[#5e6670] sm:inline">
+                          {assignment.departmentName}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs text-[#777067]">{displayTime(service.localStartTime)}</span>
+                        <ListChecks className="size-4 text-[#8a6430]" aria-hidden="true" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="rounded-2xl border border-[#dfd2bf] bg-white/80 p-4 text-sm text-[#5e6670]">
+                {ownUpcoming.length === 0
+                  ? "You have no upcoming published duties."
+                  : "You have no duties in this month."}
+              </p>
+            )}
+
             <details className="rounded-2xl border border-[#dfd2bf] bg-white/70">
-              <summary className="cursor-pointer px-4 py-4 font-semibold">Past 12 months · {ownPast.length}</summary>
-              <div className="border-t border-[#dfd2bf] px-4 py-2">
-                {ownPast.map(({ service, assignment }) => <div key={assignment.id} className="border-b border-[#e7dfd5] py-3 last:border-0"><strong>{assignment.roleName}</strong><p className="text-sm text-[#5e6670]">{serviceLabel(service)} · {service.name}</p></div>)}
-                {!ownPast.length ? <p className="py-3 text-sm text-[#5e6670]">No past duties in this period.</p> : null}
+              <summary className="flex min-h-11 cursor-pointer items-center px-4 py-2 text-sm font-semibold">
+                Past 12 months · {ownPast.length}
+              </summary>
+              <div className="border-t border-[#dfd2bf] px-4 py-1">
+                {ownPast.map(({ service, assignment }) => (
+                  <div key={assignment.id} className="flex min-h-11 items-center justify-between gap-2 border-b border-[#e7dfd5] py-1 text-sm last:border-0">
+                    <strong className="truncate">{assignment.roleName}</strong>
+                    <span className="shrink-0 text-xs text-[#5e6670]">{serviceLabel(service)} · {service.name}</span>
+                  </div>
+                ))}
+                {!ownPast.length ? <p className="py-2 text-sm text-[#5e6670]">No past duties in this period.</p> : null}
               </div>
             </details>
           </div>
         ) : null}
 
         {destination === "more" ? (
-          <div className="space-y-5">
-            <section><p className="text-sm font-semibold text-[#8a6430]">Personal settings</p><h2 className="mt-1 text-3xl font-semibold">More</h2></section>
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold tracking-tight text-[#243746]">More</h2>
             {supportMode ? (
               <div className="space-y-1">
-                <button type="button" disabled aria-disabled="true" className="flex min-h-16 w-full cursor-not-allowed items-center gap-3 rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] px-4 text-left font-semibold opacity-60">
+                <button type="button" disabled aria-disabled="true" className="flex min-h-14 w-full cursor-not-allowed items-center gap-3 rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] px-4 text-left font-semibold opacity-60">
                   <CalendarDays className="size-5 text-[#6f2638]" />Unavailable dates
                 </button>
                 <p className="px-2 text-xs font-bold text-[#27665d]" role="status">Read-only in support mode</p>
               </div>
             ) : (
-              <button type="button" onClick={() => setAvailabilityOpen(true)} className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] px-4 text-left font-semibold">
+              <button type="button" onClick={() => setAvailabilityOpen(true)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] px-4 text-left font-semibold">
                 <CalendarDays className="size-5 text-[#6f2638]" />Unavailable dates
               </button>
             )}
-            <section className="rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] p-4"><div className="mb-3 flex items-center gap-2 font-semibold"><Bell className="size-5 text-[#6f2638]" />Alerts, calendar, and offline</div><WorshipNotificationControl localOnly={testMode || supportMode} offlineDuties={offlineDuties} /></section>
+            <section className="rounded-2xl border border-[#dfd2bf] bg-[#fffaf1] p-4">
+              <div className="mb-3 flex items-center gap-2 font-semibold">
+                <Bell className="size-5 text-[#6f2638]" />Alerts, calendar, and offline
+              </div>
+              <WorshipNotificationControl localOnly={testMode || supportMode} offlineDuties={offlineDuties} />
+            </section>
           </div>
         ) : null}
+
         {destination === "songs" && canOpenSongs ? (
           <WorshipNewSongPanel
             initialServiceId={songPlannerServiceId}
@@ -448,19 +805,51 @@ export function MemberWorshipDutyApp({
 
       {detail ? (
         <div className="fixed inset-0 z-[90] grid place-items-end bg-[#17212a]/45 p-3 sm:place-items-center" role="dialog" aria-modal="true" aria-labelledby="duty-detail-title">
-          <section className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-[#fffaf1] p-5 shadow-2xl sm:p-7">
-            <div className="flex items-start justify-between gap-4"><div><p className="text-sm font-semibold text-[#8a6430]">{detail.assignment.departmentName}</p><h2 id="duty-detail-title" className="mt-1 text-2xl font-semibold text-[#6f2638]">{detail.assignment.roleName}</h2></div><button type="button" onClick={() => setDetail(null)} className="grid size-11 place-items-center rounded-xl border border-[#d8cdbc] bg-white" aria-label="Close duty detail"><X className="size-5" /></button></div>
-            <div className="mt-5 grid gap-3 rounded-2xl bg-white/80 p-4 text-sm"><span className="flex items-center gap-2"><CalendarDays className="size-4" />{serviceDate(detail.service.serviceDate, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</span><span className="flex items-center gap-2"><Clock3 className="size-4" />{displayTime(detail.service.localStartTime)}</span><span className="flex items-center gap-2"><CheckCircle2 className="size-4" />{detail.assignment.seenAt || seenIds.has(detail.assignment.id) ? "Seen" : "Recording Seen…"}</span></div>
-            {detail.assignment.guidance ? <div className="mt-4 rounded-2xl border border-[#dfd2bf] p-4"><h3 className="font-semibold">Guidance</h3><p className="mt-2 text-sm leading-6 text-[#4f5961]">{detail.assignment.guidance}</p></div> : null}
-            {detail.assignment.resource ? <a href={detail.assignment.resource.url} target="_blank" rel="noreferrer" className="mt-4 flex min-h-12 items-center justify-between rounded-xl border border-[#b99656] bg-[#fff4d8] px-4 font-semibold text-[#624817]">{detail.assignment.resource.label}<ExternalLink className="size-4" /></a> : null}
+          <section className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-[28px] bg-[#fffaf1] p-4 shadow-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[#8a6430]">{detail.assignment.departmentName}</p>
+                <h2 id="duty-detail-title" className="mt-0.5 text-xl font-semibold text-[#6f2638] sm:text-2xl">{detail.assignment.roleName}</h2>
+              </div>
+              <button type="button" onClick={() => setDetail(null)} className="grid size-11 place-items-center rounded-xl border border-[#d8cdbc] bg-white" aria-label="Close duty detail">
+                <X className="size-5" />
+              </button>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white/80 px-3.5 py-2.5 text-xs sm:text-sm">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="size-4 shrink-0 text-[#8a6430]" aria-hidden="true" />
+                <span>{serviceDate(detail.service.serviceDate, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 className="size-4 shrink-0 text-[#8a6430]" aria-hidden="true" />
+                <span>{displayTime(detail.service.localStartTime)}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="size-4 shrink-0 text-[#315b48]" aria-hidden="true" />
+                <span>{detail.assignment.seenAt || seenIds.has(detail.assignment.id) ? "Seen" : "Recording Seen..."}</span>
+              </span>
+            </div>
+            {detail.assignment.guidance ? (
+              <div className="mt-3 rounded-xl border border-[#dfd2bf] p-3 text-sm">
+                <h3 className="font-semibold text-[#243746]">Guidance</h3>
+                <p className="mt-1 text-sm leading-6 text-[#4f5961]">{detail.assignment.guidance}</p>
+              </div>
+            ) : null}
+            {detail.assignment.resource ? (
+              <a href={detail.assignment.resource.url} target="_blank" rel="noreferrer" className="mt-3 flex min-h-11 items-center justify-between rounded-xl border border-[#b99656] bg-[#fff4d8] px-3.5 text-sm font-semibold text-[#624817]">
+                <span>{detail.assignment.resource.label}</span>
+                <ExternalLink className="size-4" />
+              </a>
+            ) : null}
             {detail.assignment.isPresider && canOpenSongs ? (
-              <button type="button" onClick={() => { setSongPlannerServiceId(detail.service.id); setDetail(null); setDestination("songs"); }} className="mt-4 flex min-h-12 w-full items-center justify-between rounded-xl bg-[#243746] px-4 font-semibold text-white">
-                Open Songs <Music2 className="size-4" aria-hidden="true" />
+              <button type="button" onClick={() => { setSongPlannerServiceId(detail.service.id); setDetail(null); setDestination("songs"); }} className="mt-3 flex min-h-11 w-full items-center justify-between rounded-xl bg-[#243746] px-3.5 text-sm font-semibold text-white">
+                <span>Open Songs</span>
+                <Music2 className="size-4" aria-hidden="true" />
               </button>
             ) : null}
             {supportMode ? (
-              <div className="mt-4 space-y-2">
-                <p className="rounded-xl border border-[#bcd8d1] bg-[#e5eee9] p-3 text-xs font-bold text-[#27665d]" role="status">
+              <div className="mt-3 space-y-2">
+                <p className="rounded-xl border border-[#bcd8d1] bg-[#e5eee9] p-2.5 text-xs font-bold text-[#27665d]" role="status">
                   Read-only in support mode
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -468,7 +857,7 @@ export function MemberWorshipDutyApp({
                     type="button"
                     disabled
                     aria-disabled="true"
-                    className="flex min-h-12 items-center gap-2 rounded-xl bg-[#dfd7cc] px-4 text-sm font-semibold text-[#7d756b] cursor-not-allowed"
+                    className="flex min-h-11 items-center gap-2 rounded-xl bg-[#dfd7cc] px-3.5 text-xs font-semibold text-[#7d756b] cursor-not-allowed"
                   >
                     Acknowledge
                   </button>
@@ -476,14 +865,16 @@ export function MemberWorshipDutyApp({
                     type="button"
                     disabled
                     aria-disabled="true"
-                    className="flex min-h-12 items-center gap-2 rounded-xl border border-[#dfd7cc] px-4 text-sm font-semibold text-[#7d756b] cursor-not-allowed"
+                    className="flex min-h-11 items-center gap-2 rounded-xl border border-[#dfd7cc] px-3.5 text-xs font-semibold text-[#7d756b] cursor-not-allowed"
                   >
                     Request change
                   </button>
                 </div>
               </div>
             ) : (
-              <MemberDutyActions assignmentId={detail.assignment.id} acknowledgedAt={detail.assignment.acknowledgedAt} confirmedAt={detail.assignment.confirmedAt} state={detail.assignment.state} changeRequestedByMember={detail.assignment.changeRequestedByMember} localOnly={testMode} />
+              <div className="mt-3">
+                <MemberDutyActions assignmentId={detail.assignment.id} acknowledgedAt={detail.assignment.acknowledgedAt} confirmedAt={detail.assignment.confirmedAt} state={detail.assignment.state} changeRequestedByMember={detail.assignment.changeRequestedByMember} localOnly={testMode} />
+              </div>
             )}
           </section>
         </div>
@@ -498,8 +889,27 @@ export function MemberWorshipDutyApp({
             ["duties", "My Duties", ListChecks],
             ...(canOpenSongs ? [["songs", "Songs", Music2] as const] : []),
             ["more", "More", MoreHorizontal],
-          ] as const).map(([id, label, Icon]) => <button key={id} type="button" onClick={() => { setDestination(id); setDetail(null); }} aria-current={destination === id ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${destination === id ? "bg-[#6f2638] text-white" : "text-[#4f5961]"}`}><Icon className="size-5" aria-hidden="true" />{label}</button>)}
-          {effectiveCanManage ? <a href={testMode ? `/worship-test?view=manage&persona=${testPersona ?? "coordinator"}` : "/worship?view=manage"} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"><UsersRound className="size-5" aria-hidden="true" />Manage</a> : null}
+          ] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => { setDestination(id); setDetail(null); }}
+              aria-current={destination === id ? "page" : undefined}
+              className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold ${destination === id ? "bg-[#6f2638] text-white" : "text-[#4f5961]"}`}
+            >
+              <Icon className="size-5" aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+          {effectiveCanManage ? (
+            <a
+              href={testMode ? `/worship-test?view=manage&persona=${testPersona ?? "coordinator"}` : "/worship?view=manage"}
+              className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-xs font-semibold text-[#4f5961]"
+            >
+              <UsersRound className="size-5" aria-hidden="true" />
+              <span>Manage</span>
+            </a>
+          ) : null}
         </div>
       </nav>
     </div>

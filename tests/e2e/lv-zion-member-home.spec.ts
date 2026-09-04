@@ -143,7 +143,10 @@ test.describe("LV Zion member home", () => {
         body: JSON.stringify({ error: { code: "unauthenticated", message: "Sign in required." } }),
       });
     });
-    await page.goto("/rooms");
+    // Signed-in Worship and Rooms no longer render the shared switcher, so this
+    // fail-closed check moves to /partner, which still does and still renders
+    // for a signed-out visitor.
+    await page.goto("/partner");
     await expect(page.getByRole("navigation", { name: "LV Zion apps" })).toBeVisible();
     await expect.poll(() => meInterceptCount).toBeGreaterThanOrEqual(1);
     await expect(page.locator('a[href="/worship"]')).toHaveCount(0);

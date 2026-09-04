@@ -2,6 +2,8 @@
 
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   CalendarPlus,
   CircleCheck,
@@ -14,10 +16,17 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import styles from "@/components/worship/design/worship-directions.module.css";
-import { Feedback, ToolHeader } from "@/components/worship/WorshipToolChrome";
+import { Feedback } from "@/components/worship/WorshipToolChrome";
 import { partnerFetch } from "@/lib/partner/client-http";
 import {
   buildWorshipStorageKey,
@@ -25,6 +34,11 @@ import {
   WORSHIP_STORAGE_TTL_MS,
   writeWorshipStorage,
 } from "@/lib/worship/preview-storage";
+import {
+  groupServicesByMonth,
+  initialScheduleMonthKey,
+  scheduleMonthKey,
+} from "@/lib/worship/schedule-months";
 import {
   countedSongIds,
   totalDuration,
@@ -133,7 +147,7 @@ function previewSongsSnapshot(
 
 /** Ported from `fmtDur` in song-app.js. */
 function formatDuration(seconds: number): string {
-  if (!seconds) return "—";
+  if (!seconds) return "0:00";
   const minutes = Math.floor(seconds / 60);
   const rest = seconds % 60;
   return `${minutes}:${String(rest).padStart(2, "0")}`;
@@ -179,6 +193,71 @@ function whenSung(lastSung: string): string {
 
 function lastSungLabel(entry: CatalogEntry): string {
   return entry.lastSung ? `Sung ${whenSung(entry.lastSung)}` : "Never sung";
+}
+
+/**
+ * Today in the church's timezone, in the same shape a service date carries.
+ *
+ * Compared as a plain string against `serviceDate`, so a phone left on another
+ * timezone still lands the presider on the right Sabbath.
+ */
+function todayServiceDate(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "America/Los_Angeles",
+  }).format(now);
+}
+
+/** The Timeline month switcher's shape, rebuilt here so the two panels stay independent. */
+function SongMonthNavigation({
+  months,
+  selectedMonthKey,
+  onSelectMonth,
+  navLabel,
+  fieldLabel,
+  style,
+}: {
+  months: Array<{ key: string; label: string }>;
+  selectedMonthKey: string;
+  onSelectMonth: (monthKey: string) => void;
+  navLabel: string;
+  fieldLabel: string;
+  style?: CSSProperties;
+}) {
+  const selectedIndex = months.findIndex((month) => month.key === selectedMonthKey);
+  const previousMonth = months[selectedIndex - 1];
+  const selectedMonth = months[selectedIndex] ?? months[0];
+  const nextMonth = months[selectedIndex + 1];
+
+  // One month of services is not a thing to navigate.
+  if (!selectedMonth || months.length < 2) return null;
+
+  return (
+    <nav className={styles.monthNavigation} aria-label={navLabel} style={style}>
+      <button
+        type="button"
+        disabled={!previousMonth}
+        onClick={() => previousMonth && onSelectMonth(previousMonth.key)}
+      >
+        <ArrowLeft aria-hidden="true" />
+        <span>Previous</span>
+      </button>
+      <p aria-live="polite">
+        <span>{fieldLabel}</span>
+        <strong>{selectedMonth.label}</strong>
+      </p>
+      <button
+        type="button"
+        disabled={!nextMonth}
+        onClick={() => nextMonth && onSelectMonth(nextMonth.key)}
+      >
+        <span>Next</span>
+        <ArrowRight aria-hidden="true" />
+      </button>
+    </nav>
+  );
 }
 
 export function WorshipNewSongPanel({
@@ -228,9 +307,15 @@ export function WorshipNewSongPanel({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [sort, setSort] = useState<SortKey>("number");
-  const [showLibrary, setShowLibrary] = useState(false);
   const [backfillSong, setBackfillSong] = useState("");
   const [backfillDate, setBackfillDate] = useState("");
+
+  // Empty means "no month chosen yet", which resolves to the current month below.
+  const [dutyMonthKey, setDutyMonthKey] = useState("");
+  const [planMonthKey, setPlanMonthKey] = useState("");
+  const dutyListRef = useRef<HTMLDivElement | null>(null);
+  const [presiderMoved, setPresiderMoved] = useState(false);
+  const [autoScrolled, setAutoScrolled] = useState(false);
 
   function storeLocalSnapshot(next: Snapshot) {
     const permitted = applyLocalPermission(next);
@@ -315,7 +400,7 @@ export function WorshipNewSongPanel({
   const setlists = useMemo(() => snapshot?.setlists ?? [], [snapshot]);
   // A deep link names a SERVICE; the plan for it may not exist yet. Resolving it
   // here rather than in an effect keeps the link read-only: arriving from a duty
-  // row must never create a database row on its own — the presider taps
+  // row must never create a database row on its own: the presider taps
   // "Plan songs" for that.
   const linkedSetlistId = useMemo(
     () =>
@@ -338,6 +423,68 @@ export function WorshipNewSongPanel({
     () => setlists.find((setlist) => setlist.id === effectiveOpenId) ?? null,
     [setlists, effectiveOpenId],
   );
+
+  // Both date-ordered lists are shown one month at a time. The month is derived
+  // rather than stored, so a refresh that changes which months exist can never
+  // strand the presider on a month with nothing in it.
+  const dutyMonths = useMemo(
+    () => groupServicesByMonth(snapshot?.duties ?? []),
+    [snapshot],
+  );
+  const setlistMonths = useMemo(
+    () =>
+      groupServicesByMonth(
+        setlists.map((setlist) => ({ ...setlist, serviceDate: setlist.date })),
+      ),
+    [setlists],
+  );
+  const dutyMonthKeys = useMemo(
+    () => dutyMonths.map((month) => month.key),
+    [dutyMonths],
+  );
+  const setlistMonthKeys = useMemo(
+    () => setlistMonths.map((month) => month.key),
+    [setlistMonths],
+  );
+  const activeDutyMonthKey = dutyMonthKeys.includes(dutyMonthKey)
+    ? dutyMonthKey
+    : initialScheduleMonthKey(dutyMonthKeys);
+  // A plan opened from a duty or from history may sit outside the chosen month,
+  // so its own month wins until the presider moves the switcher.
+  const activePlanMonthKey = setlistMonthKeys.includes(planMonthKey)
+    ? planMonthKey
+    : open
+      ? scheduleMonthKey(open.date)
+      : initialScheduleMonthKey(setlistMonthKeys);
+  const visibleDuties = useMemo(
+    () =>
+      dutyMonths.find((month) => month.key === activeDutyMonthKey)?.services ?? [],
+    [activeDutyMonthKey, dutyMonths],
+  );
+  const monthSetlists = useMemo(
+    () =>
+      setlistMonths.find((month) => month.key === activePlanMonthKey)?.services ??
+      [],
+    [activePlanMonthKey, setlistMonths],
+  );
+  // The open plan always stays selectable, even from another month, so the
+  // service picker can never show a blank while a plan is being edited.
+  const visibleSetlists = useMemo(
+    () =>
+      open && !monthSetlists.some((setlist) => setlist.id === open.id)
+        ? [{ ...open, serviceDate: open.date }, ...monthSetlists]
+        : monthSetlists,
+    [monthSetlists, open],
+  );
+  const upcomingDutyDate = useMemo(() => {
+    const today = todayServiceDate();
+    return (
+      [...visibleDuties]
+        .map((duty) => duty.serviceDate)
+        .sort()
+        .find((serviceDate) => serviceDate >= today) ?? null
+    );
+  }, [visibleDuties]);
 
   const songById = useMemo(() => {
     const map: Record<string, CatalogEntry | undefined> = {};
@@ -417,6 +564,40 @@ export function WorshipNewSongPanel({
       Date.now(),
     );
   }, [dirty, draftKey, editBaseVersion, glorySong, notes, open, songs, thanksSong, worshipType]);
+
+  // The moment the presider scrolls, taps, or types, the panel stops moving the
+  // page under them. Auto-scroll is a courtesy on arrival, never a correction.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const noteMove = () => setPresiderMoved(true);
+    window.addEventListener("wheel", noteMove, { passive: true });
+    window.addEventListener("touchmove", noteMove, { passive: true });
+    window.addEventListener("pointerdown", noteMove);
+    window.addEventListener("keydown", noteMove);
+    return () => {
+      window.removeEventListener("wheel", noteMove);
+      window.removeEventListener("touchmove", noteMove);
+      window.removeEventListener("pointerdown", noteMove);
+      window.removeEventListener("keydown", noteMove);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (presiderMoved || autoScrolled || !upcomingDutyDate) return;
+    const row = dutyListRef.current?.querySelector<HTMLElement>(
+      `[data-service-date="${upcomingDutyDate}"]`,
+    );
+    if (!row) return;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({
+      block: "start",
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+    setAutoScrolled(true);
+  }, [autoScrolled, presiderMoved, upcomingDutyDate]);
 
   const categories = useMemo(() => {
     const found = new Set<string>();
@@ -701,18 +882,21 @@ export function WorshipNewSongPanel({
     }
   }
 
+  // The shared ToolHeader stacks an eyebrow, a display-size title, and a
+  // paragraph, which on a phone pushed the first real control off the screen.
+  // Same shell and same close control, one row.
   const header = (
-    <ToolHeader
-      icon={Music2}
-      eyebrow="Songs"
-      title="Plan, run, and learn from every service."
-      body={
-        snapshot?.canAdminister
-          ? "Every song carries how often it has been sung and how long ago, so the congregation is not given the same five hymns each month."
-          : "The songs you choose here are the ones the church will sing. Marking the service sung is what updates every count."
-      }
-      onClose={onClose}
-    />
+    <header
+      className={styles.toolHeader}
+      style={{ alignItems: "center", paddingBottom: "14px" }}
+    >
+      <button type="button" style={{ minHeight: "44px" }} onClick={onClose}>
+        <ArrowLeft aria-hidden="true" />
+        Services
+      </button>
+      <h2 style={{ margin: 0, fontSize: "clamp(1.7rem, 3.4vw, 2.4rem)" }}>Songs</h2>
+      <Music2 aria-hidden="true" style={{ width: "30px", height: "30px" }} />
+    </header>
   );
 
   if (loading) {
@@ -759,11 +943,19 @@ export function WorshipNewSongPanel({
 
       {snapshot.duties.length ? (
         <section className={`${styles.toolCard} ${styles.settingsCard}`}>
-          <h3>Your presider duties</h3>
-          <div className={styles.songDutyList}>
-            {snapshot.duties.map((duty) => (
-              <article key={duty.serviceId}>
-                <div>
+          <h3 style={{ margin: "0 0 6px" }}>Your duties</h3>
+          <SongMonthNavigation
+            months={dutyMonths}
+            selectedMonthKey={activeDutyMonthKey}
+            onSelectMonth={setDutyMonthKey}
+            navLabel="Duty months"
+            fieldLabel="Month"
+            style={{ marginTop: "6px" }}
+          />
+          <div className={styles.songDutyList} ref={dutyListRef}>
+            {visibleDuties.map((duty) => (
+              <article key={duty.serviceId} data-service-date={duty.serviceDate}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 8px", alignItems: "baseline" }}>
                   <strong>{formatDate(duty.serviceDate)}</strong>
                   <small>
                     {duty.serviceName} · {duty.localStartTime}
@@ -772,6 +964,7 @@ export function WorshipNewSongPanel({
                 {duty.setlistId ? (
                   <button
                     type="button"
+                    aria-label={`Open the plan for ${formatDate(duty.serviceDate)}`}
                     onClick={() => {
                       setOpenId(duty.setlistId);
                       setMessage("");
@@ -783,6 +976,7 @@ export function WorshipNewSongPanel({
                 ) : (
                   <button
                     type="button"
+                    aria-label={`Plan songs for ${formatDate(duty.serviceDate)}`}
                     disabled={busy || !snapshot.canEdit}
                     onClick={() => void startPlan(duty)}
                   >
@@ -797,7 +991,14 @@ export function WorshipNewSongPanel({
       ) : null}
 
       <section id="songs-plan" className={`${styles.toolCard} ${styles.settingsCard}`}>
-        <p>Service plan</p>
+        <SongMonthNavigation
+          months={setlistMonths}
+          selectedMonthKey={activePlanMonthKey}
+          onSelectMonth={setPlanMonthKey}
+          navLabel="Service months"
+          fieldLabel="Month"
+          style={{ marginTop: 0 }}
+        />
         <div className={styles.toolForm}>
           <label>
             Service
@@ -810,7 +1011,7 @@ export function WorshipNewSongPanel({
               }}
             >
               <option value="">Choose a service…</option>
-              {setlists.map((setlist) => (
+              {visibleSetlists.map((setlist) => (
                 <option key={setlist.id} value={setlist.id}>
                   {formatDate(setlist.date)} · {setlist.serviceLabel}
                   {setlist.status === "sung" ? " · sung" : ""}
@@ -825,15 +1026,14 @@ export function WorshipNewSongPanel({
       {open ? (
         <>
           <section id="songs-runsheet" className={`${styles.toolCard} ${styles.settingsCard}`}>
-            <p>Runsheet</p>
-            <p>{open.id}</p>
-            <h3>
-              {formatDate(open.date)} · {open.serviceLabel}
+            <h3 style={{ margin: "0 0 6px" }}>
+              {formatDate(open.date)} · {open.serviceLabel} ·{" "}
+              {open.presider ?? "No presider"} · {songs.length}{" "}
+              {songs.length === 1 ? "song" : "songs"}
             </h3>
             <p className={styles.securityNote}>
-              {open.presider ? `Presider: ${open.presider}. ` : "No presider recorded. "}
               {open.status === "sung"
-                ? "Marked sung — undo before changing the songs."
+                ? "Marked sung. Undo before changing the songs."
                 : open.canEdit
                   ? "Yours to plan."
                   : "Read-only: you are not the presider for this service."}
@@ -850,9 +1050,6 @@ export function WorshipNewSongPanel({
               </span>
               <span>
                 <strong>{formatDuration(runningSeconds)}</strong> running time
-              </span>
-              <span>
-                <strong>{songs.length}</strong> on the list
               </span>
             </div>
 
@@ -987,9 +1184,8 @@ export function WorshipNewSongPanel({
             ) : null}
 
             <p className={styles.securityNote}>
-              The Glory and Thanks songs are sung outside the new-song portion, so
-              they are excluded from the counted total above — but they are still
-              recorded as sung.
+              Glory and Thanks songs are recorded as sung but left out of the
+              counted total.
             </p>
 
             <div className={styles.toolActions}>
@@ -1028,19 +1224,16 @@ export function WorshipNewSongPanel({
           </section>
 
           <section id="songs-library" className={`${styles.toolCard} ${styles.settingsCard}`}>
-            <p>Library</p>
-            <h3>The song book and rotation insights</h3>
+            <h3 style={{ margin: "0 0 10px" }}>Song book</h3>
             <div className={styles.songFilters}>
               <label>
                 <Search aria-hidden="true" />
                 <input
                   type="search"
                   value={search}
+                  aria-label="Search songs by title or number"
                   placeholder="Search by title or number"
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setShowLibrary(true);
-                  }}
+                  onChange={(event) => setSearch(event.target.value)}
                 />
               </label>
               <label>
@@ -1071,9 +1264,6 @@ export function WorshipNewSongPanel({
             </div>
             <p className={styles.securityNote}>
               {results.length} of {snapshot.catalog.length} songs
-              {results.length > 60 && !showLibrary
-                ? " · search or change the filter to narrow this"
-                : ""}
             </p>
             <ul className={styles.songLibrary}>
               {results.slice(0, 60).map((entry) => {
@@ -1113,35 +1303,37 @@ export function WorshipNewSongPanel({
             ) : null}
           </section>
         </>
-      ) : (
+      ) : arrivedFromDuty ? (
+        // Only the deep-link case still needs a card: the service picker's own
+        // "Choose a service…" option says the rest.
         <section className={`${styles.toolCard} ${styles.settingsCard}`}>
-          <h3>
-            {arrivedFromDuty
-              ? `No songs are planned for ${formatDate(arrivedFromDuty.serviceDate)} yet.`
-              : "Choose a service to plan."}
+          <h3 style={{ margin: "0 0 6px" }}>
+            {`No songs planned for ${formatDate(arrivedFromDuty.serviceDate)} yet.`}
           </h3>
           <p className={styles.securityNote}>
-            {arrivedFromDuty
-              ? 'Tap "Plan songs" beside that date above to start one.'
-              : snapshot.duties.length
-                ? "Pick one of your duties above, or any service from the list."
-                : "You have no Presider duties in the current window. Pick a service from the list to look at its songs."}
+            {'Tap "Plan songs" beside that date above.'}
           </p>
         </section>
-      )}
+      ) : null}
 
       <section id="songs-history" className={`${styles.toolCard} ${styles.settingsCard}`}>
-        <p>History &amp; insights</p>
-        <h3>Recent service plans</h3>
+        <h3 style={{ margin: "0 0 6px" }}>Recent service plans</h3>
         <div className={styles.rosterEditorList}>
           {setlists.slice(0, 8).map((setlist) => (
             <article key={setlist.id}>
               <span>{setlist.status === "sung" ? "S" : "P"}</span>
-              <div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 8px", alignItems: "baseline" }}>
                 <strong>{formatDate(setlist.date)} · {setlist.serviceLabel}</strong>
                 <small>{setlist.songs.length} songs · {setlist.status === "sung" ? "sung" : "saved draft"}</small>
               </div>
-              <button type="button" onClick={() => setOpenId(setlist.id)}>Open</button>
+              <button
+                type="button"
+                style={{ minHeight: "44px", minWidth: "44px" }}
+                aria-label={`Open the plan for ${formatDate(setlist.date)} ${setlist.serviceLabel}`}
+                onClick={() => setOpenId(setlist.id)}
+              >
+                Open
+              </button>
             </article>
           ))}
           {!setlists.length ? <p className={styles.securityNote}>No saved service plans yet.</p> : null}
@@ -1150,11 +1342,7 @@ export function WorshipNewSongPanel({
 
       {snapshot.canAdminister ? (
         <section className={`${styles.toolCard} ${styles.settingsCard}`}>
-          <h3>Record a song sung without a plan</h3>
-          <p className={styles.securityNote}>
-            For services planned on paper. Recording the same song on the same date
-            twice changes nothing.
-          </p>
+          <h3 style={{ margin: "0 0 10px" }}>Record a song sung without a plan</h3>
           <div className={styles.toolForm}>
             <div className={styles.inlineFields}>
               <label>
