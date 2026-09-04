@@ -19,19 +19,27 @@ Read these complete paths before any work:
 2. `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`: the active plan
    and its full `## Build log`. Sections 1A, 1B, 2, and 3 are complete. The
    August 30, 2026 research and review planning gate is complete. Section 4A,
-   Administrator account services, APIs, roles, and audit, is in progress.
-   Account services, including authentication, Administrator, password, and
-   outbox work, are committed at `6f4a9b3`. On September 2, 2026 the Claude
-   lane closed the Section 4A first gate (legacy module-grants route retired)
-   and verified Section 4B.1 (transfer semantics suite, real PostgreSQL
-   contention test, forward migration 046). Every gate passes, but the
-   independent review is PENDING: Sol and Terra review that commit after the
-   Codex pool refills on September 7, 2026. Sections 4A and 4B.1 are not
-   complete until that pass is recorded. Section 4B.2 remains.
+   Administrator account services, APIs, roles, and audit, is implemented and
+   gate-verified, including its UI integration and the first-gate closure
+   (legacy module-grants route retired) on September 2, 2026 in the Claude
+   lane. Section 4B.1 (transfer semantics suite, real PostgreSQL contention
+   test, forward migration 046) is likewise implemented and gate-verified.
+   Production release 1, on September 3, 2026 (candidate `93628e1`, merged to
+   `main` as `a5689e2`, Vercel deployment Ready at 13:28), shipped both of
+   these to production, along with migrations 043 through 049. Section 4B.2,
+   shared source-freeze integration across writers, queues, workers, exports,
+   and ingestion, remains a named residual item; the database-level freeze
+   trigger already covers every table. On September 3, 2026 Anthony waived,
+   for release purposes, the independent review that Sections 4A through 9A
+   had carried as PENDING: no independent PASS is claimed for those sections,
+   and the gap is a documentation item only. Do not tell a future agent to
+   wait for a Sol and Terra review after September 7, 2026: that review will
+   not happen for these sections.
    Canonical user-facing routes are `/manage` and `/me`, accessible from `/`,
-   but remain `BRANCH ONLY` until a later release. Current production uses
-   legacy `/partner/manage` and `/partner/me`; their redirect behavior is
-   branch-only, and APIs are unchanged.
+   and are now live in current production as of release 1 (the release smoke
+   check confirmed `/partner/manage` signed out redirects to the canonical
+   `/manage`). Legacy `/partner/manage` and `/partner/me` remain in place as
+   redirects to the canonical routes, and APIs are unchanged.
 3. `/Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md`: confirmed
    current production behavior only.
 4. `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`:
