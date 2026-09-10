@@ -7,6 +7,7 @@ Preaching Companion release is parked for later.
 
 ## Quick links and release status
 
+- [AGENTS.md](AGENTS.md): the runtime-neutral project contract every writer reads first
 - **LV Zion is LIVE to the congregation (August 7, 2026).** Public demo mode ended
   with the Section 10 flip: `LV_ZION_PUBLIC_DEMO` is `false` in Vercel Production.
   Production follows `main`; the last locally documented and verified production
