@@ -15,6 +15,11 @@ type QueryClient = Pick<postgres.Sql, "unsafe"> | postgres.TransactionSql;
 type PostgresParameter = postgres.ParameterOrJSON<never>;
 const execFileAsync = promisify(execFile);
 
+// pg_ctl and the postmaster it starts need a valid locale in their environment,
+// or PostgreSQL on macOS aborts with "postmaster became multithreaded during
+// startup". The clusters are created with --no-locale, so C matches them.
+const POSTGRES_CHILD_ENVIRONMENT: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
+
 // The same Homebrew cluster the Section 4A contention harness uses.
 const POSTGRES_BINARIES = {
   createdb: "/opt/homebrew/bin/createdb",
@@ -74,7 +79,7 @@ async function startDisposablePostgres(): Promise<DisposablePostgres> {
       "-o", `-h 127.0.0.1 -k ${socketRoot} -p ${port}`,
       "-l", path.join(clusterRoot, "postgres.log"),
       "-w", "start",
-    ]);
+    ], { env: POSTGRES_CHILD_ENVIRONMENT });
     await waitForPostgres(port, socketRoot);
     await execFileAsync(POSTGRES_BINARIES.createdb, ["-h", "127.0.0.1", "-p", String(port), databaseName]);
     const url = `postgresql://127.0.0.1:${port}/${databaseName}`;

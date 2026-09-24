@@ -19,6 +19,11 @@ type Row = Record<string, unknown>;
 type PostgresParameter = postgres.ParameterOrJSON<never>;
 const execFileAsync = promisify(execFile);
 
+// pg_ctl and the postmaster it starts need a valid locale in their environment,
+// or PostgreSQL on macOS aborts with "postmaster became multithreaded during
+// startup". The clusters are created with --no-locale, so C matches them.
+const POSTGRES_CHILD_ENVIRONMENT: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C", LANG: "C" };
+
 const POSTGRES_BINARIES = {
   createdb: "/opt/homebrew/bin/createdb",
   dropdb: "/opt/homebrew/bin/dropdb",
@@ -126,7 +131,7 @@ async function readKernelExecutable(pid: number): Promise<string | undefined> {
 }
 
 function launchCommand(file: string, args: string[]): Promise<LaunchResult> {
-  const child = spawn(file, args, { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(file, args, { env: POSTGRES_CHILD_ENVIRONMENT, stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
   let stderr = "";
   let settled = false;
