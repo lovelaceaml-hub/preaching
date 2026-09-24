@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * that contract is one `worship_services.version`, and a draft is not scoped to
  * one service: an auto-balanced draft names up to 160 service ids in a single
  * call, so there is no single revision a caller could present. And the three
- * live callers (WorshipTimelineApp.tsx at lines 2199 and 2304, and
+ * live callers (WorshipTimelineApp.tsx at lines 470 and 575, and
  * WorshipAccessPanel.tsx at line 389) send neither field today, so making
  * either mandatory would turn every existing Save into a 400 the moment this
  * deployed, while those components sit outside this unit's allowlist and could
