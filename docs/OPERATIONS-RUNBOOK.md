@@ -9,10 +9,10 @@ authority and its planned transition into the shared LV Zion app. It covers
 daily schedule maintenance, Section 7B Administrator name reconciliation, and
 the exact operator steps required to force full projection adoption when queued
 names reach zero. It is based on the static
-[Firebase data inventory](</Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md>)
+[Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
 with SHA-256
 `4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c` and the
-frozen [Worship Firebase sync contract](</Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md>)
+frozen [Worship Firebase sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
 with SHA-256
 `6fe1519db42989f822d5a733688cd7c0b1ae5744f8b77791900419b67be4db96`.
 
@@ -28,16 +28,16 @@ enablement, invocation, delivery, or current runtime health.
 
 ## Read this before operating
 
-- [Current contract](</Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md>)
+- [Current contract](CURRENT-CONTRACT.md)
   is the short description of current shared-app behavior.
-- [Firebase data inventory](</Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md>)
+- [Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
   is the 13-row authority ledger and static evidence record.
-- [Worship Firebase sync contract](</Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md>)
+- [Worship Firebase sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
   is the only wire definition for later Section 7 and Section 8 work.
 - [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>)
   is the current Firebase operator procedure for schedule edits and manual
   correction.
-- [Troubleshooting](</Users/anthony/Projects/preaching/docs/TROUBLESHOOTING.md>)
+- [Troubleshooting](TROUBLESHOOTING.md)
   explains the common member and operator symptoms.
 
 Current production uses [Members & access](https://lvzion.vercel.app/partner/manage)
@@ -425,13 +425,13 @@ or audit evidence.
 No bridge disablement, Firebase writer freeze, migration, production
 deployment, feature enablement, redirect, or authority cutover is part of this
 documentation task. A later authorized release operator must follow the named
-Section 9B and Section 10 gates in the [active plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>).
+Section 9B and Section 10 gates in the [active plan](PLAN-LV-ZION-APP.md).
 
 ## Operator sequence
 
 Use this sequence for ordinary schedule work:
 
-1. Read the [current contract](</Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md>)
+1. Read the [current contract](CURRENT-CONTRACT.md)
    and identify whether the request concerns the current Firebase schedule,
    the current shared app, or a future planned bridge.
 2. For a normal schedule update, edit the approved Google Sheet and let the
@@ -444,7 +444,7 @@ Use this sequence for ordinary schedule work:
 4. Review the resulting schedule in the Firebase app. Record only aggregate or
    status evidence. Keep names and private values out of operations records.
 5. If the issue concerns the shared app, use its authenticated current route
-   and the [troubleshooting guide](</Users/anthony/Projects/preaching/docs/TROUBLESHOOTING.md>).
+   and the [troubleshooting guide](TROUBLESHOOTING.md).
    Do not treat a difference between current systems as proof that the future
    bridge is running.
 6. If the request mentions a bridge, migration, sender, receiver, freeze,
@@ -589,7 +589,7 @@ must attach `trg_partner_transfer_source_freeze` to it directly, or re-run the
 045 sweep, or writes to that table would silently bypass the source freeze
 that `partner_profiles.transfer_in_progress` is meant to enforce. The coverage
 test at
-[account-transfer-freeze-coverage.integration.test.ts](</Users/anthony/Projects/preaching/src/lib/partner/account-transfer-freeze-coverage.integration.test.ts>)
+[account-transfer-freeze-coverage.integration.test.ts](../src/lib/partner/account-transfer-freeze-coverage.integration.test.ts)
 enforces this rule: it fails if any covered table loses the trigger, and it
 proves the gap is real by creating a throwaway table after the full migration
 set and confirming the trigger is absent on it.
@@ -598,15 +598,15 @@ set and confirming the trigger is absent on it.
 
 The static evidence for this runbook is kept in these local files:
 
-- [Firebase data inventory](</Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md>)
-- [Worship Firebase sync contract](</Users/anthony/Projects/preaching/docs/WORSHIP-FIREBASE-SYNC-CONTRACT.md>)
+- [Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
+- [Worship Firebase sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
 - [Worship Duty handoff](</Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md>)
 - [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>)
 - [Worship Duty function exports](</Users/anthony/Projects/worship-duty-app/functions/index.js>)
 - [Worship sync sender code](</Users/anthony/Projects/worship-duty-app/functions/worship-sync.js>)
-- [Worship Firebase sync receiver](</Users/anthony/Projects/preaching/src/lib/worship/firebase-sync.ts>)
-- [Worship sync migration 048](</Users/anthony/Projects/preaching/migrations/partner/048_worship_firebase_sync.sql>)
-- [Worship Administrator panel](</Users/anthony/Projects/preaching/src/components/worship/WorshipAdminPanel.tsx>)
+- [Worship Firebase sync receiver](../src/lib/worship/firebase-sync.ts)
+- [Worship sync migration 048](../migrations/partner/048_worship_firebase_sync.sql)
+- [Worship Administrator panel](../src/components/worship/WorshipAdminPanel.tsx)
 - [Sheet parser and merge rules](</Users/anthony/Projects/worship-duty-app/functions/sheet-lib.js>)
 - [Public schedule projection](</Users/anthony/Projects/worship-duty-app/functions/public-schedule.js>)
 - [ICS library](</Users/anthony/Projects/worship-duty-app/functions/ics-lib.js>)
