@@ -44,3 +44,16 @@ next-env.d.ts
 
 # local sqlite database
 /data/
+
+# editor and OS junk
+Thumbs.db
+*~
+*.swp
+*.swo
+.idea/
+.eslintcache
+
+# python caches (for helper scripts)
+__pycache__/
+*.py[cod]
+.pytest_cache/
