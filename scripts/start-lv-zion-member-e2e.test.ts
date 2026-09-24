@@ -695,7 +695,8 @@ describe("LV Zion member-home E2E launcher guard", () => {
       environment: {
         ...safeEnvironment(),
         LV_ZION_E2E_NONCE: randomUUID(),
-        LV_ZION_E2E_TEMP_ROOT: path.join(process.cwd(), "lv-zion-member-e2e-persistent"),
+        // A fixed persistent path: the checkout itself may live under /private/tmp.
+        LV_ZION_E2E_TEMP_ROOT: "/var/lv-zion-member-e2e-persistent",
       },
       mode: "server-only",
       portAvailabilityChecker: async () => {},

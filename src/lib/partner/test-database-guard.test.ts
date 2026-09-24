@@ -144,7 +144,8 @@ describe("integration test database guard", () => {
   });
 
   it("rejects persistent and symlinked temporary roots", () => {
-    const persistentRoot = path.join(PROJECT_ROOT, "lv-zion-guard-persistent-e2e");
+    // A fixed persistent path: the checkout itself may live under /private/tmp.
+    const persistentRoot = "/var/lv-zion-guard-persistent-e2e";
     expect(() => assertSafeTestDatabaseChild({
       SQLITE_PATH: path.join(persistentRoot, "child.sqlite"),
     }, persistentRoot)).toThrow("unique temporary run root");
