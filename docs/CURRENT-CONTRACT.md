@@ -15,11 +15,11 @@ descriptions do not override this page, fact −1 in
   branch work remains non-production
 - **Last locally documented and verified production database state:** Partner
   migration `042` / schema `1042`, recorded in the August 28 production activation
-  [record](</Users/anthony/Projects/preaching/docs/HANDOFF.md#verified-production-activation>).
+  [record](HANDOFF.md#verified-production-activation).
   Live schema was not queried in this documentation pass.
-- **Active plan:** [PLAN-LV-ZION-APP.md](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>), with Sections 1A, 1B, 2, and 3 complete, the August 30 planning gate complete, Section 4A account services committed at `6f4a9b3`, and Section 4A UI and integration incomplete. Luna xhigh is active on the remaining implementation and verification under one executor; Section 4A is not complete
-- **Current briefing:** [HANDOFF.md](</Users/anthony/Projects/preaching/docs/HANDOFF.md>), starting with fact −1
-- **Research ledger:** [LV-ZION-RESEARCH-REVIEW-2026-08-30.md](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>), planning evidence only
+- **Active plan:** [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md), with Sections 1A, 1B, 2, and 3 complete, the August 30 planning gate complete, Section 4A account services committed at `6f4a9b3`, and Section 4A UI and integration incomplete. Luna xhigh is active on the remaining implementation and verification under one executor; Section 4A is not complete
+- **Current briefing:** [HANDOFF.md](HANDOFF.md), starting with fact −1
+- **Research ledger:** [LV-ZION-RESEARCH-REVIEW-2026-08-30.md](LV-ZION-RESEARCH-REVIEW-2026-08-30.md), planning evidence only
 
 ## Authentication
 
@@ -68,10 +68,10 @@ schedule. The shared app at [lvzion.vercel.app](https://lvzion.vercel.app)
 remains current production, but no Firebase-to-Vercel cutover is current
 behavior.
 
-The [Firebase data inventory](</Users/anthony/Projects/preaching/docs/FIREBASE-DATA-INVENTORY.md>)
+The [Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
 is the static 13-resource authority ledger. Its SHA-256 is
 `4fa17c519a3243cec69336c2cff5785d39c0fbbd6776516423e6d45a56b9f89c`. Counts
-are `not measured` and live metadata is `not queried`. The [operations runbook](</Users/anthony/Projects/preaching/docs/OPERATIONS-RUNBOOK.md>)
+are `not measured` and live metadata is `not queried`. The [operations runbook](OPERATIONS-RUNBOOK.md)
 contains the operator sequence, correction rules, privacy boundary, and
 rollback posture.
 
@@ -115,7 +115,7 @@ evidence are never rewritten.
 
 ## Planning status, not current product behavior
 
-The [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>) is the active sequential plan. Sections 1A, 1B, 2, and 3 are complete, the August 30 research and review planning gate is complete, Section 4A account services are committed at `6f4a9b3`, and Section 4A UI and integration remain incomplete. Luna xhigh is active on the remaining implementation and verification under one executor; Section 4A is not complete. The current branch baseline is `codex/lv-zion-app` at `6f4a9b3b2a5439b49752ffc60d09d0f8e8422b56`, matching `origin/codex/lv-zion-app`; production remains on `main` and is unchanged by this branch work.
+The [LV Zion App plan](PLAN-LV-ZION-APP.md) is the active sequential plan. Sections 1A, 1B, 2, and 3 are complete, the August 30 research and review planning gate is complete, Section 4A account services are committed at `6f4a9b3`, and Section 4A UI and integration remain incomplete. Luna xhigh is active on the remaining implementation and verification under one executor; Section 4A is not complete. The current branch baseline is `codex/lv-zion-app` at `6f4a9b3b2a5439b49752ffc60d09d0f8e8422b56`, matching `origin/codex/lv-zion-app`; production remains on `main` and is unchanged by this branch work.
 
 Current routing keeps root Sol controller-only. All Sol agents are limited to
 planning, research, architecture, coordination, inspection, and review only.
@@ -132,7 +132,7 @@ next safe boundary for Luna xhigh handoff. Independent read-only and disjoint
 absolute-path lanes may run in parallel. Shared and production surfaces retain
 one explicit owner at a time. Claude remains limited to at most three
 usage-gated calls after Sections 4B, 5A, and 9A. The [August 30 research and
-review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>) records planning findings only.
+review ledger](LV-ZION-RESEARCH-REVIEW-2026-08-30.md) records planning findings only.
 
 The Section 6B static inventory and operator orientation are prepared on this
 branch, with the required review still pending. They do not make future bridge
@@ -180,10 +180,10 @@ remains open and not passed.
 - [Operations Runbook](OPERATIONS-RUNBOOK.md): Worship authority, Sheet precedence, bridge boundary, and rollback
 - [Firebase Data Inventory](FIREBASE-DATA-INVENTORY.md): static 13-resource authority ledger
 - [Worship Firebase Sync Contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md): frozen future bridge wire contract
-- [Handoff](</Users/anthony/Projects/preaching/docs/HANDOFF.md>): measured release facts and historical context
-- [LV Zion App plan](</Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md>): ordered work and Build log
-- [August 30 research and review ledger](</Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md>): planning evidence for Sections 4A through 10
-- [Simple Sign-in Plan](</Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md>): completed historical work and Build log
+- [Handoff](HANDOFF.md): measured release facts and historical context
+- [LV Zion App plan](PLAN-LV-ZION-APP.md): ordered work and Build log
+- [August 30 research and review ledger](LV-ZION-RESEARCH-REVIEW-2026-08-30.md): planning evidence for Sections 4A through 10
+- [Simple Sign-in Plan](PLAN-SIMPLE-SIGNIN-STEPS.md): completed historical work and Build log
 - [Creation Guide](CREATION-GUIDE.md) — architecture and decisions
 - [Authentication History](AUTHENTICATION-HISTORY.md) — retired flows and the
   boundary between current instructions and dated evidence
