@@ -4,133 +4,45 @@
 This version has breaking changes: APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
 
-# Start here
+# LV Zion (preaching repo)
 
-**This app is LIVE.** Real congregation members use https://lvzion.vercel.app.
-There is no staging environment. Pushing to `main` auto-deploys to production;
-follow the current section's publication workflow.
+LV Zion is the church's private, installable web app: Worship Duty, Study Rooms, and a built but closed Preaching Companion. It is LIVE: real congregation members use https://lvzion.vercel.app, and there is no staging environment. Next.js on Vercel, data in Supabase Postgres. Repo: https://github.com/lovelaceaml-hub/preaching (private).
+Current status and next steps: docs/HANDOFF.md.
 
-Read these complete paths before any work:
+## Active plan
 
-1. `/Users/anthony/Projects/preaching/docs/HANDOFF.md`: the briefing. Read fact
-   −1 at the top first. Sign-in is one form, username or email plus password,
-   for members, coordinators, and administrators. Passkeys, PINs, magic-link
-   sign-in, and generic step-up prompts are not current flows.
-2. `/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`: the active plan
-   and its full `## Build log`. Sections 1A, 1B, 2, and 3 are complete. The
-   August 30, 2026 research and review planning gate is complete. Section 4A,
-   Administrator account services, APIs, roles, and audit, is implemented and
-   gate-verified, including its UI integration and the first-gate closure
-   (legacy module-grants route retired) on September 2, 2026 in the Claude
-   lane. Section 4B.1 (transfer semantics suite, real PostgreSQL contention
-   test, forward migration 046) is likewise implemented and gate-verified.
-   Production release 1, on September 3, 2026 (candidate `93628e1`, merged to
-   `main` as `a5689e2`, Vercel deployment Ready at 13:28), shipped both of
-   these to production, along with migrations 043 through 049. Section 4B.2,
-   shared source-freeze integration across writers, queues, workers, exports,
-   and ingestion, remains a named residual item; the database-level freeze
-   trigger already covers every table. On September 3, 2026 Anthony waived,
-   for release purposes, the independent review that Sections 4A through 9A
-   had carried as PENDING: no independent PASS is claimed for those sections,
-   and the gap is a documentation item only. Do not tell a future agent to
-   wait for a Sol and Terra review after September 7, 2026: that review will
-   not happen for these sections.
-   Canonical user-facing routes are `/manage` and `/me`, accessible from `/`,
-   and are now live in current production as of release 1 (the release smoke
-   check confirmed `/partner/manage` signed out redirects to the canonical
-   `/manage`). Legacy `/partner/manage` and `/partner/me` remain in place as
-   redirects to the canonical routes, and APIs are unchanged.
-3. `/Users/anthony/Projects/preaching/docs/CURRENT-CONTRACT.md`: confirmed
-   current production behavior only.
-4. `/Users/anthony/Projects/preaching/docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md`:
-   the durable, read-only planning ledger for Sections 4A through 10. It is
-   planning evidence and does not make future behavior live.
-5. `/Users/anthony/Projects/preaching/docs/PLAN-2026-ENTRY-REPAIR.md`: the
-   completed August repair record when that history is needed.
+- docs/PLAN-LV-ZION-APP.md. Its `### Section status` list and `## Build log` record what shipped and the open residuals.
 
-Fast mode is enabled for this LV Zion plan as of August 30, 2026. Interpret
-Anthony's word 'Soul' as Sol. Root Sol remains controller-only and never
-implements or mutates project or production state. Up to 10 Sol agents, 20
-Terra agents, and 100 Luna agents may run, subject to the platform hard limit
-of 100 active agents total, including root and all models. All Sol agents are
-limited to planning, research, architecture, coordination, inspection, and
-review only. All Terra agents are limited to read-only review and challenge
-only. Luna xhigh is the sole lane for implementation, verification,
-documentation mutation, Git, migrations, deployments, feature flags, release,
-and cutover. Current and future work uses immediate deterministic verification
-and rollback evidence. No monitoring, observation, soak, or elapsed wait window
-is a required gate or implementation lane. Current reset availability is 99
-percent, and no Sol or Terra mutation or operations work is assigned even at
-that level.
-If either family falls below 40 percent weekly availability, Sol and Terra
-return to these same original non-mutation roles. No new Sol or Terra mutation
-capsule may start, and any running one stops at its next safe boundary for
-Luna xhigh handoff.
+## Read first
 
-Fast-mode parallel work requires independent read-only work or disjoint
-absolute-path ownership. Shared migrations, schemas, authorization interfaces,
-Git integration, release, production deployment, feature flags, and cutover
-retain one explicit owner at a time. Root Sol remains controller-only
-and never implements. Claude remains usage-gated to at most three calls total,
-only after Sections 4B, 5A, and 9A.
+- docs/CURRENT-CONTRACT.md: confirmed current production behavior only.
+- docs/HANDOFF.md
+- docs/PLAN-LV-ZION-APP.md
+- docs/OPERATIONS-RUNBOOK.md: Worship data authority, Sheet rules, rollback.
+- docs/LV-ZION-RESEARCH-REVIEW-2026-08-30.md: planning evidence only; it does not make future behavior live.
 
-**Lane change, September 1, 2026.** The Codex weekly pool reached 100 percent
-used, so Anthony moved implementation to the Claude lane at the Section 4A and
-4B boundary. While this lane is active: Fable coordinates only; Claude Sonnet 5
-and Opus 5 subagents implement bounded work orders with absolute-path
-allowlists; Codex Spark handles bounded mechanical units and verification runs
-through `codex-dispatch`; Antigravity Gemini 3.8 Flash (High) or Gemini 3.1 Pro implements bounded
-UI, test, documentation, and non-authorization backend units, and Codex Spark
-implements exactly specified units as well as mechanical ones; a helper quota
-never pauses work, the unit moves to the next available implementer; Claude keeps authorization, transfer, lifecycle, migration,
-and credential-adjacent code. Claude grades every
-helper's output, and a fresh Claude Opus 5 reviewer stands in for the Sol and
-Terra gates until the Codex pool refills. The three-call Claude usage gate
-above is superseded. Every other gate, boundary, protected file, and privacy
-rule in this file is unchanged. The full record is the Build log entry "Lane
-change to Claude at the Section 4A and 4B boundary, 2026-09-01" in
-`/Users/anthony/Projects/preaching/docs/PLAN-LV-ZION-APP.md`.
+## Check your work
 
-This full plan continues sequentially in the current chat. Do not require a
-fresh chat between sections. Preserve the current section gates, Build log,
-required reviews, safety, privacy, protected files, and current authorization.
-At each section boundary, complete the active plan Build log, required review,
-section commit and push, and next-section handoff before starting the next
-unit. A runtime or lane change requires a recorded section-boundary decision.
+- `npm run lint`
+- `npx tsc --noEmit --incremental false`
+- `npm test` (Vitest; some integration files need Postgres or the native SQLite module)
+- `npm run build`
+- Browser tests: `npm run test:e2e` and the other `test:e2e:*` scripts in package.json.
+- Migrations, offline only: `npm run migrate:partner:check` and `npm run migrate:partner:rehearse`.
+- Release privacy scan: `npm run scan:release`.
+- The Worship design gate (`npm run design:worship:verify`) is known to fail until the design prototype is updated to the redesign Anthony asked for. Do not re-approve it just to make it pass (plan Build log, 2026-09-04).
 
-All planning and implementation commits stay on `codex/lv-zion-app`. Only
-Section 9B may merge the reviewed branch into `main`, and only after Anthony's
-explicit production-release authorization. Never deploy, migrate, change a
-production flag, redirect Firebase, or cut over authority before the named
-section gates and owner authorization.
+## Rules for this project
 
-Preserve unrelated Rooms work and these pre-existing untracked plans. Never
-edit, stage, overwrite, or discard them:
-
-- `/Users/anthony/Projects/preaching/docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md`
-- `/Users/anthony/Projects/preaching/docs/PLAN-WORSHIP-PARKING-OFFERING.md`
-
-`/Users/anthony/Projects/preaching/docs/CODEX-HANDOFF.md` is superseded. It
-still describes PIN and passkey sign-in. Do not work from it.
-
-The Postgres pool is `max: 1`: never put concurrent database reads in a
-`Promise.all` on the server. As of August 14, 2026 every query is serialized
-through an in-process lock and carries a hard deadline, so a wedged connection
-fails fast instead of hanging for 300 seconds. The rule still stands because
-each read then uses its own deadline while waiting in line. Inside a
-transaction, every helper must use the passed transaction client. A nested pool
-acquisition is a failure. See
-`/Users/anthony/Projects/preaching/src/lib/db/connection.ts`.
-
-Use fictional fixtures for design and browser journeys. Keep real member names,
-credentials, tokens, recovery data, secrets, and raw production exports out of
-source, docs, logs, tests, screenshots, and review payloads. Authorization is
-server-owned. New signup begins with zero module grants, Preaching remains
-closed as Coming soon, public Rooms remains redacted and read-only, and
-private Worship and Rooms access must not be derived in the browser.
-
-## Owner direction, 2026-09-03: fewer reviews, no waiting, cheapest pools first
-
-- Review tier: one controller review per unit on a non-Claude pool (Gemini 3.1 Pro or the Antigravity Claude Sonnet 4.6 pool) or Claude Sonnet 5; never Opus by default; a missing or failed reviewer never stops the release train (record it and continue).
-- Implementation: Gemini 3.8 Flash or 3.1 Pro first, Codex when its pools have headroom, Claude Sonnet or Haiku only when a pool is capped or the work is authorization-critical. Claude Fable coordinates only.
-- Release: Section 9B runs under the August 30 authorization without owner pauses; owner-only evidence (VoiceOver, TalkBack) is recorded as not measured rather than blocking.
+- Pushing to `main` deploys to production. Work on a branch, and merge to `main` only as a verified release Anthony has authorized.
+- Only with Anthony's authorization for the task: applying production migrations (never by hand), changing production flags or environment variables, deploying Firebase, or redirecting Firebase. Applied migrations are additive and immutable.
+- Never perform a real account transfer, merge or deletion on real member records. Enabling a capability is not permission to move anyone's data.
+- Firebase (`/Users/anthony/Projects/worship-duty-app`) stays the Worship schedule authority and syncs one way into this app. The schedule-authority change (cutover and redirect) is off the agenda for good: never plan, propose, schedule, list it as remaining work, name it as a blocker, or build toward it. Anthony raises it himself or it does not happen. The shipped mechanism (`worship_authority_state`, `transitionWorshipAuthority`, `LV_ZION_WORSHIP_AUTHORING_ENABLED`) stays in place and switched off.
+- The member labels Firebase sends are the congregation's official member names. Matching them to roster entries is mechanical, not a question for Anthony.
+- Cross-repo Firebase and Sheet safety rules are in the `lv-zion-firebase-apps` skill.
+- Sign-in is one form (username or email, plus password) for members, coordinators and administrators. Passkeys, PINs, magic-link sign-in and step-up prompts are retired (docs/AUTHENTICATION-HISTORY.md). docs/CODEX-HANDOFF.md is superseded and still describes PIN and passkey sign-in: do not work from it.
+- Canonical routes are `/manage` and `/me`, reached from `/`. `/partner/manage` and `/partner/me` only redirect to them.
+- Authorization is server-owned. New signups start with zero module grants, Preaching stays closed as "Coming soon", public Rooms stays redacted and read-only, and private Worship and Rooms access must never be derived in the browser.
+- The Postgres pool is `max: 1` (src/lib/db/connection.ts): never put concurrent database reads in a server-side `Promise.all`. Inside a transaction every helper must use the passed transaction client; a nested pool acquisition is a bug.
+- Use fictional fixtures for design and browser journeys. Keep real member names, credentials, tokens, recovery data, secrets and raw production exports out of source, docs, logs, tests, screenshots and review payloads. Never commit `.env.local`, connection strings, passcodes, member exports or database backups.
+- docs/PLAN-WORSHIP-PARKING-OFFERING.md and docs/PLAN-ENTRY-REPAIR-BACKUP-RECEIPTS.md are separate, not-started plans: do not edit or remove them unless Anthony asks to work on them.
