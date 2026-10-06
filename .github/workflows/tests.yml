@@ -1,0 +1,87 @@
+# Tests: unit tests (Vitest, PGlite in memory) and the Partner Scheduling
+# migration checks, on every pull request, on pushes to main, and from the
+# Actions tab. It deploys nothing, applies no migration and reaches no live
+# database or Supabase project. The only secret it can use is an optional
+# read-only deploy key for worship-duty-app (WORSHIP_DUTY_DEPLOY_KEY): with it,
+# the song-lib agreement suite compares song-lib.ts with the worship app's
+# song-lib.js; without it, that suite is skipped exactly as on a fresh clone.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WORSHIP_DUTY_DEPLOY_KEY: ${{ secrets.WORSHIP_DUTY_DEPLOY_KEY }}
+    steps:
+      - name: Check out preaching
+        uses: actions/checkout@v4
+        with:
+          path: preaching
+          persist-credentials: false
+
+      - name: Check out worship-duty-app (read-only deploy key), for the song-lib agreement suite
+        if: env.WORSHIP_DUTY_DEPLOY_KEY != ''
+        uses: actions/checkout@v4
+        with:
+          repository: lovelaceaml-hub/worship-duty-app
+          ref: main
+          path: worship-duty-app
+          ssh-key: ${{ secrets.WORSHIP_DUTY_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Point the tests at the worship-duty-app checkout
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/worship-duty-app/song-lib.js" ]; then
+            echo "WORSHIP_DUTY_APP_ROOT=$GITHUB_WORKSPACE/worship-duty-app" >> "$GITHUB_ENV"
+            echo "song-lib agreement suite: on (worship-duty-app main)."
+          else
+            echo "::notice::WORSHIP_DUTY_DEPLOY_KEY is not set, so the song-lib agreement suite is skipped (as on a fresh clone)."
+          fi
+
+      - name: Mac paths the tests expect (CI only)
+        run: |
+          # The migration executor and the E2E launchers keep their run folders
+          # under /private/tmp (a macOS path), and the static Playwright config
+          # guard is pinned to the Mac checkout path. Recreate both here so the
+          # unchanged tests run; nothing outside this runner is touched.
+          sudo mkdir -p /private/tmp /Users/anthony/Projects
+          sudo chmod 1777 /private/tmp
+          sudo ln -sfn "$GITHUB_WORKSPACE/preaching" /Users/anthony/Projects/preaching
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: preaching/package-lock.json
+
+      - name: Install dependencies
+        working-directory: preaching
+        run: npm ci
+
+      - name: Partner Scheduling migrations, ordered and checksummed
+        working-directory: preaching
+        run: npm run migrate:partner:check
+
+      - name: Partner Scheduling migrations, rehearsed from an empty database (PGlite)
+        working-directory: preaching
+        run: npm run migrate:partner:rehearse
+
+      - name: Unit tests (Vitest)
+        working-directory: preaching
+        # The local-PostgreSQL contention suite drives Homebrew's postgres
+        # binaries on the Mac; it is Mac-only and left out here.
+        run: npx vitest run --exclude src/lib/partner/postgres-contention.integration.test.ts

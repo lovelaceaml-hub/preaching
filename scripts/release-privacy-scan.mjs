@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const FICTIONAL_DOMAIN_SUFFIXES = ["example.test", "example.com", "example.org", "example.net"];
 
 export const DEFAULT_PREACHING_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const DEFAULT_WORSHIP_DUTY_ROOT = "/Users/anthony/Projects/worship-duty-app";
+// WORSHIP_DUTY_APP_ROOT points at another checkout (for example in GitHub Actions).
+export const DEFAULT_WORSHIP_DUTY_ROOT = process.env.WORSHIP_DUTY_APP_ROOT || "/Users/anthony/Projects/worship-duty-app";
 
 export const SCANNED_DIRECTORIES = Object.freeze(["src", "tests", "docs", "migrations", "scripts"]);
 

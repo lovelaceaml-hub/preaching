@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -26,7 +27,11 @@ import {
  * When it is missing (CI, a fresh clone) the agreement suite is skipped and the
  * behavioural tests below still run, so the file is never a hard dependency.
  */
-const ORIGINAL_PATH = "/Users/anthony/Projects/worship-duty-app/song-lib.js";
+// WORSHIP_DUTY_APP_ROOT points at another checkout (GitHub Actions checks the
+// worship-duty-app repository out next to this one); the Mac path is the default.
+const ORIGINAL_PATH = process.env.WORSHIP_DUTY_APP_ROOT
+  ? join(process.env.WORSHIP_DUTY_APP_ROOT, "song-lib.js")
+  : "/Users/anthony/Projects/worship-duty-app/song-lib.js";
 const originalAvailable = existsSync(ORIGINAL_PATH);
 
 type OriginalApi = {
