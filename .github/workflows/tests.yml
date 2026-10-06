@@ -83,5 +83,7 @@ jobs:
       - name: Unit tests (Vitest)
         working-directory: preaching
         # The local-PostgreSQL contention suite drives Homebrew's postgres
-        # binaries on the Mac; it is Mac-only and left out here.
-        run: npx vitest run --exclude src/lib/partner/postgres-contention.integration.test.ts
+        # binaries on the Mac; it is Mac-only and left out here. Two workers:
+        # with four, the PGlite schema rebuilds compete for the runner's CPUs
+        # and a 10 s setup hook can time out (seen on the first CI run).
+        run: npx vitest run --maxWorkers=2 --exclude src/lib/partner/postgres-contention.integration.test.ts
