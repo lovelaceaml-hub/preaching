@@ -45,8 +45,9 @@ npx tsc --noEmit --incremental false    # type check
 npx vitest run <file>                   # focused Vitest files for what you changed
 ```
 
-Run the full `npm test` suite only when Anthony explicitly asks for it (see the
-rule at the top of [AGENTS.md](AGENTS.md)).
+Run the full `npm test` suite only when Anthony explicitly asks for it. In
+GitHub Actions it runs only from the Actions tab with `full_suite_approved`
+ticked.
 
 Some Vitest files are integration tests that need a Postgres database, the
 native SQLite module (run `npm rebuild better-sqlite3` after an install made with
