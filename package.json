@@ -59,8 +59,6 @@
     "scan:release": "node scripts/release-privacy-scan.mjs"
   },
   "dependencies": {
-    "@simplewebauthn/browser": "^13.3.0",
-    "@simplewebauthn/server": "^13.3.2",
     "better-sqlite3": "^12.11.1",
     "google-auth-library": "^10.9.1",
     "lucide-react": "^1.25.0",
