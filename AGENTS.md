@@ -47,7 +47,7 @@ Current status and next steps: docs/HANDOFF.md.
 
 - `npm run lint`
 - `npx tsc --noEmit --incremental false`
-- `npm test` (Vitest; some integration files need Postgres or the native SQLite module)
+- Focused Vitest files for what you changed, for example `npx vitest run src/lib/partner/security.test.ts`. The full `npm test` suite only with Anthony's explicit approval (rule at the top). Some integration files need Postgres or the native SQLite module.
 - `npm run build`
 - Browser tests: `npm run test:e2e` and the other `test:e2e:*` scripts in package.json.
 - Migrations, offline only: `npm run migrate:partner:check` and `npm run migrate:partner:rehearse`.
@@ -59,7 +59,7 @@ Current status and next steps: docs/HANDOFF.md.
 - Pushing to `main` deploys to production. Work on a branch, and merge to `main` only as a verified release Anthony has authorized.
 - Only with Anthony's authorization for the task: applying production migrations (never by hand), changing production flags or environment variables, deploying Firebase, or redirecting Firebase. Applied migrations are additive and immutable.
 - Never perform a real account transfer, merge or deletion on real member records. Enabling a capability is not permission to move anyone's data.
-- Firebase (`/Users/anthony/Projects/worship-duty-app`) stays the Worship schedule authority and syncs one way into this app. The schedule-authority change (cutover and redirect) is off the agenda for good: never plan, propose, schedule, list it as remaining work, name it as a blocker, or build toward it. Anthony raises it himself or it does not happen. The shipped mechanism (`worship_authority_state`, `transitionWorshipAuthority`, `LV_ZION_WORSHIP_AUTHORING_ENABLED`) stays in place and switched off.
+- Firebase (the `worship-duty-app` repo) stays the Worship schedule authority and syncs one way into this app. The schedule-authority change (cutover and redirect) is off the agenda for good: never plan, propose, schedule, list it as remaining work, name it as a blocker, or build toward it. Anthony raises it himself or it does not happen. The shipped mechanism (`worship_authority_state`, `transitionWorshipAuthority`, `LV_ZION_WORSHIP_AUTHORING_ENABLED`) stays in place and switched off.
 - The member labels Firebase sends are the congregation's official member names. Matching them to roster entries is mechanical, not a question for Anthony.
 - Cross-repo Firebase and Sheet safety rules are in the `lv-zion-firebase-apps` skill.
 - Sign-in is one form (username or email, plus password) for members, coordinators and administrators. Passkeys, PINs, magic-link sign-in and step-up prompts are retired (docs/AUTHENTICATION-HISTORY.md). docs/CODEX-HANDOFF.md is superseded and still describes PIN and passkey sign-in: do not work from it.
