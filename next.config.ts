@@ -6,6 +6,8 @@ const developmentScriptPolicy = process.env.NODE_ENV === "production"
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Keeps `next dev` from editing AGENTS.md.
+  agentRules: false,
   serverExternalPackages: ["better-sqlite3"],
   experimental: {
     webpackBuildWorker: false,
