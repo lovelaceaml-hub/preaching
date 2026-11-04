@@ -25,6 +25,7 @@ import {
   audit,
   canSchedule,
   mondayOf,
+  readInOrder,
 } from "./shared";
 
 function assertDateAndSlot(
@@ -483,27 +484,27 @@ export async function getAvailabilityTemplate(
       slots: defaultSlots,
     };
   }
-  const [rows, confirmation, preference] = await Promise.all([
-    db.all<Row>(
+  const [rows, confirmation, preference] = await readInOrder(
+    () => db.all<Row>(
       `SELECT weekday, slot::TEXT, status, revision_version
          FROM partner_availability_templates
         WHERE user_id = ?
         ORDER BY weekday, slot`,
       [actor.user.id],
     ),
-    db.get<Row>(
+    () => db.get<Row>(
       `SELECT template_revision_version
          FROM partner_availability_template_confirmations
         WHERE user_id = ? AND week_start = ?::DATE`,
       [actor.user.id, weekStart],
     ),
-    db.get<Row>(
+    () => db.get<Row>(
       `SELECT requires_weekly_confirmation
          FROM partner_availability_preferences
         WHERE user_id = ?`,
       [actor.user.id],
     ),
-  ]);
+  );
   const requiresWeeklyConfirmation =
     companionMode && truthy(preference?.requires_weekly_confirmation);
   const scopedRows = rows.filter((row) =>

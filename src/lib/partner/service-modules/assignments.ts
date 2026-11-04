@@ -25,6 +25,7 @@ import {
   requireSchedule,
   mondayOf,
   queueReminderJob,
+  readInOrder,
 } from "./shared";
 
 function requirePublish(actor: PartnerActor, ageGroupId: string): void {
@@ -201,25 +202,25 @@ async function validateAssignment(
     );
     const [templateRows, preference, confirmation] =
       db.dialect === "postgres"
-        ? await Promise.all([
-          db.all<Row>(
+        ? await readInOrder(
+          () => db.all<Row>(
             `SELECT slot::TEXT, status FROM partner_availability_templates
               WHERE user_id = ? AND age_group_id = ? AND weekday = ?
                 AND slot IN (${slots.map(() => "?::TIME").join(",")})`,
             [userId, ageGroupId, weekday, ...slots],
           ),
-          db.get<Row>(
+          () => db.get<Row>(
             `SELECT requires_weekly_confirmation
                FROM partner_availability_preferences
               WHERE user_id = ?`,
             [userId],
           ),
-          db.get<Row>(
+          () => db.get<Row>(
             `SELECT user_id FROM partner_availability_template_confirmations
               WHERE user_id = ? AND age_group_id = ? AND week_start = ?::DATE`,
             [userId, ageGroupId, weekStart],
           ),
-        ])
+        )
         : [[], undefined, undefined] as [Row[], Row | undefined, Row | undefined];
     const statuses = new Map(rows.map((row) => [String(row.slot), String(row.status)]));
     if (!truthy(preference?.requires_weekly_confirmation) || confirmation) {

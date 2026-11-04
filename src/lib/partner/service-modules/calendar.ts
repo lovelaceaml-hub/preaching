@@ -14,6 +14,7 @@ import {
   canSchedule,
   requireSchedule,
   mondayOf,
+  readInOrder,
 } from "./shared";
 
 function isoWeekday(date: string): number {
@@ -70,20 +71,25 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
        WHERE am.assignment_id = ? AND am.active = 1 ORDER BY am.seat_number`,
       [assignment.id]
     );
-    const seats = await Promise.all(seatRows.map(async (seat) => {
-      if (db.dialect !== "postgres") return seat;
+    // One seat at a time: the Postgres pool is `max: 1` (see readInOrder).
+    const seats: Row[] = [];
+    for (const seat of seatRows) {
+      if (db.dialect !== "postgres") {
+        seats.push(seat);
+        continue;
+      }
       const stages = await db.all<Row>(
         `SELECT stage, status
            FROM partner_assignment_member_confirmations
           WHERE assignment_member_id = ? AND superseded_at IS NULL`,
         [seat.assignment_member_id],
       );
-      return {
+      seats.push({
         ...seat,
         publication_confirmation_status: stages.find((entry) => entry.stage === "publication")?.status ?? "awaiting",
         day_of_confirmation_status: stages.find((entry) => entry.stage === "day_of")?.status ?? "not_requested",
-      };
-    }));
+      });
+    }
     const actorIsAssigned = seats.some((seat) => seat.user_id === actor.user.id);
     result.push({
       id: assignment.id,
@@ -136,8 +142,8 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
   });
   if (db.dialect === "postgres") {
     const weekStart = mondayOf(filters.from);
-    const [templates, confirmations] = await Promise.all([
-      db.all<Row>(
+    const [templates, confirmations] = await readInOrder(
+      () => db.all<Row>(
         `SELECT template.user_id, template.weekday, template.slot::TEXT,
                 template.status, template.updated_at,
                 COALESCE(preference.requires_weekly_confirmation, FALSE)
@@ -149,13 +155,13 @@ export async function getCalendar(actor: PartnerActor, filters: { ageGroupId: st
           ORDER BY template.user_id, template.weekday, template.slot`,
         [filters.ageGroupId],
       ),
-      db.all<Row>(
+      () => db.all<Row>(
         `SELECT user_id
            FROM partner_availability_template_confirmations
           WHERE age_group_id = ? AND week_start = ?::DATE`,
         [filters.ageGroupId, weekStart],
       ),
-    ]);
+    );
     const confirmedUsers = new Set(confirmations.map((row) => String(row.user_id)));
     const actualKeys = new Set(
       effectiveRows.map((row) =>
