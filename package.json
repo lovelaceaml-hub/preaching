@@ -62,7 +62,7 @@
     "better-sqlite3": "^12.11.1",
     "google-auth-library": "^10.9.1",
     "lucide-react": "^1.25.0",
-    "next": "16.2.11",
+    "next": "16.4.5",
     "postgres": "^3.4.9",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -80,7 +80,7 @@
     "@types/react-dom": "^19",
     "@types/web-push": "^3.6.4",
     "eslint": "^9",
-    "eslint-config-next": "16.2.11",
+    "eslint-config-next": "16.4.5",
     "jsdom": "^29.1.1",
     "picomatch": "^4.0.5",
     "pixelmatch": "^7.1.0",
@@ -88,11 +88,5 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.10"
-  },
-  "overrides": {
-    "next": {
-      "postcss": "8.5.22",
-      "sharp": "0.35.3"
-    }
   }
 }

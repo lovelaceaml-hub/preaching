@@ -87,6 +87,14 @@ jobs:
         working-directory: preaching
         run: npm run migrate:partner:rehearse
 
+      - name: Lint (ESLint)
+        working-directory: preaching
+        run: npm run lint
+
+      - name: Type check
+        working-directory: preaching
+        run: npx tsc --noEmit --incremental false
+
       - name: Unit tests (Vitest)
         if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         working-directory: preaching
