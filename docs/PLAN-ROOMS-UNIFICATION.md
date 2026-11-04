@@ -13,7 +13,7 @@ The revised app will:
 - Update all boards automatically within 10 seconds.
 - Remove the four-reservations-per-day cap.
 
-Durable plan target: [PLAN-ROOMS-UNIFICATION.md](/Users/anthony/Projects/preaching/docs/PLAN-ROOMS-UNIFICATION.md).
+Durable plan target: [PLAN-ROOMS-UNIFICATION.md](PLAN-ROOMS-UNIFICATION.md).
 
 ## Decisions Locked
 
@@ -261,7 +261,7 @@ Codex: gpt-5.6-sol · xhigh (fallback: gpt-5.6-terra · high)<br>
 Antigravity: gemini-3.1-pro-high · high (fallback: gemini-3.6-flash-high · high)<br>
 Agents: Claude as the single writer across explicitly assigned files; fresh read-only Sol and Opus reviewers; no fan-out.
 
-- Work in both [preaching](/Users/anthony/Projects/preaching) and [study-room-scheduler](/Users/anthony/Projects/study-room-scheduler); add project instructions to the old repository before editing it.
+- Work in both [preaching](https://github.com/lovelaceaml-hub/preaching) and [study-room-scheduler](https://github.com/lovelaceaml-hub/study-room-scheduler); add project instructions to the old repository before editing it.
 - Add a server-enforced Firebase write kill switch, retirement shell, service-worker cache-version retirement, and redirect plan.
 - Rehearse freeze/export/import/reconciliation repeatedly with checksums, counts, conflict reports, owner linking, unclaimed history, and encrypted backups.
 - Verify cached old clients cannot continue creating Firebase reservations after the kill switch.

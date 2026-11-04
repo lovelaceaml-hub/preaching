@@ -2,6 +2,14 @@
 
 Last updated: September 1, 2026
 
+> **Out of date (noted 2026-11-04).** This page predates production release 1
+> on September 3, 2026. Since then production also runs migrations 043 to 049,
+> the Administrator accounts area, the canonical `/manage` and `/me` routes,
+> support mode (switched on), and the Firebase ingestion receiver, while Worship
+> authoring and account transfer stay switched off. Until this page is
+> rewritten, the release 1 section of [HANDOFF.md](HANDOFF.md) is the more
+> current record.
+
 Use this page for the live contract. Older design, audit, and handoff records
 remain in `docs/` for history, but their dated authentication and rollout
 descriptions do not override this page, fact −1 in

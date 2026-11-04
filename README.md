@@ -1,6 +1,6 @@
 # LV Zion
 
-Last reviewed: September 24, 2026
+Last reviewed: November 4, 2026
 
 LV Zion is the church's private, installable web app. Members sign in with one
 form (username or email, plus a password) and see the apps a coordinator has
@@ -19,6 +19,8 @@ New accounts start with no apps until a coordinator adds them.
 
 - Live app: [https://lvzion.vercel.app](https://lvzion.vercel.app). Real
   congregation members use it, and there is no staging environment.
+- Code: [github.com/lovelaceaml-hub/preaching](https://github.com/lovelaceaml-hub/preaching) (private).
+- Current status: [docs/HANDOFF.md](docs/HANDOFF.md).
 - Lobby wall display: [https://lvzion.vercel.app/rooms/tv](https://lvzion.vercel.app/rooms/tv)
 - The older Study Rooms scheduler on Firebase is still live separately. The two
   calendars do not sync.
@@ -40,11 +42,16 @@ database backups.
 ```bash
 npm run lint                            # ESLint
 npx tsc --noEmit --incremental false    # type check
-npm test                                # Vitest unit tests
+npx vitest run <file>                   # focused Vitest files for what you changed
 ```
 
+Run the full `npm test` suite only when Anthony explicitly asks for it (see the
+rule at the top of [AGENTS.md](AGENTS.md)).
+
 Some Vitest files are integration tests that need a Postgres database, the
-native SQLite module, or Anthony's Mac paths; they fail in a bare checkout.
+native SQLite module (run `npm rebuild better-sqlite3` after an install made with
+`--ignore-scripts`). A few still expect Mac-style folders, which the GitHub
+Actions workflow recreates; see `.github/workflows/tests.yml`.
 Browser tests use Playwright (`npm run test:e2e` and the other `test:e2e:*`
 scripts in `package.json`). The migration files can be checked offline with
 `npm run migrate:partner:check` and `npm run migrate:partner:rehearse`, which

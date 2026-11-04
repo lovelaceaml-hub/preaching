@@ -34,7 +34,7 @@ enablement, invocation, delivery, or current runtime health.
   is the 13-row authority ledger and static evidence record.
 - [Worship Firebase sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
   is the only wire definition for later Section 7 and Section 8 work.
-- [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>)
+- [Worship Duty playbook](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/docs/PLAYBOOK.md)
   is the current Firebase operator procedure for schedule edits and manual
   correction.
 - [Troubleshooting](TROUBLESHOOTING.md)
@@ -381,7 +381,7 @@ Use this sequence for a correction that belongs in Firebase:
 1. Confirm whether the Sheet explicitly represents the field or duty. If it
    does, correct the Sheet value or use the documented Sheet row behavior.
 2. If the Sheet does not represent the field or duty, use the Firebase Manage
-   procedure in the [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>).
+   procedure in the [Worship Duty playbook](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/docs/PLAYBOOK.md).
    This covers app-only assignments, one-off services, and other legacy fields
    outside the published Sheet projection.
 3. Recheck the service in the Firebase app and preserve only a privacy-safe
@@ -439,7 +439,7 @@ Use this sequence for ordinary schedule work:
    a row to clear a duty. Blank the member cell when an explicit clear is
    intended.
 3. For a Firebase-only correction, use the Manage procedure in the
-   [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>)
+   [Worship Duty playbook](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/docs/PLAYBOOK.md)
    and confirm that the Sheet does not own that field or duty.
 4. Review the resulting schedule in the Firebase app. Record only aggregate or
    status evidence. Keep names and private values out of operations records.
@@ -600,18 +600,18 @@ The static evidence for this runbook is kept in these local files:
 
 - [Firebase data inventory](FIREBASE-DATA-INVENTORY.md)
 - [Worship Firebase sync contract](WORSHIP-FIREBASE-SYNC-CONTRACT.md)
-- [Worship Duty handoff](</Users/anthony/Projects/worship-duty-app/docs/HANDOFF.md>)
-- [Worship Duty playbook](</Users/anthony/Projects/worship-duty-app/docs/PLAYBOOK.md>)
-- [Worship Duty function exports](</Users/anthony/Projects/worship-duty-app/functions/index.js>)
-- [Worship sync sender code](</Users/anthony/Projects/worship-duty-app/functions/worship-sync.js>)
+- [Worship Duty handoff](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/docs/HANDOFF.md)
+- [Worship Duty playbook](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/docs/PLAYBOOK.md)
+- [Worship Duty function exports](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/functions/index.js)
+- [Worship sync sender code](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/functions/worship-sync.js)
 - [Worship Firebase sync receiver](../src/lib/worship/firebase-sync.ts)
 - [Worship sync migration 048](../migrations/partner/048_worship_firebase_sync.sql)
 - [Worship Administrator panel](../src/components/worship/WorshipAdminPanel.tsx)
-- [Sheet parser and merge rules](</Users/anthony/Projects/worship-duty-app/functions/sheet-lib.js>)
-- [Public schedule projection](</Users/anthony/Projects/worship-duty-app/functions/public-schedule.js>)
-- [ICS library](</Users/anthony/Projects/worship-duty-app/functions/ics-lib.js>)
-- [Firebase hosting configuration](</Users/anthony/Projects/worship-duty-app/firebase.json>)
-- [Firestore rules](</Users/anthony/Projects/worship-duty-app/firestore.rules>)
+- [Sheet parser and merge rules](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/functions/sheet-lib.js)
+- [Public schedule projection](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/functions/public-schedule.js)
+- [ICS library](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/functions/ics-lib.js)
+- [Firebase hosting configuration](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/firebase.json)
+- [Firestore rules](https://github.com/lovelaceaml-hub/worship-duty-app/blob/main/firestore.rules)
 
 This runbook is documentation only. It does not authorize a live query,
 Firebase write, Google Sheet write, migration, deployment, bridge enablement,

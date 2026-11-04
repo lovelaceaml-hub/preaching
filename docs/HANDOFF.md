@@ -1,6 +1,22 @@
 # LV Zion Shared App: Implementation and Release Handoff
 
-Last updated: September 3, 2026 (production release 1 shipped, migrations 043 through 049 applied; Section 7 Firebase ingestion receiver and Section 8 Firebase sender both live; Section 8B authoring shipped dark behind its flag; support mode on in production; the independent review that Sections 4A through 9A carried as pending was waived by the owner for release purposes)
+Last updated: November 4, 2026 (maintenance note below). Release status as of September 3, 2026 (production release 1 shipped, migrations 043 through 049 applied; Section 7 Firebase ingestion receiver and Section 8 Firebase sender both live; Section 8B authoring shipped dark behind its flag; support mode on in production; the independent review that Sections 4A through 9A carried as pending was waived by the owner for release purposes)
+
+## Maintenance since release 1 (September 24 to November 4, 2026)
+
+No production deployment, migration, or flag change happened in this period.
+Repository-only changes merged to `main`:
+
+- September 24: four tidy splits of large Partner and Worship service files
+  (pull requests 4 to 7), and the Vitest suite made to pass on the Mac and in
+  temporary-folder checkouts (pull request 8, no app code).
+- October 6: the cloud session policy at `.claude/rules/anthony-policy.md`
+  (pull request 9) and the GitHub Actions workflow
+  `.github/workflows/tests.yml` for migration checks and unit tests (pull
+  request 10).
+- November 3 and 4: a whole-repository review, written up in
+  [reviews/2026-11-03-review.md](reviews/2026-11-03-review.md), with its fixes
+  on a draft pull request that is not merged.
 
 ## Current planning gate: August 30, 2026
 
@@ -475,9 +491,10 @@ password reset, signed-out redirects, PWA refresh, Sheet-write, iPhone push,
 and the Rooms-board result were not reported individually. E2 remains open and
 blocked on Anthony's walkthrough results, not on owner recognition.
 
-**5. The current plan is
-`/Users/anthony/Projects/preaching/docs/PLAN-SIMPLE-SIGNIN-STEPS.md`.** Its Build
-log is the authoritative history for the simple sign-in work. The older plans in
+**5. The simple sign-in plan,
+[PLAN-SIMPLE-SIGNIN-STEPS.md](PLAN-SIMPLE-SIGNIN-STEPS.md), is closed (marked
+2026-11-04); the active plan is [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md).** The
+sign-in plan's Build log is the authoritative history for the simple sign-in work. The older plans in
 `/Users/anthony/.claude/plans/` are **closed**: read them for history only.
 
 **5a. The older local-only Rooms handoff is superseded by fact 0a.** Sections 4
@@ -1256,7 +1273,7 @@ It is set now and takes effect at the next deploy.
 
 **The live Sheet.** "LV Zion Worship Duty Schedule",
 `17YrNykmijnJ_LQPky512X47LZUDUot3KfiWJbeWnLuQ`. It is **owned by
-`simon.usazions@gmail.com`**, not by Anthony, and is shared as
+a church member's personal Google account (address removed from this file on 2026-11-04; see the Sheet's sharing settings)**, not by Anthony, and is shared as
 "anyone with the link can view". Two tabs:
 
 - **`2026 Entry`**: the wide grid, one row per service and one column per duty
