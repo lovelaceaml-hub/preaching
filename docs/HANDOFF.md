@@ -16,7 +16,7 @@ Repository-only changes merged to `main`:
   request 10).
 - November 3 and 4: a whole-repository review, written up in
   [reviews/2026-11-03-review.md](reviews/2026-11-03-review.md), with its fixes
-  on a draft pull request that is not merged.
+  in pull request 12.
 
 ## Current planning gate: August 30, 2026
 

@@ -6,9 +6,6 @@ const developmentScriptPolicy = process.env.NODE_ENV === "production"
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  // Next 16.3+ would otherwise rewrite the top of AGENTS.md on every
-  // `next dev`; agent files are maintained by hand in this repository.
-  agentRules: false,
   serverExternalPackages: ["better-sqlite3"],
   experimental: {
     webpackBuildWorker: false,
