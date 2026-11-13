@@ -1,6 +1,6 @@
 # LV Zion Simple Sign-in — the remaining work, in 14 small steps
 
-**Status: OPEN. This is the current plan. Start here.**
+**Status: CLOSED, history only (marked 2026-11-04).** The simple sign-in work shipped and the active plan is now [PLAN-LV-ZION-APP.md](PLAN-LV-ZION-APP.md). Read this file for history, not as current instructions.
 Written 2026-08-08 for a Codex handoff. Supersedes Sections 2–5 of
 `/Users/anthony/.claude/plans/don-t-start-section-11-robust-mochi.md`, whose
 Section 1 is shipped and whose Build log stays as history.

@@ -832,6 +832,9 @@ describe("Section 4 — member delivery privacy and timing", () => {
     ]);
   });
 
+  // DST ends on Sunday 2030-11-03 in Las Vegas. The dates sit in the future on
+  // purpose: the readiness test below reuses these services, and readiness
+  // only lists services on or after today, so a past date makes it fail.
   it("keeps weekly Las Vegas wall-clock times stable across DST", async () => {
     const roster = await adapter(db).get<{ id: string }>(
       `SELECT id FROM worship_roster_entries WHERE user_id = ? LIMIT 1`,
@@ -842,9 +845,9 @@ describe("Section 4 — member delivery privacy and timing", () => {
         (id, service_date, service_slot, name, local_start_time, duration_minutes,
          timezone, state, source, created_by_user_id, published_at, published_by_user_id)
        VALUES
-        ('wsvc_11111111111111111111111111111111', DATE '2026-11-01', 'special', 'DST 8:30', TIME '08:30', 30,
+        ('wsvc_11111111111111111111111111111111', DATE '2030-11-03', 'special', 'DST 8:30', TIME '08:30', 30,
          'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1),
-        ('wsvc_22222222222222222222222222222222', DATE '2026-11-01', 'special', 'DST 9:30', TIME '09:30', 30,
+        ('wsvc_22222222222222222222222222222222', DATE '2030-11-03', 'special', 'DST 9:30', TIME '09:30', 30,
          'America/Los_Angeles', 'published', 'generated', $1, CURRENT_TIMESTAMP, $1)`,
       [ADMIN_ID],
     );
@@ -862,11 +865,11 @@ describe("Section 4 — member delivery privacy and timing", () => {
     const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
       departmentId: WORSHIP_DEPARTMENT,
       rosterEntryId: roster!.id,
-      startsAt: "2026-10-25T16:00:00.000Z",
-      endsAt: "2026-10-25T17:00:00.000Z",
+      startsAt: "2030-10-27T16:00:00.000Z",
+      endsAt: "2030-10-27T17:00:00.000Z",
       allDay: false,
       recurrence: "weekly",
-      recurrenceEndsOn: "2026-11-01",
+      recurrenceEndsOn: "2030-11-03",
     });
     expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toEqual([
       "wasg_22222222222222222222222222222222",
@@ -882,7 +885,7 @@ describe("Section 4 — member delivery privacy and timing", () => {
       `INSERT INTO worship_services
         (id, service_date, service_slot, name, local_start_time, duration_minutes,
          timezone, state, source, created_by_user_id, published_at, published_by_user_id)
-       VALUES ('wsvc_33333333333333333333333333333333', DATE '2026-11-01', 'special', 'DST Late',
+       VALUES ('wsvc_33333333333333333333333333333333', DATE '2030-11-03', 'special', 'DST Late',
                TIME '23:15', 15, 'America/Los_Angeles', 'published',
                'generated', $1, CURRENT_TIMESTAMP, $1)`,
       [ADMIN_ID],
@@ -898,11 +901,11 @@ describe("Section 4 — member delivery privacy and timing", () => {
     const saved = await createWorshipUnavailability(actorFor(MEMBER_ID), {
       departmentId: WORSHIP_DEPARTMENT,
       rosterEntryId: roster!.id,
-      startsAt: "2026-10-26T06:00:00.000Z",
-      endsAt: "2026-10-26T06:30:00.000Z",
+      startsAt: "2030-10-28T06:00:00.000Z",
+      endsAt: "2030-10-28T06:30:00.000Z",
       allDay: false,
       recurrence: "weekly",
-      recurrenceEndsOn: "2026-11-01",
+      recurrenceEndsOn: "2030-11-03",
     });
     expect(saved.overlappingAssignments.map((item) => item.assignmentId)).toContain(
       "wasg_33333333333333333333333333333333",

@@ -14,6 +14,21 @@ import { type ModuleCatalogEntry } from "../../module-access";
 
 export type Row = Record<string, unknown>;
 
+/**
+ * Run database reads one after another and return their results in order.
+ * The Postgres pool is `max: 1` and every query carries a deadline counted
+ * from the moment it was asked for, so a server-side `Promise.all` of reads
+ * only makes them queue and spend their deadlines waiting in line. Each
+ * entry is a function so that no read starts before the one ahead of it ends.
+ */
+export async function readInOrder<T extends readonly (() => Promise<unknown>)[]>(
+  ...reads: T
+): Promise<{ -readonly [K in keyof T]: T[K] extends () => Promise<infer R> ? R : never }> {
+  const results: unknown[] = [];
+  for (const read of reads) results.push(await read());
+  return results as { -readonly [K in keyof T]: T[K] extends () => Promise<infer R> ? R : never };
+}
+
 export function now(): string {
   return new Date().toISOString();
 }
