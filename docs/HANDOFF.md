@@ -1,11 +1,12 @@
 # LV Zion Shared App: Implementation and Release Handoff
 
-Last updated: November 4, 2026 (maintenance note below). Release status as of September 3, 2026 (production release 1 shipped, migrations 043 through 049 applied; Section 7 Firebase ingestion receiver and Section 8 Firebase sender both live; Section 8B authoring shipped dark behind its flag; support mode on in production; the independent review that Sections 4A through 9A carried as pending was waived by the owner for release purposes)
+Last updated: November 13, 2026 (maintenance note below). Release status as of September 3, 2026 (production release 1 shipped, migrations 043 through 049 applied; Section 7 Firebase ingestion receiver and Section 8 Firebase sender both live; Section 8B authoring shipped dark behind its flag; support mode on in production; the independent review that Sections 4A through 9A carried as pending was waived by the owner for release purposes)
 
-## Maintenance since release 1 (September 24 to November 4, 2026)
+## Maintenance since release 1 (September 24 to November 13, 2026)
 
-No production deployment, migration, or flag change happened in this period.
-Repository-only changes merged to `main`:
+No migration or flag change happened in this period. The only app change
+deployed to production is pull request 12 (Next.js 16.4.5 and the review
+fixes), released on November 13 with Anthony's OK. Changes merged to `main`:
 
 - September 24: four tidy splits of large Partner and Worship service files
   (pull requests 4 to 7), and the Vitest suite made to pass on the Mac and in
@@ -16,7 +17,9 @@ Repository-only changes merged to `main`:
   request 10).
 - November 3 and 4: a whole-repository review, written up in
   [reviews/2026-11-03-review.md](reviews/2026-11-03-review.md), with its fixes
-  in pull request 12.
+  in pull request 12, released November 13. About 23 browser tests already
+  fail on `main` for test reasons, not app reasons; the review lists them
+  under "Browser tests on the Mac".
 
 ## Current planning gate: August 30, 2026
 
