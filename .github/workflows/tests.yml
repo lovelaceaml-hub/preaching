@@ -1,3 +1,5 @@
+# Full suites run only on manual dispatch with explicit approval for this run.
+# Automatic runs retain focused checks; a generic release request is not full-suite approval.
 # Tests: unit tests (Vitest, PGlite in memory) and the Partner Scheduling
 # migration checks, on every pull request, on pushes to main, and from the
 # Actions tab. It deploys nothing, applies no migration and reaches no live
@@ -12,6 +14,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      full_suite_approved:
+        description: "Anthony explicitly requested or just approved the full suite for this run"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,7 +87,16 @@ jobs:
         working-directory: preaching
         run: npm run migrate:partner:rehearse
 
+      - name: Lint (ESLint)
+        working-directory: preaching
+        run: npm run lint
+
+      - name: Type check
+        working-directory: preaching
+        run: npx tsc --noEmit --incremental false
+
       - name: Unit tests (Vitest)
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
         working-directory: preaching
         # The local-PostgreSQL contention suite drives Homebrew's postgres
         # binaries on the Mac; it is Mac-only and left out here. Two workers:

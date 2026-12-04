@@ -6,6 +6,8 @@ const developmentScriptPolicy = process.env.NODE_ENV === "production"
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Keeps `next dev` from editing AGENTS.md.
+  agentRules: false,
   serverExternalPackages: ["better-sqlite3"],
   experimental: {
     webpackBuildWorker: false,
@@ -18,6 +20,11 @@ const nextConfig: NextConfig = {
   // URL globs, so unrelated server functions, including password sign-in,
   // do not receive the screening asset.
   outputFileTracingIncludes: {
+    "/api/partner/admin/system-status": [
+      "docs/FIREBASE-DATA-INVENTORY.md",
+      "migrations/partner/*.sql",
+      "scripts/partner-migration-manifest.mjs",
+    ],
     "/api/partner/auth/signup": [
       "src/lib/partner/password-blocklist.sha256.bin",
       "src/lib/partner/password-blocklist.meta.json",

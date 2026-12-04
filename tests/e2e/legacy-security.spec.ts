@@ -1,58 +1,43 @@
 import { expect, test } from "@playwright/test";
 
-function currentPlanningMonday() {
-  const losAngelesDate = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-  const date = new Date(`${losAngelesDate}T12:00:00Z`);
-  const day = date.getUTCDay();
-  date.setUTCDate(date.getUTCDate() + (day === 0 ? 1 : day >= 5 ? 8 - day : 1 - day));
-  return date.toISOString().slice(0, 10);
-}
+// Prime Time stays shut (Anthony, 2026-08-07, confirmed 2026-11-04). These tests
+// run with LEGACY_PRIME_TIME_ENABLED unset, as production does. Turning that
+// switch back on is covered in src/proxy.test.ts.
 
-test("public signup responses expose occupancy without names or groups", async ({ request }) => {
-  const response = await request.get(`/api/signups?date=${currentPlanningMonday()}`);
-  expect(response.ok()).toBe(true);
-  expect(response.headers()["cache-control"]).toContain("no-store");
-  const payload = await response.json();
-  expect(Array.isArray(payload.signups)).toBe(true);
-  for (const signup of payload.signups) {
-    expect(Object.keys(signup).sort()).toEqual(["locationId", "slot"]);
+const CLOSED_SCREENS = ["/prime-time", "/board", "/locations", "/admin", "/dispatch"];
+const CLOSED_APIS = ["/api/signups", "/api/directory", "/api/admin"];
+
+test("closed Prime Time screens send people to the main address", async ({ request }) => {
+  for (const path of CLOSED_SCREENS) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    expect(response.status(), path).toBe(307);
+    expect(response.headers().location, path).toBe("/");
   }
 });
 
-test("coordinator rosters require an authenticated, revocable session", async ({ request }) => {
-  const date = currentPlanningMonday();
-  const denied = await request.get(`/api/signups?date=${date}&view=roster`);
-  expect(denied.status()).toBe(401);
+test("closed Prime Time APIs answer 404 and are not cached", async ({ request }) => {
+  for (const path of CLOSED_APIS) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(404);
+    expect(response.headers()["cache-control"], path).toContain("no-store");
+  }
+});
+
+test("closed Prime Time APIs ignore a query token, an owner token and a passcode", async ({ request }) => {
+  const roster = await request.get("/api/signups?view=roster");
+  expect(roster.status()).toBe(404);
+
+  const queryToken = await request.get("/api/signups?token=fictional-owner-token");
+  expect(queryToken.status()).toBe(404);
+
+  const headerToken = await request.get("/api/signups", {
+    headers: { "x-owner-token": "fictional-owner-token" },
+  });
+  expect(headerToken.status()).toBe(404);
 
   const login = await request.post("/api/admin", {
     data: { action: "login", passcode: "local-e2e-only-passcode" },
   });
-  expect(login.ok()).toBe(true);
-  expect(login.headers()["set-cookie"]).toContain("__Host-preaching_admin_session=");
-  expect(login.headers()["set-cookie"]).toContain("HttpOnly");
-
-  const allowed = await request.get(`/api/signups?date=${date}&view=roster`);
-  expect(allowed.ok()).toBe(true);
-  expect(Array.isArray((await allowed.json()).signups)).toBe(true);
-
-  const logout = await request.post("/api/admin", { data: { action: "logout" } });
-  expect(logout.ok()).toBe(true);
-  const revoked = await request.get(`/api/signups?date=${date}&view=roster`);
-  expect(revoked.status()).toBe(401);
-});
-
-test("owner tokens are accepted only in a private request header", async ({ request }) => {
-  const queryResponse = await request.get("/api/signups?token=fictional-owner-token");
-  expect(queryResponse.status()).toBe(400);
-
-  const headerResponse = await request.get("/api/signups", {
-    headers: { "x-owner-token": "fictional-owner-token" },
-  });
-  expect(headerResponse.ok()).toBe(true);
-  expect((await headerResponse.json()).signups).toEqual([]);
+  expect(login.status()).toBe(404);
+  expect(login.headers()["set-cookie"]).toBeUndefined();
 });

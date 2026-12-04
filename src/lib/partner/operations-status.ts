@@ -132,20 +132,21 @@ export const FIREBASE_DATA_INVENTORY_ROWS: readonly FirebaseInventoryRow[] = [
   },
 ] as const;
 
-export async function getFirebaseInventoryDigest(
-  inventoryPath = join(process.cwd(), "docs", "FIREBASE-DATA-INVENTORY.md"),
-): Promise<string> {
+// Both readers use fixed paths so the build can trace exactly these files
+// (see outputFileTracingIncludes in next.config.ts). A path passed in as a
+// parameter made Turbopack trace the whole project into the function.
+export async function getFirebaseInventoryDigest(): Promise<string> {
   try {
-    const bytes = await readFile(inventoryPath);
+    const bytes = await readFile(
+      join(process.cwd(), "docs", "FIREBASE-DATA-INVENTORY.md"),
+    );
     return createHash("sha256").update(bytes).digest("hex");
   } catch {
     return REVIEWED_INVENTORY_DIGEST;
   }
 }
 
-export async function getMigrationManifestStatus(
-  migrationDir = join(process.cwd(), "migrations", "partner"),
-): Promise<{
+export async function getMigrationManifestStatus(): Promise<{
   schemaVersion: number;
   migrationCount: number;
 }> {
@@ -153,7 +154,9 @@ export async function getMigrationManifestStatus(
     const { loadPartnerMigrations } = await import(
       "../../../scripts/partner-migration-manifest.mjs"
     );
-    const migrations = await loadPartnerMigrations({ directory: migrationDir });
+    const migrations = await loadPartnerMigrations({
+      directory: join(process.cwd(), "migrations", "partner"),
+    });
     if (migrations && migrations.length > 0) {
       const last = migrations[migrations.length - 1];
       const schemaVersion =
@@ -168,7 +171,7 @@ export async function getMigrationManifestStatus(
   }
 
   try {
-    const entries = await readdir(migrationDir);
+    const entries = await readdir(join(process.cwd(), "migrations", "partner"));
     const sqlFiles = entries
       .filter((file) => /^[0-9]{3}_[a-z0-9_]+\.sql$/.test(file))
       .sort();

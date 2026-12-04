@@ -15,6 +15,7 @@ import {
   requireAdmin,
   getGroup,
   lockOrganizationScopes,
+  readInOrder,
 } from "./shared";
 
 async function organizationWrite(
@@ -418,18 +419,18 @@ async function organizationDeleteImpact(
       ? "group_id"
       : "unit_id";
   const auditReference = `%${id}%`;
-  const [people, leaders, invitations, assignments, audits, descendants] = await Promise.all([
-    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_memberships WHERE ${scopeColumn} = ?`, [id]),
-    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE ${scopeColumn} = ?`, [id]),
-    db.get<Row>(`SELECT COUNT(*) AS count FROM partner_invitations WHERE ${scopeColumn} = ?`, [id]),
-    db.get<Row>(
+  const [people, leaders, invitations, assignments, audits, descendants] = await readInOrder(
+    () => db.get<Row>(`SELECT COUNT(*) AS count FROM partner_memberships WHERE ${scopeColumn} = ?`, [id]),
+    () => db.get<Row>(`SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE ${scopeColumn} = ?`, [id]),
+    () => db.get<Row>(`SELECT COUNT(*) AS count FROM partner_invitations WHERE ${scopeColumn} = ?`, [id]),
+    () => db.get<Row>(
       `SELECT COUNT(DISTINCT assignment.id) AS count
          FROM partner_assignments assignment
          JOIN partner_assignment_members member ON member.assignment_id = assignment.id
         WHERE member.${type === "unit" ? "unit_id_snapshot" : "group_id_snapshot"} = ?`,
       [type === "age_group" ? "__age_group_uses_assignment_column_below__" : id],
     ).catch(() => ({ count: 0 })),
-    db.get<Row>(
+    () => db.get<Row>(
       `SELECT COUNT(*) AS count
          FROM partner_audit_events
         WHERE (
@@ -445,7 +446,7 @@ async function organizationDeleteImpact(
         auditReference,
       ],
     ),
-    type === "age_group"
+    () => type === "age_group"
       ? db.get<Row>(
         `SELECT
            (SELECT COUNT(*) FROM partner_groups WHERE age_group_id = ? AND deleted_at IS NULL) +
@@ -455,7 +456,7 @@ async function organizationDeleteImpact(
       : type === "group"
         ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_units WHERE group_id = ? AND deleted_at IS NULL", [id])
         : Promise.resolve({ count: 0 }),
-  ]);
+  );
   const impact = {
     people: Number(people?.count ?? 0),
     leaders: Number(leaders?.count ?? 0),
@@ -534,9 +535,9 @@ async function memberDeleteImpact(db: PartnerSql, actor: PartnerActor, input: Ro
     `%${resourceId}%`,
     `%${resourceId}%`,
   ]);
-  const [assignments, audits, globalRoles, scopedRoles] = await Promise.all([
-    db.get<Row>("SELECT COUNT(*) AS count FROM partner_assignment_members WHERE user_id = ?", [member.user_id]),
-    db.get<Row>(
+  const [assignments, audits, globalRoles, scopedRoles] = await readInOrder(
+    () => db.get<Row>("SELECT COUNT(*) AS count FROM partner_assignment_members WHERE user_id = ?", [member.user_id]),
+    () => db.get<Row>(
       `SELECT COUNT(*) AS count
          FROM partner_audit_events
         WHERE (
@@ -549,13 +550,13 @@ async function memberDeleteImpact(db: PartnerSql, actor: PartnerActor, input: Ro
           )`,
       [member.user_id, ...auditResourceIds, ...auditJsonParams],
     ),
-    db.dialect === "postgres"
+    () => db.dialect === "postgres"
       ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_global_role_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id])
       : Promise.resolve({ count: member.role === "app_admin" ? 1 : 0 }),
-    db.dialect === "postgres"
+    () => db.dialect === "postgres"
       ? db.get<Row>("SELECT COUNT(*) AS count FROM partner_scoped_role_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id])
       : db.get<Row>("SELECT COUNT(*) AS count FROM partner_leader_appointments WHERE user_id = ? AND ended_at IS NULL", [member.user_id]),
-  ]);
+  );
   const impact = {
     assignments: Number(assignments?.count ?? 0),
     audits: Number(audits?.count ?? 0),

@@ -9,6 +9,7 @@ import {
   audit,
   requireSchedule,
   queueReminderJob,
+  readInOrder,
 } from "./shared";
 
 export async function getLocationPreferences(actor: PartnerActor) {
@@ -16,22 +17,22 @@ export async function getLocationPreferences(actor: PartnerActor) {
   if (db.dialect !== "postgres") {
     return { favoriteLocationIds: [], favoriteRegions: [], requests: [] };
   }
-  const [favorites, favoriteRegions, requests] = await Promise.all([
-    db.all<Row>(
+  const [favorites, favoriteRegions, requests] = await readInOrder(
+    () => db.all<Row>(
       `SELECT location_id
          FROM partner_member_location_favorites
         WHERE user_id = ? AND removed_at IS NULL
         ORDER BY created_at`,
       [actor.user.id],
     ),
-    db.all<Row>(
+    () => db.all<Row>(
       `SELECT region
          FROM partner_member_region_favorites
         WHERE user_id = ? AND removed_at IS NULL
         ORDER BY created_at`,
       [actor.user.id],
     ),
-    db.all<Row>(
+    () => db.all<Row>(
       `SELECT id, requested_location_id, requested_location_label, request_reason,
               requested_address, status, approved_location_id, review_reason,
               created_at, reviewed_at
@@ -40,7 +41,7 @@ export async function getLocationPreferences(actor: PartnerActor) {
         ORDER BY created_at DESC`,
       [actor.user.id],
     ),
-  ]);
+  );
   return {
     favoriteLocationIds: favorites.map((row) => Number(row.location_id)),
     favoriteRegions: favoriteRegions.map((row) => String(row.region)),
