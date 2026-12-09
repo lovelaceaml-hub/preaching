@@ -495,8 +495,6 @@ export function partnerMigrationManifestSha256(manifestOrEntries) {
     .digest("hex");
 }
 
-export const getPartnerMigrationManifestDigest = partnerMigrationManifestSha256;
-
 export function buildPartnerMigrationManifest(migrations) {
   if (
     migrations &&
@@ -601,8 +599,6 @@ export async function loadPartnerMigrations(options = {}) {
   });
   return migrations;
 }
-
-export const loadPartnerMigrationDirectory = loadPartnerMigrations;
 
 export async function loadPartnerMigrationManifest(options = {}) {
   return buildPartnerMigrationManifest(await loadPartnerMigrations(options));
@@ -713,8 +709,6 @@ export function reconcilePartnerMigrations(input, orderedRowsArgument, schemaRow
   };
 }
 
-export const reconcilePartnerMigrationLedger = reconcilePartnerMigrations;
-
 export async function applyPartnerMigrations({
   migrations,
   migrationDefinitions,
@@ -793,8 +787,6 @@ export async function applyPartnerMigrations({
   };
 }
 
-export const applyPartnerMigrationPlan = applyPartnerMigrations;
-
 function productionMarkerKeys(environment) {
   return PRODUCTION_MARKER_KEYS.filter((key) => {
     const value = environment?.[key];
@@ -825,8 +817,6 @@ export function assertLocalPartnerMigrationEnvironment(environment = process.env
     fail("Partner migration authority must be supplied as exact command-line signals; environment flags are rejected.", "local_environment_rejected");
   }
 }
-
-export const assertRehearsalEnvironmentSafe = assertLocalPartnerMigrationEnvironment;
 
 export function classifyPartnerDatabaseUrl(databaseUrl) {
   if (typeof databaseUrl !== "string" || databaseUrl.length === 0) {

@@ -182,9 +182,6 @@ export async function beginIdempotentMutationInTransaction(
   );
 }
 
-export const beginTransactionIdempotentMutation = beginIdempotentMutationInTransaction;
-export const beginIdempotentMutationTx = beginIdempotentMutationInTransaction;
-
 function serializeSafeResponse(response: unknown): string {
   let serialized: string;
   try {
@@ -223,9 +220,6 @@ export async function completeIdempotentMutationInTransaction(
   }
 }
 
-export const completeTransactionIdempotentMutation = completeIdempotentMutationInTransaction;
-export const completeIdempotentMutationTx = completeIdempotentMutationInTransaction;
-
 export async function failIdempotentMutationInTransaction(
   tx: PassedTransactionContext,
   id: string,
@@ -242,9 +236,6 @@ export async function failIdempotentMutationInTransaction(
     throw new Error("Mutation failure reservation was unavailable.");
   }
 }
-
-export const failTransactionIdempotentMutation = failIdempotentMutationInTransaction;
-export const failIdempotentMutationTx = failIdempotentMutationInTransaction;
 
 export async function beginIdempotentMutation(
   actorUserId: string,
