@@ -69,7 +69,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "twilio": "^6.0.2",
-    "web-push": "^3.6.7"
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
