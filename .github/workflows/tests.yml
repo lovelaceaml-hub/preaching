@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out preaching
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: preaching
           persist-credentials: false
@@ -41,7 +41,7 @@ jobs:
         if: env.WORSHIP_DUTY_DEPLOY_KEY != ''
         env:
           WORSHIP_DUTY_DEPLOY_KEY: ${{ secrets.WORSHIP_DUTY_DEPLOY_KEY }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: lovelaceaml-hub/worship-duty-app
           ref: main
@@ -58,7 +58,7 @@ jobs:
             echo "::notice::WORSHIP_DUTY_DEPLOY_KEY is not set, so the song-lib agreement suite is skipped (as on a fresh clone)."
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
