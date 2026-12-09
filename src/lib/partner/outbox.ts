@@ -142,8 +142,6 @@ export async function enqueuePartnerOutbox(
   return String(existing.id);
 }
 
-export const enqueueOutbox = enqueuePartnerOutbox;
-
 function eventSubject(event: PartnerOutboxEvent): string {
   switch (event) {
     case "email_verification_initial":
@@ -359,9 +357,6 @@ export async function processPartnerOutboxBatch(options: {
   }
   return { claimed: rows.length, processed };
 }
-
-export const processPartnerOutbox = processPartnerOutboxBatch;
-export const runPartnerOutboxProcessor = processPartnerOutboxBatch;
 
 /** Best effort invocation for runtimes that support post-response work. */
 export function schedulePartnerOutboxProcessing(): void {
