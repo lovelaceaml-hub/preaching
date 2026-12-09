@@ -289,6 +289,18 @@ beforeEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe("authored service lifecycle", () => {
+  it("reports a validation error for a nonexistent service date before writing", async () => {
+    await expect(createWorshipAuthoredService(
+      admin(),
+      { ...BASE_SERVICE, serviceDate: "2026-02-30", expectedRevision: 0 },
+      key(),
+      options(),
+    )).rejects.toMatchObject({
+      code: "invalid_request",
+      message: "The service date must be a real date.",
+    });
+  });
+
   it("creates a regular service at version 1 with a revision and an audit row", async () => {
     const result = await createWorshipAuthoredService(
       admin(),

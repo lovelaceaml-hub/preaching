@@ -1,3 +1,4 @@
+import { databaseBoolean } from "@/lib/db/row-values";
 import type { PartnerActor } from "@/lib/partner/types";
 import type { PartnerSql } from "@/lib/partner/db";
 import { getPartnerDb } from "@/lib/partner/db";
@@ -6,10 +7,6 @@ import type { RoomCapabilities } from "./types";
 import { RoomsDataError } from "./types";
 
 type Row = Record<string, unknown>;
-
-function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
 
 export async function getRoomCapabilities(
   userId: string,
@@ -37,11 +34,11 @@ export async function getRoomCapabilities(
       WHERE profile.id = ?`,
     [userId],
   );
-  if (!row || !truthy(row.active)) {
+  if (!row || !databaseBoolean(row.active)) {
     throw new RoomsDataError("account_unavailable", "An active LV Zion account is required.", 403);
   }
-  const isAdmin = truthy(row.is_app_admin);
-  const isCoordinator = truthy(row.is_rooms_coordinator);
+  const isAdmin = databaseBoolean(row.is_app_admin);
+  const isCoordinator = databaseBoolean(row.is_rooms_coordinator);
   const privileged = isAdmin || isCoordinator;
   return {
     userId,

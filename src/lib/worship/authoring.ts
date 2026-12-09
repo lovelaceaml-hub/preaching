@@ -26,6 +26,8 @@
  * carries is the fuse that decides whether an authority rollback is still
  * automatic, and a counter incremented outside the lock could be lost.
  */
+import { isValidDate } from "@/lib/dates";
+import { databaseDate, databaseTimestamp } from "@/lib/db/row-values";
 import {
   withPassedTransactionContext,
   type PassedTransactionContext,
@@ -257,7 +259,7 @@ function authoredFieldsInput(
       ? base.serviceDate
       : boundedText(input.serviceDate, "the service date", 10, 10);
   if (!DATE_PATTERN.test(serviceDate)) invalid("The service date must look like 2026-09-05.");
-  if (Number.isNaN(Date.parse(`${serviceDate}T00:00:00.000Z`))) {
+  if (!isValidDate(serviceDate)) {
     invalid("The service date must be a real date.");
   }
 
@@ -316,13 +318,8 @@ async function defaultDatabaseClockMs(tx: PartnerSql): Promise<number> {
   return Number(row?.now_ms ?? 0);
 }
 
-function dateOnly(value: unknown): string {
-  const text = String(value);
-  return DATE_PATTERN.test(text) ? text : new Date(text).toISOString().slice(0, 10);
-}
-
 function nullableIso(value: unknown): string | null {
-  return value === null || value === undefined ? null : new Date(String(value)).toISOString();
+  return value === null || value === undefined ? null : databaseTimestamp(value);
 }
 
 function nullableNumber(value: unknown): number | null {
@@ -336,7 +333,7 @@ const SERVICE_COLUMNS = `id, service_date::TEXT AS service_date, service_slot, n
 function serviceFromRow(row: Row, bridgeOwned: boolean): WorshipAuthoredService {
   return {
     id: String(row.id),
-    serviceDate: dateOnly(row.service_date),
+    serviceDate: databaseDate(row.service_date),
     serviceSlot: String(row.service_slot) as WorshipServiceSlotValue,
     name: String(row.name),
     localStartTime: String(row.local_start_time),
@@ -1151,7 +1148,7 @@ export async function listWorshipAuthoredServices(
       services: serviceRows.map((row) => serviceFromRow(row, bridgeIds.has(String(row.id)))),
       bridgeServices: bridgeRows.map((row) => ({
         serviceId: String(row.service_id),
-        serviceDate: dateOnly(row.service_date),
+        serviceDate: databaseDate(row.service_date),
         serviceTime: String(row.service_time),
         serviceLabel: String(row.service_label),
         worshipLabel: String(row.worship_label),

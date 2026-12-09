@@ -28,14 +28,17 @@ export {
 
 export {
   saveWorshipAssignmentDraft,
-  previewWorshipPublish,
-  publishWorshipDepartment,
   cancelWorshipAssignment,
   markWorshipAssignmentSeen,
   confirmWorshipAssignment,
   acknowledgeWorshipAssignment,
-  publishPreviewToken,
 } from "./service-modules/assignments";
+
+export {
+  previewWorshipPublish,
+  publishWorshipDepartment,
+  publishPreviewToken,
+} from "./service-modules/publishing";
 
 export {
   getWorshipDepartmentSettings,

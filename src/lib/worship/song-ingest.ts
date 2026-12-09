@@ -38,6 +38,7 @@
  * Signal sender instead.
  */
 
+import { databaseDate } from "@/lib/db/row-values";
 import { newId } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 
@@ -133,12 +134,6 @@ function unavailable(): WorshipDataError {
     "The song module's database tables are not installed on this site yet.",
     503,
   );
-}
-
-function dateOnly(value: unknown): string {
-  const raw = String(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
-  return new Date(raw).toISOString().slice(0, 10);
 }
 
 function shiftDays(days: number): string {
@@ -524,7 +519,7 @@ export async function ingestSignalSetlist(
     stats: statRows.map((row) => ({
       songKey: String(row.song_key),
       timesSung: Number(row.times_sung ?? 0),
-      lastSung: row.last_sung ? dateOnly(row.last_sung) : null,
+      lastSung: row.last_sung ? databaseDate(row.last_sung) : null,
     })),
   };
 }

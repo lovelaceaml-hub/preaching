@@ -5,7 +5,6 @@ import {
 } from "../src/lib/partner/test-database-guard";
 
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "localhost", "::1"]);
-const STATIC_CONFIG_GUARD_PATH = "/Users/anthony/Projects/preaching/scripts/lv-zion-e2e-boundary.mjs";
 const INHERITED_TEMPORARY_DIRECTORY_KEYS = ["TMPDIR", "TEMP", "TMP"];
 
 function hostnameFrom(value: string | undefined): string | null {
@@ -120,6 +119,9 @@ export function lvZionBaseUrl(environment: TestDatabaseGuardEnvironment = proces
   return `http://127.0.0.1:${port}`;
 }
 
-export function lvZionStaticConfigGuardCommand(label: string): string {
-  return `${process.execPath} ${STATIC_CONFIG_GUARD_PATH} --static-config-guard ${label}`;
+type StaticConfigLabel = "default" | "member" | "prototype" | "admin" | "account-transfer";
+
+export function lvZionStaticConfigGuardCommand(label: StaticConfigLabel): string {
+  // Playwright runs webServer commands from the config directory.
+  return `node ./scripts/lv-zion-e2e-boundary.mjs --static-config-guard ${label}`;
 }

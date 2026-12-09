@@ -15,7 +15,7 @@ const target = (screen, role = "member", journey) => ({
 
 const readySelector = "[data-design-ready]";
 
-export default {
+const config = {
   version: 1,
   baseURL: "http://127.0.0.1:3021",
   referenceDir: "tests/rooms-unification-design-fidelity/approved",
@@ -191,3 +191,5 @@ export default {
     },
   ],
 };
+
+export default config;

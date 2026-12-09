@@ -27,8 +27,10 @@ New accounts start with no apps until a coordinator adds them.
 
 ## Run it locally
 
+Use Node.js 22, the version used in CI.
+
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -41,9 +43,13 @@ database backups.
 
 ```bash
 npm run lint                            # ESLint
-npx tsc --noEmit --incremental false    # type check
+npm run typecheck                       # type check
+npm run test:smoke                      # focused calendar and song-library checks
 npx vitest run <file>                   # focused Vitest files for what you changed
 ```
+
+The song-library agreement tests use a sibling `worship-duty-app` checkout
+when available. Set `WORSHIP_DUTY_APP_ROOT` if that checkout is elsewhere.
 
 Run the full `npm test` suite only when Anthony explicitly asks for it. In
 GitHub Actions it runs only from the Actions tab with `full_suite_approved`

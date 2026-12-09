@@ -25,6 +25,7 @@
  *      `worship_song_name_aliases`.
  */
 
+import { databaseDate, databaseTimestamp } from "@/lib/db/row-values";
 import { newId } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
@@ -191,14 +192,8 @@ function at(): string {
   return new Date().toISOString();
 }
 
-function dateOnly(value: unknown): string {
-  const text = String(value);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
-  return new Date(text).toISOString().slice(0, 10);
-}
-
 function nullableIso(value: unknown): string | null {
-  return value === null || value === undefined ? null : new Date(String(value)).toISOString();
+  return value === null || value === undefined ? null : databaseTimestamp(value);
 }
 
 function validDate(value: string): boolean {
@@ -418,7 +413,7 @@ function mapSetlist(
   const isOwnDuty = setlistOwnedBy(row, access);
   return {
     id: String(row.id),
-    date: dateOnly(row.service_date),
+    date: databaseDate(row.service_date),
     serviceLabel: String(row.service_label),
     worshipType: String(row.worship_type),
     presider: text(row.presider_name),
@@ -548,7 +543,7 @@ export async function getSongPlannerSnapshot(
     durationSec: Number(row.duration_sec ?? 0),
     isAppendix: row.is_appendix === true || row.is_appendix === 1,
     timesSung: Number(row.times_sung ?? 0),
-    lastSung: row.last_sung ? dateOnly(row.last_sung) : null,
+    lastSung: row.last_sung ? databaseDate(row.last_sung) : null,
   }));
 
   orphanRows.forEach((row) => {
@@ -562,7 +557,7 @@ export async function getSongPlannerSnapshot(
       durationSec: 0,
       isAppendix: true,
       timesSung: Number(row.times_sung ?? 0),
-      lastSung: row.last_sung ? dateOnly(row.last_sung) : null,
+      lastSung: row.last_sung ? databaseDate(row.last_sung) : null,
     });
   });
 
@@ -606,7 +601,7 @@ export async function getSongPlannerSnapshot(
 
   const duties: SongPlannerDuty[] = dutyRows.map((row) => ({
     serviceId: String(row.id),
-    serviceDate: dateOnly(row.service_date),
+    serviceDate: databaseDate(row.service_date),
     serviceName: String(row.name),
     slot: String(row.service_slot),
     localStartTime: String(row.local_start_time).slice(0, 5),
@@ -999,7 +994,7 @@ export async function statsMapFor(
   rows.forEach((row) => {
     const songId = String(row.song_key);
     const entry: SongHistoryEntry = {
-      date: dateOnly(row.sung_date),
+      date: databaseDate(row.sung_date),
       service: String(row.service_key),
       by: String(row.marked_by ?? ""),
       markedAt: new Date(String(row.marked_at)).getTime(),
@@ -1056,7 +1051,7 @@ export async function markSongSetlistSung(
     statsMap,
     {
       id: setlistId,
-      date: dateOnly(existing.service_date),
+      date: databaseDate(existing.service_date),
       songs,
       glorySong: text(existing.glory_song_key),
       thanksSong: text(existing.thanks_song_key),
@@ -1128,7 +1123,7 @@ export async function undoSongSetlistSung(
   const statsMap = await statsMapFor(songs, db);
   const result = applyUndo(statsMap, {
     id: setlistId,
-    date: dateOnly(existing.service_date),
+    date: databaseDate(existing.service_date),
     songs,
     glorySong: text(existing.glory_song_key),
     thanksSong: text(existing.thanks_song_key),

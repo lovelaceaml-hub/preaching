@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadPartnerMigrationManifest } from "./partner-migration-manifest.mjs";
 
-export const DEFAULT_PREACHING_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const DEFAULT_WORSHIP_DUTY_ROOT = "/Users/anthony/Projects/worship-duty-app";
+import { DEFAULT_PREACHING_ROOT, DEFAULT_WORSHIP_DUTY_ROOT } from "./repository-paths.mjs";
+
+export { DEFAULT_PREACHING_ROOT, DEFAULT_WORSHIP_DUTY_ROOT };
 
 export const LV_ZION_FEATURE_FLAG_NAMES = Object.freeze([
   "LV_ZION_SUPPORT_MODE_ENABLED",
@@ -62,7 +63,8 @@ export function collectFeatureFlags(env = process.env) {
 
 export function getRepoCommitSha(repoDirectory) {
   try {
-    const output = execSync(`git -C "${repoDirectory}" rev-parse HEAD`, {
+    const output = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: repoDirectory,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     });
@@ -126,7 +128,7 @@ export async function loadDeployableFirebaseFunctions(functionsIndexPath) {
 export async function getChangedTrackedFiles(projectRoot) {
   let changedList = [];
   try {
-    const output = execSync("git diff --name-only origin/main", {
+    const output = execFileSync("git", ["diff", "--name-only", "origin/main"], {
       cwd: projectRoot,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],

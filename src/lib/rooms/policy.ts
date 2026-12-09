@@ -1,3 +1,4 @@
+import { addDays, lasVegasDate } from "@/lib/dates";
 import { publicPersonName } from "@/lib/public-name";
 import {
   ROOM_PURPOSES,
@@ -31,22 +32,7 @@ export function roomIsoWeekday(date: string): number {
   return day === 0 ? 7 : day;
 }
 
-export function lasVegasDate(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
-
-function addDays(date: string, days: number): string {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
-}
+export { lasVegasDate };
 
 export function upcomingRoomDates(now = new Date()): string[] {
   const today = lasVegasDate(now);

@@ -6,7 +6,10 @@
  * this module never publishes a service.
  */
 
-export const WORSHIP_TIME_ZONE = "America/Los_Angeles" as const;
+import { addDays as shiftCalendarDate, isValidDate, LAS_VEGAS_TIME_ZONE, lasVegasDate } from "@/lib/dates";
+
+export const WORSHIP_TIME_ZONE = LAS_VEGAS_TIME_ZONE;
+export { isValidDate as isIsoDate, lasVegasDate };
 export const WORSHIP_SERVICE_CALENDAR_VERSION = "1.0.0";
 
 export type StandardWorshipServiceSlot =
@@ -89,43 +92,13 @@ function pad(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-export function isIsoDate(value: string): boolean {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  );
-}
-
 function requireIsoDate(value: string, label: string): void {
-  if (!isIsoDate(value)) throw new Error(`${label} must be a valid YYYY-MM-DD date.`);
-}
-
-export function lasVegasDate(value: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: WORSHIP_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((entry) => entry.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  if (!isValidDate(value)) throw new Error(`${label} must be a valid YYYY-MM-DD date.`);
 }
 
 function addDays(date: string, days: number): string {
   requireIsoDate(date, "date");
-  const [year, month, day] = date.split("-").map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day + days));
-  return `${parsed.getUTCFullYear()}-${pad(parsed.getUTCMonth() + 1)}-${pad(
-    parsed.getUTCDate()
-  )}`;
+  return shiftCalendarDate(date, days);
 }
 
 function daysInMonth(year: number, monthOneBased: number): number {

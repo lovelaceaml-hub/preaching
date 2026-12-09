@@ -1,3 +1,4 @@
+import { databaseBoolean } from "@/lib/db/row-values";
 import { hashSecret, newId, newOpaqueToken } from "@/lib/partner/crypto";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import {
@@ -41,25 +42,21 @@ async function assertMemberSettingsMutationAllowed(
   }
 }
 
-function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
-
 function preferencesFromRow(row?: Row): WorshipMemberPreferences {
   if (!row) return DEFAULT_WORSHIP_MEMBER_PREFERENCES;
   return {
-    alertsEnabled: truthy(row.alerts_enabled),
-    assignmentAlertsEnabled: truthy(row.assignment_alerts_enabled),
-    timedRemindersEnabled: truthy(row.timed_reminders_enabled),
-    changeRequestUpdatesEnabled: truthy(row.change_request_updates_enabled),
+    alertsEnabled: databaseBoolean(row.alerts_enabled),
+    assignmentAlertsEnabled: databaseBoolean(row.assignment_alerts_enabled),
+    timedRemindersEnabled: databaseBoolean(row.timed_reminders_enabled),
+    changeRequestUpdatesEnabled: databaseBoolean(row.change_request_updates_enabled),
     reminderOffsetsMinutes: Array.isArray(row.reminder_offsets_minutes)
       ? row.reminder_offsets_minutes.map(Number)
       : [1440, 120],
     calendarAlarmOffsetsMinutes: Array.isArray(row.calendar_alarm_offsets_minutes)
       ? row.calendar_alarm_offsets_minutes.map(Number)
       : [1440, 120],
-    offlineOwnDutiesEnabled: truthy(row.offline_own_duties_enabled),
-    calendarFeedActive: truthy(row.calendar_feed_active),
+    offlineOwnDutiesEnabled: databaseBoolean(row.offline_own_duties_enabled),
+    calendarFeedActive: databaseBoolean(row.calendar_feed_active),
     updatedAt: row.updated_at ? new Date(String(row.updated_at)).toISOString() : null,
   };
 }
@@ -88,7 +85,7 @@ export async function getWorshipMemberPreferences(
   );
   return {
     ...DEFAULT_WORSHIP_MEMBER_PREFERENCES,
-    calendarFeedActive: truthy(activeFeed?.calendar_feed_active),
+    calendarFeedActive: databaseBoolean(activeFeed?.calendar_feed_active),
   };
 }
 
@@ -109,7 +106,7 @@ export async function saveWorshipMemberPreferences(
     const organization = await tx.get<Row>(
       `SELECT alerts_enabled FROM worship_organization_settings WHERE id = 'organization'`,
     );
-    if (organization && !truthy(organization.alerts_enabled)) {
+    if (organization && !databaseBoolean(organization.alerts_enabled)) {
       throw new WorshipDataError(
         "alerts_disabled",
         "Worship alerts are not enabled for the organization.",
@@ -202,7 +199,7 @@ export async function createWorshipCalendarFeed(
     const organization = await tx.get<Row>(
       `SELECT calendar_enabled FROM worship_organization_settings WHERE id = 'organization'`,
     );
-    if (organization && !truthy(organization.calendar_enabled)) {
+    if (organization && !databaseBoolean(organization.calendar_enabled)) {
       throw new WorshipDataError(
         "calendar_disabled",
         "Worship calendar feeds are not enabled for the organization.",
@@ -372,7 +369,7 @@ export async function worshipCalendarForToken(
   const organization = await db.get<Row>(
     `SELECT calendar_enabled FROM worship_organization_settings WHERE id = 'organization'`,
   );
-  if (organization && !truthy(organization.calendar_enabled)) {
+  if (organization && !databaseBoolean(organization.calendar_enabled)) {
     throw new WorshipDataError("not_found", "Calendar feed not found.", 404);
   }
   const calendar = await renderWorshipCalendar(
@@ -394,7 +391,7 @@ export async function worshipCalendarExportForActor(
   const organization = await db.get<Row>(
     `SELECT calendar_enabled FROM worship_organization_settings WHERE id = 'organization'`,
   );
-  if (organization && !truthy(organization.calendar_enabled)) {
+  if (organization && !databaseBoolean(organization.calendar_enabled)) {
     throw new WorshipDataError("calendar_disabled", "Worship calendar feeds are not enabled for the organization.", 409);
   }
   const preferences = await getWorshipMemberPreferences(actor, db);

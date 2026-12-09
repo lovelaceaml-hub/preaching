@@ -785,7 +785,7 @@ function JourneyState(
         <aside className={styles.coordinatorNote}>
           <ShieldCheck aria-hidden="true" />
           <strong>Protected workspace</strong>
-          <span>Coordinator changes require a recent passkey confirmation.</span>
+          <span>Only Room Coordinators and Administrators can make changes here.</span>
         </aside>
       </div>
     );

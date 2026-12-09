@@ -1,24 +1,33 @@
-const LV_TZ = "America/Los_Angeles";
+export const LAS_VEGAS_TIME_ZONE = "America/Los_Angeles";
+
+const lasVegasDateFormatter = new Intl.DateTimeFormat("en-US", {
+  timeZone: LAS_VEGAS_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function lasVegasDate(value = new Date()): string {
+  const parts = lasVegasDateFormatter.formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((entry) => entry.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
 
 /** Today's date in Las Vegas as YYYY-MM-DD, regardless of server timezone. */
 export function todayLV(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: LV_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  return lasVegasDate();
 }
 
 export function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T12:00:00`);
-  d.setDate(d.getDate() + days);
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
 /** Preaching happens Monday through Thursday only. */
 export function isPreachingDay(isoDate: string): boolean {
-  const day = new Date(`${isoDate}T12:00:00`).getDay();
+  const day = new Date(`${isoDate}T12:00:00Z`).getUTCDay();
   return day >= 1 && day <= 4;
 }
 
@@ -61,8 +70,9 @@ export function isValidDate(s: string): boolean {
 
 /** e.g. "Tue, Jul 7" (en) or "mar 7 jul" (es) */
 export function formatDate(isoDate: string, lang: "en" | "es"): string {
-  const d = new Date(`${isoDate}T12:00:00`);
+  const d = new Date(`${isoDate}T12:00:00Z`);
   return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", {
+    timeZone: "UTC",
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -70,8 +80,9 @@ export function formatDate(isoDate: string, lang: "en" | "es"): string {
 }
 
 export function formatDateLong(isoDate: string, lang: "en" | "es"): string {
-  const d = new Date(`${isoDate}T12:00:00`);
+  const d = new Date(`${isoDate}T12:00:00Z`);
   return new Intl.DateTimeFormat(lang === "es" ? "es-MX" : "en-US", {
+    timeZone: "UTC",
     weekday: "long",
     month: "long",
     day: "numeric",

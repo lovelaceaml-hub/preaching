@@ -8,6 +8,7 @@ import {
   isTestDatabaseConfigurationKey,
 } from "./test-database-guard";
 
+const FIXTURE_TEMP_PARENT = process.platform === "darwin" ? "/private/tmp" : "/tmp";
 const PROJECT_ROOT = path.resolve(import.meta.dirname, "../../..");
 const OWNED_BROWSER_SURFACE = [
   "playwright.config.ts",
@@ -124,7 +125,7 @@ describe("integration test database guard", () => {
   });
 
   it("requires exactly one temporary SQLite path at the child boundary", () => {
-    const temporaryRoot = fs.mkdtempSync(path.join("/private/tmp", "lv-zion-guard-e2e-"));
+    const temporaryRoot = fs.mkdtempSync(path.join(FIXTURE_TEMP_PARENT, "lv-zion-guard-e2e-"));
     const sqlitePath = path.join(temporaryRoot, "child.sqlite");
     try {
       expect(() => assertSafeTestDatabaseChild({ SQLITE_PATH: sqlitePath }, temporaryRoot)).not.toThrow();
@@ -150,8 +151,8 @@ describe("integration test database guard", () => {
       SQLITE_PATH: path.join(persistentRoot, "child.sqlite"),
     }, persistentRoot)).toThrow("unique temporary run root");
 
-    const realRoot = fs.mkdtempSync(path.join("/private/tmp", "lv-zion-guard-e2e-"));
-    const symlinkRoot = path.join("/private/tmp", `lv-zion-guard-link-${Date.now()}`);
+    const realRoot = fs.mkdtempSync(path.join(FIXTURE_TEMP_PARENT, "lv-zion-guard-e2e-"));
+    const symlinkRoot = path.join(FIXTURE_TEMP_PARENT, `lv-zion-guard-link-${Date.now()}`);
     try {
       fs.symlinkSync(realRoot, symlinkRoot, "dir");
       expect(() => assertSafeTestDatabaseChild({
@@ -234,7 +235,7 @@ describe("integration test database guard", () => {
   });
 
   it("loads every LV Zion Playwright config without starting a browser", async () => {
-    const temporaryRoot = fs.mkdtempSync(path.join("/private/tmp", "lv-zion-config-load-e2e-"));
+    const temporaryRoot = fs.mkdtempSync(path.join(FIXTURE_TEMP_PARENT, "lv-zion-config-load-e2e-"));
     const configs = [
       "playwright.lv-zion-member.config.ts",
       "playwright.lv-zion-prototype.config.ts",
@@ -282,7 +283,7 @@ describe("integration test database guard", () => {
   }, 20_000);
 
   it("fails closed when each static config is executed through the Playwright CLI", async () => {
-    const temporaryRoot = fs.mkdtempSync(path.join("/private/tmp", "lv-zion-static-config-e2e-"));
+    const temporaryRoot = fs.mkdtempSync(path.join(FIXTURE_TEMP_PARENT, "lv-zion-static-config-e2e-"));
     const specPath = path.join(temporaryRoot, "direct-config.spec.ts");
     fs.writeFileSync(specPath, [
       'import { test } from "@playwright/test";',
