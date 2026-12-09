@@ -9,7 +9,7 @@ import { WorshipCoordinatorReadiness } from "@/components/worship/WorshipCoordin
 import { WorshipCoordinatorTools } from "@/components/worship/WorshipCoordinatorTools";
 import { partnerFetch } from "@/lib/partner/client-http";
 import { clearWorshipPreviewStorage } from "@/lib/worship/preview-storage";
-import type { WorshipAppSnapshot, WorshipPublishedService } from "@/lib/worship/types";
+import type { WorshipAppSnapshot } from "@/lib/worship/types";
 import styles from "@/components/worship/design/worship-directions.module.css";
 import {
   type WorshipTimelineRole,
@@ -41,78 +41,6 @@ const WorshipAdminPanel = dynamic(
   () => import("@/components/worship/WorshipAdminPanel").then((mod) => mod.WorshipAdminPanel),
   { ssr: false, loading: () => null },
 );
-
-export function memberPresiderWorkspace(
-  snapshot: WorshipAppSnapshot,
-): WorshipDepartmentWorkspace | null {
-  const assignments = snapshot.services.flatMap((service) =>
-    service.assignments
-      .filter((assignment) => assignment.isOwnDuty && assignment.isPresider)
-      .map((assignment) => ({ service, assignment })),
-  );
-  if (!assignments.length) return null;
-  const serviceIds = new Set(assignments.map(({ service }) => service.id));
-  const roleIds = new Set(
-    assignments.map(({ assignment }) => assignment.dutyRoleId),
-  );
-  const first = assignments[0].assignment;
-  return {
-    department: {
-      id: first.departmentId,
-      name: first.departmentName,
-      defaultAssignmentMode: "manual",
-      autoAssignStrategy: "balanced",
-      rosterRevision: 1,
-    },
-    rosterConfirmation: {
-      currentRevision: 1,
-      confirmedRevision: 1,
-      confirmedAt: null,
-      isCurrent: true,
-    },
-    roles: snapshot.dutyRoles
-      .filter((role) => roleIds.has(role.id))
-      .map((role) => ({
-        id: role.id,
-        name: role.name,
-        isPresider: role.isPresider,
-        sheetColumnKey: role.sheetColumnKey,
-        positionsPerService: role.positionsPerService,
-        sortOrder: role.sortOrder,
-      })),
-    roster: assignments.map(({ assignment }) => ({
-      id: assignment.rosterEntryId,
-      userId: assignment.memberUserId,
-      displayName: assignment.memberDisplayName,
-      active: true,
-      fixedOrder: null,
-    })),
-    services: snapshot.services
-      .filter((service) => serviceIds.has(service.id))
-      .map((service) => ({
-        id: service.id,
-        serviceDate: service.serviceDate,
-        slot: service.slot,
-        name: service.name,
-        localStartTime: service.localStartTime,
-        state: service.state,
-        sheetRowKey: service.sheetRowKey,
-        sheetRevision: service.sheetRevision,
-        version: service.version,
-      })),
-    assignments: assignments.map(({ assignment }) => ({
-      id: assignment.id,
-      serviceId: assignment.serviceId,
-      dutyRoleId: assignment.dutyRoleId,
-      rosterEntryId: assignment.rosterEntryId,
-      position: assignment.position,
-      state: assignment.state,
-      source: assignment.source,
-      acknowledgedAt: assignment.acknowledgedAt,
-    })),
-    publishBatches: [],
-  };
-}
 
 export function WorshipTimelineApp({
   snapshot,
@@ -906,17 +834,5 @@ export function WorshipTimelineApp({
         />
       ) : null}
     </div>
-  );
-}
-
-export function nextOwnDuty(
-  services: WorshipPublishedService[],
-): WorshipPublishedService | null {
-  return (
-    services.find((service) =>
-      service.assignments.some((assignment) => assignment.isOwnDuty),
-    ) ??
-    services[0] ??
-    null
   );
 }
