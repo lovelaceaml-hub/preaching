@@ -1,9 +1,8 @@
 # Full suites run only on manual dispatch with explicit approval for this run.
 # Automatic runs retain focused checks; a generic release request is not full-suite approval.
-# Tests: unit tests (Vitest, PGlite in memory) and the Partner Scheduling
-# migration checks, on every pull request, on pushes to main, and from the
-# Actions tab. It deploys nothing, applies no migration and reaches no live
-# database or Supabase project. The only secret it can use is an optional
+# Focused tests and Partner Scheduling migration checks run on pull requests,
+# pushes to main and manual dispatch. It deploys nothing, applies no migration
+# and reaches no live database or Supabase project. The only secret it can use is an optional
 # read-only deploy key for worship-duty-app (WORSHIP_DUTY_DEPLOY_KEY): with it,
 # the song-lib agreement suite compares song-lib.ts with the worship app's
 # song-lib.js; without it, that suite is skipped exactly as on a fresh clone.
@@ -31,8 +30,6 @@ jobs:
   unit:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      WORSHIP_DUTY_DEPLOY_KEY: ${{ secrets.WORSHIP_DUTY_DEPLOY_KEY }}
     steps:
       - name: Check out preaching
         uses: actions/checkout@v4
@@ -42,6 +39,8 @@ jobs:
 
       - name: Check out worship-duty-app (read-only deploy key), for the song-lib agreement suite
         if: env.WORSHIP_DUTY_DEPLOY_KEY != ''
+        env:
+          WORSHIP_DUTY_DEPLOY_KEY: ${{ secrets.WORSHIP_DUTY_DEPLOY_KEY }}
         uses: actions/checkout@v4
         with:
           repository: lovelaceaml-hub/worship-duty-app
@@ -58,16 +57,6 @@ jobs:
           else
             echo "::notice::WORSHIP_DUTY_DEPLOY_KEY is not set, so the song-lib agreement suite is skipped (as on a fresh clone)."
           fi
-
-      - name: Mac paths the tests expect (CI only)
-        run: |
-          # The migration executor and the E2E launchers keep their run folders
-          # under /private/tmp (a macOS path), and the static Playwright config
-          # guard is pinned to the Mac checkout path. Recreate both here so the
-          # unchanged tests run; nothing outside this runner is touched.
-          sudo mkdir -p /private/tmp /Users/anthony/Projects
-          sudo chmod 1777 /private/tmp
-          sudo ln -sfn "$GITHUB_WORKSPACE/preaching" /Users/anthony/Projects/preaching
 
       - uses: actions/setup-node@v4
         with:
@@ -93,7 +82,16 @@ jobs:
 
       - name: Type check
         working-directory: preaching
-        run: npx tsc --noEmit --incremental false
+        run: npm run typecheck
+
+      - name: Calendar and song-library smoke tests
+        if: github.event_name != 'workflow_dispatch' || !inputs.full_suite_approved
+        working-directory: preaching
+        run: npm run test:smoke
+
+      - name: Create the legacy test fixture directory
+        if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved
+        run: sudo install -d -m 1777 /private/tmp
 
       - name: Unit tests (Vitest)
         if: github.event_name == 'workflow_dispatch' && inputs.full_suite_approved

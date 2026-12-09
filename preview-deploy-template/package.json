@@ -9,9 +9,9 @@
   },
   "dependencies": {
     "lucide-react": "1.25.0",
-    "next": "16.2.11",
-    "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "next": "16.4.5",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",
@@ -20,11 +20,5 @@
     "@types/react-dom": "19.2.3",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3"
-  },
-  "overrides": {
-    "next": {
-      "postcss": "8.5.22",
-      "sharp": "0.35.3"
-    }
   }
 }

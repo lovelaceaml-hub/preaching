@@ -276,6 +276,8 @@ export function ContactDetail({ contactId }: { contactId: string }) {
     try {
       const result = await ministryClient.removeCollaborator(contact.id, userId);
       if (!result.contact) {
+        // Reload after self-removal so the contacts page starts with a fresh access check.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
         window.location.assign("/partner/contacts");
         return;
       }

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const FICTIONAL_DOMAIN_SUFFIXES = ["example.test", "example.com", "example.org", "example.net"];
 
-export const DEFAULT_PREACHING_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// WORSHIP_DUTY_APP_ROOT points at another checkout (for example in GitHub Actions).
-export const DEFAULT_WORSHIP_DUTY_ROOT = process.env.WORSHIP_DUTY_APP_ROOT || "/Users/anthony/Projects/worship-duty-app";
+import { DEFAULT_PREACHING_ROOT, DEFAULT_WORSHIP_DUTY_ROOT } from "./repository-paths.mjs";
+
+export { DEFAULT_PREACHING_ROOT, DEFAULT_WORSHIP_DUTY_ROOT };
 
 export const SCANNED_DIRECTORIES = Object.freeze(["src", "tests", "docs", "migrations", "scripts"]);
 
@@ -274,7 +274,7 @@ export function runDependencyAudit(directory) {
   try {
     let rawOutput;
     try {
-      rawOutput = execSync("npm audit --omit=dev --json", {
+      rawOutput = execFileSync("npm", ["audit", "--omit=dev", "--json"], {
         cwd: directory,
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],

@@ -1,3 +1,4 @@
+import { databaseDate as dateOnly, databaseBoolean as truthy, databaseTimestamp as iso } from "@/lib/db/row-values";
 import { newId } from "@/lib/partner/crypto";
 import { type PartnerSql } from "@/lib/partner/db";
 import type { PartnerActor } from "@/lib/partner/types";
@@ -20,6 +21,34 @@ export async function lockDepartmentScheduling(
       [`lv-zion-worship:${departmentId}`],
     );
   }
+}
+
+export async function confirmedRoster(
+  db: PartnerSql,
+  actorUserId: string,
+  departmentId: string,
+): Promise<{ revision: number; confirmedAt: string }> {
+  const row = await db.get<Row>(
+    `SELECT department.roster_revision, confirmation.confirmed_at
+       FROM worship_departments department
+       JOIN worship_roster_confirmations confirmation
+         ON confirmation.department_id = department.id
+        AND confirmation.coordinator_user_id = ?
+        AND confirmation.roster_revision = department.roster_revision
+      WHERE department.id = ? AND department.archived_at IS NULL`,
+    [actorUserId, departmentId],
+  );
+  if (!row) {
+    throw new WorshipDataError(
+      "roster_confirmation_required",
+      "Confirm the current roster before assigning anyone.",
+      409,
+    );
+  }
+  return {
+    revision: Number(row.roster_revision),
+    confirmedAt: iso(row.confirmed_at),
+  };
 }
 
 export function text(
@@ -79,21 +108,6 @@ export function integer(
     );
   }
   return parsed;
-}
-
-export function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
-
-export function dateOnly(value: unknown): string {
-  const stringValue = String(value);
-  return /^\d{4}-\d{2}-\d{2}$/.test(stringValue)
-    ? stringValue
-    : new Date(stringValue).toISOString().slice(0, 10);
-}
-
-export function iso(value: unknown): string {
-  return new Date(String(value)).toISOString();
 }
 
 export function slugify(value: string): string {
@@ -380,3 +394,5 @@ export function scheduleSheetTitle(): string {
   }
   return title;
 }
+
+export { dateOnly, truthy, iso };

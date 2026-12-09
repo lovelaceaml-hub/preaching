@@ -1,3 +1,4 @@
+import { databaseDate, databaseBoolean, databaseTimestamp } from "@/lib/db/row-values";
 import { newId } from "@/lib/partner/crypto";
 import {
   getPartnerDb,
@@ -30,23 +31,8 @@ type Row = Record<string, unknown>;
 
 const REQUIRED_WORSHIP_SCHEMA_VERSION = 1022;
 
-function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
-
-function iso(value: unknown): string {
-  return new Date(String(value)).toISOString();
-}
-
 function nullableIso(value: unknown): string | null {
-  return value ? iso(value) : null;
-}
-
-function dateOnly(value: unknown): string {
-  const text = String(value);
-  return /^\d{4}-\d{2}-\d{2}$/.test(text)
-    ? text
-    : new Date(text).toISOString().slice(0, 10);
+  return value ? databaseTimestamp(value) : null;
 }
 
 function timeOnly(value: unknown): string {
@@ -64,7 +50,7 @@ function mapMembership(row: Row): WorshipDepartmentMembershipGrant {
     departmentId: String(row.department_id),
     role: row.membership_role as "coordinator" | "member",
     rosterEntryId: row.roster_entry_id ? String(row.roster_entry_id) : null,
-    startedAt: iso(row.started_at),
+    startedAt: databaseTimestamp(row.started_at),
     endedAt: nullableIso(row.ended_at),
   };
 }
@@ -82,8 +68,8 @@ function mapDepartment(row: Row): WorshipDepartment {
       | "cast_lots",
     rosterRevision: Number(row.roster_revision),
     archivedAt: nullableIso(row.archived_at),
-    createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at),
+    createdAt: databaseTimestamp(row.created_at),
+    updatedAt: databaseTimestamp(row.updated_at),
   };
 }
 
@@ -96,18 +82,18 @@ function mapDutyRole(row: Row): WorshipDutyRole {
     sheetColumnKey: String(row.sheet_column_key),
     sheetHeader: String(row.sheet_header),
     positionsPerService: Number(row.positions_per_service),
-    isPresider: truthy(row.is_presider),
+    isPresider: databaseBoolean(row.is_presider),
     sortOrder: Number(row.sort_order),
     archivedAt: nullableIso(row.archived_at),
-    createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at),
+    createdAt: databaseTimestamp(row.created_at),
+    updatedAt: databaseTimestamp(row.updated_at),
   };
 }
 
 function mapService(row: Row): WorshipPublishedService {
   return {
     id: String(row.id),
-    serviceDate: dateOnly(row.service_date),
+    serviceDate: databaseDate(row.service_date),
     slot: row.service_slot as WorshipPublishedService["slot"],
     name: String(row.name),
     localStartTime: timeOnly(row.local_start_time),
@@ -119,8 +105,8 @@ function mapService(row: Row): WorshipPublishedService {
     sheetRevision: row.sheet_revision ? String(row.sheet_revision) : null,
     version: Number(row.version),
     publishedAt: nullableIso(row.published_at),
-    createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at),
+    createdAt: databaseTimestamp(row.created_at),
+    updatedAt: databaseTimestamp(row.updated_at),
     assignments: [],
   };
 }
@@ -153,20 +139,20 @@ function mapScheduleAssignment(
         ? null
         : Number(row.confirmed_version),
     roleName: String(row.role_name),
-    isPresider: truthy(row.is_presider),
+    isPresider: databaseBoolean(row.is_presider),
     departmentId: String(row.department_id),
     departmentName: String(row.department_name),
     memberUserId: row.member_user_id ? String(row.member_user_id) : null,
     memberDisplayName: String(row.member_display_name),
     isOwnDuty: row.member_user_id === userId,
-    changeRequestedByMember: truthy(row.member_change_requested),
+    changeRequestedByMember: databaseBoolean(row.member_change_requested),
     guidance: row.guidance ? String(row.guidance) : null,
     resource:
       row.resource_url && row.resource_label
         ? { label: String(row.resource_label), url: String(row.resource_url) }
         : null,
-    createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at),
+    createdAt: databaseTimestamp(row.created_at),
+    updatedAt: databaseTimestamp(row.updated_at),
   };
 }
 
@@ -232,8 +218,8 @@ export async function getWorshipAuthorizationSnapshot(
   );
   return {
     userId,
-    active: truthy(profile.active),
-    isAppAdmin: truthy(profile.is_app_admin),
+    active: databaseBoolean(profile.active),
+    isAppAdmin: databaseBoolean(profile.is_app_admin),
     lastAuthenticatedAt: null,
     memberships: memberships.map(mapMembership),
   };
@@ -435,7 +421,7 @@ async function ownUnavailabilityOverrideOptions(
     departmentName: String(row.department_name),
     rosterEntryId: String(row.roster_entry_id),
     serviceId: String(row.service_id),
-    serviceDate: dateOnly(row.service_date),
+    serviceDate: databaseDate(row.service_date),
     serviceName: String(row.service_name),
     localStartTime: String(row.local_start_time).slice(0, 8),
     dutyRoleId: String(row.duty_role_id),
@@ -945,7 +931,7 @@ export async function listWorshipAccommodations(
         `accommodation:${String(row.id)}:v${Number(row.version)}`,
       ),
       version: Number(row.version),
-      updatedAt: iso(row.updated_at),
+      updatedAt: databaseTimestamp(row.updated_at),
     })),
   };
 }

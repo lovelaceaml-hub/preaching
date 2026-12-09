@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isValidDate } from "./dates";
+import { addDays, formatDate, isPreachingDay, isValidDate, lasVegasDate } from "./dates";
 import { currentWeekStart, planningWeekStart } from "@/components/partner/schedule/partner-client";
 
 describe("calendar boundaries", () => {
@@ -8,6 +8,18 @@ describe("calendar boundaries", () => {
     expect(isValidDate("2026-02-30")).toBe(false);
     expect(isValidDate("2026-04-31")).toBe(false);
     expect(isValidDate("2028-02-29")).toBe(true);
+  });
+
+  it("calculates and displays calendar dates independently of the host timezone", () => {
+    expect(addDays("2026-03-07", 1)).toBe("2026-03-08");
+    expect(isPreachingDay("2026-03-09")).toBe(true);
+    expect(formatDate("2026-03-09", "en")).toBe("Mon, Mar 9");
+  });
+
+  it("uses Las Vegas midnight across the daylight saving transition", () => {
+    expect(lasVegasDate(new Date("2026-03-08T07:59:59Z"))).toBe("2026-03-07");
+    expect(lasVegasDate(new Date("2026-03-08T08:00:00Z"))).toBe("2026-03-08");
+    expect(lasVegasDate(new Date("2026-03-09T07:00:00Z"))).toBe("2026-03-09");
   });
 
   it("opens the upcoming planning week on Friday through Sunday", () => {

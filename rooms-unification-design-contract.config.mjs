@@ -13,7 +13,7 @@ const start = (direction) => interaction(
   "[data-unification-screen='ending']",
 );
 
-export default {
+const config = {
   version: 1,
   baseURL: "http://127.0.0.1:3021",
   candidateManifest: "docs/ROOMS-UNIFICATION-DESIGN-CANDIDATES.json",
@@ -59,3 +59,5 @@ export default {
     quiet: true,
   },
 };
+
+export default config;

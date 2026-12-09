@@ -1,3 +1,4 @@
+import { databaseBoolean as truthy, databaseTimestamp as iso } from "@/lib/db/row-values";
 import { getPartnerDb, type PartnerSql } from "@/lib/partner/db";
 import { newId } from "@/lib/partner/crypto";
 import { requireModuleAccess } from "@/lib/partner/auth-policy";
@@ -26,14 +27,6 @@ import {
 export type Row = Record<string, unknown>;
 
 export const REQUIRED_ROOMS_SCHEMA_VERSION = 1041;
-
-export function truthy(value: unknown): boolean {
-  return value === true || value === 1 || value === "1";
-}
-
-export function iso(value: unknown): string {
-  return new Date(String(value)).toISOString();
-}
 
 export function dateOnly(value: unknown): string {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -589,3 +582,5 @@ export async function insertReservation(
 export function roomsDb(): PartnerSql {
   return getPartnerDb();
 }
+
+export { truthy, iso };
